@@ -12,5 +12,6 @@ pub mod oplog;
 pub mod ops;
 pub mod providers;
 pub mod scan;
+pub mod uninstall;
 pub mod verify;
 pub mod version;

@@ -9,8 +9,11 @@ use std::path::{Path, PathBuf};
 
 use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
 
-use crate::model::{EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions};
+use crate::model::{
+    EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, UninstallInfo,
+};
 use crate::scan::normalize;
+use crate::uninstall::plan::appx_command;
 use crate::version::AppVersion;
 
 /// Registry path holding the per-user package repository.
@@ -62,10 +65,11 @@ fn read_package(parent: &Key, package_key: &str) -> Option<InstalledApp> {
         .map(str::to_owned)
         .or_else(|| publisher_from_dn(&manifest.publisher));
     let publisher_id = package_key.rsplit('_').next().unwrap_or_default();
-    let family = format!("{}_{publisher_id}", manifest.name).to_lowercase();
+    let family = format!("{}_{publisher_id}", manifest.name);
+    let command = appx_command(&family);
 
     Some(InstalledApp {
-        entry_id: EntryId::new(format!("{ID_PREFIX}{family}")),
+        entry_id: EntryId::new(format!("{ID_PREFIX}{}", family.to_lowercase())),
         name,
         publisher,
         version: Some(AppVersion::parse(&manifest.version)),
@@ -79,7 +83,12 @@ fn read_package(parent: &Key, package_key: &str) -> Option<InstalledApp> {
             executable: None,
             exe: None,
         },
-        uninstall: None,
+        uninstall: Some(UninstallInfo {
+            key: String::new(),
+            product_code: None,
+            command: command.clone(),
+            quiet_command: Some(command),
+        }),
     })
 }
 

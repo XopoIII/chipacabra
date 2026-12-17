@@ -55,8 +55,11 @@ configs/apps.toml
 /.chipacabra-cache/
 /etag-cache/
 
-# Frontend dependencies (GUI, later).
+# Frontend dependencies and GUI build output.
 node_modules/
+crates/chipacabra-gui/target/
+crates/chipacabra-gui/gen/
+crates/chipacabra-gui/ui/dist/
 
 # Editor and OS noise.
 .idea/

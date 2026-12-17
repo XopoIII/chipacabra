@@ -132,4 +132,8 @@ pub struct AppUpdate {
     pub available: String,
     /// Provider that knows how to install it.
     pub provider: String,
+    /// Upstream source within the provider, when installing needs it
+    /// (for example the winget source id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }

@@ -1,0 +1,198 @@
+use super::{
+    CheckView, InstallEvent, InstallProgress, InstallResult, UninstallSummary, UpdateView,
+    install_with, resolve_profile, update_key,
+};
+use chipacabra_core::config::Profile;
+use chipacabra_core::model::{
+    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+};
+use chipacabra_core::providers::ProviderError;
+use chipacabra_core::uninstall::UninstallOutcome;
+use chipacabra_core::version::AppVersion;
+use std::path::PathBuf;
+
+fn update(name: &str, package: &str, version: Option<&str>, available: &str) -> AppUpdate {
+    AppUpdate {
+        app: InstalledApp {
+            entry_id: EntryId::new(format!("test:{package}")),
+            name: name.to_owned(),
+            publisher: None,
+            version: version.map(AppVersion::parse),
+            reported_versions: ReportedVersions::default(),
+            source: InstallSource::PackageManager,
+            install: InstallInfo::default(),
+            uninstall: None,
+        },
+        package: package.to_owned(),
+        available: available.to_owned(),
+        provider: "winget".to_owned(),
+        source: Some("winget".to_owned()),
+    }
+}
+
+#[test]
+fn resolves_default_and_explicit_profile_paths() {
+    assert_eq!(resolve_profile(None), PathBuf::from("apps.toml"));
+    assert_eq!(
+        resolve_profile(Some(String::from("custom.toml"))),
+        PathBuf::from("custom.toml")
+    );
+}
+
+#[test]
+fn maps_updates_to_camel_case_views() {
+    let update = update("7-Zip", "7zip.7zip", Some("26.02"), "26.06");
+    let view = UpdateView::from(&update);
+    let json = serde_json::to_value(&view).expect("view serializes");
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "package": "7zip.7zip",
+            "provider": "winget",
+            "name": "7-Zip",
+            "version": "26.02",
+            "available": "26.06",
+        })
+    );
+
+    let check = CheckView {
+        updates: vec![view],
+        errors: vec!["one rule failed".to_owned()],
+    };
+    let json = serde_json::to_value(&check).expect("check serializes");
+    assert_eq!(json["updates"][0]["name"], "7-Zip");
+    assert_eq!(json["errors"][0], "one rule failed");
+}
+
+#[test]
+fn maps_missing_version_to_null() {
+    let update = update("Tool", "Tool.Tool", None, "2.0");
+    let json = serde_json::to_value(UpdateView::from(&update)).expect("view serializes");
+    assert_eq!(json["version"], serde_json::Value::Null);
+}
+
+#[test]
+fn serializes_install_events_in_camel_case() {
+    let progress = InstallProgress {
+        done: 0,
+        total: 2,
+        name: "7-Zip".to_owned(),
+        package: "7zip.7zip".to_owned(),
+    };
+    assert_eq!(
+        serde_json::to_value(&progress).expect("progress serializes"),
+        serde_json::json!({
+            "done": 0,
+            "total": 2,
+            "name": "7-Zip",
+            "package": "7zip.7zip",
+        })
+    );
+    let result = InstallResult {
+        package: "7zip.7zip".to_owned(),
+        name: "7-Zip".to_owned(),
+        ok: false,
+        error: Some("denied".to_owned()),
+    };
+    assert_eq!(
+        serde_json::to_value(&result).expect("result serializes")["error"],
+        "denied"
+    );
+}
+
+#[test]
+fn install_reports_progress_and_continues_after_failure() {
+    let profile = Profile::default();
+    let updates = vec![
+        update("First", "First.One", Some("1.0"), "2.0"),
+        update("Second", "Second.Two", None, "3.0"),
+    ];
+    let mut events = Vec::new();
+    let mut seen = Vec::new();
+    let summary = install_with(
+        &profile,
+        &updates,
+        None,
+        |_profile, update| {
+            seen.push(update.package.clone());
+            if update.package == "Second.Two" {
+                Err(ProviderError::Unavailable("installer failed".to_owned()))
+            } else {
+                Ok(())
+            }
+        },
+        |event| events.push(event),
+    );
+
+    assert_eq!(seen, ["First.One", "Second.Two"]);
+    assert_eq!(summary.succeeded, 1);
+    assert_eq!(summary.failed, 1);
+    assert!(summary.log_path.is_none());
+    assert_eq!(
+        events,
+        [
+            InstallEvent::Progress(InstallProgress {
+                done: 0,
+                total: 2,
+                name: "First".to_owned(),
+                package: "First.One".to_owned(),
+            }),
+            InstallEvent::Result(InstallResult {
+                package: "First.One".to_owned(),
+                name: "First".to_owned(),
+                ok: true,
+                error: None,
+            }),
+            InstallEvent::Progress(InstallProgress {
+                done: 1,
+                total: 2,
+                name: "Second".to_owned(),
+                package: "Second.Two".to_owned(),
+            }),
+            InstallEvent::Result(InstallResult {
+                package: "Second.Two".to_owned(),
+                name: "Second".to_owned(),
+                ok: false,
+                error: Some("provider backend is not available: installer failed".to_owned()),
+            }),
+        ]
+    );
+}
+
+#[test]
+fn builds_update_keys_and_uninstall_summaries() {
+    let update = update("7-Zip", "7zip.7zip", Some("26.02"), "26.06");
+    assert_eq!(update_key(&update), "winget:7zip.7zip");
+
+    let outcome = UninstallOutcome {
+        command: Some("unins000.exe /VERYSILENT".to_owned()),
+        removed_paths: vec![PathBuf::from(r"C:\Program Files\7-Zip")],
+        removed_registry_keys: vec![r"HKLM\Uninstall\7-Zip".to_owned()],
+        kept_paths: vec![PathBuf::from(r"C:\Other")],
+        warnings: vec!["left something".to_owned()],
+    };
+    let summary = UninstallSummary::from_outcome("winget:7zip.7zip".to_owned(), "7-Zip", outcome);
+    let json = serde_json::to_value(&summary).expect("summary serializes");
+    assert_eq!(json["key"], "winget:7zip.7zip");
+    assert_eq!(json["name"], "7-Zip");
+    assert_eq!(json["command"], "unins000.exe /VERYSILENT");
+    assert_eq!(json["removedPaths"][0], r"C:\Program Files\7-Zip");
+    assert_eq!(json["removedRegistryKeys"][0], r"HKLM\Uninstall\7-Zip");
+    assert_eq!(json["keptPaths"][0], r"C:\Other");
+    assert_eq!(json["warnings"][0], "left something");
+}
+
+#[test]
+fn install_with_no_updates_is_a_no_op() {
+    let mut notified = 0usize;
+    let summary = install_with(
+        &Profile::default(),
+        &[],
+        None,
+        |_, _| Ok(()),
+        |_| notified += 1,
+    );
+    assert_eq!(summary.succeeded, 0);
+    assert_eq!(summary.failed, 0);
+    assert_eq!(notified, 0);
+}

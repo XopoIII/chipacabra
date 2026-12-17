@@ -1,0 +1,355 @@
+//! The Homebrew provider.
+//!
+//! `brew outdated --json=v2 --greedy` lists outdated formulae and casks in one
+//! call. Casks are matched to scanned `.app` bundles by compact name, so an
+//! update points at the installed application when one is known.
+
+use std::process::{Command, Output};
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use crate::model::{
+    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+};
+use crate::providers::process::run;
+use crate::providers::{Provider, ProviderCheck, ProviderError};
+use crate::version::AppVersion;
+
+/// Timeout for read-only queries.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Timeout for one upgrade; casks can be large.
+const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
+
+/// The Homebrew provider.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Brew;
+
+impl Provider for Brew {
+    fn id(&self) -> &'static str {
+        "brew"
+    }
+
+    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
+        let mut command = Command::new("brew");
+        command.args(["outdated", "--json=v2", "--greedy"]);
+        prepare_env(&mut command);
+        let output = match run(command, CHECK_TIMEOUT) {
+            Ok(output) => output,
+            Err(error) => return ProviderCheck::failed(error),
+        };
+        if !output.status.success() {
+            return ProviderCheck::failed(failed_output("brew outdated", &output));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        match parse_outdated(&text) {
+            Ok(outdated) => ProviderCheck {
+                updates: build_updates(outdated, apps),
+                errors: Vec::new(),
+            },
+            Err(reason) => ProviderCheck::failed(ProviderError::Unavailable(format!(
+                "brew outdated: cannot parse JSON: {reason}"
+            ))),
+        }
+    }
+
+    fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
+        let args = upgrade_args(&update.package, update.source.as_deref())?;
+        let mut command = Command::new("brew");
+        command.args(&args);
+        prepare_env(&mut command);
+        let output = run(command, UPDATE_TIMEOUT)?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(failed_output("brew upgrade", &output))
+        }
+    }
+}
+
+/// Keeps Homebrew quiet, non-interactive and off the network for metadata.
+fn prepare_env(command: &mut Command) {
+    command
+        .env("HOMEBREW_NO_AUTO_UPDATE", "1")
+        .env("HOMEBREW_NO_ENV_HINTS", "1")
+        .env("HOMEBREW_NO_INSTALL_CLEANUP", "1")
+        .env("HOMEBREW_NO_ANALYTICS", "1")
+        .env("NONINTERACTIVE", "1");
+}
+
+/// Turns a non-zero command result into a provider error.
+fn failed_output(program: &str, output: &Output) -> ProviderError {
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    let detail = if stderr.is_empty() {
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    } else {
+        stderr
+    };
+    ProviderError::CommandFailed {
+        program: program.to_owned(),
+        status: output.status.to_string(),
+        stderr: detail,
+    }
+}
+
+/// Arguments for one `brew upgrade`, chosen by the update's source.
+fn upgrade_args<'a>(package: &'a str, source: Option<&str>) -> Result<Vec<&'a str>, ProviderError> {
+    match source {
+        Some("cask") => Ok(vec!["upgrade", "--cask", package]),
+        None | Some("formula") => Ok(vec!["upgrade", package]),
+        Some(other) => Err(ProviderError::Unavailable(format!(
+            "brew: unknown source {other}"
+        ))),
+    }
+}
+
+/// Parsed `brew outdated --json=v2` document.
+#[derive(Debug, Default, Deserialize)]
+struct Outdated {
+    /// Outdated formulae.
+    #[serde(default)]
+    formulae: Vec<OutdatedItem>,
+    /// Outdated casks.
+    #[serde(default)]
+    casks: Vec<OutdatedItem>,
+}
+
+/// One outdated formula or cask.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+struct OutdatedItem {
+    /// Formula name or cask token.
+    name: String,
+    /// Installed versions, newest keg first.
+    #[serde(default)]
+    installed_versions: Vec<String>,
+    /// Version Homebrew offers.
+    current_version: String,
+    /// Whether Homebrew pins the package (`brew pin`).
+    #[serde(default)]
+    pinned: bool,
+}
+
+/// Parses the JSON printed by `brew outdated --json=v2`.
+fn parse_outdated(text: &str) -> Result<Outdated, serde_json::Error> {
+    serde_json::from_str(text)
+}
+
+/// What kind of Homebrew package an update comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A macOS app installed through a cask.
+    Cask,
+    /// A command-line formula.
+    Formula,
+}
+
+impl Kind {
+    /// Identifier stored in [`AppUpdate::source`].
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Cask => "cask",
+            Self::Formula => "formula",
+        }
+    }
+}
+
+/// Turns outdated packages into updates, skipping pinned ones.
+fn build_updates(outdated: Outdated, apps: &[InstalledApp]) -> Vec<AppUpdate> {
+    let casks = outdated
+        .casks
+        .into_iter()
+        .filter(|item| !item.pinned)
+        .map(|item| update_for(Kind::Cask, item, apps));
+    let formulae = outdated
+        .formulae
+        .into_iter()
+        .filter(|item| !item.pinned)
+        .map(|item| update_for(Kind::Formula, item, apps));
+    casks.chain(formulae).collect()
+}
+
+/// Builds one update, attaching the scanned app when a cask matches it.
+fn update_for(kind: Kind, item: OutdatedItem, apps: &[InstalledApp]) -> AppUpdate {
+    let app = match kind {
+        Kind::Cask => match_cask(&item.name, apps)
+            .cloned()
+            .unwrap_or_else(|| synthesized(kind, &item)),
+        Kind::Formula => synthesized(kind, &item),
+    };
+    AppUpdate {
+        app,
+        package: item.name,
+        available: item.current_version,
+        provider: "brew".to_owned(),
+        source: Some(kind.as_str().to_owned()),
+    }
+}
+
+/// Finds the scanned `.app` whose name matches a cask token.
+fn match_cask<'a>(token: &str, apps: &'a [InstalledApp]) -> Option<&'a InstalledApp> {
+    let wanted = compact(token);
+    if wanted.is_empty() {
+        return None;
+    }
+    apps.iter().find(|app| compact(&app.name) == wanted)
+}
+
+/// Lowercase alphanumeric characters only, ignoring punctuation and spacing.
+fn compact(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// An entry for a Homebrew package the macOS scanner does not know as an app.
+fn synthesized(kind: Kind, item: &OutdatedItem) -> InstalledApp {
+    let installed = item.installed_versions.first();
+    InstalledApp {
+        entry_id: EntryId::new(format!(
+            "brew:{}:{}",
+            kind.as_str(),
+            item.name.to_lowercase()
+        )),
+        name: item.name.clone(),
+        publisher: None,
+        version: installed.map(|version| AppVersion::parse(version)),
+        reported_versions: ReportedVersions {
+            installer: installed.cloned(),
+            executable: None,
+        },
+        source: InstallSource::PackageManager,
+        install: InstallInfo::default(),
+        uninstall: None,
+    }
+}
+
+/// Index helpers kept private to this module's tests.
+#[cfg(test)]
+mod tests {
+    use super::{
+        Kind, OutdatedItem, build_updates, compact, parse_outdated, synthesized, upgrade_args,
+    };
+    use crate::model::{EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions};
+
+    const SAMPLE: &str = r#"{
+        "formulae": [
+            {
+                "name": "git",
+                "installed_versions": ["2.44.0"],
+                "current_version": "2.45.0",
+                "pinned": false,
+                "pinned_version": null
+            },
+            {
+                "name": "pinned-tool",
+                "installed_versions": ["1.0"],
+                "current_version": "1.1",
+                "pinned": true,
+                "pinned_version": "1.0"
+            }
+        ],
+        "casks": [
+            {
+                "name": "google-chrome",
+                "installed_versions": ["124.0.6367.60"],
+                "current_version": "125.0.6422.60",
+                "pinned": false,
+                "pinned_version": null
+            },
+            {
+                "name": "firefox",
+                "installed_versions": ["126.0"],
+                "current_version": "127.0",
+                "pinned": true,
+                "pinned_version": "126.0"
+            }
+        ]
+    }"#;
+
+    fn app(name: &str, version: &str) -> InstalledApp {
+        InstalledApp {
+            entry_id: EntryId::new(format!("macos-app:/applications/{name}.app")),
+            name: name.to_owned(),
+            publisher: None,
+            version: Some(crate::version::AppVersion::parse(version)),
+            reported_versions: ReportedVersions::default(),
+            source: InstallSource::MacApplication,
+            install: InstallInfo::default(),
+            uninstall: None,
+        }
+    }
+
+    #[test]
+    fn parses_outdated_document() {
+        let outdated = parse_outdated(SAMPLE).expect("sample parses");
+        assert_eq!(outdated.formulae.len(), 2);
+        assert_eq!(outdated.casks.len(), 2);
+        assert_eq!(outdated.casks[0].current_version, "125.0.6422.60");
+        assert!(outdated.formulae[1].pinned);
+        assert!(parse_outdated("not json").is_err());
+    }
+
+    #[test]
+    fn matches_casks_to_scanned_apps_and_skips_pinned() {
+        let apps = [app("Google Chrome", "124.0.6367.60")];
+        let updates = build_updates(parse_outdated(SAMPLE).expect("sample parses"), &apps);
+        assert_eq!(
+            updates
+                .iter()
+                .map(|update| (update.package.as_str(), update.source.as_deref()))
+                .collect::<Vec<_>>(),
+            [("google-chrome", Some("cask")), ("git", Some("formula")),]
+        );
+        let chrome = &updates[0];
+        assert_eq!(chrome.app.entry_id.as_str(), apps[0].entry_id.as_str());
+        assert_eq!(chrome.app.name, "Google Chrome");
+        assert_eq!(chrome.available, "125.0.6422.60");
+        let git = &updates[1];
+        assert_eq!(git.app.entry_id.as_str(), "brew:formula:git");
+        assert_eq!(
+            git.app.version.as_ref().map(ToString::to_string),
+            Some("2.44.0".to_owned())
+        );
+    }
+
+    #[test]
+    fn compact_matching_ignores_case_and_spacing() {
+        assert_eq!(compact("Google Chrome"), compact("google-chrome"));
+        assert_eq!(compact("Visual Studio Code"), compact("visual-studio-code"));
+        assert_ne!(compact("Firefox"), compact("Firefox Developer Edition"));
+    }
+
+    #[test]
+    fn builds_cask_and_formula_upgrade_arguments() {
+        assert_eq!(
+            upgrade_args("google-chrome", Some("cask")).expect("cask args"),
+            ["upgrade", "--cask", "google-chrome"]
+        );
+        assert_eq!(
+            upgrade_args("git", Some("formula")).expect("formula args"),
+            ["upgrade", "git"]
+        );
+        assert_eq!(
+            upgrade_args("git", None).expect("default args"),
+            ["upgrade", "git"]
+        );
+        assert!(upgrade_args("x", Some("unknown")).is_err());
+    }
+
+    #[test]
+    fn synthesizes_missing_formula_entries() {
+        let item = OutdatedItem {
+            name: "git".to_owned(),
+            installed_versions: vec!["2.44.0".to_owned()],
+            current_version: "2.45.0".to_owned(),
+            pinned: false,
+        };
+        let entry = synthesized(Kind::Formula, &item);
+        assert_eq!(entry.name, "git");
+        assert_eq!(entry.entry_id.as_str(), "brew:formula:git");
+        assert_eq!(entry.source, InstallSource::PackageManager);
+    }
+}

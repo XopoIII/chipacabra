@@ -57,6 +57,9 @@ jobs:
       - uses: taiki-e/install-action@cargo-deny
       - name: cargo deny
         run: cargo deny check
+      - name: cargo deny (GUI)
+        working-directory: crates/chipacabra-gui
+        run: cargo deny check
 
   machete:
     name: Unused dependencies
@@ -112,3 +115,38 @@ jobs:
           name: chipacabra-${{ matrix.target }}
           path: target/${{ matrix.target }}/debug/cpc*
           if-no-files-found: error
+
+  gui:
+    name: GUI ${{ matrix.os }}
+    needs: ["fmt"]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: crates/chipacabra-gui/ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/chipacabra-gui -> target
+      - name: Install frontend dependencies
+        run: npm ci --prefix crates/chipacabra-gui/ui
+      - name: Build frontend
+        run: npm run build --prefix crates/chipacabra-gui/ui
+      - name: Test frontend
+        run: npm run test:coverage --prefix crates/chipacabra-gui/ui
+      - name: Clippy
+        run: cargo clippy --manifest-path crates/chipacabra-gui/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --manifest-path crates/chipacabra-gui/Cargo.toml --locked
+      - name: Build
+        run: cargo build --manifest-path crates/chipacabra-gui/Cargo.toml --locked

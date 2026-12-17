@@ -25,6 +25,7 @@ fn update(name: &str, package: &str) -> AppUpdate {
         package: package.to_owned(),
         available: "2.0".to_owned(),
         provider: "winget".to_owned(),
+        source: None,
     }
 }
 

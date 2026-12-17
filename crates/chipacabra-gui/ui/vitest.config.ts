@@ -1,0 +1,22 @@
+import solid from "@solidjs/vite-plugin";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [solid()],
+  test: {
+    environment: "jsdom",
+    include: ["src/**/*.test.{ts,tsx}"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/index.tsx", "src/**/*.test.{ts,tsx}"],
+      thresholds: {
+        statements: 99,
+        branches: 98,
+        functions: 98,
+        lines: 100,
+      },
+    },
+  },
+});

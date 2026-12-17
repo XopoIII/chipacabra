@@ -5,14 +5,15 @@
 //! with at least two spaces, which is what the parser splits on; it anchors on
 //! the last four columns so a name containing double spaces cannot shift them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use crate::config::Profile;
 use crate::model::{
     AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
 };
 use crate::providers::process::run_command;
-use crate::providers::{Provider, ProviderError};
+use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
 
@@ -23,39 +24,60 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// The Windows Package Manager provider.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Winget;
+///
+/// Profile rules with `provider = "winget"` apply their `pin`: pinned
+/// packages are left out of the update list until the pin is removed.
+#[derive(Debug, Clone, Default)]
+pub struct Winget {
+    pinned: BTreeSet<String>,
+}
+
+impl Winget {
+    /// Creates the provider with the pinned package ids from the profile.
+    pub fn new(profile: &Profile) -> Self {
+        let pinned = profile
+            .apps
+            .iter()
+            .filter(|rule| rule.provider == "winget" && rule.pin.is_some())
+            .map(|rule| rule.id.to_lowercase())
+            .collect();
+        Self { pinned }
+    }
+
+    /// Whether a package may be offered; pinned packages are withheld.
+    fn allows(&self, id: &str) -> bool {
+        !self.pinned.contains(&id.to_lowercase())
+    }
+}
 
 impl Provider for Winget {
     fn id(&self) -> &'static str {
         "winget"
     }
 
-    fn check(&self, apps: &[InstalledApp]) -> Result<Vec<AppUpdate>, ProviderError> {
-        let output = run_command(
+    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
+        let output = match run_command(
             "winget",
             &["upgrade", "--include-unknown", "--disable-interactivity"],
             CHECK_TIMEOUT,
-        )?;
+        ) {
+            Ok(output) => output,
+            Err(error) => return ProviderCheck::failed(error),
+        };
         let text = String::from_utf8_lossy(&output.stdout);
-        Ok(match_inventory(parse_upgrade_table(&text), apps))
+        let rows = parse_upgrade_table(&text)
+            .into_iter()
+            .filter(|row| self.allows(&row.id))
+            .collect();
+        ProviderCheck {
+            updates: match_inventory(rows, apps),
+            errors: Vec::new(),
+        }
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
-        let output = run_command(
-            "winget",
-            &[
-                "upgrade",
-                "--id",
-                &update.package,
-                "--exact",
-                "--silent",
-                "--accept-package-agreements",
-                "--accept-source-agreements",
-                "--disable-interactivity",
-            ],
-            UPDATE_TIMEOUT,
-        )?;
+        let args = upgrade_args(update);
+        let output = run_command("winget", &args, UPDATE_TIMEOUT)?;
         if output.status.success() {
             Ok(())
         } else {
@@ -72,6 +94,23 @@ impl Provider for Winget {
             })
         }
     }
+}
+
+/// Builds the `winget upgrade` arguments for one update.
+fn upgrade_args(update: &AppUpdate) -> Vec<&str> {
+    let mut args = vec!["upgrade", "--id", update.package.as_str(), "--exact"];
+    if let Some(source) = update.source.as_deref() {
+        // Without the source winget may match a same-named package from another source.
+        args.push("--source");
+        args.push(source);
+    }
+    args.extend([
+        "--silent",
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+        "--disable-interactivity",
+    ]);
+    args
 }
 
 /// One row of the `winget upgrade` table.
@@ -144,6 +183,7 @@ fn match_inventory(rows: Vec<WingetRow>, apps: &[InstalledApp]) -> Vec<AppUpdate
                 package: row.id,
                 available: row.available,
                 provider: "winget".to_owned(),
+                source: Some(row.source),
             }
         })
         .collect()
@@ -168,8 +208,11 @@ fn synthesized(row: &WingetRow) -> InstalledApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{WingetRow, match_inventory, parse_upgrade_table};
-    use crate::model::{EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions};
+    use super::{WingetRow, match_inventory, parse_upgrade_table, synthesized, upgrade_args};
+    use crate::config::{AppRule, Profile};
+    use crate::model::{
+        AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+    };
 
     const SAMPLE: &str = "\
 Name                                     Id                        Version        Available      Source
@@ -229,5 +272,54 @@ Some  Name With  Spaces                   Vendor.Package            1.0.0.0     
         assert_eq!(updates[0].app.entry_id.as_str(), "windows-registry:test");
         assert_eq!(updates[1].app.entry_id.as_str(), "winget:happ.happ");
         assert_eq!(updates[1].package, "Happ.Happ");
+        assert_eq!(updates[0].source.as_deref(), Some("winget"));
+    }
+
+    #[test]
+    fn pinned_winget_packages_are_skipped() {
+        let mut profile = Profile::default();
+        let rule = |id: &str, pin: Option<&str>| AppRule {
+            name: id.to_owned(),
+            provider: "winget".to_owned(),
+            id: id.to_owned(),
+            pin: pin.map(str::to_owned),
+            asset: None,
+            silent_args: None,
+            sha256: None,
+        };
+        profile.upsert(rule("7zip.7zip", Some("26.02")));
+        profile.upsert(rule("Happ.Happ", None));
+        profile.upsert(rule("Vendor.Package", Some("1.0")));
+        let provider = super::Winget::new(&profile);
+        let rows: Vec<WingetRow> = parse_upgrade_table(SAMPLE)
+            .into_iter()
+            .filter(|row| provider.allows(&row.id))
+            .collect();
+        let updates = match_inventory(rows, &[]);
+        assert_eq!(
+            updates
+                .iter()
+                .map(|update| update.package.as_str())
+                .collect::<Vec<_>>(),
+            ["Happ.Happ"]
+        );
+    }
+
+    #[test]
+    fn passes_the_source_when_upgrading() {
+        let update = AppUpdate {
+            app: synthesized(&row("Store App", "9NBLGGH4NNS1", None, "2.0")),
+            package: "9NBLGGH4NNS1".to_owned(),
+            available: "2.0".to_owned(),
+            provider: "winget".to_owned(),
+            source: Some("msstore".to_owned()),
+        };
+        let args = upgrade_args(&update);
+        assert!(args.windows(2).any(|pair| pair == ["--source", "msstore"]));
+        assert!(args.contains(&"--exact"));
+
+        let mut local = update.clone();
+        local.source = None;
+        assert!(!upgrade_args(&local).contains(&"--source"));
     }
 }

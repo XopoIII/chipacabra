@@ -194,15 +194,18 @@ fn learn(
         Some(repo) => repo,
         None => auto_repo(&profile, &name)?,
     };
-    profile.upsert(AppRule {
+    let existing = profile.find(&name, "github").cloned();
+    let rule = AppRule {
         name: name.clone(),
         provider: "github".to_owned(),
         id: repo.clone(),
-        pin: None,
-        asset,
-        silent_args,
-        sha256: None,
-    });
+        pin: existing.as_ref().and_then(|rule| rule.pin.clone()),
+        asset: asset.or_else(|| existing.as_ref().and_then(|rule| rule.asset.clone())),
+        silent_args: silent_args
+            .or_else(|| existing.as_ref().and_then(|rule| rule.silent_args.clone())),
+        sha256: existing.as_ref().and_then(|rule| rule.sha256.clone()),
+    };
+    profile.upsert(rule);
     profile.save(profile_path)?;
     println!("learned: {name} -> github {repo}");
     Ok(())

@@ -1,0 +1,58 @@
+[package]
+name = "chipacabra-gui"
+description = "Tauri desktop frontend for chipacabra"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+authors = ["xopoiii"]
+repository = "https://github.com/Xopoiii/chipacabra"
+publish = false
+
+# Separate workspace: the GUI pulls heavy platform dependencies (Tauri/WebView)
+# that the core crates and their CI do not need.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chipacabra-core = { path = "../chipacabra-core" }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "deny"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unused_qualifications = "warn"
+unreachable_pub = "warn"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -3 }
+cargo = { level = "warn", priority = -2 }
+pedantic = { level = "warn", priority = -1 }
+allow_attributes = { level = "warn", priority = 0 }
+allow_attributes_without_reason = { level = "warn", priority = 0 }
+dbg_macro = { level = "deny", priority = 0 }
+todo = { level = "deny", priority = 0 }
+unimplemented = { level = "deny", priority = 0 }
+unreachable = { level = "deny", priority = 0 }
+unwrap_used = { level = "deny", priority = 0 }
+expect_used = { level = "deny", priority = 0 }
+panic = { level = "deny", priority = 0 }
+panic_in_result_fn = { level = "deny", priority = 0 }
+missing_errors_doc = { level = "allow", priority = 1 }
+missing_panics_doc = { level = "allow", priority = 1 }
+multiple_crate_versions = { level = "allow", priority = 1 }
+must_use_candidate = { level = "allow", priority = 1 }
+needless_pass_by_value = { level = "allow", priority = 1 }
+similar_names = { level = "allow", priority = 1 }
+unnecessary_wraps = { level = "allow", priority = 1 }
+unreadable_literal = { level = "allow", priority = 1 }
+wildcard_imports = { level = "allow", priority = 1 }

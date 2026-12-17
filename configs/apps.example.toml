@@ -16,7 +16,15 @@ id = "BurntSushi/ripgrep"
 
 [[apps]]
 # Pinned on purpose: updates are skipped while `pin` is set.
+# Works for both providers: winget pins match by `id`, GitHub pins skip the rule.
 name = "Some Tool"
 provider = "github"
 id = "owner/repo"
 pin = "1.2.3"
+
+[[apps]]
+# Example winget pin: `id` is matched case-insensitively.
+name = "7-Zip"
+provider = "winget"
+id = "7zip.7zip"
+pin = "26.02"

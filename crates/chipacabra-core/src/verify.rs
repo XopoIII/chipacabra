@@ -2,13 +2,16 @@
 //!
 //! `SECURITY.md` promises that chipacabra refuses to run anything it cannot
 //! verify. On Windows that means an Authenticode signature trusted by
-//! `WinVerifyTrust`; on other platforms verification is not implemented yet and
-//! downloads are refused rather than run unchecked.
+//! `WinVerifyTrust`; on macOS a code signature accepted by Gatekeeper. On
+//! other platforms verification is not implemented yet and downloads are
+//! refused rather than run unchecked.
 
 use std::path::Path;
 
 use crate::providers::ProviderError;
 
+#[cfg(target_os = "macos")]
+mod codesign;
 #[cfg(windows)]
 mod wintrust;
 
@@ -25,7 +28,14 @@ pub fn verify_installer(path: &Path) -> Result<(), ProviderError> {
             reason,
         })
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        codesign::verify(path).map_err(|reason| ProviderError::Unverified {
+            file: path.display().to_string(),
+            reason,
+        })
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         Err(ProviderError::Unverified {
             file: path.display().to_string(),
@@ -43,7 +53,7 @@ mod tests {
     fn refuses_signed_binaries_where_verification_is_missing() {
         let path = std::path::Path::new("installer.exe");
         let result = verify_installer(path);
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "macos")) {
             // The file does not exist, so there is nothing to trust.
             assert!(result.is_err());
         } else {

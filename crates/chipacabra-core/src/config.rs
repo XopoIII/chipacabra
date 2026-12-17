@@ -103,6 +103,13 @@ impl Profile {
         })
     }
 
+    /// Finds a rule by application name and provider.
+    pub fn find(&self, name: &str, provider: &str) -> Option<&AppRule> {
+        self.apps
+            .iter()
+            .find(|rule| rule.name == name && rule.provider == provider)
+    }
+
     /// Inserts a rule, replacing an existing rule with the same name and provider.
     pub fn upsert(&mut self, rule: AppRule) {
         if let Some(existing) = self
@@ -165,6 +172,14 @@ mod tests {
         assert_eq!(loaded.apps.len(), 1);
         assert_eq!(loaded.apps[0].asset.as_deref(), Some("-setup.exe"));
         std::fs::remove_dir_all(dir).expect("temp dir cleans up");
+    }
+
+    #[test]
+    fn finds_a_rule_by_name_and_provider() {
+        let mut profile = Profile::default();
+        profile.upsert(rule("Krita"));
+        assert!(profile.find("Krita", "github").is_some());
+        assert!(profile.find("Krita", "winget").is_none());
     }
 
     #[test]

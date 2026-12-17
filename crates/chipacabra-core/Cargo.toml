@@ -13,6 +13,7 @@ categories.workspace = true
 
 [dependencies]
 pelite.workspace = true
+plist.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

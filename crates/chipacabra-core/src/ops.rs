@@ -5,6 +5,8 @@ use crate::config::Profile;
 use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::Provider;
 use crate::providers::ProviderError;
+#[cfg(target_os = "macos")]
+use crate::providers::brew::Brew;
 use crate::providers::github::Github;
 #[cfg(windows)]
 use crate::providers::winget::Winget;
@@ -25,7 +27,9 @@ pub fn check(profile: &Profile) -> CheckReport {
     let apps = scan::installed_apps();
     let mut report = CheckReport::default();
     #[cfg(windows)]
-    collect(&Winget, &apps, &mut report);
+    collect(&Winget::new(profile), &apps, &mut report);
+    #[cfg(target_os = "macos")]
+    collect(&Brew, &apps, &mut report);
     if profile.apps.iter().any(|rule| rule.provider == "github") {
         collect(&github_provider(profile), &apps, &mut report);
     }
@@ -39,12 +43,11 @@ pub fn check(profile: &Profile) -> CheckReport {
     report
 }
 
-/// Runs one provider check, recording either its updates or its error.
+/// Runs one provider check, recording both its updates and its partial errors.
 fn collect<P: Provider + ?Sized>(provider: &P, apps: &[InstalledApp], report: &mut CheckReport) {
-    match provider.check(apps) {
-        Ok(updates) => report.updates.extend(updates),
-        Err(error) => report.errors.push(error),
-    }
+    let found = provider.check(apps);
+    report.updates.extend(found.updates);
+    report.errors.extend(found.errors);
 }
 
 /// Installs one update through the provider that offers it.
@@ -55,7 +58,9 @@ fn collect<P: Provider + ?Sized>(provider: &P, apps: &[InstalledApp], report: &m
 pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderError> {
     match update.provider.as_str() {
         #[cfg(windows)]
-        "winget" => Winget.update(update),
+        "winget" => Winget::default().update(update),
+        #[cfg(target_os = "macos")]
+        "brew" => Brew.update(update),
         "github" => github_provider(profile).update(update),
         other => Err(ProviderError::Unavailable(format!(
             "unknown provider {other}"
@@ -75,4 +80,52 @@ pub fn github_provider(profile: &Profile) -> Github {
         .ok()
         .or_else(|| std::env::var("GH_TOKEN").ok());
     Github::new(rules, cache::cache_dir(), token)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CheckReport;
+    use super::collect;
+    use crate::model::{
+        AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+    };
+    use crate::providers::{Provider, ProviderCheck, ProviderError};
+
+    struct Partial;
+
+    impl Provider for Partial {
+        fn id(&self) -> &'static str {
+            "partial"
+        }
+
+        fn check(&self, _apps: &[InstalledApp]) -> ProviderCheck {
+            ProviderCheck {
+                updates: vec![AppUpdate {
+                    app: InstalledApp {
+                        entry_id: EntryId::new("test"),
+                        name: "Test".to_owned(),
+                        publisher: None,
+                        version: None,
+                        reported_versions: ReportedVersions::default(),
+                        source: InstallSource::PackageManager,
+                        install: InstallInfo::default(),
+                        uninstall: None,
+                    },
+                    package: "test".to_owned(),
+                    available: "2.0".to_owned(),
+                    provider: "partial".to_owned(),
+                    source: None,
+                }],
+                errors: vec![ProviderError::Unavailable("one rule failed".to_owned())],
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_updates_when_a_provider_reports_partial_errors() {
+        let mut report = CheckReport::default();
+        collect(&Partial, &[], &mut report);
+        assert_eq!(report.updates.len(), 1);
+        assert_eq!(report.errors.len(), 1);
+    }
 }

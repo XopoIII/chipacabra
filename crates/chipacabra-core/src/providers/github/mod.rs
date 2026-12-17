@@ -16,8 +16,8 @@ use sha2::{Digest as _, Sha256};
 use crate::config::AppRule;
 use crate::matching::{self, RepoMatch};
 use crate::model::{AppUpdate, InstalledApp};
-use crate::providers::process::run;
-use crate::providers::{Provider, ProviderError};
+use crate::providers::process::{run, split_args};
+use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
 use client::{Asset, GithubClient, Release};
@@ -60,12 +60,12 @@ impl Provider for Github {
         "github"
     }
 
-    fn check(&self, apps: &[InstalledApp]) -> Result<Vec<AppUpdate>, ProviderError> {
+    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
         let inventory: BTreeMap<String, &InstalledApp> = apps
             .iter()
             .map(|app| (normalize::name(&app.name), app))
             .collect();
-        let mut updates = Vec::new();
+        let mut found = ProviderCheck::default();
         for rule in &self.rules {
             if rule.pin.is_some() {
                 continue;
@@ -73,22 +73,29 @@ impl Provider for Github {
             let Some(app) = inventory.get(&normalize::name(&rule.name)) else {
                 continue;
             };
-            let release = self.client.latest_release(&rule.id)?;
+            let release = match self.client.latest_release(&rule.id) {
+                Ok(release) => release,
+                Err(error) => {
+                    found.errors.push(error);
+                    continue;
+                }
+            };
             let available = AppVersion::parse(&release.tag_name);
             let newer = app
                 .version
                 .as_ref()
                 .is_none_or(|installed| installed < &available);
             if newer {
-                updates.push(AppUpdate {
+                found.updates.push(AppUpdate {
                     app: (*app).clone(),
                     package: rule.id.clone(),
                     available: release.tag_name,
                     provider: "github".to_owned(),
+                    source: None,
                 });
             }
         }
-        Ok(updates)
+        found
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
@@ -106,14 +113,9 @@ impl Provider for Github {
 
         let bytes = self.client.download(asset)?;
         verify_sha256(&bytes, rule.sha256.as_deref().or(asset.digest.as_deref()))?;
-        let installer = write_installer(&asset.name, &bytes)?;
-        if let Err(error) = crate::verify::verify_installer(&installer) {
-            let _ = std::fs::remove_file(&installer);
-            return Err(error);
-        }
-        let result = run_installer(&installer, rule.silent_args.as_deref());
-        let _ = std::fs::remove_file(&installer);
-        result
+        let installer = TempInstaller::create(&asset.name, &bytes)?;
+        crate::verify::verify_installer(installer.path())?;
+        run_installer(installer.path(), rule.silent_args.as_deref())
     }
 }
 
@@ -183,18 +185,43 @@ fn verify_sha256(bytes: &[u8], expected: Option<&str>) -> Result<(), ProviderErr
     }
 }
 
-/// Writes the installer into a temporary directory.
-fn write_installer(name: &str, bytes: &[u8]) -> Result<PathBuf, ProviderError> {
-    let dir = std::env::temp_dir().join("chipacabra");
-    std::fs::create_dir_all(&dir)
-        .map_err(|error| ProviderError::Unavailable(format!("cannot create temp dir: {error}")))?;
-    let file_name = Path::new(name)
-        .file_name()
-        .map_or_else(|| "installer.exe".into(), std::ffi::OsStr::to_os_string);
-    let path = dir.join(file_name);
-    std::fs::write(&path, bytes)
-        .map_err(|error| ProviderError::Unavailable(format!("cannot write installer: {error}")))?;
-    Ok(path)
+/// A downloaded installer in its own temporary directory, removed on drop.
+struct TempInstaller {
+    dir: PathBuf,
+    path: PathBuf,
+}
+
+impl TempInstaller {
+    /// Creates a unique temporary directory and writes the installer into it.
+    fn create(name: &str, bytes: &[u8]) -> Result<Self, ProviderError> {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let dir = std::env::temp_dir().join(format!("chipacabra-{}-{stamp}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|error| {
+            ProviderError::Unavailable(format!("cannot create temp dir: {error}"))
+        })?;
+        let file_name = Path::new(name)
+            .file_name()
+            .map_or_else(|| "installer.exe".into(), std::ffi::OsStr::to_os_string);
+        let path = dir.join(file_name);
+        std::fs::write(&path, bytes).map_err(|error| {
+            let _ = std::fs::remove_dir_all(&dir);
+            ProviderError::Unavailable(format!("cannot write installer: {error}"))
+        })?;
+        Ok(Self { dir, path })
+    }
+
+    /// Path of the written installer.
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TempInstaller {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
 }
 
 /// Runs the downloaded installer, silently.
@@ -209,7 +236,7 @@ fn run_installer(path: &Path, silent_args: Option<&str>) -> Result<(), ProviderE
     } else {
         let mut command = Command::new(path);
         if let Some(args) = silent_args {
-            command.args(args.split_whitespace());
+            command.args(split_args(args));
         }
         command
     };

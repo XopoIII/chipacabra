@@ -18,6 +18,7 @@ chipacabra-core = { path = "crates/chipacabra-core", version = "0.1.0" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 pelite = "0.10"
+plist = "1"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

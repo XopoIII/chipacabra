@@ -1,7 +1,6 @@
 //! Discovery of installed applications.
 
 pub mod dedupe;
-#[cfg(target_os = "macos")]
 pub mod macos;
 pub mod normalize;
 #[cfg(windows)]

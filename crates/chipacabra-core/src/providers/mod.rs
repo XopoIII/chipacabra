@@ -1,7 +1,8 @@
 //! Sources of updates.
 
+pub mod brew;
 pub mod github;
-mod process;
+pub(crate) mod process;
 #[cfg(windows)]
 pub mod winget;
 
@@ -14,9 +15,9 @@ pub trait Provider {
 
     /// Finds updates for the given applications.
     ///
-    /// # Errors
-    /// Returns [`ProviderError`] when the backend cannot be queried.
-    fn check(&self, apps: &[InstalledApp]) -> Result<Vec<AppUpdate>, ProviderError>;
+    /// Partial failures are reported in [`ProviderCheck::errors`]; only a
+    /// complete inability to check produces no updates and one error.
+    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck;
 
     /// Installs one update.
     ///
@@ -25,6 +26,28 @@ pub trait Provider {
     /// the installation command fails.
     fn update(&self, _update: &AppUpdate) -> Result<(), ProviderError> {
         Err(ProviderError::Unsupported)
+    }
+}
+
+/// Result of one provider check: what it found and what failed on the way.
+///
+/// A provider that can continue after a partial failure reports the failed
+/// items in `errors` instead of discarding the updates it did find.
+#[derive(Debug, Default)]
+pub struct ProviderCheck {
+    /// Updates found by the provider.
+    pub updates: Vec<AppUpdate>,
+    /// Failures that did not stop the rest of the check.
+    pub errors: Vec<ProviderError>,
+}
+
+impl ProviderCheck {
+    /// A failed check with no updates.
+    pub fn failed(error: ProviderError) -> Self {
+        Self {
+            updates: Vec::new(),
+            errors: vec![error],
+        }
     }
 }
 
