@@ -16,6 +16,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICO
 
 use crate::model::InstalledApp;
 
+/// Width, height and RGBA pixels of an extracted icon.
+type RgbaIcon = (u32, u32, Vec<u8>);
+
 /// Returns a cached 64x64 PNG for an installed executable's icon.
 pub(super) fn icon_png(app: &InstalledApp) -> Option<Vec<u8>> {
     let source = app
@@ -41,14 +44,14 @@ pub(super) fn icon_png(app: &InstalledApp) -> Option<Vec<u8>> {
 }
 
 /// Extracts the large shell icon of a file and converts it to RGBA pixels.
-fn extract_icon(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
+fn extract_icon(path: &Path) -> Option<RgbaIcon> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let mut info: SHFILEINFOW = unsafe { std::mem::zeroed() };
     let result = unsafe {
         SHGetFileInfoW(
             wide.as_ptr(),
             0,
-            &mut info,
+            std::ptr::from_mut(&mut info),
             size_of::<SHFILEINFOW>() as u32,
             SHGFI_ICON | SHGFI_LARGEICON,
         )
@@ -64,9 +67,9 @@ fn extract_icon(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 /// Converts an `HICON` to a top-down RGBA buffer.
-unsafe fn icon_rgba(icon: HICON) -> Option<(u32, u32, Vec<u8>)> {
+unsafe fn icon_rgba(icon: HICON) -> Option<RgbaIcon> {
     let mut icon_info: ICONINFO = unsafe { std::mem::zeroed() };
-    if unsafe { GetIconInfo(icon, &mut icon_info) } == 0 {
+    if unsafe { GetIconInfo(icon, std::ptr::from_mut(&mut icon_info)) } == 0 {
         return None;
     }
     let result = unsafe { bitmap_rgba(icon_info.hbmColor) };
@@ -84,9 +87,7 @@ unsafe fn icon_rgba(icon: HICON) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 /// Reads a 32-bit color bitmap into RGBA.
-unsafe fn bitmap_rgba(
-    bitmap: windows_sys::Win32::Graphics::Gdi::HBITMAP,
-) -> Option<(u32, u32, Vec<u8>)> {
+unsafe fn bitmap_rgba(bitmap: windows_sys::Win32::Graphics::Gdi::HBITMAP) -> Option<RgbaIcon> {
     if bitmap.is_null() {
         return None;
     }
@@ -139,7 +140,7 @@ unsafe fn bitmap_rgba(
             0,
             height,
             pixels.as_mut_ptr().cast::<c_void>(),
-            &mut info,
+            std::ptr::from_mut(&mut info),
             DIB_RGB_COLORS,
         )
     };
@@ -153,8 +154,8 @@ unsafe fn bitmap_rgba(
     if lines == 0 {
         return None;
     }
-    let has_alpha = pixels.chunks_exact(4).any(|pixel| pixel[3] != 0);
-    for pixel in pixels.chunks_exact_mut(4) {
+    let has_alpha = pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0);
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let (blue, green, red, alpha) = (pixel[0], pixel[1], pixel[2], pixel[3]);
         pixel[0] = red;
         pixel[1] = green;

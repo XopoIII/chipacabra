@@ -136,6 +136,13 @@ struct Environment {
 impl Environment {
     /// Paths of the current machine.
     fn current() -> Self {
+        #[cfg_attr(
+            not(any(windows, target_os = "macos")),
+            expect(
+                unused_mut,
+                reason = "no install roots are populated on other platforms"
+            )
+        )]
         let mut install_roots = Vec::new();
         #[cfg_attr(
             not(windows),
