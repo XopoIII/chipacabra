@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::cache::{self, HttpCacheEntry};
+use crate::matching::RepoCandidate;
 use crate::providers::ProviderError;
 
 /// Timeout for one API call.
@@ -64,6 +65,40 @@ impl GithubClient {
         serde_json::from_str(&body).map_err(|error| {
             ProviderError::Unavailable(format!("github {package}: invalid response: {error}"))
         })
+    }
+
+    /// Searches repositories by text, most starred first.
+    pub fn search_repositories(&self, query: &str) -> Result<Vec<RepoCandidate>, ProviderError> {
+        #[derive(Deserialize)]
+        struct SearchResponse {
+            #[serde(default)]
+            items: Vec<RepoCandidate>,
+        }
+
+        let mut request = self
+            .agent
+            .get("https://api.github.com/search/repositories")
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/vnd.github+json")
+            .query("q", query)
+            .query("sort", "stars")
+            .query("order", "desc")
+            .query("per_page", "10");
+        if let Some(token) = &self.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        let mut response = request.call().map_err(|error| {
+            ProviderError::Unavailable(format!("github search {query:?}: {error}"))
+        })?;
+        let body = response.body_mut().read_to_string().map_err(|error| {
+            ProviderError::Unavailable(format!("github search {query:?}: {error}"))
+        })?;
+        let parsed: SearchResponse = serde_json::from_str(&body).map_err(|error| {
+            ProviderError::Unavailable(format!(
+                "github search {query:?}: invalid response: {error}"
+            ))
+        })?;
+        Ok(parsed.items)
     }
 
     /// Downloads an asset into memory.

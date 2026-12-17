@@ -115,6 +115,8 @@ pub enum InstallSource {
     LocalAppData,
     /// An application bundle in `/Applications`.
     MacApplication,
+    /// A package registered in the Windows AppX/MSIX package repository.
+    AppxPackage,
     /// A package manager database.
     PackageManager,
 }

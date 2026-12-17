@@ -1,0 +1,78 @@
+//! Update operations shared by the CLI and the TUI.
+
+use crate::cache;
+use crate::config::Profile;
+use crate::model::{AppUpdate, InstalledApp};
+use crate::providers::Provider;
+use crate::providers::ProviderError;
+use crate::providers::github::Github;
+#[cfg(windows)]
+use crate::providers::winget::Winget;
+use crate::scan;
+use crate::scan::normalize;
+
+/// Outcome of checking every configured provider.
+#[derive(Debug, Default)]
+pub struct CheckReport {
+    /// Updates offered, sorted deterministically by name and package.
+    pub updates: Vec<AppUpdate>,
+    /// Providers that failed while checking.
+    pub errors: Vec<ProviderError>,
+}
+
+/// Checks every configured provider against the scanned inventory.
+pub fn check(profile: &Profile) -> CheckReport {
+    let apps = scan::installed_apps();
+    let mut report = CheckReport::default();
+    #[cfg(windows)]
+    collect(&Winget, &apps, &mut report);
+    if profile.apps.iter().any(|rule| rule.provider == "github") {
+        collect(&github_provider(profile), &apps, &mut report);
+    }
+    report.updates.sort_by(|left, right| {
+        normalize::name(&left.app.name)
+            .cmp(&normalize::name(&right.app.name))
+            .then_with(|| left.package.cmp(&right.package))
+            .then_with(|| left.provider.cmp(&right.provider))
+            .then_with(|| left.app.entry_id.cmp(&right.app.entry_id))
+    });
+    report
+}
+
+/// Runs one provider check, recording either its updates or its error.
+fn collect<P: Provider + ?Sized>(provider: &P, apps: &[InstalledApp], report: &mut CheckReport) {
+    match provider.check(apps) {
+        Ok(updates) => report.updates.extend(updates),
+        Err(error) => report.errors.push(error),
+    }
+}
+
+/// Installs one update through the provider that offers it.
+///
+/// # Errors
+/// Returns [`ProviderError`] when no provider knows the update or the
+/// installation command fails.
+pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderError> {
+    match update.provider.as_str() {
+        #[cfg(windows)]
+        "winget" => Winget.update(update),
+        "github" => github_provider(profile).update(update),
+        other => Err(ProviderError::Unavailable(format!(
+            "unknown provider {other}"
+        ))),
+    }
+}
+
+/// Builds the GitHub provider from the profile's rules and environment token.
+pub fn github_provider(profile: &Profile) -> Github {
+    let rules = profile
+        .apps
+        .iter()
+        .filter(|rule| rule.provider == "github")
+        .cloned()
+        .collect();
+    let token = std::env::var("GITHUB_TOKEN")
+        .ok()
+        .or_else(|| std::env::var("GH_TOKEN").ok());
+    Github::new(rules, cache::cache_dir(), token)
+}

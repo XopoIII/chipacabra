@@ -55,6 +55,14 @@ pub enum ProviderError {
         /// Hash the file actually has.
         actual: String,
     },
+    /// An installer could not be verified before execution.
+    #[error("refusing to run unverified installer {file}: {reason}")]
+    Unverified {
+        /// Installer that failed verification.
+        file: String,
+        /// Why it was not trusted.
+        reason: String,
+    },
     /// The provider does not know how to install updates.
     #[error("the provider cannot install updates")]
     Unsupported,

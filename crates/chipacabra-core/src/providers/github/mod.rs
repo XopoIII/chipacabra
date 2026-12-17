@@ -14,6 +14,7 @@ use std::time::Duration;
 use sha2::{Digest as _, Sha256};
 
 use crate::config::AppRule;
+use crate::matching::{self, RepoMatch};
 use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::process::run;
 use crate::providers::{Provider, ProviderError};
@@ -41,6 +42,16 @@ impl Github {
                 .filter(|rule| rule.provider == "github")
                 .collect(),
         }
+    }
+
+    /// Searches GitHub for repositories that could host the app's releases.
+    ///
+    /// # Errors
+    /// Returns [`ProviderError`] when the GitHub search request fails.
+    pub fn suggest(&self, app: &InstalledApp) -> Result<Vec<RepoMatch>, ProviderError> {
+        let query = matching::search_query(app);
+        let candidates = self.client.search_repositories(&query)?;
+        Ok(matching::rank(app, &candidates))
     }
 }
 
@@ -96,6 +107,10 @@ impl Provider for Github {
         let bytes = self.client.download(asset)?;
         verify_sha256(&bytes, rule.sha256.as_deref().or(asset.digest.as_deref()))?;
         let installer = write_installer(&asset.name, &bytes)?;
+        if let Err(error) = crate::verify::verify_installer(&installer) {
+            let _ = std::fs::remove_file(&installer);
+            return Err(error);
+        }
         let result = run_installer(&installer, rule.silent_args.as_deref());
         let _ = std::fs::remove_file(&installer);
         result

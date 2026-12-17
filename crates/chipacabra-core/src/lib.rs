@@ -6,7 +6,11 @@
 
 pub mod cache;
 pub mod config;
+pub mod matching;
 pub mod model;
+pub mod oplog;
+pub mod ops;
 pub mod providers;
 pub mod scan;
+pub mod verify;
 pub mod version;

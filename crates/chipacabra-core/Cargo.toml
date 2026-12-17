@@ -22,6 +22,7 @@ ureq.workspace = true
 wait-timeout.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+roxmltree.workspace = true
 windows-registry.workspace = true
 windows-sys.workspace = true
 

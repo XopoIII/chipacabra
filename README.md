@@ -1,6 +1,8 @@
 # chipacabra
 
-A personal-first software updater for Windows and macOS. [Русский](README.ru.md)
+[English](README.md) | [Русский](README.ru.md)
+
+A personal-first software updater for Windows and macOS.
 
 > [!NOTE]
 > This is a personal project by [@Xopoiii](https://github.com/Xopoiii), built for my own
@@ -9,18 +11,24 @@ A personal-first software updater for Windows and macOS. [Русский](README
 
 ## What it does
 
-- Scans what is actually installed: the Windows uninstall registry and the common
-  install directories, including software installed by hand outside package managers.
+- Scans what is actually installed: the Windows uninstall registry, the common
+  install directories and AppX/MSIX packages, including software installed by hand
+  outside package managers.
 - Checks the providers you already use: `winget` today, `brew` later, plus GitHub
   Releases for everything else.
-- Shows one update list and applies the updates you select.
+- Shows one update list and applies the updates you select, from the CLI or the
+  interactive TUI.
+- Verifies downloaded installers (SHA-256 and Authenticode on Windows) and refuses
+  to run anything it cannot verify.
 
 ## Usage
 
 ```sh
 cargo run -- scan                     # list installed applications
 cargo run -- check                    # updates from every configured provider
+cargo run -- tui                      # pick and install updates interactively
 cargo run -- upgrade --id 7zip.7zip    # install one update
+cargo run -- learn "Krita"            # search GitHub for the app's repository
 cargo run -- learn "Krita" KDE/krita --asset=-setup.exe
 ```
 
@@ -37,8 +45,8 @@ cargo build
 
 ## Status
 
-Early. The Windows scanner, the `winget` provider and the GitHub Releases provider
-work; the TUI and the macOS side come next.
+Early. The Windows scanner, the `winget` provider, the GitHub Releases provider and
+the TUI work; the macOS side comes next.
 
 ## Layout
 

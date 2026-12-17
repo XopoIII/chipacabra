@@ -1,11 +1,18 @@
 //! `chipacabra` command line interface.
 
+mod tui;
+
 use std::path::Path;
 
 use anyhow::{Result, bail};
 use chipacabra_core::config::{AppRule, Profile};
-use chipacabra_core::model::AppUpdate;
+use chipacabra_core::model::{
+    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+};
+use chipacabra_core::oplog::OperationLog;
+use chipacabra_core::scan::normalize;
 use chipacabra_core::version::AppVersion;
+use chipacabra_core::{matching, ops};
 use clap::{CommandFactory, Parser, Subcommand};
 
 /// Personal-first software updater.
@@ -40,12 +47,14 @@ enum Command {
         #[arg(long)]
         all: bool,
     },
+    /// Opens the interactive terminal UI.
+    Tui,
     /// Remembers how to update one application.
     Learn {
         /// Installed application name, as printed by `scan`.
         name: String,
-        /// GitHub repository, owner/name.
-        repo: String,
+        /// GitHub repository, owner/name. Omitted, the repository is searched for.
+        repo: Option<String>,
         /// Substring of the release asset to install, for example `-setup.exe`.
         #[arg(long)]
         asset: Option<String>,
@@ -62,6 +71,7 @@ fn main() -> Result<()> {
         Some(Command::Scan { json }) => scan(json)?,
         Some(Command::Check) => check(&cli.profile)?,
         Some(Command::Upgrade { id, all }) => upgrade(&cli.profile, id.as_deref(), all)?,
+        Some(Command::Tui) => tui::run(Profile::load_or_default(&cli.profile)?)?,
         Some(Command::Learn {
             name,
             repo,
@@ -90,11 +100,11 @@ fn scan(json: bool) -> Result<()> {
 /// Checks every configured provider against the scanned inventory.
 fn check(profile_path: &Path) -> Result<()> {
     let profile = Profile::load_or_default(profile_path)?;
-    let updates = updates(&profile)?;
-    if updates.is_empty() {
+    let report = ops::check(&profile);
+    if report.updates.is_empty() {
         println!("everything is up to date");
     }
-    for update in &updates {
+    for update in &report.updates {
         let installed = update
             .app
             .version
@@ -105,7 +115,14 @@ fn check(profile_path: &Path) -> Result<()> {
             update.app.name, update.available, update.package, update.provider
         );
     }
-    Ok(())
+    for error in &report.errors {
+        eprintln!("error: {error}");
+    }
+    if report.errors.is_empty() {
+        Ok(())
+    } else {
+        bail!("{} provider(s) failed", report.errors.len())
+    }
 }
 
 /// Installs selected updates.
@@ -114,32 +131,52 @@ fn upgrade(profile_path: &Path, id: Option<&str>, all: bool) -> Result<()> {
         bail!("pass --id <package> or --all");
     }
     let profile = Profile::load_or_default(profile_path)?;
-    let updates = updates(&profile)?;
-    let selected: Vec<&AppUpdate> = updates
+    let report = ops::check(&profile);
+    for error in &report.errors {
+        eprintln!("error: {error}");
+    }
+    let selected: Vec<&AppUpdate> = report
+        .updates
         .iter()
         .filter(|update| all || id == Some(update.package.as_str()))
         .collect();
     if selected.is_empty() {
-        println!("nothing to upgrade");
-        return Ok(());
+        if report.errors.is_empty() {
+            println!("nothing to upgrade");
+            return Ok(());
+        }
+        bail!("cannot check every provider");
     }
-    for update in selected {
+
+    let mut log = OperationLog::create().ok();
+    let mut failures = 0usize;
+    for update in &selected {
+        let label = format!("{} ({})", update.app.name, update.package);
         println!("upgrading {} ({})", update.app.name, update.package);
-        install(&profile, update)?;
-        println!("done: {}", update.package);
+        if let Some(log) = &mut log {
+            log.record(&format!("installing {label}"));
+        }
+        match ops::install(&profile, update) {
+            Ok(()) => {
+                println!("done: {}", update.package);
+                if let Some(log) = &mut log {
+                    log.record(&format!("ok {label}"));
+                }
+            }
+            Err(error) => {
+                failures += 1;
+                eprintln!("failed: {label}: {error}");
+                if let Some(log) = &mut log {
+                    log.record(&format!("failed {label}: {error}"));
+                }
+            }
+        }
     }
-    Ok(())
-}
-
-/// Runs the provider that owns an update.
-fn install(profile: &Profile, update: &AppUpdate) -> Result<()> {
-    use chipacabra_core::providers::Provider as _;
-
-    match update.provider.as_str() {
-        #[cfg(windows)]
-        "winget" => chipacabra_core::providers::winget::Winget.update(update)?,
-        "github" => github_provider(profile).update(update)?,
-        other => bail!("unknown provider {other}"),
+    if let Some(log) = &log {
+        println!("log: {}", log.path().display());
+    }
+    if failures > 0 {
+        bail!("{failures} upgrade(s) failed");
     }
     Ok(())
 }
@@ -148,11 +185,15 @@ fn install(profile: &Profile, update: &AppUpdate) -> Result<()> {
 fn learn(
     profile_path: &Path,
     name: String,
-    repo: String,
+    repo: Option<String>,
     asset: Option<String>,
     silent_args: Option<String>,
 ) -> Result<()> {
     let mut profile = Profile::load_or_default(profile_path)?;
+    let repo = match repo {
+        Some(repo) => repo,
+        None => auto_repo(&profile, &name)?,
+    };
     profile.upsert(AppRule {
         name: name.clone(),
         provider: "github".to_owned(),
@@ -167,42 +208,46 @@ fn learn(
     Ok(())
 }
 
-/// Updates from every configured provider.
-fn updates(profile: &Profile) -> Result<Vec<AppUpdate>> {
-    use chipacabra_core::providers::Provider as _;
-
+/// Searches GitHub for the repository of an application and picks a confident match.
+fn auto_repo(profile: &Profile, name: &str) -> Result<String> {
     let apps = chipacabra_core::scan::installed_apps();
-    let mut updates = Vec::new();
-    #[cfg(windows)]
-    {
-        let winget = chipacabra_core::providers::winget::Winget;
-        updates.extend(winget.check(&apps)?);
-    }
-    if has_github_rules(profile) {
-        updates.extend(github_provider(profile).check(&apps)?);
-    }
-    Ok(updates)
-}
-
-/// Whether the profile has any GitHub rule.
-fn has_github_rules(profile: &Profile) -> bool {
-    profile.apps.iter().any(|rule| rule.provider == "github")
-}
-
-/// The GitHub provider configured from the profile.
-fn github_provider(profile: &Profile) -> chipacabra_core::providers::github::Github {
-    let rules = profile
-        .apps
+    let normalized = normalize::name(name);
+    let app = apps
         .iter()
-        .filter(|rule| rule.provider == "github")
+        .find(|app| normalize::name(&app.name) == normalized)
         .cloned()
-        .collect();
-    let token = std::env::var("GITHUB_TOKEN")
-        .ok()
-        .or_else(|| std::env::var("GH_TOKEN").ok());
-    chipacabra_core::providers::github::Github::new(
-        rules,
-        chipacabra_core::cache::cache_dir(),
-        token,
-    )
+        .unwrap_or_else(|| synthetic_app(name));
+    let matches = ops::github_provider(profile).suggest(&app)?;
+    if let Some(best) = matching::pick(&matches) {
+        println!(
+            "matched {} -> {} (score {})",
+            app.name, best.candidate.full_name, best.score
+        );
+        return Ok(best.candidate.full_name.clone());
+    }
+    if matches.is_empty() {
+        bail!("no GitHub repository looks like \"{name}\"; pass owner/repo explicitly");
+    }
+    println!("ambiguous match for \"{name}\"; pass owner/repo explicitly:");
+    for matched in matches.iter().take(5) {
+        println!("  {:>3}  {}", matched.score, matched.candidate.full_name);
+        if let Some(description) = &matched.candidate.description {
+            println!("       {description}");
+        }
+    }
+    bail!("cannot pick a repository for \"{name}\" automatically")
+}
+
+/// An entry standing in for an application that is not installed here.
+fn synthetic_app(name: &str) -> InstalledApp {
+    InstalledApp {
+        entry_id: EntryId::new("learn"),
+        name: name.to_owned(),
+        publisher: None,
+        version: None,
+        reported_versions: ReportedVersions::default(),
+        source: InstallSource::PackageManager,
+        install: InstallInfo::default(),
+        uninstall: None,
+    }
 }

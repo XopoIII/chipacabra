@@ -1,5 +1,6 @@
 //! Windows discovery: the uninstall registry and executable metadata.
 
+mod appx;
 mod dirs;
 mod exe;
 mod registry;
@@ -27,5 +28,6 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     let known_names: BTreeSet<String> = apps.iter().map(|app| normalize::name(&app.name)).collect();
 
     apps.extend(dirs::installed_apps(&known_paths, &known_names));
+    apps.extend(appx::installed_apps());
     apps
 }
