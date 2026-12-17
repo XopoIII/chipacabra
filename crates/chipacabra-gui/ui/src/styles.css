@@ -742,8 +742,8 @@ button:disabled {
 
 .activity-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 6px;
+  grid-template-columns: 1fr;
+  gap: 2px;
 }
 
 .activity-item {
@@ -796,6 +796,13 @@ button:disabled {
 
 .activity-detail.failed {
   color: var(--danger);
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* Notices */

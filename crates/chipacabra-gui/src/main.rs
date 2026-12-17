@@ -238,11 +238,8 @@ async fn install_updates(
     })
     .await
     .map_err(|error| format!("install task failed: {error}"))??;
-    state
-        .updates
-        .lock()
-        .map_err(|_| "update cache is poisoned".to_owned())?
-        .clear();
+    // Keep the cached updates: failed items stay retryable without a full
+    // re-check, and successful rows are removed from the webview list locally.
     Ok(summary)
 }
 

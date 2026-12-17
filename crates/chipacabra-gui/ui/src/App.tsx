@@ -336,7 +336,10 @@ function App() {
       } catch (error) {
         setInstallError(String(error));
       }
-      setSelected(new Set<string>());
+      setSelected(
+        (previous) =>
+          new Set([...previous].filter((selectedKey) => !installSucceeded.has(selectedKey))),
+      );
       setPhase("ready");
       if (installSucceeded.size > 0) {
         removeUpdates((update) => installSucceeded.has(keyOf(update)));

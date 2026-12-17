@@ -180,7 +180,17 @@ impl Provider for AppStore {
             )));
         };
         let mas = ensure_mas()?;
-        let script = format!("{} update {id}", shell_quote(&mas));
+        let (uid, gid, user, home) = current_user()?;
+        let script = format!(
+            "SUDO_UID={} SUDO_GID={} SUDO_USER={} USER={} LOGNAME={} HOME={} {} update {id}",
+            shell_quote(&uid),
+            shell_quote(&gid),
+            shell_quote(&user),
+            shell_quote(&user),
+            shell_quote(&user),
+            shell_quote(&home),
+            shell_quote(&mas)
+        );
         let escaped = script.replace('\\', "\\\\").replace('"', "\\\"");
         let apple_script = format!("do shell script \"{escaped}\" with administrator privileges");
         let output = crate::providers::process::run_command(
@@ -262,6 +272,49 @@ fn release_date(stamp: &str) -> Option<String> {
             .enumerate()
             .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
     valid.then(|| date.to_owned())
+}
+
+/// Uid, gid, user name and home directory of the logged-in user.
+type CurrentUser = (String, String, String, String);
+
+/// Reads the uid, gid, user name and home directory of the logged-in user.
+///
+/// `mas` expects `sudo`-style `SUDO_UID`/`SUDO_GID` variables when it runs as
+/// root; `do shell script ... with administrator privileges` does not set them.
+fn current_user() -> Result<CurrentUser, ProviderError> {
+    let uid = command_text("/usr/bin/id", &["-u"])?;
+    let gid = command_text("/usr/bin/id", &["-g"])?;
+    let user = std::env::var("USER")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map_or_else(|| command_text("/usr/bin/id", &["-un"]), Ok)?;
+    let home = std::env::var("HOME")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| {
+            ProviderError::Unavailable("cannot determine the current home directory".to_owned())
+        })?;
+    Ok((uid, gid, user, home))
+}
+
+/// Runs a tiny helper command and returns trimmed stdout.
+fn command_text(program: &str, args: &[&str]) -> Result<String, ProviderError> {
+    let output = crate::providers::process::run_command(program, args, Duration::from_secs(5))?;
+    if !output.status.success() {
+        return Err(ProviderError::CommandFailed {
+            program: program.to_owned(),
+            status: output.status.to_string(),
+            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        });
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if text.is_empty() {
+        Err(ProviderError::Unavailable(format!(
+            "{program}: empty output"
+        )))
+    } else {
+        Ok(text)
+    }
 }
 
 /// Finds `mas`, installing it through Homebrew when it is missing.

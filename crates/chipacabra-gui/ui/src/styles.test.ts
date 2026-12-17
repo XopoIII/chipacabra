@@ -140,7 +140,8 @@ describe("visual theme contract", () => {
     expect(css).toContain(".row-confirm");
     expect(css).toContain(".confirm-remove");
     expect(css).toContain(".activity-grid");
-    expect(css).toMatch(/\.activity-grid\s*\{[^}]*grid-template-columns:\s*1fr 1fr/s);
+    expect(css).toMatch(/\.activity-grid\s*\{[^}]*grid-template-columns:\s*1fr;/s);
+    expect(css).toMatch(/\.activity-detail\.failed\s*\{[^}]*white-space:\s*normal/s);
     expect(css).toContain(".footer");
     expect(css).toContain(".primary");
     expect(css).toContain(".notice.warning");

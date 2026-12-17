@@ -837,7 +837,9 @@ describe("App", () => {
       "Google Chrome",
     ]);
     expect(statusText(container)).toBe("2 updates available");
-    expect(primary(container).textContent).toBe("Update");
+    expect(primary(container).textContent).toBe("Update 1");
+    expect(rowByName(container, "Krita").className).toContain("selected");
+    expect(rowByName(container, "Google Chrome").className).not.toContain("selected");
     expect(must(container.querySelector<HTMLElement>(".status"), "status").title).toContain(
       "Log: C:/logs/gui.log",
     );
@@ -877,7 +879,8 @@ describe("App", () => {
     );
     expect(statusText(container)).toBe("Something went wrong");
     expect(must(container.querySelector(".status-dot"), "dot").className).toContain("bad");
-    expect(primary(container).disabled).toBe(true);
+    expect(primary(container).disabled).toBe(false);
+    expect(primary(container).textContent).toBe("Update 1");
     expect(checks).toBe(1);
 
     await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
