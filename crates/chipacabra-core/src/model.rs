@@ -1,0 +1,131 @@
+//! Domain types shared by scanners, providers and frontends.
+
+use std::fmt;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::version::AppVersion;
+
+/// Stable identity of one installed entry on this machine.
+///
+/// On Windows this is the normalized uninstall registry key path, so two
+/// entries with the same id are the same installation. Other platforms will
+/// use their own stable location (a bundle path on macOS).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct EntryId(String);
+
+impl EntryId {
+    /// Wraps an already normalized identifier.
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    /// The identifier as a string.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for EntryId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// An application discovered on the machine.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstalledApp {
+    /// Stable identity of this installation.
+    pub entry_id: EntryId,
+    /// Human readable name.
+    pub name: String,
+    /// Publisher or company, when the installer or executable reports one.
+    pub publisher: Option<String>,
+    /// Best known version: executable metadata first, installer metadata second.
+    pub version: Option<AppVersion>,
+    /// Every version string the sources reported, kept for diagnostics.
+    pub reported_versions: ReportedVersions,
+    /// How the application was discovered.
+    pub source: InstallSource,
+    /// Where it lives on disk.
+    pub install: InstallInfo,
+    /// How to remove it, when the platform knows.
+    pub uninstall: Option<UninstallInfo>,
+}
+
+/// Version strings as reported by each discovery source.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ReportedVersions {
+    /// `DisplayVersion` from the installer's uninstall database.
+    pub installer: Option<String>,
+    /// `FileVersion`/`ProductVersion` string from the executable.
+    pub executable: Option<String>,
+}
+
+/// Where an application is installed.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InstallInfo {
+    /// Install directory, when known.
+    pub location: Option<PathBuf>,
+    /// Main executable, when known.
+    pub executable: Option<PathBuf>,
+    /// Version resource of the executable, when it could be read.
+    pub exe: Option<ExeMeta>,
+}
+
+/// Metadata from an executable's `VS_VERSIONINFO` resource.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExeMeta {
+    /// `ProductName`.
+    pub product_name: Option<String>,
+    /// `CompanyName`.
+    pub company_name: Option<String>,
+    /// `FileDescription`.
+    pub file_description: Option<String>,
+    /// Numeric file version from `VS_FIXEDFILEINFO`, as `a.b.c.d`.
+    pub file_version: Option<String>,
+    /// Numeric product version from `VS_FIXEDFILEINFO`, as `a.b.c.d`.
+    pub product_version: Option<String>,
+}
+
+/// How to uninstall an application.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UninstallInfo {
+    /// Platform-specific key that owns the entry (Windows: full registry path).
+    pub key: String,
+    /// MSI product code or equivalent, when the installer exposes one.
+    pub product_code: Option<String>,
+    /// Command that removes the application.
+    pub command: String,
+    /// Command that removes it without prompting.
+    pub quiet_command: Option<String>,
+}
+
+/// How chipacabra found an installed application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum InstallSource {
+    /// A Windows uninstall registry entry.
+    WindowsRegistry,
+    /// An executable under `Program Files`.
+    ProgramFiles,
+    /// An executable under `%LocalAppData%`.
+    LocalAppData,
+    /// An application bundle in `/Applications`.
+    MacApplication,
+    /// A package manager database.
+    PackageManager,
+}
+
+/// An update offered by a provider.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppUpdate {
+    /// The installed application.
+    pub app: InstalledApp,
+    /// Version the provider offers, as published by the provider.
+    pub available: String,
+    /// Provider that knows how to install it.
+    pub provider: String,
+}

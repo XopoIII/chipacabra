@@ -1,0 +1,22 @@
+# Example chipacabra profile.
+#
+# Copy this file to apps.toml in the repository root (or keep it in your private
+# dotfiles) and edit it. apps.toml is git-ignored on purpose: it describes your
+# machines, not the project.
+
+[[apps]]
+name = "7-Zip"
+provider = "winget"
+id = "7zip.7zip"
+
+[[apps]]
+name = "ripgrep"
+provider = "github"
+id = "BurntSushi/ripgrep"
+
+[[apps]]
+# Pinned on purpose: updates are skipped while `pin` is set.
+name = "Some Tool"
+provider = "github"
+id = "owner/repo"
+pin = "1.2.3"
