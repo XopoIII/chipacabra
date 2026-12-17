@@ -122,11 +122,17 @@ fn detects_mas_receipts() {
 #[test]
 fn parses_brew_inventory() {
     let casks = parse_brew_casks(
-        r#"{"casks":[{"token":"fig","version":"2.15.0","artifacts":[{"app":["Fig.app"]}]}]}"#,
+        r#"{"casks":[{"token":"fig","version":"2.15.0","installed":"2.14.0","artifacts":[{"app":["Fig.app"]}]}]}"#,
     );
     assert_eq!(casks.casks.len(), 1);
     assert_eq!(casks.casks[0].token, "fig");
+    assert_eq!(casks.casks[0].version.as_deref(), Some("2.14.0"));
     assert_eq!(casks.casks[0].app_names, ["Fig.app"]);
+
+    let fallback = parse_brew_casks(
+        r#"{"casks":[{"token":"fig","version":"2.15.0","installed":null,"artifacts":[{"app":["Fig.app"]}]}]}"#,
+    );
+    assert_eq!(fallback.casks[0].version.as_deref(), Some("2.15.0"));
 
     let formulae =
         parse_brew_formulae(r#"{"formulae":[{"name":"git","installed":[{"version":"2.50.0"}]}]}"#);

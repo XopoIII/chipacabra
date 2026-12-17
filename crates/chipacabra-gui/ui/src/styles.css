@@ -451,7 +451,8 @@ button:disabled {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 92px 16px 92px;
+  grid-template-columns: 34px minmax(0, 1.3fr) minmax(0, 1fr) 16px minmax(0, 1fr);
+  overflow: hidden;
   align-items: center;
   column-gap: 10px;
   padding: 6px 6px 6px 8px;
@@ -547,6 +548,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  max-width: 100%;
   gap: 1px;
 }
 
@@ -564,12 +566,24 @@ button:disabled {
   font-size: 11px;
   line-height: 1.25;
   color: var(--text-tertiary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.version-current,
+.version-new {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .version-current {
   color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 .version-arrow {
@@ -580,14 +594,13 @@ button:disabled {
 .version-new {
   color: var(--accent);
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .row-action {
   width: 30px;
   height: 30px;
   flex-shrink: 0;
-  padding: 8px;
+  padding: 5px;
   border: 0;
   border-radius: 6px;
   background: transparent;

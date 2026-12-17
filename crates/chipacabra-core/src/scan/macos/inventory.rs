@@ -166,10 +166,18 @@ pub(super) fn parse_brew_casks(text: &str) -> BrewInventory {
             let Some(token) = item.get("token").and_then(serde_json::Value::as_str) else {
                 continue;
             };
+            // `version` is the latest cask version from the tap; the installed
+            // bundle's version lives in `installed` (casks like ngrok have no
+            // `.app`, so this is the only accurate installed version).
             let version = item
-                .get("version")
+                .get("installed")
                 .and_then(serde_json::Value::as_str)
-                .and_then(normalize::non_empty);
+                .and_then(normalize::non_empty)
+                .or_else(|| {
+                    item.get("version")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(normalize::non_empty)
+                });
             let app_names = cask_app_names(item);
             casks.push(BrewCask {
                 token: token.to_owned(),

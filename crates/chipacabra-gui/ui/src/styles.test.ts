@@ -128,8 +128,13 @@ describe("visual theme contract", () => {
     expect(css).toContain(".update-row.selected");
     expect(css).toContain(".tile-check");
     expect(css).toMatch(
-      /\.row-main\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*34px minmax\(0, 1fr\) 92px 16px 92px/s,
+      /\.row-main\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*34px minmax\(0, 1\.3fr\) minmax\(0, 1fr\) 16px minmax\(0, 1fr\)/s,
     );
+    expect(css).toMatch(/\.row-main\s*\{[^}]*overflow:\s*hidden/s);
+    expect(css).toMatch(
+      /\.version-current,\s*\.version-new\s*\{[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis/s,
+    );
+    expect(css).toMatch(/\.row-action\s*\{[^}]*width:\s*30px[^}]*height:\s*30px[^}]*padding:\s*5px/s);
     expect(css).toContain(".version-current-group");
     expect(css).toMatch(/\.version-current-group\s*\{[^}]*align-items:\s*flex-end/s);
     expect(css).toContain(".version-group");

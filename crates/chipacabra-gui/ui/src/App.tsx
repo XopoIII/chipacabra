@@ -114,8 +114,10 @@ const keyOf = (update: UpdateView) => `${update.provider}:${update.package}`;
 
 function displayVersion(version: string | null): string {
   if (!version) return "—";
-  const plus = version.indexOf("+");
-  return plus === -1 ? version : version.slice(0, plus);
+  // Build metadata (`+...`) and Homebrew's cask revision fields (`,rev,arch`)
+  // are not part of the human-facing version; the tooltip keeps the raw value.
+  const metadata = version.search(/[+,]/);
+  return metadata === -1 ? version : version.slice(0, metadata);
 }
 
 function initials(name: string): string {

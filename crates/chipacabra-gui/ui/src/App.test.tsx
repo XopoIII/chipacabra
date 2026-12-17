@@ -921,6 +921,28 @@ describe("App", () => {
     expect(must(container.querySelector<HTMLElement>(".status"), "status").title).toBe("3 updates available");
   });
 
+  it("hides + build metadata and brew comma revision fields from displayed versions", async () => {
+    mockCheck([
+      {
+        package: "ngrok",
+        provider: "brew",
+        name: "ngrok",
+        version: "3.39.11,dy27whJwwmb,a",
+        available: "3.39.16,6jfPuXZimW,a",
+        currentReleased: null,
+        availableReleased: null,
+      },
+    ]);
+    const { container } = mount();
+    await settle();
+
+    const row = rows(container)[0]!;
+    expect(row.querySelector(".version-current")?.textContent).toBe("3.39.11");
+    expect(row.querySelector(".version-new")?.textContent).toBe("3.39.16");
+    expect(mainButton(row).title).toContain("3.39.11,dy27whJwwmb,a");
+    expect(mainButton(row).title).toContain("3.39.16,6jfPuXZimW,a");
+  });
+
   it("hides build metadata after + in displayed versions and lays out release dates", async () => {
     mockCheck([
       {
