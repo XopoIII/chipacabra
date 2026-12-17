@@ -124,6 +124,8 @@ pub enum InstallSource {
 pub struct AppUpdate {
     /// The installed application.
     pub app: InstalledApp,
+    /// Provider-specific package identifier, for example a winget id.
+    pub package: String,
     /// Version the provider offers, as published by the provider.
     pub available: String,
     /// Provider that knows how to install it.
