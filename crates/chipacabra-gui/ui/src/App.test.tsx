@@ -408,6 +408,78 @@ describe("App", () => {
     expect(rows(container)).toHaveLength(3);
   });
 
+  it("filters updates by provider from the funnel menu left of Select all", async () => {
+    const filterUpdates: UpdateView[] = [
+      { ...UPDATES[0]!, name: "7-Zip", package: "winget.7zip" },
+      { ...UPDATES[0]!, name: "Another CLI", package: "winget.another" },
+      { ...UPDATES[2]!, name: "Google Chrome", package: "brew.google-chrome" },
+    ];
+    let checks = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        checks += 1;
+        if (checks === 1) return Promise.resolve(checkResult(filterUpdates));
+        if (checks === 2) return Promise.resolve(checkResult(filterUpdates));
+        return Promise.resolve(checkResult([UPDATES[1]!]));
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    const actions = must(container.querySelector<HTMLElement>(".section-actions"), "actions");
+    expect(actions.children[0]?.className).toContain("filter-menu");
+    expect(actions.children[1]?.className).toContain("pill");
+    const filter = must(container.querySelector<HTMLButtonElement>(".filter-button"), "filter");
+    expect(filter.getAttribute("aria-expanded")).toBe("false");
+    expect(filter.title).toBe("Filter by provider");
+
+    await click(filter);
+    expect(filter.getAttribute("aria-expanded")).toBe("true");
+    const options = Array.from(container.querySelectorAll<HTMLButtonElement>(".filter-option"));
+    expect(options.map((option) => option.textContent)).toEqual(["All", "brew1", "winget2"]);
+
+    await click(options[1]!);
+    expect(container.querySelector(".filter-popover")).toBeNull();
+    expect(container.querySelector(".filter-button")?.className).toContain("active");
+    expect(must(container.querySelector<HTMLElement>(".filter-button"), "filter").title).toBe(
+      "Filter: brew",
+    );
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "Google Chrome",
+    ]);
+    expect(container.querySelector(".section-count")?.textContent).toBe("1");
+
+    await click(must(container.querySelector<HTMLButtonElement>(".filter-button"), "filter"));
+    expect(
+      must(container.querySelector<HTMLButtonElement>(".filter-option.active"), "active option")
+        .textContent,
+    ).toBe("brew1");
+    const all = Array.from(container.querySelectorAll<HTMLButtonElement>(".filter-option")).find(
+      (option) => option.textContent === "All",
+    );
+    await click(must(all ?? null, "all option"));
+    expect(rows(container)).toHaveLength(3);
+    expect(container.querySelector(".filter-button")?.className).not.toContain("active");
+
+    await click(must(container.querySelector<HTMLButtonElement>(".filter-button"), "filter"));
+    const winget = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".filter-option"),
+    ).find((option) => option.textContent === "winget2");
+    await click(must(winget ?? null, "winget option"));
+    expect(rows(container)).toHaveLength(2);
+    await click(must(container.querySelector<HTMLButtonElement>(".pill"), "pill"));
+    expect(primary(container).textContent).toBe("Update 2");
+
+    await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
+    expect(rows(container)).toHaveLength(2);
+    await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "Krita",
+    ]);
+    expect(container.querySelector(".filter-button")?.className).not.toContain("active");
+    expect(checks).toBe(3);
+  });
+
   it("toggles rows, select all/clear and the update button", async () => {
     mockCheck();
     const { container } = mount();

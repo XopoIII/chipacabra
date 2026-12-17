@@ -172,6 +172,17 @@ function CheckIcon() {
   );
 }
 
+function FilterIcon() {
+  return (
+    <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M2.5 3.25h11a.75.75 0 0 1 .58 1.23L9.75 9.5v3.25a.75.75 0 0 1-.44.68l-2 .9a.75.75 0 0 1-1.06-.68V9.5L2.02 4.48a.75.75 0 0 1 .48-1.23Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
 function TrashIcon() {
   return (
     <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
@@ -189,6 +200,8 @@ function App() {
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
   const [query, setQuery] = createSignal("");
   const [searchOpen, setSearchOpen] = createSignal(false);
+  const [providerFilter, setProviderFilter] = createSignal<string | null>(null);
+  const [filterOpen, setFilterOpen] = createSignal(false);
   const [phase, setPhase] = createSignal<Phase>("checking");
   const [progress, setProgress] = createSignal<InstallProgress | null>(null);
   const [activity, setActivity] = createSignal<Activity[]>([]);
@@ -211,15 +224,25 @@ function App() {
     () => phase() !== "ready" || uninstalling() !== null || planLoading(),
   );
 
+  const providers = createMemo(() => {
+    const counts = new Map<string, number>();
+    for (const update of updates()) {
+      counts.set(update.provider, (counts.get(update.provider) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
+  });
+
   const filtered = createMemo(() => {
     const needle = query().trim().toLowerCase();
-    if (!needle) return updates();
-    return updates().filter((update) =>
-      [update.name, update.package, update.provider, update.available, update.version ?? ""]
+    const provider = providerFilter();
+    return updates().filter((update) => {
+      if (provider !== null && update.provider !== provider) return false;
+      if (!needle) return true;
+      return [update.name, update.package, update.provider, update.available, update.version ?? ""]
         .join(" ")
         .toLowerCase()
-        .includes(needle),
-    );
+        .includes(needle);
+    });
   });
 
   const selectedCount = createMemo(
@@ -262,6 +285,9 @@ function App() {
       const result = await invoke<CheckView>("check_updates", { profilePath: null });
       setUpdates(result.updates);
       setErrors(result.errors);
+      if (providerFilter() !== null && !result.updates.some((update) => update.provider === providerFilter())) {
+        setProviderFilter(null);
+      }
       const available = new Set(result.updates.map(keyOf));
       setSelected((previous) => new Set([...previous].filter((key) => available.has(key))));
     } catch (error) {
@@ -551,14 +577,61 @@ function App() {
         </Show>
 
         <Show when={phase() !== "checking"}>
-          <Show when={filtered().length > 0}>
+          <Show when={updates().length > 0}>
             <div class="section-head">
               <span class="section-title">Updates</span>
               <span class="section-count">{filtered().length}</span>
-              <button class="pill" type="button" disabled={busy()} onClick={toggleAllVisible}>
-                {allVisibleSelected() ? "Clear" : "Select all"}
-              </button>
+              <div class="section-actions">
+                <div class="filter-menu">
+                  <button
+                    class={`filter-button${providerFilter() ? " active" : ""}`}
+                    type="button"
+                    aria-label="Filter by provider"
+                    title={providerFilter() ? `Filter: ${providerFilter()}` : "Filter by provider"}
+                    aria-expanded={filterOpen() ? "true" : "false"}
+                    disabled={busy()}
+                    onClick={() => {
+                      setFilterOpen((open) => !open);
+                    }}
+                  >
+                    <FilterIcon />
+                  </button>
+                  <Show when={filterOpen()}>
+                    <div class="filter-popover" role="menu">
+                      <button
+                        class={`filter-option${providerFilter() === null ? " active" : ""}`}
+                        type="button"
+                        onClick={() => {
+                          setProviderFilter(null);
+                          setFilterOpen(false);
+                        }}
+                      >
+                        All
+                      </button>
+                      <For each={providers()}>
+                        {([provider, count]) => (
+                          <button
+                            class={`filter-option${providerFilter() === provider ? " active" : ""}`}
+                            type="button"
+                            onClick={() => {
+                              setProviderFilter(provider);
+                              setFilterOpen(false);
+                            }}
+                          >
+                            <span>{provider}</span>
+                            <span class="filter-count">{count}</span>
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
+                <button class="pill" type="button" disabled={busy()} onClick={toggleAllVisible}>
+                  {allVisibleSelected() ? "Clear" : "Select all"}
+                </button>
+              </div>
             </div>
+            <Show when={filtered().length > 0}>
             <div class="update-list">
               <For each={filtered()}>
                 {(update) => {
@@ -623,6 +696,7 @@ function App() {
                 }}
               </For>
             </div>
+            </Show>
           </Show>
 
           <Show when={phase() === "ready" && updates().length === 0 && !checkError()}>

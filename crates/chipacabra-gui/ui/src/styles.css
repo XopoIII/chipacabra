@@ -291,6 +291,105 @@ button:disabled {
   padding-top: 1px;
 }
 
+.section-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+
+.section-actions .pill {
+  margin-left: 0;
+}
+
+.filter-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.filter-button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
+}
+
+.filter-button .icon-svg {
+  width: 13px;
+  height: 13px;
+}
+
+.filter-button:hover:not(:disabled) {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.filter-button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.filter-button:disabled {
+  opacity: 0.45;
+}
+
+.filter-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 30;
+  min-width: 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+}
+
+.filter-option:hover {
+  background: var(--card-hover);
+}
+
+.filter-option.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.filter-count {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
 .pill {
   margin-left: auto;
   height: 24px;
