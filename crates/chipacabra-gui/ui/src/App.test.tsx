@@ -581,7 +581,7 @@ describe("App", () => {
     uninstallGate.resolve(UNINSTALL_OK);
     await settle();
 
-    expect(checks).toBe(2);
+    expect(checks).toBe(1);
     expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
       "7-Zip",
       "Google Chrome",
@@ -689,7 +689,7 @@ describe("App", () => {
     await settle();
     expect(container.querySelector(".notice.error")).toBeNull();
     expect(statusText(container)).toBe("3 updates available");
-    expect(checks).toBe(3);
+    expect(checks).toBe(2);
   });
 
   it("shows partial provider errors in a collapsible notice", async () => {
@@ -738,7 +738,7 @@ describe("App", () => {
     expect(primary(container).disabled).toBe(true);
   });
 
-  it("installs selected updates, streams events and refreshes", async () => {
+  it("installs selected updates, streams events and removes updated rows locally", async () => {
     let checks = 0;
     const installGate = deferred<{ succeeded: number; failed: number; logPath: string }>();
     mocks.invoke.mockImplementation((command: string) => {
@@ -831,12 +831,25 @@ describe("App", () => {
     installGate.resolve({ succeeded: 1, failed: 1, logPath: "C:/logs/gui.log" });
     await settle();
 
-    expect(checks).toBe(2);
-    expect(container.querySelector(".empty-title")?.textContent).toBe("You're up to date");
+    expect(checks).toBe(1);
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "Krita",
+      "Google Chrome",
+    ]);
+    expect(statusText(container)).toBe("2 updates available");
     expect(primary(container).textContent).toBe("Update");
     expect(must(container.querySelector<HTMLElement>(".status"), "status").title).toContain(
       "Log: C:/logs/gui.log",
     );
+
+    emit("install-result", {
+      package: "unknown.pkg",
+      name: "Unknown",
+      ok: true,
+      error: null,
+    });
+    await settle();
+    expect(rows(container)).toHaveLength(2);
   });
 
   it("shows an install failure and keeps it until a refresh or new install", async () => {
@@ -865,13 +878,13 @@ describe("App", () => {
     expect(statusText(container)).toBe("Something went wrong");
     expect(must(container.querySelector(".status-dot"), "dot").className).toContain("bad");
     expect(primary(container).disabled).toBe(true);
-    expect(checks).toBe(2);
+    expect(checks).toBe(1);
 
     await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
     await settle();
     expect(container.querySelector(".notice.error")).toBeNull();
     expect(statusText(container)).toBe("3 updates available");
-    expect(checks).toBe(3);
+    expect(checks).toBe(2);
   });
 
   it("releases listeners that arrive after the component was disposed", async () => {
@@ -901,7 +914,7 @@ describe("App", () => {
     await click(mainButton(rowByName(container, "7-Zip")));
     await click(primary(container));
     await settle();
-    expect(checks).toBe(2);
+    expect(checks).toBe(1);
     expect(must(container.querySelector<HTMLElement>(".status"), "status").title).toBe("3 updates available");
   });
 
@@ -1102,6 +1115,53 @@ describe("App", () => {
     expect(checkbox.checked).toBe(false);
     await click(pill);
     expect(checkbox.checked).toBe(true);
+  });
+
+  it("removes an uninstalled row locally without reloading and clears an empty provider filter", async () => {
+    let checks = 0;
+    const updates = [UPDATES[1]!, UPDATES[2]!];
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        checks += 1;
+        return Promise.resolve(checkResult(updates));
+      }
+      if (command === "plan_uninstall") {
+        return Promise.resolve({ ...UNINSTALL_PLAN, name: "Google Chrome" });
+      }
+      if (command === "uninstall_app") {
+        return Promise.resolve({
+          ...UNINSTALL_OK,
+          key: "brew:google-chrome",
+          name: "Google Chrome",
+        });
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(mainButton(rowByName(container, "Google Chrome")));
+    await click(must(container.querySelector<HTMLButtonElement>(".filter-button"), "filter"));
+    const brew = Array.from(container.querySelectorAll<HTMLButtonElement>(".filter-option")).find(
+      (option) => option.textContent === "brew1",
+    );
+    await click(must(brew ?? null, "brew option"));
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "Google Chrome",
+    ]);
+    await click(actionButton(rowByName(container, "Google Chrome")));
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".uninstall-dialog .confirm-remove"), "remove"),
+    );
+    await settle();
+    expect(checks).toBe(1);
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "Krita",
+    ]);
+    expect(container.querySelector(".filter-button")?.className).not.toContain("active");
+    expect(statusText(container)).toBe("1 update available");
+    expect(container.querySelector(".activity-detail")?.textContent).toBe("Uninstalled");
+    await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
+    expect(checks).toBe(2);
   });
 
   it("shows the empty preview state and uninstall result details", async () => {

@@ -300,6 +300,19 @@ function App() {
   }
 
   let installInFlight = false;
+  let installSucceeded = new Set<string>();
+
+  function removeUpdates(shouldRemove: (update: UpdateView) => boolean) {
+    const remaining = updates().filter((update) => !shouldRemove(update));
+    setUpdates(remaining);
+    if (
+      providerFilter() !== null &&
+      !remaining.some((update) => update.provider === providerFilter())
+    ) {
+      setProviderFilter(null);
+    }
+  }
+
   async function installSelected() {
     if (installInFlight) return;
     installInFlight = true;
@@ -307,6 +320,7 @@ function App() {
       const keys = updates()
         .filter((update) => selected().has(keyOf(update)))
         .map(keyOf);
+      installSucceeded = new Set<string>();
       setPhase("installing");
       setInstallError(null);
       setUninstallError(null);
@@ -323,7 +337,10 @@ function App() {
         setInstallError(String(error));
       }
       setSelected(new Set<string>());
-      await runCheck();
+      setPhase("ready");
+      if (installSucceeded.size > 0) {
+        removeUpdates((update) => installSucceeded.has(keyOf(update)));
+      }
     } finally {
       installInFlight = false;
     }
@@ -401,6 +418,10 @@ function App() {
           summary.warnings.length > 0 ? `\n${summary.warnings.join("\n")}` : ""
         }`,
       });
+      removeUpdates((update) => keyOf(update) === key);
+      setSelected(
+        (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== key)),
+      );
     } catch (error) {
       const message = String(error);
       setUninstallError(message);
@@ -408,7 +429,6 @@ function App() {
     } finally {
       setUninstalling(null);
     }
-    await runCheck();
   }
 
   function pushActivity(item: Omit<Activity, "id">) {
@@ -477,6 +497,12 @@ function App() {
   track(
     listen<InstallResult>("install-result", (event) => {
       const result = event.payload;
+      if (result.ok) {
+        const matched = updates().find(
+          (update) => update.package === result.package && update.name === result.name,
+        );
+        if (matched) installSucceeded.add(keyOf(matched));
+      }
       pushActivity({
         name: result.name,
         ok: result.ok,

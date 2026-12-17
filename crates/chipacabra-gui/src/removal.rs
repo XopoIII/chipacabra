@@ -259,7 +259,7 @@ pub(crate) async fn uninstall_app(
         .updates
         .lock()
         .map_err(|_| "update cache is poisoned".to_owned())?
-        .clear();
+        .retain(|update| update_key(update) != key);
     Ok(summary)
 }
 

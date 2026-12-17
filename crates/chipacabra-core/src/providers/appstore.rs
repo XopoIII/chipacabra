@@ -6,12 +6,14 @@
 //! `mas update <adam-id>` with an administrator prompt.
 
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::Duration;
 
 use serde::Deserialize;
 
 use crate::cache::{self, HttpCacheEntry};
 use crate::model::{AppUpdate, InstallSource, InstalledApp};
+use crate::providers::process::run;
 use crate::providers::{Provider, ProviderCheck, ProviderError, macos_version};
 use crate::version::AppVersion;
 
@@ -177,11 +179,7 @@ impl Provider for AppStore {
                 update.app.name
             )));
         };
-        let mas = find_mas().ok_or_else(|| {
-            ProviderError::Unavailable(
-                "macOS App Store updates need `mas`: install it with `brew install mas`".to_owned(),
-            )
-        })?;
+        let mas = ensure_mas()?;
         let script = format!("{} update {id}", shell_quote(&mas));
         let escaped = script.replace('\\', "\\\\").replace('"', "\\\"");
         let apple_script = format!("do shell script \"{escaped}\" with administrator privileges");
@@ -264,6 +262,56 @@ fn release_date(stamp: &str) -> Option<String> {
             .enumerate()
             .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
     valid.then(|| date.to_owned())
+}
+
+/// Finds `mas`, installing it through Homebrew when it is missing.
+fn ensure_mas() -> Result<String, ProviderError> {
+    if let Some(path) = find_mas() {
+        return Ok(path);
+    }
+    let brew = find_brew().ok_or_else(|| {
+        ProviderError::Unavailable(
+            "macOS App Store updates need `mas`: install Homebrew and run `brew install mas`"
+                .to_owned(),
+        )
+    })?;
+    let mut command = Command::new(&brew);
+    command
+        .args(["install", "mas"])
+        .env("HOMEBREW_NO_AUTO_UPDATE", "1")
+        .env("HOMEBREW_NO_ENV_HINTS", "1")
+        .env("HOMEBREW_NO_ANALYTICS", "1")
+        .env("NONINTERACTIVE", "1");
+    let output = run(command, Duration::from_mins(10))?;
+    if !output.status.success() {
+        return Err(ProviderError::CommandFailed {
+            program: "brew install mas".to_owned(),
+            status: output.status.to_string(),
+            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        });
+    }
+    find_mas().ok_or_else(|| {
+        ProviderError::Unavailable(
+            "installed `mas` but cannot find it; restart chipacabra and try again".to_owned(),
+        )
+    })
+}
+
+/// Locates the Homebrew executable on an Apple Silicon or Intel Mac.
+fn find_brew() -> Option<String> {
+    for candidate in ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"] {
+        if std::path::Path::new(candidate).is_file() {
+            return Some(candidate.to_owned());
+        }
+    }
+    let output =
+        crate::providers::process::run_command("/usr/bin/which", &["brew"], Duration::from_secs(5))
+            .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!path.is_empty()).then_some(path)
 }
 
 /// Locates the `mas` CLI on the machine.
