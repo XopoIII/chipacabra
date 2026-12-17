@@ -7,14 +7,11 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use base64::Engine as _;
-use ed25519_dalek::{Signature, VerifyingKey};
-use sha2::{Digest as _, Sha256};
-
-use crate::cache::{self, HttpCacheEntry};
 use crate::model::{AppUpdate, InstallSource, InstalledApp};
 use crate::providers::{Provider, ProviderCheck, ProviderError, macos_version};
 use crate::version::AppVersion;
+use base64::Engine as _;
+use ed25519_dalek::{Signature, VerifyingKey};
 
 /// Timeout for metadata requests.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -77,56 +74,9 @@ impl Sparkle {
 
     /// Downloads and parses the appcast for one app.
     fn load_items(&self, feed_url: &str) -> Result<Vec<AppcastItem>, ProviderError> {
-        let body = self.fetch_feed(feed_url)?;
+        let body = super::sparkle_feed::fetch_feed(&self.agent, &self.cache_dir, feed_url)?;
         parse_appcast(&body)
             .map_err(|error| ProviderError::Unavailable(format!("sparkle {feed_url}: {error}")))
-    }
-
-    /// Fetches an appcast, revalidating a cached copy with `ETag`.
-    fn fetch_feed(&self, feed_url: &str) -> Result<String, ProviderError> {
-        let digest = Sha256::digest(feed_url.as_bytes());
-        let key: String = digest.iter().take(16).fold(String::new(), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        });
-        let cache_path = self.cache_dir.join("sparkle").join(format!("{key}.xml"));
-        let cached = cache::load(&cache_path);
-        let mut request = self.agent.get(feed_url).header("User-Agent", "chipacabra");
-        if let Some(etag) = cached.as_ref().and_then(|entry| entry.etag.as_deref()) {
-            request = request.header("If-None-Match", etag);
-        }
-        match request.call() {
-            Ok(response) => {
-                if response.status() == ureq::http::StatusCode::NOT_MODIFIED {
-                    return cached.map(|entry| entry.body).ok_or_else(|| {
-                        ProviderError::Unavailable(format!(
-                            "sparkle {feed_url}: 304 without a cached body"
-                        ))
-                    });
-                }
-                let mut response = response;
-                let etag = response
-                    .headers()
-                    .get("etag")
-                    .and_then(|value| value.to_str().ok())
-                    .map(str::to_owned);
-                let body = response.body_mut().read_to_string().map_err(|error| {
-                    ProviderError::Unavailable(format!("sparkle {feed_url}: {error}"))
-                })?;
-                let _ = cache::store(
-                    &cache_path,
-                    &HttpCacheEntry {
-                        etag,
-                        body: body.clone(),
-                    },
-                );
-                Ok(body)
-            }
-            Err(error) => Err(ProviderError::Unavailable(format!(
-                "sparkle {feed_url}: {error}"
-            ))),
-        }
     }
 
     /// Downloads an enclosure into memory.

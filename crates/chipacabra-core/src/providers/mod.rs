@@ -9,6 +9,8 @@ pub mod mac_install;
 pub(crate) mod process;
 #[cfg(target_os = "macos")]
 pub mod sparkle;
+#[cfg(target_os = "macos")]
+mod sparkle_feed;
 #[cfg(windows)]
 pub mod winget;
 
