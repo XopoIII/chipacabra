@@ -487,24 +487,18 @@ function App() {
                           <span class="row-name">{update.name}</span>
                           <span class="row-provider">{update.provider}</span>
                         </span>
-                        <span class="row-versions">
-                          <span class="version-group version-current-group">
-                            <span class="version-current">
-                              {displayVersion(update.version)}
-                            </span>
-                            <Show when={update.currentReleased}>
-                              {(date) => <span class="version-date">{date()}</span>}
-                            </Show>
-                          </span>
-                          <span class="version-arrow">→</span>
-                          <span class="version-group version-new-group">
-                            <span class="version-new">
-                              {displayVersion(update.available)}
-                            </span>
-                            <Show when={update.availableReleased}>
-                              {(date) => <span class="version-date">{date()}</span>}
-                            </Show>
-                          </span>
+                        <span class="version-group version-current-group">
+                          <span class="version-current">{displayVersion(update.version)}</span>
+                          <Show when={update.currentReleased}>
+                            {(date) => <span class="version-date">{date()}</span>}
+                          </Show>
+                        </span>
+                        <span class="version-arrow">→</span>
+                        <span class="version-group version-new-group">
+                          <span class="version-new">{displayVersion(update.available)}</span>
+                          <Show when={update.availableReleased}>
+                            {(date) => <span class="version-date">{date()}</span>}
+                          </Show>
                         </span>
                       </button>
                       <Show

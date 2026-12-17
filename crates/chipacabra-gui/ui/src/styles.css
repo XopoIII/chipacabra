@@ -319,7 +319,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 50px;
+  min-height: 54px;
   padding: 2px;
   border: 1px solid transparent;
   border-radius: 7px;
@@ -346,9 +346,10 @@ button:disabled {
 .row-main {
   flex: 1;
   min-width: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 92px 16px 92px;
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
   padding: 6px 6px 6px 8px;
   border: 0;
   border-radius: 6px;
@@ -422,19 +423,6 @@ button:disabled {
   color: var(--text-tertiary);
 }
 
-.row-versions {
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: 56%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .version-group {
   display: flex;
   flex-direction: column;
@@ -444,10 +432,12 @@ button:disabled {
 
 .version-current-group {
   align-items: flex-end;
+  text-align: right;
 }
 
 .version-new-group {
   align-items: flex-start;
+  text-align: left;
 }
 
 .version-date {
@@ -458,21 +448,19 @@ button:disabled {
 }
 
 .version-current {
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .version-arrow {
-  flex-shrink: 0;
   color: var(--text-tertiary);
+  text-align: center;
 }
 
 .version-new {
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--accent);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .row-action {

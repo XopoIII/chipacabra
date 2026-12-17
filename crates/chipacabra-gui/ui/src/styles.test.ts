@@ -127,11 +127,15 @@ describe("visual theme contract", () => {
     expect(css).toMatch(/\.update-list\s*\{[^}]*flex-direction:\s*column/s);
     expect(css).toContain(".update-row.selected");
     expect(css).toContain(".tile-check");
-    expect(css).toContain(".row-versions");
+    expect(css).toMatch(
+      /\.row-main\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*34px minmax\(0, 1fr\) 92px 16px 92px/s,
+    );
+    expect(css).toContain(".version-current-group");
+    expect(css).toMatch(/\.version-current-group\s*\{[^}]*align-items:\s*flex-end/s);
     expect(css).toContain(".version-group");
     expect(css).toContain(".version-date");
-    expect(css).toContain(".version-current-group");
     expect(css).toContain(".version-new-group");
+    expect(css).toMatch(/\.version-new-group\s*\{[^}]*align-items:\s*flex-start/s);
     expect(css).toContain(".row-action");
     expect(css).toContain(".row-confirm");
     expect(css).toContain(".confirm-remove");
