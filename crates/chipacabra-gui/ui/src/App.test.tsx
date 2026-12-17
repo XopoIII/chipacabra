@@ -23,6 +23,7 @@ type UpdateView = {
   available: string;
   currentReleased: string | null;
   availableReleased: string | null;
+  icon?: string | null;
 };
 
 type CheckView = { updates: UpdateView[]; errors: string[] };
