@@ -6,20 +6,15 @@
 //! the last four columns so a name containing double spaces cannot shift them.
 
 use std::collections::BTreeMap;
-use std::process::{Command, Output, Stdio};
 use std::time::Duration;
-
-use wait_timeout::ChildExt;
 
 use crate::model::{
     AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
 };
+use crate::providers::process::run_command;
 use crate::providers::{Provider, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
-
-/// `CREATE_NO_WINDOW`: keep `winget` from flashing a console in frontends.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Timeout for read-only queries.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
@@ -37,7 +32,7 @@ impl Provider for Winget {
     }
 
     fn check(&self, apps: &[InstalledApp]) -> Result<Vec<AppUpdate>, ProviderError> {
-        let output = run(
+        let output = run_command(
             "winget",
             &["upgrade", "--include-unknown", "--disable-interactivity"],
             CHECK_TIMEOUT,
@@ -47,7 +42,7 @@ impl Provider for Winget {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
-        let output = run(
+        let output = run_command(
             "winget",
             &[
                 "upgrade",
@@ -76,35 +71,6 @@ impl Provider for Winget {
                 stderr: detail,
             })
         }
-    }
-}
-
-/// Runs a command with a timeout, capturing its output.
-fn run(program: &str, args: &[&str], timeout: Duration) -> Result<Output, ProviderError> {
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    // SAFETY-free but Windows-only: the flag only affects console creation.
-    {
-        use std::os::windows::process::CommandExt as _;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let mut child = command
-        .spawn()
-        .map_err(|error| ProviderError::Unavailable(format!("{program}: {error}")))?;
-    match child.wait_timeout(timeout) {
-        Ok(Some(_)) => child
-            .wait_with_output()
-            .map_err(|error| ProviderError::Unavailable(error.to_string())),
-        Ok(None) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            Err(ProviderError::Timeout)
-        }
-        Err(error) => Err(ProviderError::Unavailable(error.to_string())),
     }
 }
 

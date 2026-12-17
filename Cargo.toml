@@ -20,8 +20,10 @@ clap = { version = "4", features = ["derive"] }
 pelite = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 thiserror = "2"
 toml = "1"
+ureq = "3"
 wait-timeout = "0.2"
 windows-registry = "0.101"
 windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem"] }

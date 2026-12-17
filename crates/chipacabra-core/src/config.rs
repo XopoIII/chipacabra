@@ -1,7 +1,8 @@
-//! Personal profile (`apps.toml`) loading.
+//! Personal profile (`apps.toml`) loading and saving.
 //!
-//! The profile is machine-local state: it describes which applications to track, how to
-//! match them and which versions to pin. It is never committed to the project repository.
+//! The profile is machine-local state: it describes which applications to
+//! track, how to match them and which versions to pin. It is never committed
+//! to the project repository.
 
 use std::path::Path;
 
@@ -18,15 +19,24 @@ pub struct Profile {
 /// A single application rule.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppRule {
-    /// Display name.
+    /// Display name of the installed application, as shown by `scan`.
     pub name: String,
     /// Provider identifier, for example `winget` or `github`.
     pub provider: String,
-    /// Provider-specific package or repository identifier.
+    /// Provider-specific package or repository identifier (`owner/repo` for github).
     pub id: String,
     /// Optional pinned version; updates are skipped while it is set.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<String>,
+    /// Substring of the release asset to install, for example `-setup.exe`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
+    /// Arguments passed to the installer for a silent install.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silent_args: Option<String>,
+    /// Expected SHA-256 of the asset (hex), checked before running it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 
 /// Error while loading a profile.
@@ -43,6 +53,17 @@ pub enum ProfileError {
     /// The file is not valid TOML or does not match the schema.
     #[error("cannot parse profile: {0}")]
     Parse(#[from] toml::de::Error),
+    /// The profile could not be serialized or written.
+    #[error("cannot write profile {path}: {source}")]
+    Save {
+        /// Path that failed.
+        path: String,
+        /// Underlying I/O error.
+        source: std::io::Error,
+    },
+    /// The profile could not be serialized.
+    #[error("cannot serialize profile: {0}")]
+    Serialize(#[from] toml::ser::Error),
 }
 
 impl Profile {
@@ -57,11 +78,60 @@ impl Profile {
         })?;
         Ok(toml::from_str(&text)?)
     }
+
+    /// Loads a profile, treating a missing file as an empty one.
+    ///
+    /// # Errors
+    /// Returns [`ProfileError`] when the file exists but cannot be read or parsed.
+    pub fn load_or_default(path: &Path) -> Result<Self, ProfileError> {
+        if path.exists() {
+            Self::load(path)
+        } else {
+            Ok(Self::default())
+        }
+    }
+
+    /// Writes the profile as TOML.
+    ///
+    /// # Errors
+    /// Returns [`ProfileError`] when the profile cannot be serialized or written.
+    pub fn save(&self, path: &Path) -> Result<(), ProfileError> {
+        let text = toml::to_string_pretty(self)?;
+        std::fs::write(path, text).map_err(|source| ProfileError::Save {
+            path: path.display().to_string(),
+            source,
+        })
+    }
+
+    /// Inserts a rule, replacing an existing rule with the same name and provider.
+    pub fn upsert(&mut self, rule: AppRule) {
+        if let Some(existing) = self
+            .apps
+            .iter_mut()
+            .find(|existing| existing.name == rule.name && existing.provider == rule.provider)
+        {
+            *existing = rule;
+        } else {
+            self.apps.push(rule);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Profile;
+    use super::{AppRule, Profile};
+
+    fn rule(name: &str) -> AppRule {
+        AppRule {
+            name: name.to_owned(),
+            provider: "github".to_owned(),
+            id: "owner/repo".to_owned(),
+            pin: None,
+            asset: Some("-setup.exe".to_owned()),
+            silent_args: Some("/S".to_owned()),
+            sha256: None,
+        }
+    }
 
     #[test]
     fn parses_a_minimal_profile() {
@@ -78,5 +148,34 @@ mod tests {
         assert_eq!(profile.apps.len(), 1);
         assert_eq!(profile.apps[0].provider, "winget");
         assert_eq!(profile.apps[0].pin, None);
+        assert_eq!(profile.apps[0].asset, None);
+    }
+
+    #[test]
+    fn round_trips_through_a_file() {
+        let dir = std::env::temp_dir().join(format!("chipacabra-profile-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir creates");
+        let path = dir.join("apps.toml");
+        let mut profile = Profile::default();
+        profile.upsert(rule("Krita"));
+
+        profile.save(&path).expect("profile saves");
+        let loaded = Profile::load(&path).expect("profile loads");
+
+        assert_eq!(loaded.apps.len(), 1);
+        assert_eq!(loaded.apps[0].asset.as_deref(), Some("-setup.exe"));
+        std::fs::remove_dir_all(dir).expect("temp dir cleans up");
+    }
+
+    #[test]
+    fn upsert_replaces_the_same_name_and_provider() {
+        let mut profile = Profile::default();
+        profile.upsert(rule("Krita"));
+        let mut replacement = rule("Krita");
+        replacement.id = "other/repo".to_owned();
+        profile.upsert(replacement);
+
+        assert_eq!(profile.apps.len(), 1);
+        assert_eq!(profile.apps[0].id, "other/repo");
     }
 }

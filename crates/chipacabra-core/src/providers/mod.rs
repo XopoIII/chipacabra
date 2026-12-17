@@ -1,5 +1,7 @@
 //! Sources of updates.
 
+pub mod github;
+mod process;
 #[cfg(windows)]
 pub mod winget;
 
@@ -44,6 +46,14 @@ pub enum ProviderError {
         status: String,
         /// Captured standard error, trimmed.
         stderr: String,
+    },
+    /// A downloaded file does not match its expected hash.
+    #[error("checksum mismatch: expected {expected}, got {actual}")]
+    ChecksumMismatch {
+        /// Hash the file should have had.
+        expected: String,
+        /// Hash the file actually has.
+        actual: String,
     },
     /// The provider does not know how to install updates.
     #[error("the provider cannot install updates")]
