@@ -1,41 +1,51 @@
 # chipacabra
 
-A personal-first software updater for Windows and macOS.
+A personal-first software updater for Windows and macOS. [Русский](README.ru.md)
 
 > [!NOTE]
 > This is a personal project by [@Xopoiii](https://github.com/Xopoiii), built for my own
-> two machines first. There is no support promise, no roadmap commitment and no signed
-> public releases yet. Use it with caution.
+> machines first. No support promise, no roadmap commitment, no signed public releases
+> yet. Use it with caution.
 
-## What it aims to do
+## What it does
 
-- Scan what is actually installed, including software installed by hand from `.exe` and
-  `.dmg` files that package managers do not know about.
-- Check the package managers you already have (`winget`, `brew`) plus GitHub Releases for
-  everything else.
-- Show one update list and apply the selected updates with one confirmation.
-- Stay small: a Rust core with a thin frontend, not an Electron shell.
+- Scans what is actually installed: the Windows uninstall registry and the common
+  install directories, including software installed by hand outside package managers.
+- Checks the providers you already use: `winget` today, `brew` later, plus GitHub
+  Releases for everything else.
+- Shows one update list and applies the updates you select.
+
+## Usage
+
+```sh
+cargo run -- scan                     # list installed applications
+cargo run -- check                    # updates from every configured provider
+cargo run -- upgrade --id 7zip.7zip    # install one update
+cargo run -- learn "Krita" KDE/krita --asset=-setup.exe
+```
+
+Rules live in a private `apps.toml` (see `configs/apps.example.toml`); `--profile`
+points at another file.
+
+## Building
+
+Rust 1.98 or newer:
+
+```sh
+cargo build
+```
 
 ## Status
 
-Early skeleton. The core crate exposes the domain types, the profile format and the
-provider trait; scanners and providers land next.
+Early. The Windows scanner, the `winget` provider and the GitHub Releases provider
+work; the TUI and the macOS side come next.
 
 ## Layout
 
 ```
-crates/chipacabra-core   # scanning, matching, providers, profile
-crates/chipacabra-cli    # the `chipacabra` binary (CLI now, TUI later)
-configs/apps.example.toml # example personal profile; the real apps.toml stays private
-```
-
-## Building
-
-Requires Rust 1.98 or newer.
-
-```sh
-cargo build
-cargo run -- scan
+crates/chipacabra-core    # scanning, matching, providers, profile
+crates/chipacabra-cli     # the `chipacabra` binary
+configs/apps.example.toml # example profile; the real apps.toml stays private
 ```
 
 ## License
