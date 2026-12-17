@@ -337,6 +337,8 @@ fn synthesized(row: &WingetRow) -> InstalledApp {
         source: InstallSource::PackageManager,
         install: InstallInfo::default(),
         uninstall: None,
+
+        meta: crate::model::AppMeta::default(),
     }
 }
 
@@ -404,6 +406,8 @@ Some  Name With  Spaces                   Vendor.Package            1.0.0.0     
             source: InstallSource::WindowsRegistry,
             install: InstallInfo::default(),
             uninstall: None,
+
+            meta: crate::model::AppMeta::default(),
         }];
         let updates = match_inventory(parse_upgrade_table(SAMPLE), &apps);
         assert_eq!(updates[0].app.entry_id.as_str(), "windows-registry:test");

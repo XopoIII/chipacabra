@@ -90,9 +90,10 @@ fn msiexec_plan(product_code: &str) -> CommandPlan {
 
 /// Adapts a parsed command line to an unattended removal where possible.
 fn adapt_command(mut plan: CommandPlan, product_code: Option<&str>) -> CommandPlan {
-    let file_name = Path::new(&plan.program)
-        .file_name()
-        .and_then(|name| name.to_str())
+    let file_name = plan
+        .program
+        .rsplit(['/', '\\'])
+        .next()
         .unwrap_or(&plan.program)
         .to_ascii_lowercase();
 
@@ -177,6 +178,10 @@ pub fn is_safe_install_location(path: &Path, roots: &[PathBuf]) -> bool {
     if path
         .components()
         .any(|component| matches!(component, Component::ParentDir))
+        || path
+            .to_string_lossy()
+            .split(['/', '\\'])
+            .any(|component| component == "..")
     {
         return false;
     }

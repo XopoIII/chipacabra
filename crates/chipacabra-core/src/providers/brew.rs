@@ -190,6 +190,12 @@ fn update_for(kind: Kind, item: OutdatedItem, apps: &[InstalledApp]) -> AppUpdat
 
 /// Finds the scanned `.app` whose name matches a cask token.
 fn match_cask<'a>(token: &str, apps: &'a [InstalledApp]) -> Option<&'a InstalledApp> {
+    if let Some(app) = apps
+        .iter()
+        .find(|app| app.meta.cask_token.as_deref() == Some(token))
+    {
+        return Some(app);
+    }
     let wanted = compact(token);
     if wanted.is_empty() {
         return None;
@@ -225,6 +231,8 @@ fn synthesized(kind: Kind, item: &OutdatedItem) -> InstalledApp {
         source: InstallSource::PackageManager,
         install: InstallInfo::default(),
         uninstall: None,
+
+        meta: crate::model::AppMeta::default(),
     }
 }
 
@@ -281,6 +289,8 @@ mod tests {
             source: InstallSource::MacApplication,
             install: InstallInfo::default(),
             uninstall: None,
+
+            meta: crate::model::AppMeta::default(),
         }
     }
 

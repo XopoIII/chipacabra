@@ -91,10 +91,43 @@ fn scan(json: bool) -> Result<()> {
     } else {
         for app in &apps {
             let version = app.version.as_ref().map_or("unknown", AppVersion::as_str);
-            println!("{}\t{version}\t{}", app.name, app.entry_id);
+            let source = source_label(app);
+            let detail = app
+                .meta
+                .bundle_id
+                .as_deref()
+                .or(app.meta.cask_token.as_deref())
+                .or(app.meta.formula.as_deref())
+                .map_or_else(|| app.entry_id.to_string(), str::to_owned);
+            println!("{}\t{version}\t{source}\t{detail}", app.name);
         }
     }
     Ok(())
+}
+
+/// Short label for how an application was discovered.
+fn source_label(app: &InstalledApp) -> &'static str {
+    use chipacabra_core::model::InstallSource;
+    match app.source {
+        InstallSource::MacApplication => "app",
+        InstallSource::MacAppStore => "appstore",
+        InstallSource::HomebrewCask => "cask",
+        InstallSource::PkgInstaller => "pkg",
+        InstallSource::PackageManager => {
+            if app.meta.cask_token.is_some() {
+                "cask"
+            } else if app.meta.formula.is_some() {
+                "brew"
+            } else {
+                "package"
+            }
+        }
+        InstallSource::WindowsRegistry => "registry",
+        InstallSource::ProgramFiles => "dir",
+        InstallSource::LocalAppData => "local",
+        InstallSource::AppxPackage => "appx",
+        _ => "other",
+    }
 }
 
 /// Checks every configured provider against the scanned inventory.
@@ -252,5 +285,7 @@ fn synthetic_app(name: &str) -> InstalledApp {
         source: InstallSource::PackageManager,
         install: InstallInfo::default(),
         uninstall: None,
+
+        meta: chipacabra_core::model::AppMeta::default(),
     }
 }

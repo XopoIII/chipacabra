@@ -21,6 +21,8 @@ fn update(name: &str, package: &str) -> AppUpdate {
             source: InstallSource::WindowsRegistry,
             install: InstallInfo::default(),
             uninstall: None,
+
+            meta: chipacabra_core::model::AppMeta::default(),
         },
         package: package.to_owned(),
         available: "2.0".to_owned(),

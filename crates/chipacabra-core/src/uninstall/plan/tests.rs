@@ -18,6 +18,8 @@ fn app(name: &str, uninstall: Option<UninstallInfo>) -> InstalledApp {
         source: InstallSource::WindowsRegistry,
         install: InstallInfo::default(),
         uninstall,
+
+        meta: crate::model::AppMeta::default(),
     }
 }
 

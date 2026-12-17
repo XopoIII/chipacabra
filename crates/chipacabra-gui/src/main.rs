@@ -11,6 +11,8 @@
     reason = "Tauri's command and context macros expand to unreachable! and HashMap"
 )]
 
+mod removal;
+
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -19,13 +21,12 @@ use chipacabra_core::model::AppUpdate;
 use chipacabra_core::oplog::OperationLog;
 use chipacabra_core::ops;
 use chipacabra_core::providers::ProviderError;
-use chipacabra_core::uninstall::{self, UninstallOutcome};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 /// Cached updates from the last check, used to resolve selected packages.
 #[derive(Debug, Default)]
-struct AppState {
+pub(crate) struct AppState {
     updates: Mutex<Vec<AppUpdate>>,
 }
 
@@ -47,6 +48,8 @@ struct UpdateView {
     current_released: Option<String>,
     /// Release date of the offered version (`YYYY-MM-DD`), when known.
     available_released: Option<String>,
+    /// PNG application icon as a data URL, when one could be extracted.
+    icon: Option<String>,
 }
 
 impl From<&AppUpdate> for UpdateView {
@@ -59,6 +62,7 @@ impl From<&AppUpdate> for UpdateView {
             available: update.available.clone(),
             current_released: update.current_released.clone(),
             available_released: update.available_released.clone(),
+            icon: chipacabra_core::icon::icon_data_url(&update.app),
         }
     }
 }
@@ -122,55 +126,56 @@ struct InstallSummary {
     log_path: Option<String>,
 }
 
-/// Summary of one uninstall run.
-#[derive(Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct UninstallSummary {
-    /// Update key of the application that was removed.
-    key: String,
-    /// Display name of the removed application.
-    name: String,
-    /// Uninstaller command line, when one was run.
-    command: Option<String>,
-    /// Files and directories that were deleted.
-    removed_paths: Vec<String>,
-    /// Registry keys that were deleted.
-    removed_registry_keys: Vec<String>,
-    /// Paths left in place because they were outside safe install roots.
-    kept_paths: Vec<String>,
-    /// Best-effort cleanup warnings.
-    warnings: Vec<String>,
-}
-
-impl UninstallSummary {
-    /// Builds the summary from a core uninstall outcome.
-    fn from_outcome(key: String, name: &str, outcome: UninstallOutcome) -> Self {
-        let list = |paths: Vec<PathBuf>| {
-            paths
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect()
-        };
-        Self {
-            key,
-            name: name.to_owned(),
-            command: outcome.command,
-            removed_paths: list(outcome.removed_paths),
-            removed_registry_keys: outcome.removed_registry_keys,
-            kept_paths: list(outcome.kept_paths),
-            warnings: outcome.warnings,
-        }
-    }
-}
-
 /// Key used by the webview to identify one offered update.
-fn update_key(update: &AppUpdate) -> String {
+pub(crate) fn update_key(update: &AppUpdate) -> String {
     format!("{}:{}", update.provider, update.package)
 }
 
 /// Resolves the profile path requested by the webview.
+///
+/// An explicit path always wins. Otherwise a local `apps.toml` in the current
+/// directory (the checkout or a dev launch) is preferred, and on macOS the
+/// app falls back to `~/Library/Application Support/dev.chipacabra.gui/apps.toml`
+/// so a bundled `.app` launched from Finder still finds its profile.
 fn resolve_profile(requested: Option<String>) -> PathBuf {
-    requested.map_or_else(|| PathBuf::from("apps.toml"), PathBuf::from)
+    if let Some(path) = requested {
+        return PathBuf::from(path);
+    }
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let fallback = default_profile_path();
+    let path = resolve_profile_with(None, &cwd, &fallback);
+    if path == fallback && let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    path
+}
+
+/// Pure profile resolution used by [`resolve_profile`] and tests.
+fn resolve_profile_with(requested: Option<String>, cwd: &Path, fallback: &Path) -> PathBuf {
+    if let Some(path) = requested {
+        return PathBuf::from(path);
+    }
+    let local = cwd.join("apps.toml");
+    if local.is_file() {
+        local
+    } else {
+        fallback.to_path_buf()
+    }
+}
+
+/// Default profile location when no local `apps.toml` exists.
+#[cfg(target_os = "macos")]
+fn default_profile_path() -> PathBuf {
+    std::env::var_os("HOME").map_or_else(
+        || PathBuf::from("apps.toml"),
+        |home| PathBuf::from(home).join("Library/Application Support/dev.chipacabra.gui/apps.toml"),
+    )
+}
+
+/// Default profile location when no local `apps.toml` exists.
+#[cfg(not(target_os = "macos"))]
+fn default_profile_path() -> PathBuf {
+    PathBuf::from("apps.toml")
 }
 
 /// Loads a profile, treating a missing file as an empty one.
@@ -239,37 +244,6 @@ async fn install_updates(
         .map_err(|_| "update cache is poisoned".to_owned())?
         .clear();
     Ok(summary)
-}
-
-/// Uninstalls one offered application and cleans its leftovers.
-#[tauri::command]
-async fn uninstall_app(
-    key: String,
-    state: State<'_, AppState>,
-) -> Result<UninstallSummary, String> {
-    let update = {
-        let cached = state
-            .updates
-            .lock()
-            .map_err(|_| "update cache is poisoned".to_owned())?;
-        cached
-            .iter()
-            .find(|update| update_key(update) == key)
-            .cloned()
-    }
-    .ok_or_else(|| "unknown application; run a check first".to_owned())?;
-    let name = update.app.name.clone();
-    let outcome = tauri::async_runtime::spawn_blocking(move || {
-        uninstall::uninstall(&update.app).map_err(|error| error.to_string())
-    })
-    .await
-    .map_err(|error| format!("uninstall task failed: {error}"))??;
-    state
-        .updates
-        .lock()
-        .map_err(|_| "update cache is poisoned".to_owned())?
-        .clear();
-    Ok(UninstallSummary::from_outcome(key, &name, outcome))
 }
 
 /// Installs updates one by one, logging and emitting progress events.
@@ -384,7 +358,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .invoke_handler(tauri::generate_handler![
             check_updates,
             install_updates,
-            uninstall_app
+            removal::plan_uninstall,
+            removal::uninstall_app
         ])
         .run(tauri::generate_context!())?;
     Ok(())

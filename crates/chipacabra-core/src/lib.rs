@@ -6,6 +6,7 @@
 
 pub mod cache;
 pub mod config;
+pub mod icon;
 pub mod matching;
 pub mod model;
 pub mod oplog;

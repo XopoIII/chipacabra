@@ -68,6 +68,8 @@ mod tests {
             source: InstallSource::WindowsRegistry,
             install: InstallInfo::default(),
             uninstall: None,
+
+            meta: crate::model::AppMeta::default(),
         }
     }
 

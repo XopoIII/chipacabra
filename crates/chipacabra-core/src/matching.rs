@@ -324,6 +324,8 @@ mod tests {
                 exe: None,
             },
             uninstall: None,
+
+            meta: crate::model::AppMeta::default(),
         }
     }
 

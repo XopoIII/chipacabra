@@ -4,7 +4,9 @@
 //! a bounded amount of text; a child flooding a pipe could block until the
 //! timeout kills it.
 
+use std::io::Read as _;
 use std::process::{Command, Output, Stdio};
+use std::thread;
 use std::time::Duration;
 
 use wait_timeout::ChildExt;
@@ -47,17 +49,49 @@ pub(crate) fn run(mut command: Command, timeout: Duration) -> Result<Output, Pro
     let mut child = command
         .spawn()
         .map_err(|error| ProviderError::Unavailable(format!("{program}: {error}")))?;
-    match child.wait_timeout(timeout) {
-        Ok(Some(_)) => child
-            .wait_with_output()
-            .map_err(|error| ProviderError::Unavailable(error.to_string())),
+    // Drain both pipes on threads: commands such as `system_profiler -json`
+    // or `brew info --json` print far more than a pipe buffer, and waiting
+    // without reading would deadlock until the timeout kills them.
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let stdout_reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(pipe) = stdout_pipe.as_mut() {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        bytes
+    });
+    let stderr_reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(pipe) = stderr_pipe.as_mut() {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        bytes
+    });
+    let status = match child.wait_timeout(timeout) {
+        Ok(Some(status)) => status,
         Ok(None) => {
             let _ = child.kill();
             let _ = child.wait();
-            Err(ProviderError::Timeout)
+            let _ = stdout_reader.join();
+            let _ = stderr_reader.join();
+            return Err(ProviderError::Timeout);
         }
-        Err(error) => Err(ProviderError::Unavailable(error.to_string())),
-    }
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = stdout_reader.join();
+            let _ = stderr_reader.join();
+            return Err(ProviderError::Unavailable(error.to_string()));
+        }
+    };
+    let stdout = stdout_reader.join().unwrap_or_default();
+    let stderr = stderr_reader.join().unwrap_or_default();
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 /// Splits a profile argument string into arguments, honoring double quotes.

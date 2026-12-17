@@ -33,8 +33,32 @@ type UninstallSummary = {
   command: string | null;
   removedPaths: string[];
   removedRegistryKeys: string[];
+  forgottenReceipts?: string[];
+  stoppedServices?: string[];
+  resetPermissions?: boolean;
   keptPaths: string[];
   warnings: string[];
+};
+
+type UninstallPlan = {
+  name: string;
+  bundleId: string | null;
+  bundlePath: string | null;
+  method: string;
+  command: string | null;
+  items: Array<{
+    id: string;
+    path: string | null;
+    kind: string;
+    label: string;
+    size: number;
+    risky: boolean;
+    enabled: boolean;
+    requiresAdmin: boolean;
+    note: string | null;
+  }>;
+  adminRequired: boolean;
+  notes: string[];
 };
 
 type Handler = (event: { payload: unknown }) => void;
@@ -68,6 +92,40 @@ const UPDATES: UpdateView[] = [
     availableReleased: "2026-05-21",
   },
 ];
+
+const UNINSTALL_PLAN: UninstallPlan = {
+  name: "Krita",
+  bundleId: "org.kde.krita",
+  bundlePath: "/Applications/Krita.app",
+  method: "manual",
+  command: null,
+  items: [
+    {
+      id: "/Users/example/Library/Caches/org.kde.krita",
+      path: "/Users/example/Library/Caches/org.kde.krita",
+      kind: "cache",
+      label: "Caches",
+      size: 2048,
+      risky: false,
+      enabled: true,
+      requiresAdmin: false,
+      note: null,
+    },
+    {
+      id: "tcc:org.kde.krita",
+      path: null,
+      kind: "permissions",
+      label: "Privacy Permissions",
+      size: 0,
+      risky: false,
+      enabled: true,
+      requiresAdmin: false,
+      note: "Resets camera, microphone and other privacy grants",
+    },
+  ],
+  adminRequired: false,
+  notes: [],
+};
 
 const UNINSTALL_OK: UninstallSummary = {
   key: "github:KDE.krita",
@@ -391,7 +449,7 @@ describe("App", () => {
     expect(container.querySelector(".update-list")).toBeNull();
   });
 
-  it("asks for confirmation before uninstalling and cleans up afterwards", async () => {
+  it("asks for confirmation with a leftover preview and cleans up afterwards", async () => {
     let checks = 0;
     const uninstallGate = deferred<UninstallSummary>();
     mocks.invoke.mockImplementation((command: string) => {
@@ -400,6 +458,7 @@ describe("App", () => {
         const updates = checks === 1 ? UPDATES : UPDATES.filter((item) => item.name !== "Krita");
         return Promise.resolve(checkResult(updates));
       }
+      if (command === "plan_uninstall") return Promise.resolve(UNINSTALL_PLAN);
       if (command === "uninstall_app") return uninstallGate.promise;
       return Promise.reject(new Error(`unexpected command ${command}`));
     });
@@ -409,17 +468,31 @@ describe("App", () => {
     const krita = rowByName(container, "Krita");
 
     await click(actionButton(krita));
-    expect(krita.querySelector(".row-confirm")).not.toBeNull();
-    expect(krita.querySelector(".row-action")).toBeNull();
+    await settle();
+    const dialog = must(container.querySelector<HTMLElement>(".uninstall-dialog"), "dialog");
+    expect(dialog.querySelector(".uninstall-title")?.textContent).toBe("Uninstall Krita?");
+    expect(dialog.querySelectorAll(".uninstall-item")).toHaveLength(2);
+    expect(mocks.invoke).toHaveBeenCalledWith("plan_uninstall", { key: "github:KDE.krita" });
 
-    await click(must(krita.querySelector<HTMLButtonElement>(".confirm-cancel"), "cancel"));
-    expect(krita.querySelector(".row-confirm")).toBeNull();
-    expect(krita.querySelector(".row-action")).not.toBeNull();
+    await click(must(dialog.querySelector<HTMLButtonElement>(".confirm-cancel"), "cancel"));
+    expect(container.querySelector(".uninstall-dialog")).toBeNull();
 
     await click(actionButton(krita));
-    await click(must(krita.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    await settle();
+    const confirm = must(
+      container.querySelector<HTMLButtonElement>(".uninstall-dialog .confirm-remove"),
+      "remove",
+    );
+    await click(confirm);
 
-    expect(mocks.invoke).toHaveBeenCalledWith("uninstall_app", { key: "github:KDE.krita" });
+    expect(mocks.invoke).toHaveBeenCalledWith("uninstall_app", {
+      key: "github:KDE.krita",
+      selected: [
+        "/Users/example/Library/Caches/org.kde.krita",
+        "tcc:org.kde.krita",
+      ],
+    });
+    expect(container.querySelector(".uninstall-dialog")).toBeNull();
     expect(statusText(container)).toBe("Uninstalling Krita…");
     expect(krita.className).toContain("removing");
     expect(primary(container).disabled).toBe(true);
@@ -455,6 +528,7 @@ describe("App", () => {
         checks += 1;
         return Promise.resolve(checkResult(UPDATES));
       }
+      if (command === "plan_uninstall") return Promise.resolve(UNINSTALL_PLAN);
       if (command === "uninstall_app") {
         return Promise.resolve({
           ...UNINSTALL_OK,
@@ -469,7 +543,11 @@ describe("App", () => {
     await settle();
     const krita = rowByName(container, "Krita");
     await click(actionButton(krita));
-    await click(must(krita.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    await settle();
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".uninstall-dialog .confirm-remove"), "remove"),
+    );
+    await settle();
 
     expect(container.querySelector(".activity-detail")?.textContent).toBe(
       "Uninstalled · 2 warnings",
@@ -483,6 +561,7 @@ describe("App", () => {
   it("handles a single warning wording on uninstall", async () => {
     mocks.invoke.mockImplementation((command: string) => {
       if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "plan_uninstall") return Promise.resolve(UNINSTALL_PLAN);
       if (command === "uninstall_app")
         return Promise.resolve({ ...UNINSTALL_OK, warnings: ["locked temp file"] });
       return Promise.reject(new Error(`unexpected command ${command}`));
@@ -491,7 +570,11 @@ describe("App", () => {
     await settle();
     const krita = rowByName(container, "Krita");
     await click(actionButton(krita));
-    await click(must(krita.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    await settle();
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".uninstall-dialog .confirm-remove"), "remove"),
+    );
+    await settle();
     expect(container.querySelector(".activity-detail")?.textContent).toBe(
       "Uninstalled · 1 warning",
     );
@@ -504,6 +587,7 @@ describe("App", () => {
         checks += 1;
         return Promise.resolve(checkResult(UPDATES));
       }
+      if (command === "plan_uninstall") return Promise.resolve(UNINSTALL_PLAN);
       if (command === "uninstall_app") return Promise.reject("access denied");
       return Promise.reject(new Error(`unexpected command ${command}`));
     });
@@ -512,7 +596,10 @@ describe("App", () => {
     await settle();
     const krita = rowByName(container, "Krita");
     await click(actionButton(krita));
-    await click(must(krita.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    await settle();
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".uninstall-dialog .confirm-remove"), "remove"),
+    );
     await settle();
 
     expect(container.querySelector(".notice.error .notice-title")?.textContent).toBe(
@@ -826,5 +913,182 @@ describe("App", () => {
     dispose();
     expect(unlisteners).toHaveLength(2);
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 1)).toBe(true);
+  });
+
+  it("renders native application icons when the backend provides them", async () => {
+    mockCheck([
+      {
+        ...UPDATES[0]!,
+        icon: "data:image/png;base64,AAAA",
+      },
+    ]);
+    const { container } = mount();
+    await settle();
+    const tile = must(container.querySelector<HTMLElement>(".tile-icon"), "tile");
+    expect(tile.className).toContain("has-icon");
+    const img = must(tile.querySelector<HTMLImageElement>(".app-icon"), "icon");
+    expect(img.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+  });
+
+  it("keeps only still-available updates selected after a refresh", async () => {
+    let checks = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        checks += 1;
+        return Promise.resolve(
+          checkResult(checks === 1 ? UPDATES : UPDATES.filter((item) => item.name !== "7-Zip")),
+        );
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(mainButton(rowByName(container, "7-Zip")));
+    expect(rowByName(container, "7-Zip").className).toContain("selected");
+    await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
+    expect(checks).toBe(2);
+    expect(rows(container).some((row) => row.className.includes("selected"))).toBe(false);
+  });
+
+  it("reports a failed uninstall plan", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "plan_uninstall") return Promise.reject("plan failed");
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(actionButton(rowByName(container, "Krita")));
+    expect(container.querySelector(".uninstall-dialog")).toBeNull();
+    expect(container.querySelector(".notice.error .notice-text")?.textContent).toBe("plan failed");
+    expect(statusText(container)).toBe("Something went wrong");
+    expect(container.querySelector(".activity-detail.failed")?.textContent).toBe("plan failed");
+  });
+
+  it("previews risky leftovers with toggles, sizes, notes and admin warning", async () => {
+    const richPlan: UninstallPlan = {
+      name: "Krita",
+      bundleId: "org.kde.krita",
+      bundlePath: null,
+      method: "cask",
+      command: "brew uninstall --cask krita",
+      items: [
+        {
+          id: "group-container",
+          path: null,
+          kind: "group_container",
+          label: "Group Container",
+          size: 3 * 1024 * 1024 * 1024,
+          risky: true,
+          enabled: true,
+          requiresAdmin: true,
+          note: "May be shared with other apps",
+        },
+      ],
+      adminRequired: true,
+      notes: ["Homebrew cask krita has no zap entries"],
+    };
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "plan_uninstall") return Promise.resolve(richPlan);
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(actionButton(rowByName(container, "Krita")));
+    const dialog = must(container.querySelector<HTMLElement>(".uninstall-dialog"), "dialog");
+    expect(dialog.querySelector(".uninstall-subtitle")?.textContent).toContain("cask");
+    expect(dialog.querySelector(".uninstall-subtitle")?.textContent).toContain("brew uninstall --cask krita");
+    expect(dialog.querySelector(".uninstall-count")?.textContent).toBe("1 item found");
+    const item = must(dialog.querySelector<HTMLElement>(".uninstall-item"), "item");
+    expect(item.className).toContain("risky");
+    expect(item.querySelector(".uninstall-badge")?.textContent).toBe("admin");
+    expect(item.querySelector(".uninstall-badge.warning")?.textContent).toBe("shared");
+    expect(item.querySelector(".uninstall-item-size")?.textContent).toBe("3.0 GB");
+    expect(item.querySelector(".uninstall-item-note")?.textContent).toBe(
+      "May be shared with other apps",
+    );
+    expect(item.querySelector(".uninstall-item-path")?.textContent).toBe("group-container");
+    expect(dialog.querySelector(".uninstall-note")?.textContent).toBe(
+      "Homebrew cask krita has no zap entries",
+    );
+    expect(dialog.querySelector(".uninstall-admin-note")).not.toBeNull();
+    const checkbox = must(item.querySelector<HTMLInputElement>("input"), "checkbox");
+    expect(checkbox.checked).toBe(true);
+
+    const pill = must(dialog.querySelector<HTMLButtonElement>(".pill"), "toggle all");
+    expect(pill.textContent).toBe("Clear");
+    await click(checkbox);
+    expect(checkbox.checked).toBe(false);
+    expect(dialog.querySelector(".uninstall-admin-note")).toBeNull();
+    expect(pill.textContent).toBe("Select all");
+    await click(checkbox);
+    expect(checkbox.checked).toBe(true);
+    expect(pill.textContent).toBe("Clear");
+    await click(pill);
+    expect(checkbox.checked).toBe(false);
+    await click(pill);
+    expect(checkbox.checked).toBe(true);
+  });
+
+  it("shows the empty preview state and uninstall result details", async () => {
+    const emptyPlan: UninstallPlan = {
+      name: "Krita",
+      bundleId: null,
+      bundlePath: null,
+      method: "manual",
+      command: null,
+      items: [],
+      adminRequired: false,
+      notes: ["No application bundle was found on disk"],
+    };
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "plan_uninstall") return Promise.resolve(emptyPlan);
+      if (command === "uninstall_app") {
+        return Promise.resolve({
+          ...UNINSTALL_OK,
+          removedPaths: [],
+          removedRegistryKeys: [],
+          forgottenReceipts: ["org.kde.krita.pkg"],
+          stoppedServices: ["org.kde.krita.agent"],
+          resetPermissions: true,
+        } satisfies UninstallSummary);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(actionButton(rowByName(container, "Krita")));
+    const dialog = must(container.querySelector<HTMLElement>(".uninstall-dialog"), "dialog");
+    expect(dialog.querySelector(".uninstall-empty")?.textContent).toBe(
+      "No leftover files were found.",
+    );
+    expect(dialog.querySelector(".uninstall-note")?.textContent).toBe(
+      "No application bundle was found on disk",
+    );
+    await click(must(dialog.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("uninstall_app", {
+      key: "github:KDE.krita",
+      selected: [],
+    });
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").title,
+    ).toContain("Removed 3 leftover(s)");
+  });
+
+  it("uses the macOS titlebar layout without the custom close button", async () => {
+    const original = navigator.platform;
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    try {
+      mockCheck();
+      const { container } = mount();
+      await settle();
+      expect(must(container.querySelector(".window"), "window").className).toContain("mac");
+      expect(container.querySelector(".window-close")).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, "platform", { value: original, configurable: true });
+    }
   });
 });

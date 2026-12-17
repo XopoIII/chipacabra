@@ -1,8 +1,14 @@
 //! Sources of updates.
 
+#[cfg(target_os = "macos")]
+pub mod appstore;
 pub mod brew;
 pub mod github;
+#[cfg(target_os = "macos")]
+pub mod mac_install;
 pub(crate) mod process;
+#[cfg(target_os = "macos")]
+pub mod sparkle;
 #[cfg(windows)]
 pub mod winget;
 
@@ -89,4 +95,20 @@ pub enum ProviderError {
     /// The provider does not know how to install updates.
     #[error("the provider cannot install updates")]
     Unsupported,
+}
+
+/// Version of the running macOS, used to filter updates by minimum OS.
+#[cfg(target_os = "macos")]
+pub(crate) fn macos_version() -> Option<crate::version::AppVersion> {
+    let output = process::run_command(
+        "/usr/bin/sw_vers",
+        &["-productVersion"],
+        std::time::Duration::from_secs(5),
+    )
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!text.is_empty()).then(|| crate::version::AppVersion::parse(&text))
 }

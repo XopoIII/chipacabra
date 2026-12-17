@@ -6,6 +6,8 @@
 //! outside those rules is reported in [`UninstallOutcome::kept_paths`] instead of
 //! being deleted.
 
+#[cfg(target_os = "macos")]
+pub mod macos;
 pub mod plan;
 
 use std::path::{Path, PathBuf};
@@ -135,6 +137,13 @@ impl Environment {
     /// Paths of the current machine.
     fn current() -> Self {
         let mut install_roots = Vec::new();
+        #[cfg_attr(
+            not(windows),
+            expect(
+                unused_mut,
+                reason = "shortcut directories are only populated on Windows"
+            )
+        )]
         let mut shortcut_dirs = Vec::new();
         #[cfg(windows)]
         {

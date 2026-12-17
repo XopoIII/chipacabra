@@ -158,6 +158,8 @@ fn read_app(
             exe: Some(meta),
         },
         uninstall: None,
+
+        meta: crate::model::AppMeta::default(),
     })
 }
 

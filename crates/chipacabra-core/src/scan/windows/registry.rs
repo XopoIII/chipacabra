@@ -101,6 +101,8 @@ fn read_entry(parent: &Key, parent_path: &str, subkey: &str) -> Option<Installed
             exe,
         },
         uninstall,
+
+        meta: crate::model::AppMeta::default(),
     })
 }
 

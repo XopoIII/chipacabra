@@ -8,7 +8,9 @@ pub mod client;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "macos"))]
 use std::process::Command;
+#[cfg(not(target_os = "macos"))]
 use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
@@ -16,6 +18,7 @@ use sha2::{Digest as _, Sha256};
 use crate::config::AppRule;
 use crate::matching::{self, RepoMatch};
 use crate::model::{AppUpdate, InstalledApp};
+#[cfg(not(target_os = "macos"))]
 use crate::providers::process::{run, split_args};
 use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
@@ -23,6 +26,7 @@ use crate::version::AppVersion;
 use client::{Asset, GithubClient, Release};
 
 /// Timeout for one installer, matching the winget provider.
+#[cfg(not(target_os = "macos"))]
 const INSTALL_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// The GitHub Releases provider.
@@ -158,9 +162,26 @@ impl Provider for Github {
 
         let bytes = self.client.download(asset)?;
         verify_sha256(&bytes, rule.sha256.as_deref().or(asset.digest.as_deref()))?;
-        let installer = TempInstaller::create(&asset.name, &bytes)?;
-        crate::verify::verify_installer(installer.path())?;
-        run_installer(installer.path(), rule.silent_args.as_deref())
+        #[cfg(target_os = "macos")]
+        {
+            let destination = update.app.meta.bundle_path.as_deref().or(update
+                .app
+                .install
+                .location
+                .as_deref());
+            crate::providers::mac_install::install_archive(
+                &asset.name,
+                &bytes,
+                destination,
+                update.app.meta.bundle_id.as_deref(),
+            )
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let installer = TempInstaller::create(&asset.name, &bytes)?;
+            crate::verify::verify_installer(installer.path())?;
+            run_installer(installer.path(), rule.silent_args.as_deref())
+        }
     }
 }
 
@@ -180,19 +201,46 @@ fn select_asset<'a>(release: &'a Release, pattern: Option<&str>) -> Option<&'a A
     }
 }
 
-/// Whether an asset name is something we can execute as an installer.
+/// Whether an asset name is something we can install on this platform.
+#[cfg(target_os = "macos")]
+fn is_installer(name: &str) -> bool {
+    is_dmg(name) || is_zip(name) || is_pkg(name)
+}
+
+/// Whether an asset name is something we can install on this platform.
+#[cfg(not(target_os = "macos"))]
 fn is_installer(name: &str) -> bool {
     is_exe(name) || is_msi(name)
 }
 
 /// Whether the asset is a Windows executable.
+#[cfg(not(target_os = "macos"))]
 fn is_exe(name: &str) -> bool {
     has_extension(name, "exe")
 }
 
 /// Whether the asset is an MSI package.
+#[cfg(not(target_os = "macos"))]
 fn is_msi(name: &str) -> bool {
     has_extension(name, "msi")
+}
+
+/// Whether the asset is a macOS disk image.
+#[cfg(target_os = "macos")]
+fn is_dmg(name: &str) -> bool {
+    has_extension(name, "dmg")
+}
+
+/// Whether the asset is a ZIP archive.
+#[cfg(target_os = "macos")]
+fn is_zip(name: &str) -> bool {
+    has_extension(name, "zip")
+}
+
+/// Whether the asset is a macOS installer package.
+#[cfg(target_os = "macos")]
+fn is_pkg(name: &str) -> bool {
+    has_extension(name, "pkg")
 }
 
 /// Case-insensitive extension check.
@@ -202,7 +250,22 @@ fn has_extension(name: &str, expected: &str) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
 }
 
+/// Lower is better.
+#[cfg(target_os = "macos")]
+fn preference(name: &str) -> u8 {
+    if is_dmg(name) {
+        0
+    } else if is_zip(name) {
+        1
+    } else if is_pkg(name) {
+        2
+    } else {
+        9
+    }
+}
+
 /// Lower is better: an MSI needs no bundled silent flags.
+#[cfg(not(target_os = "macos"))]
 fn preference(name: &str) -> u8 {
     u8::from(!is_msi(name))
 }
@@ -231,11 +294,13 @@ fn verify_sha256(bytes: &[u8], expected: Option<&str>) -> Result<(), ProviderErr
 }
 
 /// A downloaded installer in its own temporary directory, removed on drop.
+#[cfg(not(target_os = "macos"))]
 struct TempInstaller {
     dir: PathBuf,
     path: PathBuf,
 }
 
+#[cfg(not(target_os = "macos"))]
 impl TempInstaller {
     /// Creates a unique temporary directory and writes the installer into it.
     fn create(name: &str, bytes: &[u8]) -> Result<Self, ProviderError> {
@@ -263,6 +328,7 @@ impl TempInstaller {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 impl Drop for TempInstaller {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
@@ -270,6 +336,7 @@ impl Drop for TempInstaller {
 }
 
 /// Runs the downloaded installer, silently.
+#[cfg(not(target_os = "macos"))]
 fn run_installer(path: &Path, silent_args: Option<&str>) -> Result<(), ProviderError> {
     let is_msi = path
         .extension()
@@ -325,6 +392,16 @@ mod tests {
                     browser_download_url: "https://example.invalid/app.msi".to_owned(),
                     digest: None,
                 },
+                Asset {
+                    name: "app-2.0.0.dmg".to_owned(),
+                    browser_download_url: "https://example.invalid/app.dmg".to_owned(),
+                    digest: None,
+                },
+                Asset {
+                    name: "app-2.0.0.pkg".to_owned(),
+                    browser_download_url: "https://example.invalid/app.pkg".to_owned(),
+                    digest: None,
+                },
             ],
         }
     }
@@ -332,18 +409,36 @@ mod tests {
     #[test]
     fn selects_assets_by_pattern_and_preference() {
         let release = release();
-        assert_eq!(
-            select_asset(&release, Some("-setup")).map(|asset| asset.name.as_str()),
-            Some("app-2.0.0-setup.exe")
-        );
-        assert_eq!(
-            select_asset(&release, None).map(|asset| asset.name.as_str()),
-            Some("app-2.0.0.msi")
-        );
-        assert_eq!(
-            select_asset(&release, Some("-portable")).map(|asset| asset.name.as_str()),
-            None
-        );
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(
+                select_asset(&release, Some(".pkg")).map(|asset| asset.name.as_str()),
+                Some("app-2.0.0.pkg")
+            );
+            assert_eq!(
+                select_asset(&release, None).map(|asset| asset.name.as_str()),
+                Some("app-2.0.0.dmg")
+            );
+            assert_eq!(
+                select_asset(&release, Some("-portable")).map(|asset| asset.name.as_str()),
+                None
+            );
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(
+                select_asset(&release, Some("-setup")).map(|asset| asset.name.as_str()),
+                Some("app-2.0.0-setup.exe")
+            );
+            assert_eq!(
+                select_asset(&release, None).map(|asset| asset.name.as_str()),
+                Some("app-2.0.0.msi")
+            );
+            assert_eq!(
+                select_asset(&release, Some("-portable")).map(|asset| asset.name.as_str()),
+                None
+            );
+        }
     }
 
     #[test]

@@ -12,14 +12,18 @@ A personal-first software updater for Windows and macOS.
 ## What it does
 
 - Scans what is actually installed: the Windows uninstall registry, the common
-  install directories and AppX/MSIX packages, including software installed by hand
-  outside package managers.
-- Checks the providers you already use: `winget` on Windows, `brew` on macOS,
+  install directories and AppX/MSIX packages on Windows; on macOS `.app` bundles
+  found on disk, through Spotlight and `system_profiler`, plus Homebrew casks and
+  formulae and installer receipts (`pkgutil`).
+- Checks the providers you already use: `winget` on Windows; on macOS `brew`,
+  the Mac App Store (iTunes Search API), Sparkle appcasts and GitHub Releases;
   plus GitHub Releases for everything else.
 - Shows one update list and applies the updates you select, from the CLI or the
-  interactive TUI.
-- Verifies downloaded installers (SHA-256 and Authenticode on Windows) and refuses
-  to run anything it cannot verify.
+  interactive TUI. The GUI shows native application icons and previews every
+  leftover before uninstalling.
+- Verifies downloaded installers (SHA-256 and Authenticode on Windows; codesign,
+  Gatekeeper and Sparkle EdDSA signatures on macOS) and refuses to run anything
+  it cannot verify.
 
 ## Usage
 
@@ -47,15 +51,24 @@ and kept in the tooltip) and their release dates when the provider knows them;
 each row also has an uninstall action that
 removes the app and its leftovers (AppX/MSIX packages via `Remove-AppxPackage`,
 desktop apps via their uninstaller, then the leftover uninstall registry key,
-install directory, matching temp files and shortcuts). It needs Node.js 22.12
-or newer:
+install directory, matching temp files and shortcuts). On macOS the uninstall
+action opens a preview of caches, preferences, containers, launch agents/daemons,
+installer receipts, temp files and privacy permissions; selected items are
+removed, with one administrator prompt when system folders are involved. It needs
+Node.js 22.12 or newer:
 
 ```sh
 cd crates/chipacabra-gui/ui
 npm install
-npm run tauri -- dev                    # development
-npm run tauri -- build --no-bundle      # release binary in ../target/release
+cd ..
+./ui/node_modules/.bin/tauri dev        # development
+./ui/node_modules/.bin/tauri build      # .app in target/release/bundle/macos
 ```
+
+On macOS the window uses the native overlay titlebar. The profile is read from a
+local `apps.toml` when one exists, otherwise from
+`~/Library/Application Support/dev.chipacabra.gui/apps.toml` (useful for the
+bundled app launched from Finder).
 
 ## Building
 
@@ -67,8 +80,9 @@ cargo build
 
 ## Status
 
-Early. The Windows and macOS scanners, the `winget` and `brew` providers, the
-GitHub Releases provider, the TUI and the Tauri/Solid GUI work.
+Early. The Windows and macOS scanners, the `winget`, `brew`, Mac App Store,
+Sparkle and GitHub Releases providers, the TUI and the Tauri/Solid GUI work.
+Builds are not code-signed or notarized yet.
 
 ## Layout
 

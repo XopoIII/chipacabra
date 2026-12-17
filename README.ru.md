@@ -12,14 +12,17 @@
 ## Что умеет
 
 - Сканирует то, что реально установлено: реестр Uninstall, типовые каталоги установки
-  и пакеты AppX/MSIX на Windows, включая софт, поставленный руками мимо менеджеров
-  пакетов.
-- Проверяет провайдеры, которые у вас уже есть: `winget` на Windows, `brew` на macOS,
-  плюс GitHub Releases для всего остального.
+  и пакеты AppX/MSIX на Windows; на macOS — `.app`-бандлы на диске, через Spotlight и
+  `system_profiler`, а также Homebrew casks/формулы и чеки установщиков (`pkgutil`).
+- Проверяет провайдеры, которые у вас уже есть: `winget` на Windows; на macOS — `brew`,
+  Mac App Store (iTunes Search API), Sparkle-апдкасты и GitHub Releases; плюс GitHub
+  Releases для всего остального.
 - Показывает один список обновлений и ставит выбранные — из CLI или в интерактивном
-  TUI.
-- Проверяет скачанные установщики (SHA-256 и Authenticode на Windows) и отказывается
-  запускать то, что не удалось проверить.
+  TUI. GUI показывает нативные иконки приложений и перед удалением показывает список
+  всех остатков с галочками.
+- Проверяет скачанные установщики (SHA-256 и Authenticode на Windows; codesign,
+  Gatekeeper и EdDSA-подписи Sparkle на macOS) и отказывается запускать то, что не
+  удалось проверить.
 
 ## Использование
 
@@ -46,14 +49,23 @@ Windows 11. Обновления показаны горизонтальным �
 когда провайдер их знает; у каждой строки есть удаление приложения с зачисткой остатков (AppX/MSIX —
 через `Remove-AppxPackage`, обычные приложения — их деинсталлятором, затем
 оставшийся ключ реестра удаления, каталог установки, подходящие временные файлы и
-ярлыки). Нужен Node.js 22.12 или новее:
+ярлыки). На macOS удаление открывает превью с кэшами, настройками, контейнерами,
+launch-agents/daemons, чеками установщиков, временными файлами и разрешениями
+приватности; удаляется выбранное, а для системных папок один раз запрашивается
+пароль администратора. Нужен Node.js 22.12 или новее:
 
 ```sh
 cd crates/chipacabra-gui/ui
 npm install
-npm run tauri -- dev                    # разработка
-npm run tauri -- build --no-bundle      # релизный бинарник в ../target/release
+cd ..
+./ui/node_modules/.bin/tauri dev        # разработка
+./ui/node_modules/.bin/tauri build      # .app в target/release/bundle/macos
 ```
+
+На macOS окно использует нативный overlay-titlebar. Профиль читается из
+локального `apps.toml`, если он есть, иначе из
+`~/Library/Application Support/dev.chipacabra.gui/apps.toml` (удобно для
+бандла, запущенного из Finder).
 
 ## Сборка
 
@@ -65,8 +77,9 @@ cargo build
 
 ## Статус
 
-Ранний этап. Работают сканеры Windows и macOS, провайдеры `winget` и `brew`,
-провайдер GitHub Releases, TUI и GUI на Tauri/Solid.
+Ранний этап. Работают сканеры Windows и macOS, провайдеры `winget`, `brew`,
+Mac App Store, Sparkle и GitHub Releases, TUI и GUI на Tauri/Solid. Сборки пока
+не подписаны и не нотаризованы.
 
 ## Структура
 

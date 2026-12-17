@@ -16,9 +16,12 @@ categories = ["command-line-utilities", "development-tools"]
 [workspace.dependencies]
 chipacabra-core = { path = "crates/chipacabra-core", version = "0.1.0" }
 anyhow = "1"
+base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
+ed25519-dalek = "3"
 pelite = "0.10"
 plist = "1"
+png = "0.18"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -31,9 +34,12 @@ wait-timeout = "0.2"
 windows-registry = "0.101"
 windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
+  "Win32_Graphics_Gdi",
   "Win32_Security_Cryptography",
   "Win32_Security_WinTrust",
   "Win32_Storage_FileSystem",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
 ] }
 
 [profile.release]

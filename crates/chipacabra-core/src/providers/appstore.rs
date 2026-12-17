@@ -1,0 +1,322 @@
+//! Mac App Store provider backed by the public iTunes Search API.
+//!
+//! Installed App Store applications are recognised by their bundle receipt.
+//! Lookups compare the installed short version with the store version and
+//! respect the release's minimum macOS version. Installations go through
+//! `mas update <adam-id>` with an administrator prompt.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use crate::cache::{self, HttpCacheEntry};
+use crate::model::{AppUpdate, InstallSource, InstalledApp};
+use crate::providers::{Provider, ProviderCheck, ProviderError, macos_version};
+use crate::version::AppVersion;
+
+/// Timeout for one lookup request.
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The App Store update provider.
+#[derive(Debug)]
+pub struct AppStore {
+    agent: ureq::Agent,
+    cache_dir: PathBuf,
+}
+
+impl AppStore {
+    /// Creates a provider caching lookup responses under `cache_dir`.
+    pub fn new(cache_dir: PathBuf) -> Self {
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(TIMEOUT))
+            .build();
+        Self {
+            agent: ureq::Agent::new_with_config(config),
+            cache_dir,
+        }
+    }
+
+    /// Looks up the latest store version for one bundle id.
+    fn lookup(&self, bundle_id: &str) -> Result<Option<StoreApp>, ProviderError> {
+        let body = self.fetch(bundle_id)?;
+        parse_lookup(&body, bundle_id)
+            .map_err(|error| ProviderError::Unavailable(format!("appstore {bundle_id}: {error}")))
+    }
+
+    /// Fetches the lookup JSON, revalidating a cached body with `ETag`.
+    fn fetch(&self, bundle_id: &str) -> Result<String, ProviderError> {
+        let safe: String = bundle_id
+            .chars()
+            .map(|character| {
+                if character.is_ascii_alphanumeric() || character == '.' || character == '-' {
+                    character
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let cache_path = self.cache_dir.join("appstore").join(format!("{safe}.json"));
+        let cached = cache::load(&cache_path);
+        let mut request = self
+            .agent
+            .get("https://itunes.apple.com/lookup")
+            .query("bundleId", bundle_id)
+            .query("entity", "macSoftware")
+            .header("User-Agent", "chipacabra");
+        if let Some(etag) = cached.as_ref().and_then(|entry| entry.etag.as_deref()) {
+            request = request.header("If-None-Match", etag);
+        }
+        match request.call() {
+            Ok(response) => {
+                if response.status() == ureq::http::StatusCode::NOT_MODIFIED {
+                    return cached.map(|entry| entry.body).ok_or_else(|| {
+                        ProviderError::Unavailable(format!(
+                            "appstore {bundle_id}: 304 without a cached body"
+                        ))
+                    });
+                }
+                let mut response = response;
+                let etag = response
+                    .headers()
+                    .get("etag")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                let body = response.body_mut().read_to_string().map_err(|error| {
+                    ProviderError::Unavailable(format!("appstore {bundle_id}: {error}"))
+                })?;
+                let _ = cache::store(
+                    &cache_path,
+                    &HttpCacheEntry {
+                        etag,
+                        body: body.clone(),
+                    },
+                );
+                Ok(body)
+            }
+            Err(error) => Err(ProviderError::Unavailable(format!(
+                "appstore {bundle_id}: {error}"
+            ))),
+        }
+    }
+}
+
+impl Provider for AppStore {
+    fn id(&self) -> &'static str {
+        "appstore"
+    }
+
+    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
+        let mut found = ProviderCheck::default();
+        let current_os = macos_version();
+        for app in apps {
+            if app.source != InstallSource::MacAppStore || app.meta.cask_token.is_some() {
+                continue;
+            }
+            let Some(bundle_id) = app.meta.bundle_id.as_deref() else {
+                continue;
+            };
+            let result = match self.lookup(bundle_id) {
+                Ok(result) => result,
+                Err(error) => {
+                    found.errors.push(error);
+                    continue;
+                }
+            };
+            let Some(store) = result else {
+                continue;
+            };
+            let Some(available_text) = store.version.clone() else {
+                continue;
+            };
+            if let (Some(current_os), Some(minimum)) = (
+                current_os.clone(),
+                store.minimum_os_version.as_deref().map(AppVersion::parse),
+            ) && current_os < minimum
+            {
+                continue;
+            }
+            let available = AppVersion::parse(&available_text);
+            let newer = app
+                .version
+                .as_ref()
+                .is_none_or(|installed| installed < &available);
+            if !newer {
+                continue;
+            }
+            let package = store
+                .track_id
+                .map(|id| id.to_string())
+                .or_else(|| app.meta.adam_id.map(|id| id.to_string()))
+                .unwrap_or_else(|| bundle_id.to_owned());
+            found.updates.push(AppUpdate {
+                app: app.clone(),
+                package,
+                available: available_text,
+                provider: "appstore".to_owned(),
+                source: None,
+                current_released: None,
+                available_released: store
+                    .current_version_release_date
+                    .as_deref()
+                    .and_then(release_date),
+            });
+        }
+        found
+    }
+
+    fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
+        let Some(id) = update
+            .package
+            .parse::<u64>()
+            .ok()
+            .or(update.app.meta.adam_id)
+        else {
+            return Err(ProviderError::Unavailable(format!(
+                "appstore {}: missing ADAM id",
+                update.app.name
+            )));
+        };
+        let mas = find_mas().ok_or_else(|| {
+            ProviderError::Unavailable(
+                "macOS App Store updates need `mas`: install it with `brew install mas`".to_owned(),
+            )
+        })?;
+        let script = format!("{} update {id}", shell_quote(&mas));
+        let escaped = script.replace('\\', "\\\\").replace('"', "\\\"");
+        let apple_script = format!("do shell script \"{escaped}\" with administrator privileges");
+        let output = crate::providers::process::run_command(
+            "/usr/bin/osascript",
+            &["-e", &apple_script],
+            Duration::from_mins(15),
+        )?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(ProviderError::CommandFailed {
+                program: "mas update".to_owned(),
+                status: output.status.to_string(),
+                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            })
+        }
+    }
+}
+
+/// One matching result of an App Store lookup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StoreApp {
+    /// Store version string.
+    version: Option<String>,
+    /// Minimum macOS version required by the release.
+    minimum_os_version: Option<String>,
+    /// Release date timestamp.
+    current_version_release_date: Option<String>,
+    /// Store ADAM id.
+    track_id: Option<u64>,
+}
+
+/// Parses an iTunes lookup response and picks the matching bundle id.
+fn parse_lookup(body: &str, bundle_id: &str) -> Result<Option<StoreApp>, serde_json::Error> {
+    #[derive(Deserialize)]
+    struct Response {
+        #[serde(default)]
+        results: Vec<Item>,
+    }
+    #[derive(Deserialize)]
+    struct Item {
+        #[serde(rename = "bundleId", default)]
+        bundle_id: Option<String>,
+        #[serde(default)]
+        version: Option<String>,
+        #[serde(rename = "minimumOsVersion", default)]
+        minimum_os_version: Option<String>,
+        #[serde(rename = "currentVersionReleaseDate", default)]
+        current_version_release_date: Option<String>,
+        #[serde(rename = "trackId", default)]
+        track_id: Option<u64>,
+    }
+    let response: Response = serde_json::from_str(body)?;
+    Ok(response
+        .results
+        .into_iter()
+        .find(|item| {
+            item.bundle_id
+                .as_deref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(bundle_id))
+        })
+        .map(|item| StoreApp {
+            version: item.version,
+            minimum_os_version: item.minimum_os_version,
+            current_version_release_date: item.current_version_release_date,
+            track_id: item.track_id,
+        }))
+}
+
+/// Extracts the `YYYY-MM-DD` part of an ISO timestamp.
+fn release_date(stamp: &str) -> Option<String> {
+    let date = stamp.get(..10)?;
+    let bytes = date.as_bytes();
+    let valid = bytes.len() == 10
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
+    valid.then(|| date.to_owned())
+}
+
+/// Locates the `mas` CLI on the machine.
+fn find_mas() -> Option<String> {
+    for candidate in [
+        "/opt/homebrew/bin/mas",
+        "/usr/local/bin/mas",
+        "/usr/bin/mas",
+    ] {
+        if std::path::Path::new(candidate).is_file() {
+            return Some(candidate.to_owned());
+        }
+    }
+    let output =
+        crate::providers::process::run_command("/usr/bin/which", &["mas"], Duration::from_secs(5))
+            .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!path.is_empty()).then_some(path)
+}
+
+/// Quotes a string for a POSIX shell script.
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_lookup, release_date};
+
+    #[test]
+    fn parses_lookup_result_by_bundle_id() {
+        let body = r#"{"resultCount":2,"results":[
+            {"bundleId":"com.other.app","version":"9.0","trackId":1},
+            {"bundleId":"com.example.app","version":"2.4.0","minimumOsVersion":"13.0",
+             "currentVersionReleaseDate":"2026-12-01T08:00:00Z","trackId":42}
+        ]}"#;
+        let found = parse_lookup(body, "com.example.app")
+            .expect("json parses")
+            .expect("app found");
+        assert_eq!(found.version.as_deref(), Some("2.4.0"));
+        assert_eq!(found.track_id, Some(42));
+        assert_eq!(found.minimum_os_version.as_deref(), Some("13.0"));
+        assert_eq!(
+            release_date(found.current_version_release_date.as_deref().unwrap_or("")),
+            Some("2026-12-01".to_owned())
+        );
+        assert!(
+            parse_lookup(body, "com.missing.app")
+                .expect("json parses")
+                .is_none()
+        );
+    }
+}

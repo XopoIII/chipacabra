@@ -53,6 +53,47 @@ pub struct InstalledApp {
     pub install: InstallInfo,
     /// How to remove it, when the platform knows.
     pub uninstall: Option<UninstallInfo>,
+    /// Extra platform metadata discovered for the application.
+    #[serde(flatten)]
+    pub meta: AppMeta,
+}
+
+/// Platform metadata that complements [`InstalledApp`].
+///
+/// All fields are optional and serialized flattened, so a `cpc scan --json`
+/// entry carries them next to the core fields.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppMeta {
+    /// macOS bundle identifier (`CFBundleIdentifier`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle_id: Option<String>,
+    /// Installer receipts (`pkgutil --pkgs`) that own files of this app.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub receipts: Vec<String>,
+    /// Homebrew cask token when the app came from a cask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cask_token: Option<String>,
+    /// Homebrew formula name for command-line packages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formula: Option<String>,
+    /// Mac App Store ADAM id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adam_id: Option<u64>,
+    /// Sparkle appcast URL from `SUFeedURL`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sparkle_feed: Option<String>,
+    /// Sparkle `EdDSA` public key from `SUPublicEDKey`, in `base64`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sparkle_public_key: Option<String>,
+    /// `CFBundleVersion` (build number) when it differs from the short version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle_version: Option<String>,
+    /// App group identifiers from the code signature entitlements.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub group_ids: Vec<String>,
+    /// Path of the `.app` bundle this entry describes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle_path: Option<PathBuf>,
 }
 
 /// Version strings as reported by each discovery source.
@@ -115,6 +156,12 @@ pub enum InstallSource {
     LocalAppData,
     /// An application bundle in `/Applications`.
     MacApplication,
+    /// An application installed from the Mac App Store.
+    MacAppStore,
+    /// An application installed by a Homebrew cask.
+    HomebrewCask,
+    /// An application whose files belong to an installer receipt.
+    PkgInstaller,
     /// A package registered in the Windows AppX/MSIX package repository.
     AppxPackage,
     /// A package manager database.

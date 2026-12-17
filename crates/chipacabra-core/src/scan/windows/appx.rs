@@ -89,6 +89,8 @@ fn read_package(parent: &Key, package_key: &str) -> Option<InstalledApp> {
             command: command.clone(),
             quiet_command: Some(command),
         }),
+
+        meta: crate::model::AppMeta::default(),
     })
 }
 

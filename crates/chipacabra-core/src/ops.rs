@@ -6,8 +6,12 @@ use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::Provider;
 use crate::providers::ProviderError;
 #[cfg(target_os = "macos")]
+use crate::providers::appstore::AppStore;
+#[cfg(target_os = "macos")]
 use crate::providers::brew::Brew;
 use crate::providers::github::Github;
+#[cfg(target_os = "macos")]
+use crate::providers::sparkle::Sparkle;
 #[cfg(windows)]
 use crate::providers::winget::Winget;
 use crate::scan;
@@ -29,17 +33,28 @@ pub fn check(profile: &Profile) -> CheckReport {
     #[cfg(windows)]
     collect(&Winget::new(profile), &apps, &mut report);
     #[cfg(target_os = "macos")]
-    collect(&Brew, &apps, &mut report);
+    {
+        let cache_dir = cache::cache_dir();
+        collect(&Brew, &apps, &mut report);
+        collect(&AppStore::new(cache_dir.clone()), &apps, &mut report);
+        collect(&Sparkle::new(cache_dir), &apps, &mut report);
+    }
     if profile.apps.iter().any(|rule| rule.provider == "github") {
         collect(&github_provider(profile), &apps, &mut report);
     }
+    // One update per installed application: provider priority decides which
+    // source wins when two of them see the same newer version.
     report.updates.sort_by(|left, right| {
-        normalize::name(&left.app.name)
-            .cmp(&normalize::name(&right.app.name))
+        provider_priority(&left.provider)
+            .cmp(&provider_priority(&right.provider))
+            .then_with(|| normalize::name(&left.app.name).cmp(&normalize::name(&right.app.name)))
             .then_with(|| left.package.cmp(&right.package))
             .then_with(|| left.provider.cmp(&right.provider))
             .then_with(|| left.app.entry_id.cmp(&right.app.entry_id))
     });
+    report
+        .updates
+        .dedup_by(|later, earlier| later.app.entry_id == earlier.app.entry_id);
     report
 }
 
@@ -61,10 +76,25 @@ pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderErro
         "winget" => Winget::default().update(update),
         #[cfg(target_os = "macos")]
         "brew" => Brew.update(update),
+        #[cfg(target_os = "macos")]
+        "appstore" => AppStore::new(cache::cache_dir()).update(update),
+        #[cfg(target_os = "macos")]
+        "sparkle" => Sparkle::new(cache::cache_dir()).update(update),
         "github" => github_provider(profile).update(update),
         other => Err(ProviderError::Unavailable(format!(
             "unknown provider {other}"
         ))),
+    }
+}
+
+/// Lower number wins when several providers offer an update for one app.
+fn provider_priority(provider: &str) -> u8 {
+    match provider {
+        "brew" | "winget" => 0,
+        "appstore" => 1,
+        "sparkle" => 2,
+        "github" => 3,
+        _ => 9,
     }
 }
 
@@ -110,6 +140,8 @@ mod tests {
                         source: InstallSource::PackageManager,
                         install: InstallInfo::default(),
                         uninstall: None,
+
+                        meta: crate::model::AppMeta::default(),
                     },
                     package: "test".to_owned(),
                     available: "2.0".to_owned(),

@@ -11,6 +11,7 @@ type UpdateView = {
   available: string;
   currentReleased: string | null;
   availableReleased: string | null;
+  icon?: string | null;
 };
 
 type CheckView = {
@@ -44,9 +45,47 @@ type UninstallSummary = {
   command: string | null;
   removedPaths: string[];
   removedRegistryKeys: string[];
+  forgottenReceipts?: string[];
+  stoppedServices?: string[];
+  resetPermissions?: boolean;
   keptPaths: string[];
   warnings: string[];
 };
+
+type LeftoverItem = {
+  id: string;
+  path: string | null;
+  kind: string;
+  label: string;
+  size: number;
+  risky: boolean;
+  enabled: boolean;
+  requiresAdmin: boolean;
+  note: string | null;
+};
+
+type UninstallPlan = {
+  name: string;
+  bundleId: string | null;
+  bundlePath: string | null;
+  method: string;
+  command: string | null;
+  items: LeftoverItem[];
+  adminRequired: boolean;
+  notes: string[];
+};
+
+function formatBytes(size: number): string {
+  if (size < 1024) return `${size} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = size / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
+}
 
 type Activity = {
   id: number;
@@ -158,13 +197,19 @@ function App() {
   const [uninstallError, setUninstallError] = createSignal<string | null>(null);
   const [logPath, setLogPath] = createSignal<string | null>(null);
   const [activityOpen, setActivityOpen] = createSignal(true);
-  const [confirmingKey, setConfirmingKey] = createSignal<string | null>(null);
+  const [pendingPlan, setPendingPlan] = createSignal<{ key: string; plan: UninstallPlan } | null>(
+    null,
+  );
+  const [planLoading, setPlanLoading] = createSignal(false);
+  const [planSelected, setPlanSelected] = createSignal<Set<string>>(new Set());
   const [uninstalling, setUninstalling] = createSignal<Uninstalling | null>(null);
 
   let searchInput: HTMLInputElement | undefined;
   let nextActivityId = 1;
 
-  const busy = createMemo(() => phase() !== "ready" || uninstalling() !== null);
+  const busy = createMemo(
+    () => phase() !== "ready" || uninstalling() !== null || planLoading(),
+  );
 
   const filtered = createMemo(() => {
     const needle = query().trim().toLowerCase();
@@ -212,7 +257,7 @@ function App() {
     setPhase("checking");
     setCheckError(null);
     setProgress(null);
-    setConfirmingKey(null);
+    closeUninstallPlan();
     try {
       const result = await invoke<CheckView>("check_updates", { profilePath: null });
       setUpdates(result.updates);
@@ -241,7 +286,7 @@ function App() {
       setUninstallError(null);
       setProgress(null);
       setActivity([]);
-      setConfirmingKey(null);
+      closeUninstallPlan();
       try {
         const summary = await invoke<InstallSummary>("install_updates", {
           profilePath: null,
@@ -258,14 +303,66 @@ function App() {
     }
   }
 
-  async function uninstallApp(update: UpdateView) {
+  function closeUninstallPlan() {
+    setPendingPlan(null);
+    setPlanSelected(new Set<string>());
+  }
+
+  async function openUninstallPlan(update: UpdateView) {
     const key = keyOf(update);
-    setConfirmingKey(null);
-    setUninstalling({ key, name: update.name });
+    setPlanLoading(true);
+    setPendingPlan(null);
+    setPlanSelected(new Set<string>());
     setUninstallError(null);
     try {
-      const summary = await invoke<UninstallSummary>("uninstall_app", { key });
-      const count = summary.removedPaths.length + summary.removedRegistryKeys.length;
+      const result = await invoke<UninstallPlan>("plan_uninstall", { key });
+      setPendingPlan({ key, plan: result });
+      setPlanSelected(
+        new Set(result.items.filter((item) => item.enabled).map((item) => item.id)),
+      );
+    } catch (error) {
+      const message = String(error);
+      setUninstallError(message);
+      pushActivity({ name: update.name, ok: false, detail: message, tooltip: message });
+    } finally {
+      setPlanLoading(false);
+    }
+  }
+
+  function togglePlanItem(id: string) {
+    setPlanSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllPlanItems(current: UninstallPlan) {
+    const allSelected = current.items.every((item) => planSelected().has(item.id));
+    setPlanSelected(
+      allSelected ? new Set<string>() : new Set(current.items.map((item) => item.id)),
+    );
+  }
+
+  async function confirmUninstall(current: UninstallPlan, key: string) {
+    const selectedIds = current.items
+      .filter((item) => planSelected().has(item.id))
+      .map((item) => item.id);
+    closeUninstallPlan();
+    setUninstalling({ key, name: current.name });
+    setUninstallError(null);
+    try {
+      const summary = await invoke<UninstallSummary>("uninstall_app", {
+        key,
+        selected: selectedIds,
+      });
+      const count =
+        summary.removedPaths.length +
+        summary.removedRegistryKeys.length +
+        (summary.forgottenReceipts?.length ?? 0) +
+        (summary.stoppedServices?.length ?? 0) +
+        (summary.resetPermissions ? 1 : 0);
       const detail =
         summary.warnings.length > 0
           ? `Uninstalled · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`
@@ -281,7 +378,7 @@ function App() {
     } catch (error) {
       const message = String(error);
       setUninstallError(message);
-      pushActivity({ name: update.name, ok: false, detail: message, tooltip: message });
+      pushActivity({ name: current.name, ok: false, detail: message, tooltip: message });
     } finally {
       setUninstalling(null);
     }
@@ -370,9 +467,10 @@ function App() {
   queueMicrotask(() => void runCheck());
 
   const closeWindow = () => void getCurrentWindow().close();
+  const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
 
   return (
-    <div class="window">
+    <div class={`window${isMac ? " mac" : ""}`}>
       <div class="search-row" data-tauri-drag-region>
         <Show
           when={searchOpen()}
@@ -417,9 +515,16 @@ function App() {
         >
           <SearchIcon />
         </button>
-        <button class="window-close" type="button" aria-label="Close window" onClick={closeWindow}>
-          ×
-        </button>
+        <Show when={!isMac}>
+          <button
+            class="window-close"
+            type="button"
+            aria-label="Close window"
+            onClick={closeWindow}
+          >
+            ×
+          </button>
+        </Show>
       </div>
 
       <main class="content">
@@ -473,10 +578,12 @@ function App() {
                         onClick={() => toggle(update)}
                       >
                         <span
-                          class="tile-icon"
+                          class={`tile-icon${update.icon ? " has-icon" : ""}`}
                           style={{ "--tile-color": tileColor(update.name) }}
                         >
-                          {initials(update.name)}
+                          <Show when={update.icon} fallback={initials(update.name)}>
+                            {(icon) => <img class="app-icon" src={icon()} alt="" draggable={false} />}
+                          </Show>
                           <Show when={isSelected()}>
                             <span class="tile-check">
                               <CheckIcon />
@@ -501,41 +608,16 @@ function App() {
                           </Show>
                         </span>
                       </button>
-                      <Show
-                        when={confirmingKey() === key}
-                        fallback={
-                          <button
-                            class="row-action"
-                            type="button"
-                            aria-label={`Uninstall ${update.name}`}
-                            title={`Uninstall ${update.name}`}
-                            disabled={busy()}
-                            onClick={() => setConfirmingKey(key)}
-                          >
-                            <TrashIcon />
-                          </button>
-                        }
+                      <button
+                        class="row-action"
+                        type="button"
+                        aria-label={`Uninstall ${update.name}`}
+                        title={`Uninstall ${update.name}`}
+                        disabled={busy()}
+                        onClick={() => void openUninstallPlan(update)}
                       >
-                        <span class="row-confirm">
-                          <button
-                            class="confirm-remove"
-                            type="button"
-                            disabled={busy()}
-                            onClick={() => void uninstallApp(update)}
-                          >
-                            Remove
-                          </button>
-                          <button
-                            class="confirm-cancel"
-                            type="button"
-                            aria-label="Cancel uninstall"
-                            disabled={busy()}
-                            onClick={() => setConfirmingKey(null)}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      </Show>
+                        <TrashIcon />
+                      </button>
                     </div>
                   );
                 }}
@@ -685,6 +767,106 @@ function App() {
             : `Update${selectedCount() > 0 ? ` ${selectedCount()}` : ""}`}
         </button>
       </footer>
+
+      <Show when={pendingPlan()}>
+        {(pending) => {
+          const current = () => pending().plan;
+          return (
+          <div class="uninstall-overlay" role="dialog" aria-modal="true" aria-label="Uninstall preview">
+            <div class="uninstall-dialog">
+              <div class="uninstall-head">
+                <div class="uninstall-title">Uninstall {current().name}?</div>
+                <div class="uninstall-subtitle">
+                  {current().method === "manual" ? "Application bundle" : current().method}
+                  {current().bundlePath ? ` · ${current().bundlePath}` : ""}
+                  {current().command ? ` · ${current().command}` : ""}
+                </div>
+              </div>
+              <div class="uninstall-body">
+                <Show
+                  when={current().items.length > 0}
+                  fallback={<p class="uninstall-empty">No leftover files were found.</p>}
+                >
+                  <div class="uninstall-toolbar">
+                    <span class="uninstall-count">
+                      {current().items.length} item{current().items.length === 1 ? "" : "s"} found
+                    </span>
+                    <button
+                      class="pill"
+                      type="button"
+                      disabled={busy()}
+                      onClick={() => toggleAllPlanItems(current())}
+                    >
+                      {current().items.every((item) => planSelected().has(item.id))
+                        ? "Clear"
+                        : "Select all"}
+                    </button>
+                  </div>
+                  <div class="uninstall-list">
+                    <For each={current().items}>
+                      {(item) => (
+                        <label class={`uninstall-item${item.risky ? " risky" : ""}`}>
+                          <input
+                            type="checkbox"
+                            checked={planSelected().has(item.id)}
+                            disabled={busy()}
+                            onChange={() => togglePlanItem(item.id)}
+                          />
+                          <span class="uninstall-item-text">
+                            <span class="uninstall-item-head">
+                              <span class="uninstall-item-label">{item.label}</span>
+                              <Show when={item.requiresAdmin}>
+                                <span class="uninstall-badge">admin</span>
+                              </Show>
+                              <Show when={item.risky}>
+                                <span class="uninstall-badge warning">shared</span>
+                              </Show>
+                              <span class="uninstall-item-size">{formatBytes(item.size)}</span>
+                            </span>
+                            <span class="uninstall-item-path" title={item.path ?? item.id}>
+                              {item.path ?? item.id}
+                            </span>
+                            <Show when={item.note}>
+                              {(note) => <span class="uninstall-item-note">{note()}</span>}
+                            </Show>
+                          </span>
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+                <For each={current().notes}>
+                  {(note) => <p class="uninstall-note">{note}</p>}
+                </For>
+                <Show when={current().adminRequired && planSelected().size > 0}>
+                  <p class="uninstall-admin-note">
+                    Administrator authorisation will be requested when needed.
+                  </p>
+                </Show>
+              </div>
+              <div class="uninstall-actions">
+                <button
+                  class="confirm-cancel"
+                  type="button"
+                  disabled={busy()}
+                  onClick={closeUninstallPlan}
+                >
+                  Cancel
+                </button>
+                <button
+                  class="confirm-remove"
+                  type="button"
+                  disabled={busy()}
+                  onClick={() => void confirmUninstall(current(), pending().key)}
+                >
+                  Uninstall
+                </button>
+              </div>
+            </div>
+          </div>
+          );
+        }}
+      </Show>
     </div>
   );
 }

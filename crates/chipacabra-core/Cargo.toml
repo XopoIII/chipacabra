@@ -12,7 +12,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
-pelite.workspace = true
+base64.workspace = true
 plist.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -22,7 +22,13 @@ toml.workspace = true
 ureq.workspace = true
 wait-timeout.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+ed25519-dalek.workspace = true
+roxmltree.workspace = true
+
 [target.'cfg(windows)'.dependencies]
+pelite.workspace = true
+png.workspace = true
 roxmltree.workspace = true
 windows-registry.workspace = true
 windows-sys.workspace = true

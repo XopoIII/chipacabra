@@ -1,7 +1,8 @@
 use super::{
-    CheckView, InstallEvent, InstallProgress, InstallResult, UninstallSummary, UpdateView,
-    install_with, resolve_profile, update_key,
+    CheckView, InstallEvent, InstallProgress, InstallResult, UpdateView, install_with,
+    resolve_profile, resolve_profile_with, update_key,
 };
+use crate::removal::UninstallSummary;
 use chipacabra_core::config::Profile;
 use chipacabra_core::model::{
     AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
@@ -22,6 +23,8 @@ fn update(name: &str, package: &str, version: Option<&str>, available: &str) -> 
             source: InstallSource::PackageManager,
             install: InstallInfo::default(),
             uninstall: None,
+
+            meta: chipacabra_core::model::AppMeta::default(),
         },
         package: package.to_owned(),
         available: available.to_owned(),
@@ -34,11 +37,30 @@ fn update(name: &str, package: &str, version: Option<&str>, available: &str) -> 
 
 #[test]
 fn resolves_default_and_explicit_profile_paths() {
-    assert_eq!(resolve_profile(None), PathBuf::from("apps.toml"));
+    let empty = std::env::temp_dir().join("chipacabra-missing-profile-dir");
+    let fallback = PathBuf::from("fallback/apps.toml");
+    assert_eq!(resolve_profile_with(None, &empty, &fallback), fallback);
+    assert_eq!(
+        resolve_profile_with(Some(String::from("custom.toml")), &empty, &fallback),
+        PathBuf::from("custom.toml")
+    );
     assert_eq!(
         resolve_profile(Some(String::from("custom.toml"))),
         PathBuf::from("custom.toml")
     );
+}
+
+#[test]
+fn prefers_a_local_apps_toml_in_the_current_directory() {
+    let dir = std::env::temp_dir().join(format!("chipacabra-profile-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir creates");
+    std::fs::write(dir.join("apps.toml"), "").expect("local profile writes");
+    let fallback = PathBuf::from("fallback/apps.toml");
+    assert_eq!(
+        resolve_profile_with(None, &dir, &fallback),
+        dir.join("apps.toml")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -56,6 +78,7 @@ fn maps_updates_to_camel_case_views() {
             "available": "26.06",
             "currentReleased": null,
             "availableReleased": null,
+            "icon": null,
         })
     );
 

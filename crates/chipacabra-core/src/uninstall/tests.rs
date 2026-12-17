@@ -90,6 +90,8 @@ fn app(name: &str, location: Option<&Path>, uninstall: Option<UninstallInfo>) ->
             exe: None,
         },
         uninstall,
+
+        meta: crate::model::AppMeta::default(),
     }
 }
 
