@@ -23,6 +23,9 @@ pub struct Release {
     /// Release assets.
     #[serde(default)]
     pub assets: Vec<Asset>,
+    /// Publication timestamp, ISO 8601 (`YYYY-MM-DDTHH:MM:SSZ`).
+    #[serde(default)]
+    pub published_at: Option<String>,
 }
 
 /// One downloadable asset of a release.
@@ -61,10 +64,15 @@ impl GithubClient {
     /// Fetches the latest release of `owner/repo`, honoring the `ETag` cache.
     pub fn latest_release(&self, package: &str) -> Result<Release, ProviderError> {
         let url = format!("https://api.github.com/repos/{package}/releases/latest");
-        let body = self.get_json(package, &url)?;
-        serde_json::from_str(&body).map_err(|error| {
-            ProviderError::Unavailable(format!("github {package}: invalid response: {error}"))
-        })
+        let body = self.get_json(package, &url, "latest")?;
+        parse_release(package, &body)
+    }
+
+    /// Fetches one release by tag, honoring the `ETag` cache.
+    pub fn release_by_tag(&self, package: &str, tag: &str) -> Result<Release, ProviderError> {
+        let url = format!("https://api.github.com/repos/{package}/releases/tags/{tag}");
+        let body = self.get_json(package, &url, &cache_variant(tag))?;
+        parse_release(package, &body)
     }
 
     /// Searches repositories by text, most starred first.
@@ -117,8 +125,8 @@ impl GithubClient {
     }
 
     /// Fetches a JSON document, revalidating a cached copy with `If-None-Match`.
-    fn get_json(&self, package: &str, url: &str) -> Result<String, ProviderError> {
-        let cache_path = self.cache_path(package);
+    fn get_json(&self, package: &str, url: &str, variant: &str) -> Result<String, ProviderError> {
+        let cache_path = self.cache_path(package, variant);
         let cached = cache::load(&cache_path);
 
         let mut request = self
@@ -169,9 +177,34 @@ impl GithubClient {
         }
     }
 
-    /// Cache file for one repository.
-    fn cache_path(&self, package: &str) -> PathBuf {
+    /// Cache file for one repository response (`latest` or a tag variant).
+    fn cache_path(&self, package: &str, variant: &str) -> PathBuf {
         let file = package.replace('/', "__").to_lowercase();
-        self.cache_dir.join("github").join(format!("{file}.json"))
+        self.cache_dir
+            .join("github")
+            .join(format!("{file}--{variant}.json"))
     }
+}
+
+/// Parses a release response, naming the package in errors.
+fn parse_release(package: &str, body: &str) -> Result<Release, ProviderError> {
+    serde_json::from_str(body).map_err(|error| {
+        ProviderError::Unavailable(format!("github {package}: invalid response: {error}"))
+    })
+}
+
+/// Safe, short cache-key variant for a release tag.
+fn cache_variant(tag: &str) -> String {
+    let cleaned: String = tag
+        .chars()
+        .take(80)
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '.' || character == '-' {
+                character.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("tag-{cleaned}")
 }

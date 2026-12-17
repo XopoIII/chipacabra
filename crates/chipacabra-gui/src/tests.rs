@@ -27,6 +27,8 @@ fn update(name: &str, package: &str, version: Option<&str>, available: &str) -> 
         available: available.to_owned(),
         provider: "winget".to_owned(),
         source: Some("winget".to_owned()),
+        current_released: None,
+        available_released: None,
     }
 }
 
@@ -52,6 +54,8 @@ fn maps_updates_to_camel_case_views() {
             "name": "7-Zip",
             "version": "26.02",
             "available": "26.06",
+            "currentReleased": null,
+            "availableReleased": null,
         })
     );
 
@@ -62,6 +66,16 @@ fn maps_updates_to_camel_case_views() {
     let json = serde_json::to_value(&check).expect("check serializes");
     assert_eq!(json["updates"][0]["name"], "7-Zip");
     assert_eq!(json["errors"][0], "one rule failed");
+}
+
+#[test]
+fn maps_release_dates_to_the_view() {
+    let mut update = update("Zed", "ZedIndustries.Zed", Some("1.32.0"), "1.33.0");
+    update.current_released = Some("2026-12-09".to_owned());
+    update.available_released = Some("2026-12-16".to_owned());
+    let json = serde_json::to_value(UpdateView::from(&update)).expect("view serializes");
+    assert_eq!(json["currentReleased"], "2026-12-09");
+    assert_eq!(json["availableReleased"], "2026-12-16");
 }
 
 #[test]

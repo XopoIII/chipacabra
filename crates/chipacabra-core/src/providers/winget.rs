@@ -20,6 +20,12 @@ use crate::version::AppVersion;
 /// Timeout for read-only queries.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Timeout for one `winget show` release-date lookup.
+const SHOW_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How many `winget show` lookups run in parallel.
+const DATE_WORKERS: usize = 8;
+
 /// Timeout for one installation; installers can be slow.
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 
@@ -65,12 +71,22 @@ impl Provider for Winget {
             Err(error) => return ProviderCheck::failed(error),
         };
         let text = String::from_utf8_lossy(&output.stdout);
-        let rows = parse_upgrade_table(&text)
+        let rows: Vec<WingetRow> = parse_upgrade_table(&text)
             .into_iter()
             .filter(|row| self.allows(&row.id))
             .collect();
+        let dates = release_dates(&rows);
+        let updates = match_inventory(rows, apps)
+            .into_iter()
+            .zip(dates)
+            .map(|(mut update, (current, available))| {
+                update.current_released = current;
+                update.available_released = available;
+                update
+            })
+            .collect();
         ProviderCheck {
-            updates: match_inventory(rows, apps),
+            updates,
             errors: Vec::new(),
         }
     }
@@ -166,6 +182,122 @@ fn parse_row(line: &str) -> Option<WingetRow> {
     })
 }
 
+/// Release dates of the installed and offered versions.
+type ReleaseDates = (Option<String>, Option<String>);
+
+/// Looks up the release date of every offered and installed winget version.
+///
+/// `winget show --version` is the only winget surface that exposes
+/// `Release Date`. Lookups run in a small worker pool; a failed or timed-out
+/// lookup leaves the date absent instead of failing the check.
+fn release_dates(rows: &[WingetRow]) -> Vec<ReleaseDates> {
+    let mut unique: BTreeSet<(String, String)> = BTreeSet::new();
+    for row in rows.iter().filter(|row| row.source == "winget") {
+        if let Some(installed) = &row.installed {
+            unique.insert((row.id.clone(), installed.clone()));
+        }
+        unique.insert((row.id.clone(), row.available.clone()));
+    }
+    let requests: Vec<(String, String)> = unique.into_iter().collect();
+    let found = fetch_dates(&requests);
+    let lookup: BTreeMap<(String, String), Option<String>> =
+        requests.into_iter().zip(found).collect();
+    rows.iter()
+        .map(|row| {
+            if row.source != "winget" {
+                return (None, None);
+            }
+            let current = row.installed.as_ref().and_then(|version| {
+                lookup
+                    .get(&(row.id.clone(), version.clone()))
+                    .cloned()
+                    .flatten()
+            });
+            let available = lookup
+                .get(&(row.id.clone(), row.available.clone()))
+                .cloned()
+                .flatten();
+            (current, available)
+        })
+        .collect()
+}
+
+/// Fetches dates for unique `(id, version)` pairs, preserving their order.
+fn fetch_dates(requests: &[(String, String)]) -> Vec<Option<String>> {
+    if requests.is_empty() {
+        return Vec::new();
+    }
+    let workers = requests.len().min(DATE_WORKERS);
+    let chunk_size = requests.len().div_ceil(workers);
+    let chunks: Vec<&[(String, String)]> = requests.chunks(chunk_size).collect();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = chunks
+            .iter()
+            .map(|chunk| {
+                let slice: &[(String, String)] = chunk;
+                scope.spawn(move || {
+                    slice
+                        .iter()
+                        .map(|(id, version)| winget_release_date(id, version))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let mut results = Vec::with_capacity(requests.len());
+        for (handle, chunk) in handles.into_iter().zip(chunks) {
+            match handle.join() {
+                Ok(part) => results.extend(part),
+                Err(_) => results.extend(std::iter::repeat_n(None, chunk.len())),
+            }
+        }
+        results
+    })
+}
+
+/// Reads the release date of one package version from `winget show`.
+fn winget_release_date(id: &str, version: &str) -> Option<String> {
+    let output = run_command(
+        "winget",
+        &[
+            "show",
+            "--id",
+            id,
+            "--exact",
+            "--version",
+            version,
+            "--disable-interactivity",
+        ],
+        SHOW_TIMEOUT,
+    )
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_release_date(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Extracts the latest valid `Release Date: YYYY-MM-DD` line from `winget show`.
+fn parse_release_date(text: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix("Release Date:"))
+        .map(str::trim)
+        .filter(|date| is_iso_date(date))
+        .max()
+        .map(str::to_owned)
+}
+
+/// Whether the string is an ISO calendar date (`YYYY-MM-DD`).
+fn is_iso_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 10
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+}
+
 /// Attaches winget rows to the scanned inventory.
 fn match_inventory(rows: Vec<WingetRow>, apps: &[InstalledApp]) -> Vec<AppUpdate> {
     let inventory: BTreeMap<String, &InstalledApp> = apps
@@ -184,6 +316,8 @@ fn match_inventory(rows: Vec<WingetRow>, apps: &[InstalledApp]) -> Vec<AppUpdate
                 available: row.available,
                 provider: "winget".to_owned(),
                 source: Some(row.source),
+                current_released: None,
+                available_released: None,
             }
         })
         .collect()
@@ -208,7 +342,10 @@ fn synthesized(row: &WingetRow) -> InstalledApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{WingetRow, match_inventory, parse_upgrade_table, synthesized, upgrade_args};
+    use super::{
+        WingetRow, is_iso_date, match_inventory, parse_release_date, parse_upgrade_table,
+        synthesized, upgrade_args,
+    };
     use crate::config::{AppRule, Profile};
     use crate::model::{
         AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
@@ -306,6 +443,24 @@ Some  Name With  Spaces                   Vendor.Package            1.0.0.0     
     }
 
     #[test]
+    fn parses_release_dates_from_winget_show() {
+        let output = "\
+Version: 1.33.0
+  Installer Url: https://example.invalid/zed.exe
+  Release Date: 2026-12-16
+  Installer Url: https://example.invalid/zed-arm.exe
+  Release Date: 2026-12-17
+  Release Date: not-a-date
+";
+        assert_eq!(parse_release_date(output).as_deref(), Some("2026-12-17"));
+        assert_eq!(parse_release_date("Version: 1.0"), None);
+        assert!(is_iso_date("2026-12-17"));
+        assert!(!is_iso_date("2026-12-1"));
+        assert!(!is_iso_date("2026/12/17"));
+        assert!(!is_iso_date("2026-12-1x"));
+    }
+
+    #[test]
     fn passes_the_source_when_upgrading() {
         let update = AppUpdate {
             app: synthesized(&row("Store App", "9NBLGGH4NNS1", None, "2.0")),
@@ -313,6 +468,8 @@ Some  Name With  Spaces                   Vendor.Package            1.0.0.0     
             available: "2.0".to_owned(),
             provider: "winget".to_owned(),
             source: Some("msstore".to_owned()),
+            current_released: None,
+            available_released: None,
         };
         let args = upgrade_args(&update);
         assert!(args.windows(2).any(|pair| pair == ["--source", "msstore"]));

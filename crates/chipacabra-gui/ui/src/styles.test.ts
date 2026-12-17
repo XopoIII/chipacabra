@@ -128,6 +128,10 @@ describe("visual theme contract", () => {
     expect(css).toContain(".update-row.selected");
     expect(css).toContain(".tile-check");
     expect(css).toContain(".row-versions");
+    expect(css).toContain(".version-group");
+    expect(css).toContain(".version-date");
+    expect(css).toContain(".version-current-group");
+    expect(css).toContain(".version-new-group");
     expect(css).toContain(".row-action");
     expect(css).toContain(".row-confirm");
     expect(css).toContain(".confirm-remove");

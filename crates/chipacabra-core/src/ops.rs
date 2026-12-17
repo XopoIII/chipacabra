@@ -115,6 +115,8 @@ mod tests {
                     available: "2.0".to_owned(),
                     provider: "partial".to_owned(),
                     source: None,
+                    current_released: None,
+                    available_released: None,
                 }],
                 errors: vec![ProviderError::Unavailable("one rule failed".to_owned())],
             }

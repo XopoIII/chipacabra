@@ -183,6 +183,8 @@ fn update_for(kind: Kind, item: OutdatedItem, apps: &[InstalledApp]) -> AppUpdat
         available: item.current_version,
         provider: "brew".to_owned(),
         source: Some(kind.as_str().to_owned()),
+        current_released: None,
+        available_released: None,
     }
 }
 

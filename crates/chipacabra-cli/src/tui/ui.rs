@@ -232,6 +232,8 @@ mod tests {
             available: "2.0".to_owned(),
             provider: "winget".to_owned(),
             source: None,
+            current_released: None,
+            available_released: None,
         }
     }
 

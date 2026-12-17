@@ -42,7 +42,9 @@ points at another file.
 
 The desktop window follows the system light/dark theme and takes the Windows 11
 Start menu as its visual reference. Updates are shown as a horizontal list with
-installed and available versions; each row also has an uninstall action that
+installed and available versions (build metadata after `+` is hidden in the row
+and kept in the tooltip) and their release dates when the provider knows them;
+each row also has an uninstall action that
 removes the app and its leftovers (AppX/MSIX packages via `Remove-AppxPackage`,
 desktop apps via their uninstaller, then the leftover uninstall registry key,
 install directory, matching temp files and shortcuts). It needs Node.js 22.12

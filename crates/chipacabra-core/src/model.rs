@@ -136,4 +136,10 @@ pub struct AppUpdate {
     /// (for example the winget source id).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// Release date of the installed version (`YYYY-MM-DD`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_released: Option<String>,
+    /// Release date of the offered version (`YYYY-MM-DD`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_released: Option<String>,
 }

@@ -53,6 +53,45 @@ impl Github {
         let candidates = self.client.search_repositories(&query)?;
         Ok(matching::rank(app, &candidates))
     }
+
+    /// Looks up the publication date of the installed version, best effort.
+    ///
+    /// Tries the common `v<version>` and `<version>` tags; a missing tag or a
+    /// failed request just leaves the date absent.
+    fn installed_release_date(&self, package: &str, version: &str) -> Option<String> {
+        let base = version.split('+').next().unwrap_or(version);
+        let mut tags: Vec<String> = Vec::new();
+        for candidate in [base, version] {
+            for tag in [format!("v{candidate}"), candidate.to_owned()] {
+                if !tags.contains(&tag) {
+                    tags.push(tag);
+                }
+            }
+        }
+        for tag in tags {
+            if let Ok(release) = self.client.release_by_tag(package, &tag)
+                && let Some(date) = release_date(&release)
+            {
+                return Some(date);
+            }
+        }
+        None
+    }
+}
+
+/// Publication date (`YYYY-MM-DD`) of a release, when GitHub reported one.
+fn release_date(release: &Release) -> Option<String> {
+    let stamp = release.published_at.as_deref()?;
+    let date = stamp.get(..10)?;
+    let bytes = date.as_bytes();
+    let valid = bytes.len() == 10
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
+    valid.then(|| date.to_owned())
 }
 
 impl Provider for Github {
@@ -86,12 +125,18 @@ impl Provider for Github {
                 .as_ref()
                 .is_none_or(|installed| installed < &available);
             if newer {
+                let current_released = app.version.as_ref().and_then(|installed| {
+                    self.installed_release_date(&rule.id, installed.as_str())
+                });
+                let available_released = release_date(&release);
                 found.updates.push(AppUpdate {
                     app: (*app).clone(),
                     package: rule.id.clone(),
                     available: release.tag_name,
                     provider: "github".to_owned(),
                     source: None,
+                    current_released,
+                    available_released,
                 });
             }
         }
@@ -255,11 +300,12 @@ fn run_installer(path: &Path, silent_args: Option<&str>) -> Result<(), ProviderE
 
 #[cfg(test)]
 mod tests {
-    use super::{Asset, Release, select_asset, verify_sha256};
+    use super::{Asset, Release, release_date, select_asset, verify_sha256};
 
     fn release() -> Release {
         Release {
             tag_name: "v2.0.0".to_owned(),
+            published_at: Some("2026-12-16T10:00:00Z".to_owned()),
             assets: vec![
                 Asset {
                     name: "app-2.0.0.zip".to_owned(),
@@ -308,5 +354,19 @@ mod tests {
         assert!(verify_sha256(bytes, Some(digest)).is_ok());
         assert!(verify_sha256(bytes, Some(&format!("sha256:{digest}"))).is_ok());
         assert!(verify_sha256(bytes, Some("00")).is_err());
+    }
+
+    #[test]
+    fn extracts_publication_dates_from_releases() {
+        let release = release();
+        assert_eq!(release_date(&release).as_deref(), Some("2026-12-16"));
+
+        let mut missing = release.clone();
+        missing.published_at = None;
+        assert_eq!(release_date(&missing), None);
+
+        let mut malformed = release;
+        malformed.published_at = Some("16.12.2026".to_owned());
+        assert_eq!(release_date(&malformed), None);
     }
 }

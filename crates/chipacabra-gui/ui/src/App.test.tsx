@@ -21,6 +21,8 @@ type UpdateView = {
   name: string;
   version: string | null;
   available: string;
+  currentReleased: string | null;
+  availableReleased: string | null;
 };
 
 type CheckView = { updates: UpdateView[]; errors: string[] };
@@ -44,6 +46,8 @@ const UPDATES: UpdateView[] = [
     name: "7-Zip",
     version: "26.02",
     available: "26.06",
+    currentReleased: "2026-06-26",
+    availableReleased: "2026-11-07",
   },
   {
     package: "KDE.krita",
@@ -51,6 +55,8 @@ const UPDATES: UpdateView[] = [
     name: "Krita",
     version: "5.2.0",
     available: "5.2.2",
+    currentReleased: "2025-12-01",
+    availableReleased: null,
   },
   {
     package: "google-chrome",
@@ -58,6 +64,8 @@ const UPDATES: UpdateView[] = [
     name: "Google Chrome",
     version: null,
     available: "125.0.6422.60",
+    currentReleased: null,
+    availableReleased: "2026-05-21",
   },
 ];
 
@@ -251,6 +259,15 @@ describe("App", () => {
       "26.06",
       "5.2.2",
       "125.0.6422.60",
+    ]);
+    expect(
+      list.map((row) =>
+        Array.from(row.querySelectorAll(".version-date")).map((date) => date.textContent),
+      ),
+    ).toEqual([
+      ["2026-06-26", "2026-11-07"],
+      ["2025-12-01"],
+      ["2026-05-21"],
     ]);
     for (const row of list) {
       const icon = must(row.querySelector<HTMLElement>(".tile-icon"), "icon");
@@ -728,6 +745,36 @@ describe("App", () => {
     expect(must(container.querySelector<HTMLElement>(".status"), "status").title).toBe("3 updates available");
   });
 
+  it("hides build metadata after + in displayed versions and lays out release dates", async () => {
+    mockCheck([
+      {
+        package: "ZedIndustries.Zed",
+        provider: "winget",
+        name: "Zed",
+        version: "1.32.0+stable.402.530491",
+        available: "1.33.0+stable.410.000001",
+        currentReleased: "2026-12-09",
+        availableReleased: "2026-12-16",
+      },
+    ]);
+    const { container } = mount();
+    await settle();
+
+    const row = rows(container)[0]!;
+    expect(row.querySelector(".version-current")?.textContent).toBe("1.32.0");
+    expect(row.querySelector(".version-new")?.textContent).toBe("1.33.0");
+    expect(row.querySelectorAll(".version-date")).toHaveLength(2);
+    expect(row.querySelector(".version-current-group")?.querySelector(".version-date")?.textContent).toBe(
+      "2026-12-09",
+    );
+    expect(row.querySelector(".version-new-group")?.querySelector(".version-date")?.textContent).toBe(
+      "2026-12-16",
+    );
+    // The full version string stays available in the tooltip.
+    expect(mainButton(row).title).toContain("1.32.0+stable.402.530491");
+    expect(mainButton(row).title).toContain("1.33.0+stable.410.000001");
+  });
+
   it("uses singular wording and a fallback monogram for odd names", async () => {
     mockCheck([
       {
@@ -736,6 +783,8 @@ describe("App", () => {
         name: "---",
         version: "1.0",
         available: "1.1",
+        currentReleased: null,
+        availableReleased: null,
       },
     ]);
     const { container } = mount();

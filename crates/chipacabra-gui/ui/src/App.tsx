@@ -9,6 +9,8 @@ type UpdateView = {
   name: string;
   version: string | null;
   available: string;
+  currentReleased: string | null;
+  availableReleased: string | null;
 };
 
 type CheckView = {
@@ -70,6 +72,12 @@ const TILE_COLORS = [
 ];
 
 const keyOf = (update: UpdateView) => `${update.provider}:${update.package}`;
+
+function displayVersion(version: string | null): string {
+  if (!version) return "—";
+  const plus = version.indexOf("+");
+  return plus === -1 ? version : version.slice(0, plus);
+}
 
 function initials(name: string): string {
   const words = name
@@ -480,9 +488,23 @@ function App() {
                           <span class="row-provider">{update.provider}</span>
                         </span>
                         <span class="row-versions">
-                          <span class="version-current">{update.version ?? "—"}</span>
+                          <span class="version-group version-current-group">
+                            <span class="version-current">
+                              {displayVersion(update.version)}
+                            </span>
+                            <Show when={update.currentReleased}>
+                              {(date) => <span class="version-date">{date()}</span>}
+                            </Show>
+                          </span>
                           <span class="version-arrow">→</span>
-                          <span class="version-new">{update.available}</span>
+                          <span class="version-group version-new-group">
+                            <span class="version-new">
+                              {displayVersion(update.available)}
+                            </span>
+                            <Show when={update.availableReleased}>
+                              {(date) => <span class="version-date">{date()}</span>}
+                            </Show>
+                          </span>
                         </span>
                       </button>
                       <Show

@@ -43,6 +43,10 @@ struct UpdateView {
     version: Option<String>,
     /// Version the provider offers.
     available: String,
+    /// Release date of the installed version (`YYYY-MM-DD`), when known.
+    current_released: Option<String>,
+    /// Release date of the offered version (`YYYY-MM-DD`), when known.
+    available_released: Option<String>,
 }
 
 impl From<&AppUpdate> for UpdateView {
@@ -53,6 +57,8 @@ impl From<&AppUpdate> for UpdateView {
             name: update.app.name.clone(),
             version: update.app.version.as_ref().map(ToString::to_string),
             available: update.available.clone(),
+            current_released: update.current_released.clone(),
+            available_released: update.available_released.clone(),
         }
     }
 }

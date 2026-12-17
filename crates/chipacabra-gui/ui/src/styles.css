@@ -425,13 +425,35 @@ button:disabled {
 .row-versions {
   flex-shrink: 1;
   min-width: 0;
-  max-width: 52%;
+  max-width: 56%;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   overflow: hidden;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.version-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.version-current-group {
+  align-items: flex-end;
+}
+
+.version-new-group {
+  align-items: flex-start;
+}
+
+.version-date {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-tertiary);
   white-space: nowrap;
 }
 
