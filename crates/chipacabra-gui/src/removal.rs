@@ -189,14 +189,15 @@ fn cached_update(state: &State<'_, AppState>, key: &str) -> Result<AppUpdate, St
 pub(crate) async fn plan_uninstall(
     key: String,
     state: State<'_, AppState>,
-) -> Result<UninstallPlanView, String> {
+) -> Result<serde_json::Value, String> {
     #[cfg(target_os = "macos")]
     {
         let update = cached_update(&state, &key)?;
         let plan = tauri::async_runtime::spawn_blocking(move || mac_uninstall::plan(&update.app))
             .await
             .map_err(|error| format!("uninstall plan task failed: {error}"))?;
-        Ok(UninstallPlanView::from(plan))
+        serde_json::to_value(UninstallPlanView::from(plan))
+            .map_err(|error| format!("cannot serialize uninstall plan: {error}"))
     }
     #[cfg(not(target_os = "macos"))]
     {

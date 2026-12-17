@@ -19,10 +19,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 chipacabra-core = { path = "../chipacabra-core" }
 serde = { version = "1", features = ["derive"] }
-tauri = { version = "2", features = [] }
-
-[dev-dependencies]
 serde_json = "1"
+tauri = { version = "2", features = [] }
 
 [lints.rust]
 unsafe_code = "deny"
