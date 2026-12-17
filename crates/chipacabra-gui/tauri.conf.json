@@ -22,12 +22,9 @@
         "resizable": true,
         "maximizable": false,
         "decorations": false,
-        "transparent": true,
+        "transparent": false,
         "shadow": true,
-        "windowEffects": {
-          "effects": ["mica"],
-          "state": "active"
-        }
+        "zoomHotkeysEnabled": false
       }
     ],
     "security": {

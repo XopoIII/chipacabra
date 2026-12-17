@@ -54,16 +54,31 @@ describe("visual theme contract", () => {
       expect(light.has(token), `light ${token}`).toBe(true);
       expect(dark.has(token), `dark ${token}`).toBe(true);
     }
-    expect(darkBlock(css)).toContain("rgba(32, 32, 32");
+    expect(darkBlock(css)).toContain("--surface: #202020");
     expect(darkBlock(css)).toContain("--accent: #60cdff");
   });
 
-  it("keeps the window transparent for Mica and rounded like the Start menu", () => {
-    expect(css).toMatch(/html,\s*body\s*\{[^}]*background:\s*transparent/s);
-    expect(css).toMatch(/\.window\s*\{[^}]*border-radius:\s*12px/s);
-    expect(css).toMatch(/\.window\s*\{[^}]*backdrop-filter:\s*blur\(/s);
+  it("keeps the window opaque so WebView2 keeps subpixel text antialiasing", () => {
+    expect(css).toMatch(/html,\s*body\s*\{[^}]*background:\s*var\(--surface\)/s);
     expect(css).toMatch(/\.window\s*\{[^}]*background:\s*var\(--surface\)/s);
     expect(css).toMatch(/\.window\s*\{[^}]*overflow:\s*hidden/s);
+    expect(css).not.toContain("backdrop-filter");
+    expect(css).not.toContain("font-smoothing");
+    expect(css).toContain("--surface: #f3f3f3");
+    expect(css).toContain("--surface: #202020");
+    expect(rootBlock(css)).toContain("font-size: 14px");
+    expect(rootBlock(css)).toContain("line-height: 1.4");
+  });
+
+  it("uses whole-pixel, readable font sizes everywhere", () => {
+    expect(css).not.toMatch(/font-size:\s*\d+\.\d+px/);
+    const sizes = [...css.matchAll(/font-size:\s*(\d+)px/g)].map((match) =>
+      Number(match[1]),
+    );
+    expect(sizes.length).toBeGreaterThan(15);
+    for (const size of sizes) {
+      expect(size).toBeGreaterThanOrEqual(11);
+    }
   });
 
   it("styles every visual class rendered by the app", () => {
