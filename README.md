@@ -24,13 +24,16 @@ A personal-first software updater for Windows and macOS.
 ## Usage
 
 ```sh
-cargo run -- scan                     # list installed applications
-cargo run -- check                    # updates from every configured provider
-cargo run -- tui                      # pick and install updates interactively
-cargo run -- upgrade --id 7zip.7zip    # install one update
-cargo run -- learn "Krita"            # search GitHub for the app's repository
-cargo run -- learn "Krita" KDE/krita --asset=-setup.exe
+cargo install chipacabra-cli            # installs the `cpc` command
+cpc scan                                # list installed applications
+cpc check                               # updates from every configured provider
+cpc tui                                 # pick and install updates interactively
+cpc upgrade --id 7zip.7zip              # install one update
+cpc learn "Krita"                       # search GitHub for the app's repository
+cpc learn "Krita" KDE/krita --asset=-setup.exe
 ```
+
+From a checkout, `cargo run -- <command>` works the same way.
 
 Rules live in a private `apps.toml` (see `configs/apps.example.toml`); `--profile`
 points at another file.
@@ -52,7 +55,7 @@ the TUI work; the macOS side comes next.
 
 ```
 crates/chipacabra-core    # scanning, matching, providers, profile
-crates/chipacabra-cli     # the `chipacabra` binary
+crates/chipacabra-cli     # the `cpc` binary
 configs/apps.example.toml # example profile; the real apps.toml stays private
 ```
 

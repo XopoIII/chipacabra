@@ -17,7 +17,7 @@ use clap::{CommandFactory, Parser, Subcommand};
 
 /// Personal-first software updater.
 #[derive(Debug, Parser)]
-#[command(version, about)]
+#[command(name = "cpc", version, about)]
 struct Cli {
     /// Profile file with per-application rules.
     #[arg(long, global = true, default_value = "apps.toml")]

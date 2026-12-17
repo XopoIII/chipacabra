@@ -110,5 +110,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: chipacabra-${{ matrix.target }}
-          path: target/${{ matrix.target }}/debug/chipacabra*
+          path: target/${{ matrix.target }}/debug/cpc*
           if-no-files-found: error

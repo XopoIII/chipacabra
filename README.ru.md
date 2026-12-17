@@ -24,13 +24,16 @@
 ## Использование
 
 ```sh
-cargo run -- scan                     # список установленных приложений
-cargo run -- check                    # обновления от всех настроенных провайдеров
-cargo run -- tui                      # выбрать и поставить обновления в интерактиве
-cargo run -- upgrade --id 7zip.7zip    # поставить одно обновление
-cargo run -- learn "Krita"            # найти репозиторий приложения на GitHub
-cargo run -- learn "Krita" KDE/krita --asset=-setup.exe
+cargo install chipacabra-cli            # ставит команду `cpc`
+cpc scan                                # список установленных приложений
+cpc check                               # обновления от всех настроенных провайдеров
+cpc tui                                 # выбрать и поставить обновления в интерактиве
+cpc upgrade --id 7zip.7zip              # поставить одно обновление
+cpc learn "Krita"                       # найти репозиторий приложения на GitHub
+cpc learn "Krita" KDE/krita --asset=-setup.exe
 ```
+
+Из чекаута так же работает `cargo run -- <команда>`.
 
 Правила хранятся в приватном `apps.toml` (пример — `configs/apps.example.toml`);
 `--profile` указывает на другой файл.
@@ -52,7 +55,7 @@ cargo build
 
 ```
 crates/chipacabra-core    # сканирование, матчинг, провайдеры, профиль
-crates/chipacabra-cli     # бинарник `chipacabra`
+crates/chipacabra-cli     # бинарник `cpc`
 configs/apps.example.toml # пример профиля; настоящий apps.toml остаётся приватным
 ```
 
