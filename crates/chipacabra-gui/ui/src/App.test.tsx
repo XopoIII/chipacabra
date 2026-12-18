@@ -370,26 +370,42 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("hides search by default, shows the app name and the checking state", async () => {
+  it("shows a full-width progress loader with real check stages", async () => {
     mocks.invoke.mockReturnValue(new Promise(() => {}));
     const { container } = mount();
     await settle();
 
-    expect(container.querySelector(".app-title")?.textContent).toBe("chipacabra");
+    expect(container.querySelector(".app-title")).toBeNull();
+    expect(container.querySelector(".window-close")).toBeNull();
     expect(searchInput(container)).toBeNull();
-    expect(toggleButton(container)).not.toBeNull();
-    expect(container.querySelectorAll(".update-row.skeleton")).toHaveLength(5);
-    expect(container.querySelector(".shimmer")).not.toBeNull();
-    expect(container.querySelector(".checking-note")?.textContent).toContain(
-      "Checking winget, brew and GitHub",
-    );
-    expect(statusText(container)).toBe("Checking for updates…");
+    expect(container.querySelector(".loading-label")?.textContent).toBe("Preparing check…");
+    expect(container.querySelector(".loading-percent")?.textContent).toBe("0%");
+    const bar = must(container.querySelector(".loading-bar"), "loading bar");
+    expect(bar.getAttribute("role")).toBe("progressbar");
+    expect(bar.getAttribute("aria-valuenow")).toBe("0");
+    expect(
+      must(container.querySelector<HTMLElement>(".loading-fill"), "loading fill").style.width,
+    ).toBe("0%");
+    expect(statusText(container)).toBe("Checking for updates: 0%");
     expect(primary(container).disabled).toBe(true);
     expect(must(container.querySelector(".ghost-button"), "refresh").hasAttribute("disabled")).toBe(
       true,
     );
     expect(must(container.querySelector(".status-dot"), "status dot").className).toContain("busy");
+    expect(listeners.has("check-progress")).toBe(true);
     expect(mocks.invoke).toHaveBeenCalledWith("check_updates", { profilePath: null });
+
+    emit("check-progress", { label: "Checking WSL2 packages", percent: 42 });
+    await settle();
+    expect(container.querySelector(".loading-label")?.textContent).toBe(
+      "Checking WSL2 packages…",
+    );
+    expect(container.querySelector(".loading-percent")?.textContent).toBe("42%");
+    expect(bar.getAttribute("aria-valuenow")).toBe("42");
+    expect(
+      must(container.querySelector<HTMLElement>(".loading-fill"), "loading fill").style.width,
+    ).toBe("42%");
+    expect(statusText(container)).toBe("Checking for updates: 42%");
   });
 
   it("renders updates as a horizontal list with name, versions and uninstall action", async () => {
@@ -469,13 +485,16 @@ describe("App", () => {
 
     const toggle = toggleButton(container);
     expect(toggle.getAttribute("aria-label")).toBe("Search");
+    expect(container.querySelector(".search-panel")).toBeNull();
     await click(toggle);
 
-    expect(container.querySelector(".app-title")).toBeNull();
+    const panel = must(container.querySelector(".search-panel"), "search panel");
+    expect(panel.previousElementSibling?.className).toContain("section-head");
     const input = must(searchInput(container), "search input");
-    expect(input.placeholder).toBe("Search apps…");
+    expect(input.placeholder).toBe("Search apps:");
     expect(document.activeElement).toBe(input);
     expect(toggle.getAttribute("aria-label")).toBe("Close search");
+    expect(toggle.className).toContain("active");
 
     await typeQuery(container, "krita");
     expect(rows(container)).toHaveLength(1);
@@ -504,7 +523,6 @@ describe("App", () => {
 
     await pressKey(input, "Escape");
     expect(searchInput(container)).toBeNull();
-    expect(container.querySelector(".app-title")?.textContent).toBe("chipacabra");
     expect(toggle.getAttribute("aria-label")).toBe("Search");
 
     await click(toggle);
@@ -535,8 +553,9 @@ describe("App", () => {
     const { container } = mount();
     await settle();
     const actions = must(container.querySelector<HTMLElement>(".section-actions"), "actions");
-    expect(actions.children[0]?.className).toContain("filter-menu");
-    expect(actions.children[1]?.className).toContain("pill");
+    expect(actions.children[0]?.className).toContain("search-toggle");
+    expect(actions.children[1]?.className).toContain("filter-menu");
+    expect(actions.children[2]?.className).toContain("pill");
     const filter = must(container.querySelector<HTMLButtonElement>(".filter-button"), "filter");
     expect(filter.getAttribute("aria-expanded")).toBe("false");
     expect(filter.title).toBe("Filter by provider");
@@ -1009,7 +1028,7 @@ describe("App", () => {
     dispose();
     await settle();
     expect(listeners.size).toBe(0);
-    expect(unlisteners).toHaveLength(2);
+    expect(unlisteners).toHaveLength(3);
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 1)).toBe(true);
   });
 
@@ -1125,17 +1144,18 @@ describe("App", () => {
     await settle();
   });
 
-  it("closes the window from the close button and unlistens on dispose", async () => {
+  it("releases listeners on dispose and renders no custom close button", async () => {
     mockCheck();
     const { container, dispose } = mount();
     await settle();
 
-    await click(must(container.querySelector<HTMLButtonElement>(".window-close"), "close"));
-    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".window-close")).toBeNull();
+    expect(container.querySelector('[aria-label="Close window"]')).toBeNull();
+    expect(mocks.close).not.toHaveBeenCalled();
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 0)).toBe(true);
 
     dispose();
-    expect(unlisteners).toHaveLength(2);
+    expect(unlisteners).toHaveLength(3);
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 1)).toBe(true);
   });
 
@@ -1829,6 +1849,7 @@ describe("App", () => {
       const { container } = mount();
       await settle();
       expect(must(container.querySelector(".window"), "window").className).toContain("mac");
+      expect(container.querySelector(".titlebar-drag")).not.toBeNull();
       expect(container.querySelector(".window-close")).toBeNull();
     } finally {
       Object.defineProperty(navigator, "platform", { value: original, configurable: true });

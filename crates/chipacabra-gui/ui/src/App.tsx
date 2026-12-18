@@ -1,7 +1,6 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 
 type UpdateView = {
   package: string;
@@ -41,6 +40,11 @@ type CheckView = {
   updates: UpdateView[];
   errors: string[];
   leftovers?: LeftoverView[];
+};
+
+type CheckProgress = {
+  label: string;
+  percent: number;
 };
 
 type InstallProgress = {
@@ -254,6 +258,10 @@ function App() {
   const [providerFilter, setProviderFilter] = createSignal<string | null>(null);
   const [filterOpen, setFilterOpen] = createSignal(false);
   const [phase, setPhase] = createSignal<Phase>("checking");
+  const [checkProgress, setCheckProgress] = createSignal<CheckProgress>({
+    label: "Preparing check",
+    percent: 0,
+  });
   const [progress, setProgress] = createSignal<InstallProgress | null>(null);
   const [activity, setActivity] = createSignal<Activity[]>([]);
   const [checkError, setCheckError] = createSignal<string | null>(null);
@@ -340,7 +348,7 @@ function App() {
   });
 
   const statusText = createMemo(() => {
-    if (phase() === "checking") return "Checking for updates…";
+    if (phase() === "checking") return `Checking for updates: ${checkProgress().percent}%`;
     if (phase() === "installing") {
       const current = progress();
       if (!current) return "Preparing installation…";
@@ -373,6 +381,7 @@ function App() {
       setLeftoverError(null);
     }
     setPhase("checking");
+    setCheckProgress({ label: "Preparing check", percent: 0 });
     setCheckError(null);
     setProgress(null);
     setConfirmLeftover(null);
@@ -641,6 +650,11 @@ function App() {
     });
   };
   track(
+    listen<CheckProgress>("check-progress", (event) => {
+      setCheckProgress(event.payload);
+    }),
+  );
+  track(
     listen<InstallProgress>("install-progress", (event) => {
       setProgress(event.payload);
     }),
@@ -667,87 +681,37 @@ function App() {
 
   queueMicrotask(() => void runCheck());
 
-  const closeWindow = () => void getCurrentWindow().close();
   const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
 
   return (
     <div class={`window${isMac ? " mac" : ""}`}>
-      <div class="search-row" data-tauri-drag-region>
-        <Show
-          when={searchOpen()}
-          fallback={<span class="app-title">chipacabra</span>}
-        >
-          <div class="search-field">
-            <span class="search-icon">
-              <SearchIcon />
-            </span>
-            <input
-              ref={searchInput}
-              class="search-input"
-              type="text"
-              placeholder="Search apps…"
-              spellcheck={false}
-              autocomplete="off"
-              value={query()}
-              onInput={(event) => setQuery(event.currentTarget.value)}
-              onKeyDown={onQueryKeyDown}
-            />
-            <Show when={query()}>
-              <button
-                class="search-clear"
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  setQuery("");
-                  searchInput?.focus();
-                }}
-              >
-                ×
-              </button>
-            </Show>
-          </div>
-        </Show>
-        <button
-          class="search-toggle"
-          type="button"
-          aria-label={searchOpen() ? "Close search" : "Search"}
-          title={searchOpen() ? "Close search" : "Search"}
-          onClick={toggleSearch}
-        >
-          <SearchIcon />
-        </button>
-        <Show when={!isMac}>
-          <button
-            class="window-close"
-            type="button"
-            aria-label="Close window"
-            onClick={closeWindow}
-          >
-            ×
-          </button>
-        </Show>
-      </div>
+      <Show when={isMac}>
+        <div class="titlebar-drag" data-tauri-drag-region />
+      </Show>
 
       <main class="content">
         <Show when={phase() === "checking"}>
           <div class="checking">
             <div class="section-head">
               <span class="section-title">Updates</span>
+              <span class="loading-percent">{checkProgress().percent}%</span>
             </div>
-            <div class="update-list">
-              <For each={Array.from({ length: 5 })}>
-                {() => (
-                  <div class="update-row skeleton">
-                    <span class="tile-icon shimmer" />
-                    <span class="skeleton-lines">
-                      <span class="skeleton-line wide" />
-                      <span class="skeleton-line" />
-                    </span>
-                  </div>
-                )}
-              </For>
+            <div class="loading">
+              <span class="loading-label">{checkProgress().label}…</span>
+              <div
+                class="loading-bar"
+                role="progressbar"
+                aria-label="Checking progress"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={checkProgress().percent}
+              >
+                <span
+                  class="loading-fill"
+                  style={{ width: `${checkProgress().percent}%` }}
+                />
+              </div>
             </div>
-            <p class="checking-note">Checking winget, brew and GitHub…</p>
           </div>
         </Show>
 
@@ -757,6 +721,17 @@ function App() {
               <span class="section-title">Updates</span>
               <span class="section-count">{filtered().length}</span>
               <div class="section-actions">
+                <button
+                  class={`search-toggle${searchOpen() ? " active" : ""}`}
+                  type="button"
+                  aria-label={searchOpen() ? "Close search" : "Search"}
+                  title={searchOpen() ? "Close search" : "Search"}
+                  aria-expanded={searchOpen() ? "true" : "false"}
+                  disabled={busy()}
+                  onClick={toggleSearch}
+                >
+                  <SearchIcon />
+                </button>
                 <div class="filter-menu">
                   <button
                     class={`filter-button${providerFilter() ? " active" : ""}`}
@@ -808,6 +783,39 @@ function App() {
                 </Show>
               </div>
             </div>
+            <Show when={searchOpen()}>
+              <div class="search-panel">
+                <div class="search-field">
+                  <span class="search-icon">
+                    <SearchIcon />
+                  </span>
+                  <input
+                    ref={searchInput}
+                    class="search-input"
+                    type="text"
+                    placeholder="Search apps:"
+                    spellcheck={false}
+                    autocomplete="off"
+                    value={query()}
+                    onInput={(event) => setQuery(event.currentTarget.value)}
+                    onKeyDown={onQueryKeyDown}
+                  />
+                  <Show when={query()}>
+                    <button
+                      class="search-clear"
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setQuery("");
+                        searchInput?.focus();
+                      }}
+                    >
+                      ×
+                    </button>
+                  </Show>
+                </div>
+              </div>
+            </Show>
             <Show when={hostFiltered().length > 0}>
             <div class="update-list">
               <For each={hostFiltered()}>

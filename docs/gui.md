@@ -34,13 +34,16 @@ npm run test:coverage
 
 ## The window
 
-- One frameless, opaque window (580×680 by default, minimum 480×520) with a solid
-  `#f3f3f3`/`#202020` ground and system light/dark variables. Transparency is off on
-  purpose: it costs subpixel text antialiasing. On macOS the window uses a native
-  overlay titlebar.
-- Visual reference is the Windows 11 Start menu. The top bar shows `chipacabra` and a
-  search button that expands the search input on demand; a provider filter menu sits
-  next to Select all.
+- One opaque window (580×680 by default, minimum 480×520) with a solid
+  `#f3f3f3`/`#202020` ground and system light/dark variables; the content is a flat
+  monolith with no inner rounded card or footer divider, and no custom close button.
+  Transparency is off on purpose: it costs subpixel text antialiasing. On macOS the
+  window uses a native overlay titlebar with a draggable strip.
+- Visual reference is the Windows 11 Start menu. A search button sits left of the
+  provider filter menu next to Select all; pressing it expands a search input below the
+  section controls. While checking, a full-width progress bar shows the real stage
+  (system-specific: winget/WSL/drivers on Windows, Homebrew/App Store/Sparkle on macOS)
+  with an approximate percentage.
 - Updates are a horizontal list laid out as a fixed grid: native/monogram icon, name,
   provider, installed version with release date, arrow, available version with release
   date, and an uninstall button. Build metadata after `+` is hidden in the row and kept

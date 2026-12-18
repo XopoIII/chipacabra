@@ -70,6 +70,15 @@ describe("visual theme contract", () => {
     expect(rootBlock(css)).toContain("line-height: 1.4");
   });
 
+  it("renders one flat monolith with no inner window card or separators", () => {
+    expect(css).toMatch(/\.window\s*\{[^}]*background:\s*var\(--surface\)/s);
+    expect(css).not.toMatch(/\.window\s*\{[^}]*border-radius/s);
+    expect(css).not.toMatch(/\.window\s*\{[^}]*border:/s);
+    expect(css).not.toMatch(/\.window\s*\{[^}]*box-shadow/s);
+    expect(css).not.toMatch(/\.wsl-distro\s*\{[^}]*border/s);
+    expect(css).not.toMatch(/\.footer\s*\{[^}]*border-top/s);
+  });
+
   it("uses whole-pixel, readable font sizes everywhere", () => {
     expect(css).not.toMatch(/font-size:\s*\d+\.\d+px/);
     const sizes = [...css.matchAll(/font-size:\s*(\d+)px/g)].map((match) =>
@@ -120,9 +129,9 @@ describe("visual theme contract", () => {
   });
 
   it("includes the Start-menu pieces: search toggle, update rows, activity list, footer", () => {
-    expect(css).toContain(".search-row");
+    expect(css).toContain(".search-panel");
     expect(css).toContain(".search-input");
-    expect(css).toContain(".app-title");
+    expect(css).not.toContain(".window-close");
     expect(css).toContain(".search-toggle");
     expect(css).toMatch(/\.update-list\s*\{[^}]*flex-direction:\s*column/s);
     expect(css).toContain(".update-row.selected");
@@ -151,7 +160,8 @@ describe("visual theme contract", () => {
     expect(css).toContain(".primary");
     expect(css).toContain(".notice.warning");
     expect(css).toContain(".empty");
-    expect(css).toContain(".shimmer");
+    expect(css).toContain(".loading-bar");
+    expect(css).toContain(".loading-fill");
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
   });
 

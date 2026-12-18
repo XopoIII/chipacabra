@@ -79,6 +79,16 @@ impl From<&AppUpdate> for UpdateView {
     }
 }
 
+/// Progress event emitted while a check is running.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CheckProgress {
+    /// Current stage label, for example `Checking winget packages`.
+    label: String,
+    /// Approximate completion percentage from 0 to 100.
+    percent: u8,
+}
+
 /// Result of one check.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -210,12 +220,21 @@ fn load_profile(path: &Path) -> Result<Profile, String> {
 #[tauri::command]
 async fn check_updates(
     profile_path: Option<String>,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<CheckView, String> {
     let path = resolve_profile(profile_path);
     let (updates, view) = tauri::async_runtime::spawn_blocking(move || {
         let profile = load_profile(&path)?;
-        let report = ops::check(&profile);
+        let report = ops::check_with_progress(&profile, |label, percent| {
+            let _ = app.emit(
+                "check-progress",
+                CheckProgress {
+                    label: label.to_owned(),
+                    percent,
+                },
+            );
+        });
         let view = CheckView {
             updates: report.updates.iter().map(UpdateView::from).collect(),
             errors: report.errors.iter().map(ToString::to_string).collect(),

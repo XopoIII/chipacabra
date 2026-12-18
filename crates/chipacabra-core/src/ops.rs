@@ -54,7 +54,37 @@ fn split_inventory(apps: Vec<InstalledApp>) -> (Vec<InstalledApp>, BTreeSet<Stri
 
 /// Checks every configured provider against the scanned inventory.
 pub fn check(profile: &Profile) -> CheckReport {
+    check_with_progress(profile, |_, _| {})
+}
+
+/// Checks every configured provider, reporting the current stage and an
+/// approximate percentage through `progress`.
+///
+/// Stage names reflect what is actually running on this system: Windows lists
+/// winget, WSL and Windows Update drivers, macOS lists Homebrew, the Mac App
+/// Store and Sparkle feeds.
+pub fn check_with_progress<F>(profile: &Profile, mut progress: F) -> CheckReport
+where
+    F: FnMut(&str, u8),
+{
+    let github = profile.apps.iter().any(|rule| rule.provider == "github");
+    #[cfg(windows)]
+    let provider_count = 3 + usize::from(github);
+    #[cfg(target_os = "macos")]
+    let provider_count = 3 + usize::from(github);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let provider_count = usize::from(github);
+    let provider_count = provider_count.max(1);
+    let mut step = 0usize;
+    let next_percent = |index: usize| -> u8 {
+        let span = 74usize;
+        let value = 18 + index * span / provider_count;
+        u8::try_from(value.min(95)).unwrap_or(95)
+    };
+
+    progress("Scanning installed applications", 4);
     let scanned = scan::installed_apps();
+    progress("Looking for leftover files", 12);
     let leftovers = crate::leftovers::scan(&scanned);
     let (apps, orphan_names) = split_inventory(scanned);
     let mut report = CheckReport {
@@ -63,20 +93,36 @@ pub fn check(profile: &Profile) -> CheckReport {
     };
     #[cfg(windows)]
     {
+        progress("Checking winget packages", next_percent(step));
+        step += 1;
         collect(&Winget::new(profile), &apps, &mut report);
+        progress("Checking WSL2 packages", next_percent(step));
+        step += 1;
         collect(&Wsl, &apps, &mut report);
+        progress("Checking Windows Update drivers", next_percent(step));
+        step += 1;
         collect(&Drivers, &apps, &mut report);
     }
     #[cfg(target_os = "macos")]
     {
-        let cache_dir = cache::cache_dir();
+        progress("Checking Homebrew packages", next_percent(step));
+        step += 1;
         collect(&Brew, &apps, &mut report);
+        progress("Checking the Mac App Store", next_percent(step));
+        step += 1;
+        let cache_dir = cache::cache_dir();
         collect(&AppStore::new(cache_dir.clone()), &apps, &mut report);
+        progress("Checking Sparkle updates", next_percent(step));
+        step += 1;
         collect(&Sparkle::new(cache_dir), &apps, &mut report);
     }
-    if profile.apps.iter().any(|rule| rule.provider == "github") {
+    if github {
+        progress("Checking GitHub releases", next_percent(step));
+        step += 1;
         collect(&github_provider(profile), &apps, &mut report);
     }
+    let _ = step;
+    progress("Combining results", 96);
     report.leftovers.sort_by(|left, right| {
         left.kind
             .cmp(&right.kind)
@@ -100,6 +146,7 @@ pub fn check(profile: &Profile) -> CheckReport {
     report
         .updates
         .dedup_by(|later, earlier| later.app.entry_id == earlier.app.entry_id);
+    progress("Finishing up", 100);
     report
 }
 

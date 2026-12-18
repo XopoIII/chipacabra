@@ -105,38 +105,21 @@ button:disabled {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid var(--border);
   background: var(--surface);
-  box-shadow: var(--shadow);
-  animation: window-in 180ms ease-out both;
 }
 
-/* Top bar: app name or search, magnifier toggle, close */
-
-.search-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 48px;
-  padding: 8px 10px 6px 14px;
+/* macOS overlay titlebar: draggable strip that leaves room for the traffic lights. */
+.titlebar-drag {
+  height: 28px;
   flex-shrink: 0;
 }
 
-/* macOS overlay titlebar: keep room for the native traffic lights. */
-.window.mac .search-row {
-  padding-left: 80px;
+.search-panel {
+  padding: 0 2px 8px;
 }
 
-.app-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+.search-panel .search-field {
+  width: 100%;
 }
 
 .search-field {
@@ -203,34 +186,14 @@ button:disabled {
 }
 
 .search-toggle {
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
-  padding: 8px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
+  padding: 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--card);
   color: var(--text-secondary);
-  transition:
-    background-color 100ms ease,
-    color 100ms ease;
-}
-
-.search-toggle:hover {
-  background: var(--card-hover);
-  color: var(--text);
-}
-
-.window-close {
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 17px;
-  line-height: 1;
   display: grid;
   place-items: center;
   transition:
@@ -238,9 +201,24 @@ button:disabled {
     color 100ms ease;
 }
 
-.window-close:hover {
-  background: rgba(196, 43, 28, 0.16);
-  color: var(--danger);
+.search-toggle .icon-svg {
+  width: 13px;
+  height: 13px;
+}
+
+.search-toggle:hover:not(:disabled) {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.search-toggle.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.search-toggle:disabled {
+  opacity: 0.45;
 }
 
 /* Scrollable content */
@@ -670,22 +648,20 @@ button:disabled {
 .wsl-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   margin-top: 8px;
 }
 
 .wsl-distro {
-  border: 1px solid var(--divider);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--card) 55%, transparent);
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .wsl-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 6px 5px 8px;
+  padding: 4px 2px;
 }
 
 .wsl-toggle {
@@ -816,52 +792,64 @@ button:disabled {
   opacity: 0.75;
 }
 
-/* Checking skeletons */
+/* Full-width progress loader shown while checking */
 
-.checking-note {
-  margin: 14px 0 0;
-  text-align: center;
+.checking {
+  padding-top: 6px;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 2px 4px;
+}
+
+.loading-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.loading-percent {
+  margin-left: auto;
   font-size: 12px;
   color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
-.update-row.skeleton {
-  pointer-events: none;
-  animation: none;
-  gap: 10px;
-  padding: 8px 10px;
-}
-
-.shimmer {
+.loading-bar {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
   background: var(--skeleton);
   overflow: hidden;
 }
 
-.shimmer::after {
+.loading-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: var(--accent);
+  overflow: hidden;
+  transition: width 180ms ease;
+}
+
+.loading-fill::after {
   content: "";
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--skeleton-shine) 70%, transparent),
+    transparent
+  );
   animation: shimmer 1.2s ease-in-out infinite;
-}
-
-.skeleton-lines {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.skeleton-line {
-  width: 42%;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--skeleton);
-}
-
-.skeleton-line.wide {
-  width: 62%;
 }
 
 /* Empty states */
@@ -1146,7 +1134,6 @@ button:disabled {
   align-items: center;
   gap: 6px;
   padding: 9px 12px 11px 14px;
-  border-top: 1px solid var(--divider);
   flex-shrink: 0;
 }
 
