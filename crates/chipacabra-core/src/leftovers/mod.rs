@@ -30,7 +30,7 @@ pub enum LeftoverKind {
     WslResidualConfig,
     /// A dependency inside a WSL distribution that nothing requires anymore.
     WslOrphanedPackage,
-    /// An autostart entry (LaunchAgent or Windows Run value) pointing at a missing program.
+    /// An autostart entry (`LaunchAgent` or Windows `Run` value) pointing at a missing program.
     OrphanedAutostart,
     /// Application data whose owning application is no longer installed (review only).
     OrphanedData,

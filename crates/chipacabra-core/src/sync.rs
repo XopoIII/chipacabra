@@ -429,7 +429,10 @@ mod tests {
             &profile(vec![remote]),
         )
         .expect("no conflicts");
-        assert_eq!(merged.apps[0].skip, vec!["1.0".to_owned(), "2.0".to_owned()]);
+        assert_eq!(
+            merged.apps[0].skip,
+            vec!["1.0".to_owned(), "2.0".to_owned()]
+        );
     }
 
     #[test]
@@ -443,12 +446,8 @@ mod tests {
         assert!(merged.apps[0].auto);
 
         let remote_also = local.clone();
-        let merged = merge_profiles(
-            &base,
-            &profile(vec![local]),
-            &profile(vec![remote_also]),
-        )
-        .expect("same change on both sides agrees");
+        let merged = merge_profiles(&base, &profile(vec![local]), &profile(vec![remote_also]))
+            .expect("same change on both sides agrees");
         assert!(merged.apps[0].auto);
     }
 

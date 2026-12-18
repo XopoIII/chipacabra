@@ -1,4 +1,4 @@
-//! The MacPorts provider backed by `port outdated`.
+//! The `MacPorts` provider backed by `port outdated`.
 
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 /// Timeout for installing an upgrade after authorization.
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(20);
 
-/// The MacPorts provider.
+/// The `MacPorts` provider.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MacPorts;
 
@@ -42,12 +42,12 @@ fn parse_outdated(text: &str) -> Vec<Outdated> {
 /// Whether a port name is safe to embed in the elevated shell command.
 fn valid_port_name(name: &str) -> bool {
     !name.is_empty()
-        && name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '@' | '.' | '_' | '+' | '-'))
+        && name.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '@' | '.' | '_' | '+' | '-')
+        })
 }
 
-/// Builds the AppleScript that runs `port upgrade <name>` as administrator.
+/// Builds the `AppleScript` that runs `port upgrade <name>` as administrator.
 fn upgrade_applescript(port: &str, name: &str) -> String {
     let command = format!(
         "PATH=/opt/local/bin:/usr/local/bin:/usr/bin:/bin:{} upgrade {}",
@@ -76,13 +76,10 @@ impl Provider for MacPorts {
             } else {
                 "port"
             };
-            let output = match crate::providers::process::run_command(
-                port,
-                &["-q", "outdated"],
-                CHECK_TIMEOUT,
-            ) {
-                Ok(output) => output,
-                Err(_) => return ProviderCheck::default(),
+            let Ok(output) =
+                crate::providers::process::run_command(port, &["-q", "outdated"], CHECK_TIMEOUT)
+            else {
+                return ProviderCheck::default();
             };
             let text = String::from_utf8_lossy(&output.stdout);
             let updates = parse_outdated(&text)
@@ -94,7 +91,6 @@ impl Provider for MacPorts {
                         Some(&item.installed),
                         &item.name,
                         &item.available,
-                        None,
                         apps,
                     )
                 })

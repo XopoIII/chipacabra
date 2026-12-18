@@ -187,8 +187,7 @@ mod tests {
 
     #[test]
     fn history_trims_oldest_entries() {
-        let dir =
-            std::env::temp_dir().join(format!("chipacabra-history-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("chipacabra-history-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir creates");
         let path = dir.join("history.json");
         for index in 0..(HISTORY_LIMIT + 3) {

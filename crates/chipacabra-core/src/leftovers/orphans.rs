@@ -4,7 +4,9 @@
 //! folders whose names look like reverse-DNS bundle identifiers that no
 //! installed application owns. They are marked with [`LeftoverRisk::Review`].
 
-use super::{Leftover, LeftoverKind, LeftoverOutcome, LeftoverRisk, quarantine_remove};
+use super::{Leftover, LeftoverOutcome, quarantine_remove};
+#[cfg(target_os = "macos")]
+use super::{LeftoverKind, LeftoverRisk};
 use crate::model::InstalledApp;
 
 /// Scans for orphaned application data; empty outside macOS.
@@ -53,6 +55,7 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
 
 /// Whether a filesystem name looks like a reverse-DNS bundle identifier that
 /// may belong to a third-party application.
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn candidate_bundle_id(name: &str) -> Option<String> {
     let candidate = name
         .strip_suffix(".plist")
@@ -74,7 +77,12 @@ pub(crate) fn candidate_bundle_id(name: &str) -> Option<String> {
                 .all(|character| character.is_ascii_alphanumeric() || character == '-')
     });
     let tld = parts[0].to_ascii_lowercase();
-    if !valid || !matches!(tld.as_str(), "com" | "org" | "net" | "io" | "dev" | "app" | "co" | "ru" | "de") {
+    if !valid
+        || !matches!(
+            tld.as_str(),
+            "com" | "org" | "net" | "io" | "dev" | "app" | "co" | "ru" | "de"
+        )
+    {
         return None;
     }
     Some(lower)
@@ -109,7 +117,7 @@ fn scan_macos(apps: &[InstalledApp]) -> Vec<Leftover> {
     let installed: BTreeSet<String> = apps
         .iter()
         .filter_map(|app| app.meta.bundle_id.as_deref())
-        .map(|id| id.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
         .collect();
     let Some(home) = std::env::var_os("HOME") else {
         return Vec::new();

@@ -1,0 +1,111 @@
+//! Tauri commands for update skipping, quarantine undo, history, diagnostics and learning.
+
+use chipacabra_core::config::Profile;
+use chipacabra_core::ops;
+use tauri::State;
+
+use crate::{AppState, resolve_profile, update_key};
+
+/// Skips one offered version in the profile and forgets it in the cache.
+#[tauri::command]
+pub(crate) async fn skip_update(
+    profile_path: Option<String>,
+    key: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let path = resolve_profile(profile_path);
+    let update = {
+        let cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        cached
+            .iter()
+            .find(|update| update_key(update) == key)
+            .cloned()
+            .ok_or_else(|| "update is no longer available; run a check again".to_owned())?
+    };
+    let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
+    profile.skip_update(&update);
+    profile.save(&path).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// Lists quarantined cleanup operations, oldest first.
+#[tauri::command]
+pub(crate) async fn quarantine_list() -> Result<Vec<chipacabra_core::quarantine::Manifest>, String> {
+    Ok(chipacabra_core::quarantine::list())
+}
+
+/// Restores the newest (or a named) quarantined cleanup operation.
+#[tauri::command]
+pub(crate) async fn undo_quarantine(
+    id: Option<String>,
+) -> Result<chipacabra_core::quarantine::UndoReport, String> {
+    tauri::async_runtime::spawn_blocking(move || chipacabra_core::quarantine::undo(id.as_deref()))
+        .await
+        .map_err(|error| format!("undo task failed: {error}"))?
+}
+
+/// Returns recorded operation history for the activity list.
+#[tauri::command]
+pub(crate) async fn operation_history() -> Result<Vec<chipacabra_core::state::HistoryEntry>, String> {
+    Ok(chipacabra_core::state::load_history())
+}
+
+/// Runs environment diagnostics for the footer indicator.
+#[tauri::command]
+pub(crate) async fn doctor_checks() -> Result<Vec<chipacabra_core::doctor::Check>, String> {
+    tauri::async_runtime::spawn_blocking(chipacabra_core::doctor::inspect)
+        .await
+        .map_err(|error| format!("doctor task failed: {error}"))
+}
+
+/// Searches GitHub for a repository for an unmanaged app and remembers it.
+#[tauri::command]
+pub(crate) async fn learn_app(profile_path: Option<String>, name: String) -> Result<String, String> {
+    let path = resolve_profile(profile_path);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
+        let apps = chipacabra_core::scan::installed_apps();
+        let result = ops::learn_github(&mut profile, &apps, &name, None, None, None).map_err(
+            |error| match error {
+                ops::LearnError::Ambiguous(matches) => {
+                    let names = matches
+                        .iter()
+                        .take(3)
+                        .map(|matched| matched.candidate.full_name.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo")
+                }
+                other => other.to_string(),
+            },
+        )?;
+        profile.save(&path).map_err(|error| error.to_string())?;
+        Ok::<_, String>(result.repo)
+    })
+    .await
+    .map_err(|error| format!("learn task failed: {error}"))?
+}
+
+/// Closes processes blocking a cached update so it can be retried.
+#[tauri::command]
+pub(crate) async fn close_blockers(key: String, state: State<'_, AppState>) -> Result<(), String> {
+    let update = {
+        let cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        cached
+            .iter()
+            .find(|update| update_key(update) == key)
+            .cloned()
+            .ok_or_else(|| "update is no longer available; run a check again".to_owned())?
+    };
+    let blockers = chipacabra_core::blockers::detect(&update);
+    if blockers.is_empty() {
+        return Err("no blocking processes were found".to_owned());
+    }
+    chipacabra_core::blockers::close(&blockers)
+}

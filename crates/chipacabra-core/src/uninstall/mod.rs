@@ -6,22 +6,25 @@
 //! outside those rules is reported in [`UninstallOutcome::kept_paths`] instead of
 //! being deleted.
 
+mod cleanup;
 mod elevate;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod plan;
 
+use cleanup::{cleanup_shortcuts, cleanup_temp, remove_leftovers};
+
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use thiserror::Error;
 
 use self::elevate::{
-    ElevatedJob, ElevatedOutcome, cleanup_location, is_msiexec, needs_elevation, registry_key_for,
+    ElevatedJob, ElevatedOutcome, cleanup_location, is_msiexec, needs_elevation,
     uninstall_elevated_in,
 };
-use crate::model::{InstallSource, InstalledApp};
+use crate::model::InstalledApp;
 use crate::providers::ProviderError;
 
 /// Timeout for the uninstaller itself.
@@ -269,6 +272,7 @@ fn finish_session(session: Option<crate::quarantine::Session>) {
 }
 
 /// Runs the uninstall flow without a quarantine session (tests).
+#[cfg(test)]
 fn uninstall_in(
     app: &InstalledApp,
     env: &Environment,
@@ -369,6 +373,7 @@ pub fn cleanup_orphan(app: &InstalledApp) -> Result<UninstallOutcome, UninstallE
 }
 
 /// Runs orphan cleanup against a specific environment and command runner.
+#[cfg(test)]
 fn cleanup_orphan_in(
     app: &InstalledApp,
     env: &Environment,
@@ -391,168 +396,6 @@ fn cleanup_orphan_with(
     let mut outcome = UninstallOutcome::default();
     remove_leftovers(app, env, location.as_deref(), system, &mut outcome, session);
     Ok(outcome)
-}
-
-/// Removes the uninstall registry key, install location, temp files and shortcuts.
-fn remove_leftovers(
-    app: &InstalledApp,
-    env: &Environment,
-    location: Option<&Path>,
-    system: &mut dyn System,
-    outcome: &mut UninstallOutcome,
-    session: &mut Option<crate::quarantine::Session>,
-) {
-    if let Some(key) = registry_key_for(app) {
-        remove_registry_key(system, &key, outcome, session);
-    }
-
-    // AppX packages live under WindowsApps and are removed by Remove-AppxPackage,
-    // so their package root is never treated as a leftover install directory.
-    let appx = app.source == InstallSource::AppxPackage;
-    if !appx
-        && let Some(location) = location
-        && location.exists()
-    {
-        if plan::is_safe_install_location(location, &env.install_roots) {
-            remove_one(location, outcome, session);
-        } else {
-            outcome.kept_paths.push(location.to_path_buf());
-        }
-    }
-
-    let candidates = plan::name_candidates(&app.name);
-    cleanup_temp(env, &candidates, outcome, session);
-    cleanup_shortcuts(env, &candidates, outcome, session);
-}
-
-/// Deletes a leftover uninstall registry key when it still exists.
-fn remove_registry_key(
-    system: &mut dyn System,
-    key: &str,
-    outcome: &mut UninstallOutcome,
-    session: &mut Option<crate::quarantine::Session>,
-) {
-    let exists = system
-        .run("reg", &["query", key], TOOL_TIMEOUT)
-        .is_ok_and(|result| result.success);
-    if !exists {
-        return;
-    }
-    if let Some(session) = session.as_mut() {
-        let (export_path, stored) = session.registry_export_path();
-        let export_text = export_path.to_string_lossy().into_owned();
-        let exported = system
-            .run("reg", &["export", key, &export_text, "/y"], TOOL_TIMEOUT)
-            .is_ok_and(|result| result.success);
-        if exported {
-            session.record_registry(key, stored);
-        } else {
-            let _ = std::fs::remove_file(&export_path);
-        }
-    }
-    match system.run("reg", &["delete", key, "/f"], TOOL_TIMEOUT) {
-        Ok(result) if result.success => outcome.removed_registry_keys.push(key.to_owned()),
-        Ok(result) => outcome.warnings.push(format!(
-            "cannot delete registry key {key}: {}",
-            result.stderr
-        )),
-        Err(error) => outcome
-            .warnings
-            .push(format!("cannot delete registry key {key}: {error}")),
-    }
-}
-
-/// Deletes one file or directory, recording success or a warning.
-fn remove_one(
-    path: &Path,
-    outcome: &mut UninstallOutcome,
-    session: &mut Option<crate::quarantine::Session>,
-) {
-    if let Some(session) = session.as_mut()
-        && session.quarantine_path(path).is_ok()
-    {
-        outcome.removed_paths.push(path.to_path_buf());
-        return;
-    }
-    let result = if path.is_dir() {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
-    };
-    match result {
-        Ok(()) => outcome.removed_paths.push(path.to_path_buf()),
-        Err(error) => outcome
-            .warnings
-            .push(format!("cannot remove {}: {error}", path.display())),
-    }
-}
-
-/// Removes top-level temp entries whose names match the application.
-fn cleanup_temp(
-    env: &Environment,
-    candidates: &[String],
-    outcome: &mut UninstallOutcome,
-    session: &mut Option<crate::quarantine::Session>,
-) {
-    let Ok(entries) = std::fs::read_dir(&env.temp_dir) else {
-        return;
-    };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
-    paths.sort();
-    for path in paths {
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if plan::temp_entry_matches(name, candidates) {
-            remove_one(&path, outcome, session);
-        }
-    }
-}
-
-/// Removes matching `.lnk` shortcuts below each shortcut directory.
-fn cleanup_shortcuts(
-    env: &Environment,
-    candidates: &[String],
-    outcome: &mut UninstallOutcome,
-    session: &mut Option<crate::quarantine::Session>,
-) {
-    let mut matches = Vec::new();
-    for dir in &env.shortcut_dirs {
-        collect_shortcuts(dir, candidates, SHORTCUT_DEPTH, &mut matches);
-    }
-    matches.sort();
-    matches.dedup();
-    for path in matches {
-        remove_one(&path, outcome, session);
-    }
-}
-
-/// Collects matching `.lnk` files, descending a bounded number of levels.
-fn collect_shortcuts(dir: &Path, candidates: &[String], depth: usize, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-        let path = entry.path();
-        if file_type.is_file() {
-            let is_lnk = path
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"));
-            let name = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_default();
-            if is_lnk && plan::shortcut_matches(name, candidates) {
-                out.push(path);
-            }
-        } else if file_type.is_dir() && depth > 0 {
-            collect_shortcuts(&path, candidates, depth - 1, out);
-        }
-    }
 }
 
 #[cfg(test)]

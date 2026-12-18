@@ -3,7 +3,6 @@
 #[cfg(target_os = "macos")]
 pub mod appstore;
 pub mod brew;
-#[cfg(windows)]
 pub mod chocolatey;
 #[cfg(windows)]
 pub mod drivers;
@@ -12,16 +11,13 @@ pub mod github;
 pub mod mac_install;
 #[cfg(target_os = "macos")]
 pub mod macports;
-#[cfg(windows)]
 pub mod msstore;
 pub(crate) mod process;
-#[cfg(windows)]
 pub mod scoop;
 #[cfg(target_os = "macos")]
 pub mod sparkle;
 #[cfg(target_os = "macos")]
 mod sparkle_feed;
-#[cfg(windows)]
 pub mod winget;
 
 use crate::leftovers::Leftover;
@@ -40,10 +36,7 @@ pub(crate) fn app_for_update(
     apps: &[InstalledApp],
 ) -> InstalledApp {
     let wanted = normalize::name(name);
-    if let Some(app) = apps
-        .iter()
-        .find(|app| normalize::name(&app.name) == wanted)
-    {
+    if let Some(app) = apps.iter().find(|app| normalize::name(&app.name) == wanted) {
         return app.clone();
     }
     InstalledApp {
@@ -63,14 +56,12 @@ pub(crate) fn app_for_update(
 }
 
 /// Builds one provider update for a package-manager entry.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn update_for_package(
     provider: &str,
     name: &str,
     installed: Option<&str>,
     package: &str,
     available: &str,
-    source: Option<&str>,
     apps: &[InstalledApp],
 ) -> AppUpdate {
     AppUpdate {
@@ -78,7 +69,7 @@ pub(crate) fn update_for_package(
         package: package.to_owned(),
         available: available.to_owned(),
         provider: provider.to_owned(),
-        source: source.map(str::to_owned),
+        source: None,
         current_released: None,
         available_released: None,
         release_notes: None,
@@ -175,7 +166,7 @@ pub enum ProviderError {
 
 /// Version of the running macOS, used to filter updates by minimum OS.
 #[cfg(target_os = "macos")]
-pub(crate) fn macos_version() -> Option<crate::version::AppVersion> {
+pub(crate) fn macos_version() -> Option<AppVersion> {
     let output = process::run_command(
         "/usr/bin/sw_vers",
         &["-productVersion"],
@@ -186,5 +177,5 @@ pub(crate) fn macos_version() -> Option<crate::version::AppVersion> {
         return None;
     }
     let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    (!text.is_empty()).then(|| crate::version::AppVersion::parse(&text))
+    (!text.is_empty()).then(|| AppVersion::parse(&text))
 }

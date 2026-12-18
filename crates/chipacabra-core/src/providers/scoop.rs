@@ -3,15 +3,20 @@
 //! Scoop has no JSON status output, so `scoop status` is parsed as a table:
 //! name, installed version, latest version and an optional note column.
 
+#[cfg(windows)]
 use std::time::Duration;
 
 use crate::model::{AppUpdate, InstalledApp};
-use crate::providers::{Provider, ProviderCheck, ProviderError, update_for_package};
+#[cfg(windows)]
+use crate::providers::update_for_package;
+use crate::providers::{Provider, ProviderCheck, ProviderError};
 
 /// Timeout for read-only queries.
+#[cfg(windows)]
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Timeout for updating one package.
+#[cfg(windows)]
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// The Scoop provider.
@@ -20,6 +25,7 @@ pub struct Scoop;
 
 /// One outdated Scoop package.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg(any(windows, test))]
 struct Outdated {
     name: String,
     installed: String,
@@ -27,6 +33,7 @@ struct Outdated {
 }
 
 /// Parses `scoop status` output into outdated packages.
+#[cfg(any(windows, test))]
 fn parse_status(text: &str) -> Vec<Outdated> {
     let mut items = Vec::new();
     for line in text.lines() {
@@ -69,8 +76,10 @@ fn parse_status(text: &str) -> Vec<Outdated> {
 }
 
 /// Whether a line consists only of dashes and spaces.
+#[cfg(any(windows, test))]
 fn looks_like_divider(line: &str) -> bool {
-    line.chars().all(|character| character == '-' || character.is_whitespace())
+    line.chars()
+        .all(|character| character == '-' || character.is_whitespace())
 }
 
 #[cfg(windows)]
@@ -104,7 +113,6 @@ impl Provider for Scoop {
                         Some(&item.installed),
                         &item.name,
                         &item.available,
-                        None,
                         apps,
                     )
                 })

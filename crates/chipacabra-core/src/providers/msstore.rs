@@ -4,28 +4,49 @@
 //! source are offered with provider `msstore`, and updating runs
 //! `winget upgrade --id <id> --source msstore`.
 
+#[cfg(windows)]
 use std::time::Duration;
 
 use crate::model::{AppUpdate, InstalledApp};
+#[cfg(windows)]
+use crate::providers::update_for_package;
+#[cfg(any(windows, test))]
 use crate::providers::winget::parse_upgrade_table;
-use crate::providers::{Provider, ProviderCheck, ProviderError, update_for_package};
+use crate::providers::{Provider, ProviderCheck, ProviderError};
 
 /// Timeout for read-only queries.
+#[cfg(windows)]
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Timeout for updating one package.
+#[cfg(windows)]
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// The Microsoft Store provider.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MsStore;
 
+/// One row from the `msstore` source of a winget table.
+#[cfg(any(windows, test))]
+struct StoreRow {
+    name: String,
+    id: String,
+    installed: Option<String>,
+    available: String,
+}
+
 /// The msstore rows of a winget upgrade table.
-fn parse_rows(text: &str) -> Vec<(String, String, Option<String>, String)> {
+#[cfg(any(windows, test))]
+fn parse_rows(text: &str) -> Vec<StoreRow> {
     parse_upgrade_table(text)
         .into_iter()
         .filter(|row| row.source == "msstore")
-        .map(|row| (row.name, row.id, row.installed, row.available))
+        .map(|row| StoreRow {
+            name: row.name,
+            id: row.id,
+            installed: row.installed,
+            available: row.available,
+        })
         .collect()
 }
 
@@ -54,14 +75,13 @@ impl Provider for MsStore {
             let text = String::from_utf8_lossy(&output.stdout);
             let updates = parse_rows(&text)
                 .into_iter()
-                .map(|(name, id, installed, available)| {
+                .map(|row| {
                     update_for_package(
                         "msstore",
-                        &name,
-                        installed.as_deref(),
-                        &id,
-                        &available,
-                        Some("msstore"),
+                        &row.name,
+                        row.installed.as_deref(),
+                        &row.id,
+                        &row.available,
                         apps,
                     )
                 })
@@ -130,9 +150,9 @@ Microsoft Edge    Microsoft.Edge      130.0    131.0      msstore
 ";
         let rows = parse_rows(text);
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].0, "Microsoft Edge");
-        assert_eq!(rows[0].1, "Microsoft.Edge");
-        assert_eq!(rows[0].2.as_deref(), Some("130.0"));
-        assert_eq!(rows[0].3, "131.0");
+        assert_eq!(rows[0].name, "Microsoft Edge");
+        assert_eq!(rows[0].id, "Microsoft.Edge");
+        assert_eq!(rows[0].installed.as_deref(), Some("130.0"));
+        assert_eq!(rows[0].available, "131.0");
     }
 }

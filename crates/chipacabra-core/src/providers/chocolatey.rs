@@ -1,14 +1,19 @@
 //! The Chocolatey provider backed by `choco outdated -r`.
 
+#[cfg(windows)]
 use std::time::Duration;
 
 use crate::model::{AppUpdate, InstalledApp};
-use crate::providers::{Provider, ProviderCheck, ProviderError, update_for_package};
+#[cfg(windows)]
+use crate::providers::update_for_package;
+use crate::providers::{Provider, ProviderCheck, ProviderError};
 
 /// Timeout for read-only queries.
+#[cfg(windows)]
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Timeout for updating one package.
+#[cfg(windows)]
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// The Chocolatey provider.
@@ -17,6 +22,7 @@ pub struct Chocolatey;
 
 /// One outdated Chocolatey package.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg(any(windows, test))]
 struct Outdated {
     name: String,
     installed: String,
@@ -24,6 +30,7 @@ struct Outdated {
 }
 
 /// Parses `choco outdated -r` output (`name|current|available|pinned`).
+#[cfg(any(windows, test))]
 fn parse_outdated(text: &str) -> Vec<Outdated> {
     let mut items = Vec::new();
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
@@ -34,7 +41,9 @@ fn parse_outdated(text: &str) -> Vec<Outdated> {
         let name = columns[0];
         let installed = columns[1];
         let available = columns[2];
-        let pinned = columns.get(3).is_some_and(|value| value.eq_ignore_ascii_case("true"));
+        let pinned = columns
+            .get(3)
+            .is_some_and(|value| value.eq_ignore_ascii_case("true"));
         if name.is_empty() || installed.is_empty() || available.is_empty() || pinned {
             continue;
         }
@@ -76,7 +85,6 @@ impl Provider for Chocolatey {
                         Some(&item.installed),
                         &item.name,
                         &item.available,
-                        None,
                         apps,
                     )
                 })
@@ -99,7 +107,13 @@ impl Provider for Chocolatey {
         {
             let output = crate::providers::process::run_command(
                 "choco",
-                &["upgrade", update.package.as_str(), "-y", "--no-progress", "--limit-output"],
+                &[
+                    "upgrade",
+                    update.package.as_str(),
+                    "-y",
+                    "--no-progress",
+                    "--limit-output",
+                ],
                 UPDATE_TIMEOUT,
             )?;
             if output.status.success() {

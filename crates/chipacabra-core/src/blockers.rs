@@ -147,9 +147,10 @@ fn parse_ps_output(text: &str, root: &Path, self_pid: u32) -> Vec<Blocker> {
         if !inside {
             continue;
         }
-        let name = Path::new(comm)
-            .file_name()
-            .map_or_else(|| comm.to_owned(), |name| name.to_string_lossy().into_owned());
+        let name = Path::new(comm).file_name().map_or_else(
+            || comm.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
         if blockers
             .iter()
             .any(|blocker: &Blocker| blocker.pid == pid && blocker.name == name)

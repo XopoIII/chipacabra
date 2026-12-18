@@ -94,6 +94,8 @@ fn maps_updates_to_camel_case_views() {
             "available": "26.06",
             "currentReleased": null,
             "availableReleased": null,
+            "releaseNotes": null,
+            "releaseUrl": null,
             "icon": null,
         })
     );
@@ -107,7 +109,11 @@ fn maps_updates_to_camel_case_views() {
             name: "Gone".to_owned(),
             detail: "missing".to_owned(),
             path: Some(PathBuf::from(r"C:\Gone.lnk")),
+            reason: "target missing".to_owned(),
+            size_bytes: 12,
+            risk: chipacabra_core::leftovers::LeftoverRisk::Safe,
         }],
+        unmanaged: vec!["Loose App".to_owned()],
     };
     let json = serde_json::to_value(&check).expect("check serializes");
     assert_eq!(json["updates"][0]["name"], "7-Zip");

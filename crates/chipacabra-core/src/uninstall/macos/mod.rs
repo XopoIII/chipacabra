@@ -205,6 +205,7 @@ mod cleanup;
 mod helpers;
 mod scan;
 
+#[cfg(test)]
 use cleanup::execute_in;
 use helpers::{bundle_identifier, collect_cask_zap};
 use scan::{

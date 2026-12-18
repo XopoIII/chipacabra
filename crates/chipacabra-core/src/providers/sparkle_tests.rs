@@ -82,5 +82,8 @@ fn parses_release_notes_and_link() {
       </item></channel></rss>"#;
     let items = parse_appcast(xml).expect("appcast parses");
     assert_eq!(items[0].notes.as_deref(), Some("Fixed a crash on launch."));
-    assert_eq!(items[0].link.as_deref(), Some("https://example.invalid/releases/2.0"));
+    assert_eq!(
+        items[0].link.as_deref(),
+        Some("https://example.invalid/releases/2.0")
+    );
 }

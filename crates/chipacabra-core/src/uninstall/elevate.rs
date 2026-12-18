@@ -8,8 +8,10 @@
 //! read back by the caller.
 
 use std::path::PathBuf;
+#[cfg(windows)]
 use std::time::Duration;
 
+#[cfg(any(windows, test))]
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +55,7 @@ pub(crate) struct ElevatedOutcome {
 }
 
 /// PowerShell body that runs elevated and writes the JSON result.
+#[cfg(windows)]
 const SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
 $jobPath = '__JOB__'
 $resultPath = '__RESULT__'

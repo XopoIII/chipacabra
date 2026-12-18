@@ -9,6 +9,7 @@ use crate::cache;
 use crate::state;
 
 /// Timeout for one diagnostic tool call.
+#[cfg(any(windows, target_os = "macos"))]
 const TOOL_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// One diagnostic row.
@@ -38,10 +39,7 @@ impl Check {
 
 /// Inspects tools, tokens, cache, last check and scheduler.
 pub fn inspect() -> Vec<Check> {
-    let mut checks = vec![
-        check_cache(),
-        check_github_token(),
-    ];
+    let mut checks = vec![check_cache(), check_github_token()];
     checks.extend(platform_tools());
     checks.push(check_last_check());
     checks.push(check_scheduler());
@@ -71,7 +69,12 @@ fn check_github_token() -> Check {
         .into_iter()
         .find(|name| std::env::var_os(name).is_some());
     match variable {
-        Some(name) => Check::new("github-token", "GitHub token", "ok", format!("{name} is set")),
+        Some(name) => Check::new(
+            "github-token",
+            "GitHub token",
+            "ok",
+            format!("{name} is set"),
+        ),
         None => Check::new(
             "github-token",
             "GitHub token",
@@ -82,6 +85,7 @@ fn check_github_token() -> Check {
 }
 
 /// Checks an executable by asking for its version.
+#[cfg(any(windows, target_os = "macos"))]
 fn check_tool(id: &str, label: &str, program: &str, args: &[&str], missing_warn: bool) -> Check {
     match crate::providers::process::run_command(program, args, TOOL_TIMEOUT) {
         Ok(output) if output.status.success() => {
@@ -120,13 +124,7 @@ fn check_tool(id: &str, label: &str, program: &str, args: &[&str], missing_warn:
 fn platform_tools() -> Vec<Check> {
     vec![
         check_tool("brew", "Homebrew", "brew", &["--version"], false),
-        check_tool(
-            "mas",
-            "Mac App Store CLI (mas)",
-            "mas",
-            &["version"],
-            true,
-        ),
+        check_tool("mas", "Mac App Store CLI (mas)", "mas", &["version"], true),
     ]
 }
 
@@ -140,7 +138,12 @@ fn platform_tools() -> Vec<Check> {
             "powershell",
             "PowerShell",
             "powershell",
-            &["-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.Major"],
+            &[
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "$PSVersionTable.PSVersion.Major",
+            ],
             false,
         ),
     ]
@@ -169,7 +172,11 @@ fn check_last_check() -> Check {
         snapshot.leftovers.len(),
         snapshot.errors.len(),
     );
-    let status = if snapshot.errors.is_empty() { "ok" } else { "warn" };
+    let status = if snapshot.errors.is_empty() {
+        "ok"
+    } else {
+        "warn"
+    };
     Check::new("last-check", "Last check", status, detail)
 }
 

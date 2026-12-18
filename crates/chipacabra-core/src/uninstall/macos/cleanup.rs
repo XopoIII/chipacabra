@@ -10,6 +10,7 @@ use crate::providers::process::run;
 use crate::uninstall::UninstallError;
 
 /// Executes an uninstall against a specific environment.
+#[cfg(test)]
 pub(super) fn execute_in(
     app: &InstalledApp,
     env: &MacEnv,

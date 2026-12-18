@@ -11,6 +11,7 @@
     reason = "Tauri's command and context macros expand to unreachable! and HashMap"
 )]
 
+mod commands;
 mod removal;
 
 use std::path::{Path, PathBuf};
@@ -178,7 +179,7 @@ pub(crate) fn update_key(update: &AppUpdate) -> String {
 /// directory (the checkout or a dev launch) is preferred, and on macOS the
 /// app falls back to `~/Library/Application Support/dev.chipacabra.gui/apps.toml`
 /// so a bundled `.app` launched from Finder still finds its profile.
-fn resolve_profile(requested: Option<String>) -> PathBuf {
+pub(crate) fn resolve_profile(requested: Option<String>) -> PathBuf {
     if let Some(path) = requested {
         return PathBuf::from(path);
     }
@@ -266,110 +267,6 @@ async fn check_updates(
         .map_err(|_| "update cache is poisoned".to_owned())?;
     *cached = updates;
     Ok(view)
-}
-
-/// Skips one offered version in the profile and forgets it in the cache.
-#[tauri::command]
-async fn skip_update(
-    profile_path: Option<String>,
-    key: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let path = resolve_profile(profile_path);
-    let update = {
-        let cached = state
-            .updates
-            .lock()
-            .map_err(|_| "update cache is poisoned".to_owned())?;
-        cached
-            .iter()
-            .find(|update| update_key(update) == key)
-            .cloned()
-            .ok_or_else(|| "update is no longer available; run a check again".to_owned())?
-    };
-    let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
-    profile.skip_update(&update);
-    profile.save(&path).map_err(|error| error.to_string())?;
-    Ok(())
-}
-
-/// Lists quarantined cleanup operations, oldest first.
-#[tauri::command]
-async fn quarantine_list() -> Result<Vec<chipacabra_core::quarantine::Manifest>, String> {
-    Ok(chipacabra_core::quarantine::list())
-}
-
-/// Restores the newest (or a named) quarantined cleanup operation.
-#[tauri::command]
-async fn undo_quarantine(
-    id: Option<String>,
-) -> Result<chipacabra_core::quarantine::UndoReport, String> {
-    tauri::async_runtime::spawn_blocking(move || chipacabra_core::quarantine::undo(id.as_deref()))
-        .await
-        .map_err(|error| format!("undo task failed: {error}"))?
-}
-
-/// Returns recorded operation history for the activity list.
-#[tauri::command]
-async fn operation_history() -> Result<Vec<chipacabra_core::state::HistoryEntry>, String> {
-    Ok(chipacabra_core::state::load_history())
-}
-
-/// Runs environment diagnostics for the footer indicator.
-#[tauri::command]
-async fn doctor_checks() -> Result<Vec<chipacabra_core::doctor::Check>, String> {
-    tauri::async_runtime::spawn_blocking(chipacabra_core::doctor::inspect)
-        .await
-        .map_err(|error| format!("doctor task failed: {error}"))
-}
-
-/// Searches GitHub for a repository for an unmanaged app and remembers it.
-#[tauri::command]
-async fn learn_app(profile_path: Option<String>, name: String) -> Result<String, String> {
-    let path = resolve_profile(profile_path);
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
-        let apps = chipacabra_core::scan::installed_apps();
-        let result = ops::learn_github(&mut profile, &apps, &name, None, None, None).map_err(
-            |error| match error {
-                ops::LearnError::Ambiguous(matches) => {
-                    let names = matches
-                        .iter()
-                        .take(3)
-                        .map(|matched| matched.candidate.full_name.clone())
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    format!("ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo")
-                }
-                other => other.to_string(),
-            },
-        )?;
-        profile.save(&path).map_err(|error| error.to_string())?;
-        Ok::<_, String>(result.repo)
-    })
-    .await
-    .map_err(|error| format!("learn task failed: {error}"))?
-}
-
-/// Closes processes blocking a cached update so it can be retried.
-#[tauri::command]
-async fn close_blockers(key: String, state: State<'_, AppState>) -> Result<(), String> {
-    let update = {
-        let cached = state
-            .updates
-            .lock()
-            .map_err(|_| "update cache is poisoned".to_owned())?;
-        cached
-            .iter()
-            .find(|update| update_key(update) == key)
-            .cloned()
-            .ok_or_else(|| "update is no longer available; run a check again".to_owned())?
-    };
-    let blockers = chipacabra_core::blockers::detect(&update);
-    if blockers.is_empty() {
-        return Err("no blocking processes were found".to_owned());
-    }
-    chipacabra_core::blockers::close(&blockers)
 }
 
 /// Installs the selected updates and reports progress through events.
@@ -536,13 +433,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             check_updates,
-            skip_update,
-            learn_app,
-            close_blockers,
-            operation_history,
-            quarantine_list,
-            undo_quarantine,
-            doctor_checks,
+            commands::skip_update,
+            commands::learn_app,
+            commands::close_blockers,
+            commands::operation_history,
+            commands::quarantine_list,
+            commands::undo_quarantine,
+            commands::doctor_checks,
             install_updates,
             removal::plan_uninstall,
             removal::uninstall_app,

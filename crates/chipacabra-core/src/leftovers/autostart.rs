@@ -4,7 +4,11 @@
 //! `ProgramArguments[0]` no longer exists. On Windows these are `Run` values
 //! whose executable is gone.
 
-use super::{Leftover, LeftoverKind, LeftoverOutcome, LeftoverRisk, quarantine_remove};
+#[cfg(target_os = "macos")]
+use super::quarantine_remove;
+use super::{Leftover, LeftoverOutcome};
+#[cfg(any(target_os = "macos", windows))]
+use super::{LeftoverKind, LeftoverRisk};
 
 /// Scans for autostart entries pointing at missing programs.
 pub(crate) fn scan() -> Vec<Leftover> {
@@ -34,8 +38,12 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
             return Err("leftover has no path".to_owned());
         };
         if let Err(quarantine_error) = quarantine_remove(&item.name, &path) {
-            std::fs::remove_file(&path)
-                .map_err(|error| format!("{quarantine_error}; cannot remove {}: {error}", path.display()))?;
+            std::fs::remove_file(&path).map_err(|error| {
+                format!(
+                    "{quarantine_error}; cannot remove {}: {error}",
+                    path.display()
+                )
+            })?;
         }
         Ok(LeftoverOutcome {
             name: item.name,
@@ -197,11 +205,9 @@ fn scan_windows() -> Vec<Leftover> {
     ];
     let mut items = Vec::new();
     for key in keys {
-        let Ok(output) = crate::providers::process::run_command(
-            "reg",
-            &["query", key],
-            Duration::from_secs(10),
-        ) else {
+        let Ok(output) =
+            crate::providers::process::run_command("reg", &["query", key], Duration::from_secs(10))
+        else {
             continue;
         };
         if !output.status.success() {
@@ -249,15 +255,23 @@ fn clean_windows(id: &str) -> Result<LeftoverOutcome, String> {
     if let Ok(mut session) = crate::quarantine::Session::new(&item.name) {
         let (export_path, stored) = session.registry_export_path();
         let export_text = export_path.to_string_lossy().into_owned();
-        if run_command("reg", &["export", key, &export_text, "/y"], Duration::from_secs(10))
-            .is_ok_and(|output| output.status.success())
+        if run_command(
+            "reg",
+            &["export", key, &export_text, "/y"],
+            Duration::from_secs(10),
+        )
+        .is_ok_and(|output| output.status.success())
         {
             session.record_registry(key, stored);
         }
         let _ = session.finish();
     }
-    let output = run_command("reg", &["delete", key, "/v", name, "/f"], Duration::from_secs(10))
-        .map_err(|error| error.to_string())?;
+    let output = run_command(
+        "reg",
+        &["delete", key, "/v", name, "/f"],
+        Duration::from_secs(10),
+    )
+    .map_err(|error| error.to_string())?;
     if output.status.success() {
         Ok(LeftoverOutcome {
             name: item.name,
@@ -308,7 +322,9 @@ HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run
         assert_eq!(values[0].0, "GoneApp");
         assert_eq!(
             run_executable(&values[0].1),
-            Some(std::path::PathBuf::from("C:\\Program Files\\Gone\\gone.exe"))
+            Some(std::path::PathBuf::from(
+                "C:\\Program Files\\Gone\\gone.exe"
+            ))
         );
         assert!(run_executable("\"C:\\A B\\x.exe\" /x").is_some());
         assert!(run_executable("%LOCALAPPDATA%\\app.exe").is_none());

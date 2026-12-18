@@ -32,10 +32,11 @@
 ## 功能
 
 - **扫描真正安装的内容。** Windows 上：Uninstall 注册表（HKLM/HKCU，64 位和 32 位视图）、常见安装目录以及 AppX/MSIX 包。macOS 上：磁盘上的 `.app` 包、Spotlight 和 `system_profiler` 的结果，以及 Homebrew cask、formula 和安装收据（`pkgutil`）。
-- **检查你已经在用的更新来源。** Windows 上：`winget`、WSL2 发行版内的软件包（`apt`、`dnf`、`pacman`、`zypper`）以及 GitHub Releases。macOS 上：Homebrew、Mac App Store（iTunes Search API）、Sparkle appcast 以及 GitHub Releases。
-- **只显示一个更新列表。** 显示已安装版本和可用版本、来源已知时的发布日期、GUI 中的原生应用图标，并对选中的更新只执行一次操作。
+- **检查你已经在用的更新来源。** Windows 上：`winget`、Scoop、Chocolatey、Microsoft Store（`winget --source msstore`）、WSL2 发行版内的软件包（`apt`、`dnf`、`pacman`、`zypper`）、Windows Update 驱动以及 GitHub Releases。macOS 上：Homebrew、MacPorts、Mac App Store（iTunes Search API）、Sparkle appcast 以及 GitHub Releases。
+- **只显示一个更新列表。** 显示已安装版本和可用版本、来源已知时的发布日期和更新说明、GUI 中的原生应用图标，并对选中的更新只执行一次操作，还支持跳过一个版本以及在关闭阻塞应用后重试。没有来源覆盖的应用会单独列出，并提供 **Find source** / `cpc learn` 流程。
+- **按需定时运行。** `cpc schedule enable --at 03:30 --mode notify` 每天检查并发送系统通知；`--mode auto` 只安装标记了 `auto = true` 的规则，并照常验证签名/SHA。`cpc doctor` 检查工具、令牌、缓存、上次检查和计划任务；`cpc history` 显示操作历史。
 - **运行前验证每个安装程序。** Windows 上做 SHA-256 和 Authenticode 验证；macOS 上做 codesign、Gatekeeper 和 Sparkle EdDSA 签名验证。无法验证的文件会被拒绝并说明原因。
-- **卸载后清理残留。** 移除应用及其残留（注册表键、安全根目录内的安装目录、临时文件和快捷方式）；孤立的卸载条目和损坏的快捷方式会单独列出供清理，而不会作为更新提供。
+- **安全地清理卸载残留。** 将应用及其残留（注册表键、安全根目录内的安装目录、临时文件和快捷方式）移入隔离区，带 `manifest.json` 和 `.reg` 导出；`cpc undo` 可恢复上次清理。孤立的卸载条目、损坏的快捷方式、WSL 包以及指向不存在程序的自动启动项都会显示原因、大小和风险等级（`cpc leftovers`）。
 
 ## 快速开始
 

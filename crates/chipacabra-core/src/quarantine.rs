@@ -15,7 +15,7 @@ use crate::cache;
 use crate::state::now_unix;
 
 /// Default retention for quarantined items.
-const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const MAX_AGE: Duration = Duration::from_hours(7 * 24);
 
 /// Default total size cap for the quarantine directory.
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
@@ -241,10 +241,9 @@ pub fn undo_in(root: &Path, id: Option<&str>) -> Result<UndoReport, String> {
                 }
                 match move_path(&stored_path, original) {
                     Ok(()) => report.restored_paths.push(original.clone()),
-                    Err(error) => report.warnings.push(format!(
-                        "cannot restore {}: {error}",
-                        original.display()
-                    )),
+                    Err(error) => report
+                        .warnings
+                        .push(format!("cannot restore {}: {error}", original.display())),
                 }
             }
             Item::Registry { key, stored } => {
@@ -287,9 +286,9 @@ fn restore_registry(key: &str, export: &Path, report: &mut UndoReport) {
 /// Registry restore is a no-op outside Windows.
 #[cfg(not(windows))]
 fn restore_registry(key: &str, _export: &Path, report: &mut UndoReport) {
-    report
-        .warnings
-        .push(format!("cannot restore registry key {key} on this platform"));
+    report.warnings.push(format!(
+        "cannot restore registry key {key} on this platform"
+    ));
 }
 
 /// Removes quarantined operations older than `max_age` or beyond `max_bytes`,
@@ -343,10 +342,7 @@ fn dir_size(path: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(path) else {
         return 0;
     };
-    entries
-        .flatten()
-        .map(|entry| dir_size(&entry.path()))
-        .sum()
+    entries.flatten().map(|entry| dir_size(&entry.path())).sum()
 }
 
 /// Moves a file or directory, falling back to copy-and-remove across volumes.
@@ -358,9 +354,7 @@ fn move_path(source: &Path, destination: &Path) -> std::io::Result<()> {
                 let _ = remove_partial(destination);
                 return Err(std::io::Error::new(
                     copy_error.kind(),
-                    format!(
-                        "rename failed ({rename_error}); copy failed ({copy_error})"
-                    ),
+                    format!("rename failed ({rename_error}); copy failed ({copy_error})"),
                 ));
             }
             if let Err(remove_error) = remove_recursive(source) {
@@ -446,8 +440,13 @@ mod tests {
 
         let mut session = Session::new_in(&root, "Test App").expect("session creates");
         session.quarantine_path(&file).expect("file quarantines");
-        session.quarantine_path(&folder).expect("folder quarantines");
-        let id = session.finish().expect("session finishes").expect("has items");
+        session
+            .quarantine_path(&folder)
+            .expect("folder quarantines");
+        let id = session
+            .finish()
+            .expect("session finishes")
+            .expect("has items");
         assert!(!file.exists());
         assert!(!folder.exists());
         let manifests = list_in(&root);
@@ -458,13 +457,13 @@ mod tests {
         let report = undo_in(&root, None).expect("undo works");
         assert_eq!(report.id, id);
         assert_eq!(report.restored_paths.len(), 2);
-        assert!(report.warnings.is_empty());
+        assert_eq!(report.warnings, Vec::<String>::new());
         assert_eq!(std::fs::read(&file).expect("file reads"), b"hello");
         assert_eq!(
             std::fs::read(folder.join("nested/data.bin")).expect("nested reads"),
             b"123"
         );
-        assert!(list_in(&root).is_empty());
+        assert_eq!(list_in(&root).len(), 0);
 
         let _ = std::fs::remove_dir_all(root);
         let _ = std::fs::remove_dir_all(work);
@@ -485,7 +484,7 @@ mod tests {
         let root = temp_root("empty-session");
         let session = Session::new_in(&root, "Nothing").expect("session creates");
         assert_eq!(session.finish().expect("finish"), None);
-        assert!(list_in(&root).is_empty());
+        assert_eq!(list_in(&root).len(), 0);
         let _ = std::fs::remove_dir_all(root);
     }
 }

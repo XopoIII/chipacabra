@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// Timeout for notification and scheduler helper commands.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// LaunchAgent label and plist name on macOS.
+/// `LaunchAgent` label and plist name on macOS.
 #[cfg(any(target_os = "macos", test))]
 const MACOS_LABEL: &str = "dev.chipacabra.schedule";
 
@@ -71,7 +71,9 @@ pub fn validate_time(value: &str) -> Result<(u8, u8), String> {
     {
         return Err(format!("time {value:?} must be HH:MM"));
     }
-    let hours: u8 = hours.parse().map_err(|_| format!("invalid hour in {value:?}"))?;
+    let hours: u8 = hours
+        .parse()
+        .map_err(|_| format!("invalid hour in {value:?}"))?;
     let minutes: u8 = minutes
         .parse()
         .map_err(|_| format!("invalid minute in {value:?}"))?;
@@ -138,7 +140,7 @@ pub fn notify(title: &str, body: &str) -> Result<(), String> {
     }
 }
 
-/// Escapes a string for an AppleScript double-quoted literal.
+/// Escapes a string for an `AppleScript` double-quoted literal.
 #[cfg(any(target_os = "macos", test))]
 fn applescript_escape(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
@@ -164,15 +166,17 @@ fn run_helper(program: &str, args: &[&str]) -> Result<(), String> {
     }
 }
 
-/// Writes the macOS LaunchAgent plist for the schedule.
+/// Writes the macOS `LaunchAgent` plist for the schedule.
 #[cfg(any(target_os = "macos", test))]
 fn launch_agent_plist(exe: &Path, profile: &Path, time: &str, mode: ScheduleMode) -> String {
+    use std::fmt::Write as _;
+
     let (hour, minute) = validate_time(time).unwrap_or((0, 0));
     let command = scheduled_command(exe, profile, mode);
-    let arguments: String = command
-        .iter()
-        .map(|argument| format!("    <string>{}</string>\n", xml_escape(argument)))
-        .collect();
+    let mut arguments = String::new();
+    for argument in &command {
+        let _ = writeln!(arguments, "    <string>{}</string>", xml_escape(argument));
+    }
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
@@ -207,11 +211,14 @@ fn xml_escape(value: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-/// Path of the macOS LaunchAgent plist.
+/// Path of the macOS `LaunchAgent` plist.
 #[cfg(target_os = "macos")]
 fn macos_plist_path() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join("Library/LaunchAgents").join(format!("{MACOS_LABEL}.plist")))
+    std::env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join("Library/LaunchAgents")
+            .join(format!("{MACOS_LABEL}.plist"))
+    })
 }
 
 /// Installs the per-user schedule and returns where it is stored.
@@ -236,8 +243,10 @@ pub fn enable_schedule(
         let uid = crate::providers::process::run_command("id", &["-u"], COMMAND_TIMEOUT)
             .ok()
             .filter(|output| output.status.success())
-            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-            .unwrap_or_else(|| "501".to_owned());
+            .map_or_else(
+                || "501".to_owned(),
+                |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+            );
         let path_text = path.to_string_lossy().into_owned();
         let domain = format!("gui/{uid}");
         let _ = run_helper("launchctl", &["bootout", &domain, &path_text]);
@@ -249,8 +258,7 @@ pub fn enable_schedule(
     {
         let args = windows_create_args(exe, profile, time, mode);
         let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
-        run_helper("schtasks", &borrowed)
-            .map_err(|error| format!("schtasks failed: {error}"))?;
+        run_helper("schtasks", &borrowed).map_err(|error| format!("schtasks failed: {error}"))?;
         Ok(format!("Task Scheduler: {WINDOWS_TASK}"))
     }
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -262,12 +270,7 @@ pub fn enable_schedule(
 
 /// Arguments for creating the Windows scheduled task.
 #[cfg(any(windows, test))]
-fn windows_create_args(
-    exe: &Path,
-    profile: &Path,
-    time: &str,
-    mode: ScheduleMode,
-) -> Vec<String> {
+fn windows_create_args(exe: &Path, profile: &Path, time: &str, mode: ScheduleMode) -> Vec<String> {
     let command = format!(
         "\"{}\" --profile \"{}\" auto --mode {}",
         exe.to_string_lossy(),
@@ -300,8 +303,10 @@ pub fn disable_schedule() -> Result<(), String> {
         let uid = crate::providers::process::run_command("id", &["-u"], COMMAND_TIMEOUT)
             .ok()
             .filter(|output| output.status.success())
-            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-            .unwrap_or_else(|| "501".to_owned());
+            .map_or_else(
+                || "501".to_owned(),
+                |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+            );
         let domain = format!("gui/{uid}");
         let _ = run_helper("launchctl", &["bootout", &domain, &path_text]);
         if path.exists() {
@@ -417,10 +422,9 @@ mod tests {
             ScheduleMode::Auto,
         );
         assert!(args.contains(&"03:05".to_owned()));
-        assert!(
-            args.iter()
-                .any(|arg| arg.contains("\"C:\\Tools\\cpc.exe\" --profile \"C:\\Users\\me\\apps.toml\" auto --mode auto"))
-        );
+        assert!(args.iter().any(|arg| arg.contains(
+            "\"C:\\Tools\\cpc.exe\" --profile \"C:\\Users\\me\\apps.toml\" auto --mode auto"
+        )));
     }
 
     #[test]

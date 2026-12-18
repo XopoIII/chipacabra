@@ -298,7 +298,8 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         (app.status().to_owned(), Style::new())
     };
     frame.render_widget(Paragraph::new(Span::styled(status, style)), status_area);
-    let help = "↑/↓ move  space select  a all  / filter  n notes  i skip  u install  r refresh  q quit";
+    let help =
+        "↑/↓ move  space select  a all  / filter  n notes  i skip  u install  r refresh  q quit";
     let help_style = Style::new().fg(Color::DarkGray);
     frame.render_widget(Paragraph::new(Span::styled(help, help_style)), help_area);
 }

@@ -40,21 +40,29 @@ desktop GUI.
   64- and 32-bit views), common install directories and AppX/MSIX packages. On macOS:
   `.app` bundles found on disk, through Spotlight and `system_profiler`, plus Homebrew
   casks and formulae and installer receipts (`pkgutil`).
-- **Checks the providers you already use.** On Windows: `winget`, packages inside WSL2
-  distributions (`apt`, `dnf`, `pacman`, `zypper`), Windows Update drivers and GitHub
-  Releases. On macOS: Homebrew, the Mac App Store (iTunes Search API), Sparkle appcasts
-  and GitHub Releases.
-- **Shows one update list.** Installed and available versions, release dates when the
-  provider knows them, native application icons in the GUI, and one action for the
-  updates you select.
+- **Checks the providers you already use.** On Windows: `winget`, Scoop, Chocolatey, the
+  Microsoft Store (`winget --source msstore`), packages inside WSL2 distributions (`apt`,
+  `dnf`, `pacman`, `zypper`), Windows Update drivers and GitHub Releases. On macOS:
+  Homebrew, MacPorts, the Mac App Store (iTunes Search API), Sparkle appcasts and GitHub
+  Releases.
+- **Shows one update list.** Installed and available versions, release dates and release
+  notes when the provider knows them, native application icons in the GUI, one action for
+  the updates you select, skip-one-version and close-the-blocking-app retry. Apps no
+  provider covers are listed with a **Find source** / `cpc learn` flow.
+- **Runs on its own schedule when asked.** `cpc schedule enable --at 03:30 --mode notify`
+  checks daily and sends a native notification; `--mode auto` installs only rules marked
+  `auto = true` after the usual signature/SHA checks. `cpc doctor` reports tools, token,
+  cache, last check and scheduler; `cpc history` shows recent operations.
 - **Verifies every installer before running it.** SHA-256 and Authenticode on Windows;
   codesign, Gatekeeper and Sparkle EdDSA signatures on macOS. Anything that cannot be
   verified is refused with a reason.
-- **Cleans up after uninstalls.** Removes the app and its leftovers (registry key,
-  install directory inside a safe root, temp files, shortcuts); orphaned uninstall
-  entries, broken shortcuts and residual/orphaned WSL packages are listed for separate
-  cleanup instead of being offered as updates. WSL packages can also be uninstalled
-  directly. Keep the profile in sync between machines with `cpc sync --remote <path>`.
+- **Cleans up after uninstalls, safely.** Removes the app and its leftovers (registry key,
+  install directory inside a safe root, temp files, shortcuts) into a quarantine folder
+  with `manifest.json` and `.reg` exports; `cpc undo` restores the last cleanup. Orphaned
+  uninstall entries, broken shortcuts, WSL packages and autostart entries pointing at
+  missing programs get reasons, sizes and risk levels (`cpc leftovers`). WSL packages can
+  also be uninstalled directly. Keep the profile in sync between machines with
+  `cpc sync --remote <path>`.
 
 ## Quick start
 
