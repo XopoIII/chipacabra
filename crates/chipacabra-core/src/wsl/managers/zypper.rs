@@ -5,6 +5,7 @@ use crate::providers::ProviderError;
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
 use super::PackageUpdate;
 use super::command_label;
+use super::{PackageResidual, ResidualKind};
 
 /// Lists available updates using zypper's XML output.
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
@@ -41,6 +42,57 @@ pub(super) fn update(distro: &str, package: &str) -> Result<(), ProviderError> {
     } else {
         Err(command_label("zypper update", &output))
     }
+}
+
+/// Removes one package without interactive prompts.
+pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError> {
+    let output = run_wsl(
+        distro,
+        &[],
+        "zypper",
+        &["--non-interactive", "remove", package],
+        UPDATE_TIMEOUT,
+    )?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(command_label("zypper remove", &output))
+    }
+}
+
+/// Lists packages zypper marks as unneeded, when the command is available.
+pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
+    let output = run_wsl(
+        distro,
+        &[],
+        "zypper",
+        &["--xmlout", "--non-interactive", "packages", "--unneeded"],
+        CHECK_TIMEOUT,
+    )?;
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let Ok(document) = roxmltree::Document::parse(&text) else {
+        return Ok(Vec::new());
+    };
+    let mut names: Vec<String> = document
+        .descendants()
+        .filter(|node| node.has_tag_name("package"))
+        .filter_map(|node| node.attribute("name"))
+        .map(str::trim)
+        .filter(|name| super::valid_package_name(name))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    Ok(names
+        .into_iter()
+        .map(|package| PackageResidual {
+            package,
+            kind: ResidualKind::Orphaned,
+        })
+        .collect())
 }
 
 /// Parses the `<update name="..." edition="..." edition-old="...">` elements.

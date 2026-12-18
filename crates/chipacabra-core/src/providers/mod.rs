@@ -3,6 +3,8 @@
 #[cfg(target_os = "macos")]
 pub mod appstore;
 pub mod brew;
+#[cfg(windows)]
+pub mod drivers;
 pub mod github;
 #[cfg(target_os = "macos")]
 pub mod mac_install;
@@ -14,6 +16,7 @@ mod sparkle_feed;
 #[cfg(windows)]
 pub mod winget;
 
+use crate::leftovers::Leftover;
 use crate::model::{AppUpdate, InstalledApp};
 
 /// A source that can check for and install updates.
@@ -47,6 +50,8 @@ pub struct ProviderCheck {
     pub updates: Vec<AppUpdate>,
     /// Failures that did not stop the rest of the check.
     pub errors: Vec<ProviderError>,
+    /// Cleanup leftovers discovered while checking (for example inside WSL).
+    pub leftovers: Vec<Leftover>,
 }
 
 impl ProviderCheck {
@@ -55,6 +60,7 @@ impl ProviderCheck {
         Self {
             updates: Vec::new(),
             errors: vec![error],
+            leftovers: Vec::new(),
         }
     }
 }

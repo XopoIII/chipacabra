@@ -49,6 +49,12 @@ enum Command {
     },
     /// Opens the interactive terminal UI.
     Tui,
+    /// Synchronises the profile with a shared copy in a synced folder.
+    Sync {
+        /// Path to the shared `apps.toml`. Defaults to `CHIPACABRA_SYNC_PATH`.
+        #[arg(long)]
+        remote: Option<std::path::PathBuf>,
+    },
     /// Remembers how to update one application.
     Learn {
         /// Installed application name, as printed by `scan`.
@@ -72,6 +78,7 @@ fn main() -> Result<()> {
         Some(Command::Check) => check(&cli.profile)?,
         Some(Command::Upgrade { id, all }) => upgrade(&cli.profile, id.as_deref(), all)?,
         Some(Command::Tui) => tui::run(Profile::load_or_default(&cli.profile)?)?,
+        Some(Command::Sync { remote }) => sync_profile(&cli.profile, remote)?,
         Some(Command::Learn {
             name,
             repo,
@@ -127,6 +134,7 @@ fn source_label(app: &InstalledApp) -> &'static str {
         InstallSource::LocalAppData => "local",
         InstallSource::AppxPackage => "appx",
         InstallSource::WslPackage => "wsl",
+        InstallSource::Driver => "driver",
         _ => "other",
     }
 }
@@ -157,6 +165,8 @@ fn check(profile_path: &Path) -> Result<()> {
         let kind = match leftover.kind {
             chipacabra_core::leftovers::LeftoverKind::OrphanedApp => "app",
             chipacabra_core::leftovers::LeftoverKind::BrokenShortcut => "shortcut",
+            chipacabra_core::leftovers::LeftoverKind::WslResidualConfig => "wsl-config",
+            chipacabra_core::leftovers::LeftoverKind::WslOrphanedPackage => "wsl-orphan",
         };
         println!("leftover\t{}\t{kind}\t{}", leftover.name, leftover.detail);
     }
@@ -223,6 +233,28 @@ fn upgrade(profile_path: &Path, id: Option<&str>, all: bool) -> Result<()> {
     if failures > 0 {
         bail!("{failures} upgrade(s) failed");
     }
+    Ok(())
+}
+
+/// Merges the local profile with a shared copy and writes both back.
+fn sync_profile(profile_path: &Path, remote: Option<std::path::PathBuf>) -> Result<()> {
+    let remote = remote
+        .or_else(|| std::env::var_os("CHIPACABRA_SYNC_PATH").map(std::path::PathBuf::from))
+        .ok_or_else(|| anyhow::anyhow!("pass --remote <path> or set CHIPACABRA_SYNC_PATH"))?;
+    let report = chipacabra_core::sync::sync_profiles(profile_path, &remote)?;
+    println!(
+        "synced {} ({} added, {} updated, {} removed, {} rules){}",
+        remote.display(),
+        report.added,
+        report.updated,
+        report.removed,
+        report.rules,
+        if report.remote_created {
+            " [created shared profile]"
+        } else {
+            ""
+        }
+    );
     Ok(())
 }
 

@@ -12,6 +12,8 @@ use crate::providers::ProviderError;
 use crate::providers::appstore::AppStore;
 #[cfg(target_os = "macos")]
 use crate::providers::brew::Brew;
+#[cfg(windows)]
+use crate::providers::drivers::Drivers;
 use crate::providers::github::Github;
 #[cfg(target_os = "macos")]
 use crate::providers::sparkle::Sparkle;
@@ -63,6 +65,7 @@ pub fn check(profile: &Profile) -> CheckReport {
     {
         collect(&Winget::new(profile), &apps, &mut report);
         collect(&Wsl, &apps, &mut report);
+        collect(&Drivers, &apps, &mut report);
     }
     #[cfg(target_os = "macos")]
     {
@@ -74,6 +77,12 @@ pub fn check(profile: &Profile) -> CheckReport {
     if profile.apps.iter().any(|rule| rule.provider == "github") {
         collect(&github_provider(profile), &apps, &mut report);
     }
+    report.leftovers.sort_by(|left, right| {
+        left.kind
+            .cmp(&right.kind)
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+            .then_with(|| left.id.cmp(&right.id))
+    });
     // Winget reports packages from stale uninstall entries; never offer those.
     report.updates.retain(|update| {
         !update.scope.is_host() || !orphan_names.contains(&normalize::name(&update.app.name))
@@ -99,6 +108,7 @@ fn collect<P: Provider + ?Sized>(provider: &P, apps: &[InstalledApp], report: &m
     let found = provider.check(apps);
     report.updates.extend(found.updates);
     report.errors.extend(found.errors);
+    report.leftovers.extend(found.leftovers);
 }
 
 /// Installs one update through the provider that offers it.
@@ -119,6 +129,8 @@ pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderErro
         "github" => github_provider(profile).update(update),
         #[cfg(windows)]
         "wsl" => Wsl.update(update),
+        #[cfg(windows)]
+        "drivers" => Drivers.update(update),
         other => Err(ProviderError::Unavailable(format!(
             "unknown provider {other}"
         ))),
@@ -133,6 +145,7 @@ fn provider_priority(provider: &str) -> u8 {
         "sparkle" => 2,
         "github" => 3,
         "wsl" => 4,
+        "drivers" => 5,
         _ => 9,
     }
 }
@@ -192,6 +205,7 @@ mod tests {
                     scope: crate::model::Scope::Host,
                 }],
                 errors: vec![ProviderError::Unavailable("one rule failed".to_owned())],
+                leftovers: Vec::new(),
             }
         }
     }

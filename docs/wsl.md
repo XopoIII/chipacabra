@@ -22,14 +22,36 @@ All commands run through `wsl.exe` as root, non-interactively, with `LC_ALL=C`:
 wsl.exe -u root -d <distro> --exec env ...
 ```
 
-| Manager | Check | Update |
-| --- | --- | --- |
-| `apt` | `apt-get --just-print --quiet upgrade` | `apt-get -y install --only-upgrade <package>` with noninteractive frontend and conffile flags. |
-| `dnf` | `dnf -q --color=never check-update` (exit code 100 means updates) plus installed versions. | `dnf -y --color=never upgrade <package>`. |
-| `pacman` | `pacman -Qu` | Full `pacman -Syu --noconfirm`; partial Arch upgrades are unsupported, so one row upgrades the system. |
-| `zypper` | `zypper --xmlout --non-interactive list-updates` | `zypper --non-interactive --auto-agree-with-licenses update <package>`. |
+| Manager | Check | Update | Uninstall |
+| --- | --- | --- | --- |
+| `apt` | `apt-get --just-print --quiet upgrade` | `apt-get -y install --only-upgrade <package>` with noninteractive frontend and conffile flags. | `apt-get -y purge <package>`. |
+| `dnf` | `dnf -q --color=never check-update` (exit code 100 means updates) plus installed versions. | `dnf -y --color=never upgrade <package>`. | `dnf -y --color=never remove <package>`. |
+| `pacman` | `pacman -Qu` | Full `pacman -Syu --noconfirm`; partial Arch upgrades are unsupported, so one row upgrades the system. | `pacman -R --noconfirm <package>`. |
+| `zypper` | `zypper --xmlout --non-interactive list-updates` | `zypper --non-interactive --auto-agree-with-licenses update <package>`. | `zypper --non-interactive remove <package>`. |
 
 Check queries time out after 180 seconds; one update times out after 15 minutes.
+
+## Uninstall and leftovers
+
+WSL packages have an uninstall action in the GUI just like host applications. The
+preview shows the exact command that will run inside the distribution; no administrator
+prompt is needed on Windows because commands run as root inside WSL.
+
+Residual packages are listed in the **Leftovers** section next to Windows orphans:
+
+- **apt residual config** (`dpkg-query` state `config-files`, shown as `WSL config`):
+  configuration files left after a package was removed; cleanup runs
+  `apt-get -y purge <package>`.
+- **apt orphaned packages** (`apt-get --just-print autoremove`, shown as `WSL orphan`):
+  automatically installed dependencies no installed package needs anymore; cleanup
+  purges the package.
+- **pacman orphans** (`pacman -Qtdq`, shown as `WSL orphan`): cleanup runs
+  `pacman -Rns --noconfirm <package>`.
+- dnf (`repoquery --unneeded`) and zypper (`packages --unneeded`) are checked best-effort
+  when the command is available; otherwise no leftovers are reported for that manager.
+
+WSL leftovers use `wsl:<distro>:<manager>:<kind>:<package>` ids and the CLI prints them
+as `leftover` lines with kind `wsl-config` or `wsl-orphan`.
 
 ## Errors and display
 
@@ -41,6 +63,6 @@ Check queries time out after 180 seconds; one update times out after 15 minutes.
   with their own update action (`Update all in <distro>` or `Update N in <distro>`).
   The main **Update** button, **Select all** and search filter treat them separately
   from host applications.
-- WSL packages cannot be uninstalled from the GUI. Use the distribution's package
-  manager for that.
+- WSL packages can be uninstalled from the GUI; the package is removed through its
+  package manager inside the distribution.
 - WSL support is Windows-only; on other platforms the provider is inert.

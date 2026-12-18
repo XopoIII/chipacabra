@@ -180,6 +180,8 @@ pub enum InstallSource {
     PackageManager,
     /// A package installed inside a WSL distribution.
     WslPackage,
+    /// A Windows device driver update offered by Windows Update.
+    Driver,
 }
 
 /// Which environment an update belongs to.

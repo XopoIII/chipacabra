@@ -42,17 +42,32 @@ deleted and refused. Full details are in [Security and trust](security.md).
 `learn` merges into an existing GitHub rule with the same name: omitted `--asset` or
 `--silent-args` keep their old values, while `pin` and `sha256` are always preserved.
 
-## Why is a WSL package not uninstalled from the GUI?
+## How are WSL packages uninstalled?
 
-WSL packages belong to a Linux distribution and are upgraded through its package
-manager (`apt`, `dnf`, `pacman`, `zypper`) as root. The GUI shows them separately and
-offers updates only; remove them inside the distribution.
+WSL packages belong to a Linux distribution and are removed through its package
+manager (`apt`, `dnf`, `pacman`, `zypper`) as root. The preview shows the command that
+will run inside the distribution. Removed packages whose configuration files remain
+(apt `rc`) and orphaned dependencies are listed in Leftovers for cleanup.
 
 ## What are Leftovers?
 
-Orphaned Windows uninstall entries whose files are gone, and broken `.lnk` shortcuts in
-the Start menu or on the desktop. They are excluded from updates and can be cleaned from
-the GUI's Leftovers section or seen in `cpc check` output.
+Orphaned Windows uninstall entries whose files are gone, broken `.lnk` shortcuts in the
+Start menu or on the desktop, and residual/orphaned packages inside WSL2 distributions.
+They are excluded from updates and can be cleaned from the GUI's Leftovers section or
+seen in `cpc check` output.
+
+## How do I keep the profile in sync between my machines?
+
+Keep any copy of `apps.toml` in a cloud-synced folder and run `cpc sync --remote <path>`
+(or set `CHIPACABRA_SYNC_PATH`). Rules are three-way merged, so additions from both
+machines are kept and conflicting edits are reported instead of overwritten.
+
+## Do updates include drivers?
+
+On Windows the `drivers` provider queries the Windows Update Agent for driver updates
+served through Microsoft Update, compares them with the installed driver version and
+installs selected ones through one elevation prompt. Driver rows have no uninstall
+action; use Windows device management for rollback.
 
 ## What is the macOS uninstall preview?
 

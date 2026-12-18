@@ -20,6 +20,51 @@ pub(crate) struct PackageUpdate {
     pub(crate) available: String,
 }
 
+/// Why a package is considered a cleanup leftover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ResidualKind {
+    /// Removed package whose configuration files were left behind.
+    ConfigFiles,
+    /// Installed dependency that no installed package requires anymore.
+    Orphaned,
+}
+
+impl ResidualKind {
+    /// Short identifier used in leftover ids and GUI keys.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::ConfigFiles => "config",
+            Self::Orphaned => "orphan",
+        }
+    }
+
+    /// Parses the identifier stored in a leftover id.
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "config" => Some(Self::ConfigFiles),
+            "orphan" => Some(Self::Orphaned),
+            _ => None,
+        }
+    }
+
+    /// Human-readable explanation shown in the leftover list.
+    pub(crate) fn detail(self) -> &'static str {
+        match self {
+            Self::ConfigFiles => "Configuration files left behind after the package was removed",
+            Self::Orphaned => "Installed dependency that no installed package requires anymore",
+        }
+    }
+}
+
+/// One leftover package found inside a distribution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PackageResidual {
+    /// Package name passed to the package manager for cleanup.
+    pub(crate) package: String,
+    /// Why it is listed as a leftover.
+    pub(crate) kind: ResidualKind,
+}
+
 /// A supported Linux package manager.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum PackageManager {
@@ -75,17 +120,71 @@ impl PackageManager {
 
     /// Upgrades one package in `distro` non-interactively as root.
     pub(crate) fn update(self, distro: &str, package: &str) -> Result<(), ProviderError> {
-        if !valid_package_name(package) {
-            return Err(ProviderError::Unavailable(format!(
-                "wsl {distro}/{}: invalid package name {package:?}",
-                self.as_str()
-            )));
-        }
+        self.check_package(distro, package)?;
         match self {
             Self::Apt => apt::update(distro, package),
             Self::Dnf => dnf::update(distro, package),
             Self::Pacman => pacman::update(distro, package),
             Self::Zypper => zypper::update(distro, package),
+        }
+    }
+
+    /// Removes one installed package non-interactively as root.
+    pub(crate) fn uninstall(self, distro: &str, package: &str) -> Result<(), ProviderError> {
+        self.check_package(distro, package)?;
+        match self {
+            Self::Apt => apt::uninstall(distro, package),
+            Self::Dnf => dnf::uninstall(distro, package),
+            Self::Pacman => pacman::uninstall(distro, package),
+            Self::Zypper => zypper::uninstall(distro, package),
+        }
+    }
+
+    /// Human-readable uninstall command shown in the confirmation preview.
+    pub(crate) fn uninstall_display(self, package: &str) -> String {
+        match self {
+            Self::Apt => format!("apt-get -y purge {package}"),
+            Self::Dnf => format!("dnf -y remove {package}"),
+            Self::Pacman => format!("pacman -R --noconfirm {package}"),
+            Self::Zypper => format!("zypper --non-interactive remove {package}"),
+        }
+    }
+
+    /// Lists residual configuration files and orphaned packages.
+    pub(crate) fn residuals(self, distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
+        match self {
+            Self::Apt => apt::residuals(distro),
+            Self::Dnf => dnf::residuals(distro),
+            Self::Pacman => pacman::residuals(distro),
+            Self::Zypper => zypper::residuals(distro),
+        }
+    }
+
+    /// Removes one leftover package non-interactively as root.
+    pub(crate) fn clean_residual(
+        self,
+        distro: &str,
+        package: &str,
+        kind: ResidualKind,
+    ) -> Result<(), ProviderError> {
+        self.check_package(distro, package)?;
+        match (self, kind) {
+            (Self::Apt, _) => apt::clean_residual(distro, package),
+            (Self::Pacman, _) => pacman::clean_residual(distro, package),
+            (Self::Dnf, _) => dnf::uninstall(distro, package),
+            (Self::Zypper, _) => zypper::uninstall(distro, package),
+        }
+    }
+
+    /// Rejects empty, option-like or unsafe package names.
+    fn check_package(self, distro: &str, package: &str) -> Result<(), ProviderError> {
+        if valid_package_name(package) {
+            Ok(())
+        } else {
+            Err(ProviderError::Unavailable(format!(
+                "wsl {distro}/{}: invalid package name {package:?}",
+                self.as_str()
+            )))
         }
     }
 }

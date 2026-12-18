@@ -24,6 +24,10 @@ pub enum LeftoverKind {
     OrphanedApp,
     /// A `.lnk` shortcut whose target file no longer exists.
     BrokenShortcut,
+    /// A removed package inside a WSL distribution whose configuration remains.
+    WslResidualConfig,
+    /// A dependency inside a WSL distribution that nothing requires anymore.
+    WslOrphanedPackage,
 }
 
 /// One leftover item shown to the user for cleanup.
@@ -52,6 +56,8 @@ pub struct LeftoverOutcome {
     pub removed_paths: Vec<PathBuf>,
     /// Registry keys that were removed.
     pub removed_registry_keys: Vec<String>,
+    /// Packages removed by a package manager (for example inside WSL).
+    pub removed_packages: Vec<String>,
     /// Best-effort cleanup warnings.
     pub warnings: Vec<String>,
 }
@@ -89,6 +95,16 @@ pub fn scan(apps: &[InstalledApp]) -> Vec<Leftover> {
 /// Returns an error message when the leftover no longer exists or removing it
 /// fails.
 pub fn clean(id: &str) -> Result<LeftoverOutcome, String> {
+    if id.starts_with("wsl:") {
+        #[cfg(windows)]
+        {
+            return crate::wsl::clean_leftover(id);
+        }
+        #[cfg(not(windows))]
+        {
+            return Err("WSL is only available on Windows".to_owned());
+        }
+    }
     if id.starts_with("registry:") {
         let apps = scan::installed_apps();
         let app = apps
@@ -101,6 +117,7 @@ pub fn clean(id: &str) -> Result<LeftoverOutcome, String> {
             name,
             removed_paths: outcome.removed_paths,
             removed_registry_keys: outcome.removed_registry_keys,
+            removed_packages: Vec::new(),
             warnings: outcome.warnings,
         });
     }

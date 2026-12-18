@@ -5,8 +5,7 @@ use std::collections::BTreeSet;
 use crate::providers::ProviderError;
 
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
-use super::PackageUpdate;
-use super::command_label;
+use super::{PackageResidual, PackageUpdate, ResidualKind, command_label};
 
 /// Lists packages `apt-get` would upgrade.
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
@@ -53,6 +52,105 @@ pub(super) fn update(distro: &str, package: &str) -> Result<(), ProviderError> {
     }
 }
 
+/// Removes one package and its configuration files without prompts.
+pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError> {
+    let env = [
+        ("DEBIAN_FRONTEND", "noninteractive"),
+        ("NEEDRESTART_MODE", "a"),
+        ("APT_LISTCHANGES_FRONTEND", "none"),
+    ];
+    let output = run_wsl(
+        distro,
+        &env,
+        "apt-get",
+        &["-y", "purge", package],
+        UPDATE_TIMEOUT,
+    )?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(command_label("apt-get purge", &output))
+    }
+}
+
+/// Removes a residual configuration package or an orphaned package.
+pub(super) fn clean_residual(distro: &str, package: &str) -> Result<(), ProviderError> {
+    uninstall(distro, package)
+}
+
+/// Lists residual configuration packages and packages `apt autoremove` would drop.
+pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
+    let status = run_wsl(
+        distro,
+        &[],
+        "dpkg-query",
+        &["-W", "-f=${Status}\t${Package}\t${Version}\n"],
+        CHECK_TIMEOUT,
+    )?;
+    if !status.status.success() {
+        return Err(command_label("dpkg-query", &status));
+    }
+    let mut residuals = parse_residual_configs(&String::from_utf8_lossy(&status.stdout));
+    let autoremove = run_wsl(
+        distro,
+        &[],
+        "apt-get",
+        &["--just-print", "--quiet", "autoremove"],
+        CHECK_TIMEOUT,
+    )?;
+    if !autoremove.status.success() {
+        return Err(command_label("apt-get autoremove --simulate", &autoremove));
+    }
+    residuals.extend(parse_autoremove(&String::from_utf8_lossy(
+        &autoremove.stdout,
+    )));
+    residuals.sort_by(|left, right| {
+        left.kind
+            .cmp(&right.kind)
+            .then_with(|| left.package.cmp(&right.package))
+    });
+    residuals
+        .dedup_by(|later, earlier| later.package == earlier.package && later.kind == earlier.kind);
+    Ok(residuals)
+}
+
+/// Parses `dpkg-query` rows in the `config-files` state.
+fn parse_residual_configs(text: &str) -> Vec<PackageResidual> {
+    let mut seen = BTreeSet::new();
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let status = fields.next()?.trim();
+            let package = fields.next()?.trim();
+            if !status.contains("config-files") || !super::valid_package_name(package) {
+                return None;
+            }
+            seen.insert(package.to_owned()).then(|| PackageResidual {
+                package: package.to_owned(),
+                kind: ResidualKind::ConfigFiles,
+            })
+        })
+        .collect()
+}
+
+/// Parses `Remv <name> [<version>]` rows from a simulated autoremove.
+fn parse_autoremove(text: &str) -> Vec<PackageResidual> {
+    let mut seen = BTreeSet::new();
+    text.lines()
+        .filter_map(|line| {
+            let rest = line.trim().strip_prefix("Remv ")?;
+            let package = rest.split_whitespace().next()?;
+            if !super::valid_package_name(package) {
+                return None;
+            }
+            seen.insert(package.to_owned()).then(|| PackageResidual {
+                package: package.to_owned(),
+                kind: ResidualKind::Orphaned,
+            })
+        })
+        .collect()
+}
+
 /// Parses `Inst <name> [<old>] (<new> ...)` lines from a simulated upgrade.
 fn parse_upgradable(text: &str) -> Vec<PackageUpdate> {
     let mut seen = BTreeSet::new();
@@ -96,7 +194,10 @@ fn parse_inst_line(line: &str) -> Option<PackageUpdate> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PackageUpdate, parse_upgradable};
+    use super::{
+        PackageResidual, PackageUpdate, ResidualKind, parse_autoremove, parse_residual_configs,
+        parse_upgradable,
+    };
 
     const SAMPLE: &str = "\
 Reading package lists...
@@ -144,6 +245,46 @@ Conf curl (8.5.0-2ubuntu10.6 Ubuntu:24.04/noble-updates [amd64])
                 installed: None,
                 available: "1.2".to_owned(),
             }]
+        );
+    }
+
+    #[test]
+    fn parses_residual_config_packages() {
+        let text = "\
+install ok installed\tcurl\t8.5.0
+deinstall ok config-files\told-app\t1.2
+deinstall ok config-files\tbad name\t1.0
+";
+        assert_eq!(
+            parse_residual_configs(text),
+            vec![PackageResidual {
+                package: "old-app".to_owned(),
+                kind: ResidualKind::ConfigFiles,
+            }]
+        );
+    }
+
+    #[test]
+    fn parses_autoremove_simulations() {
+        let text = "\
+Reading package lists...
+The following packages will be REMOVED:
+  libslirp0 slirp4netns
+Remv slirp4netns [1.2.1-1build2]
+Remv libslirp0 [4.7.0-1ubuntu3.1]
+";
+        assert_eq!(
+            parse_autoremove(text),
+            vec![
+                PackageResidual {
+                    package: "slirp4netns".to_owned(),
+                    kind: ResidualKind::Orphaned,
+                },
+                PackageResidual {
+                    package: "libslirp0".to_owned(),
+                    kind: ResidualKind::Orphaned,
+                },
+            ]
         );
     }
 }

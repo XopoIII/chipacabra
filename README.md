@@ -21,8 +21,9 @@ desktop GUI.
   `.app` bundles found on disk, through Spotlight and `system_profiler`, plus Homebrew
   casks and formulae and installer receipts (`pkgutil`).
 - **Checks the providers you already use.** On Windows: `winget`, packages inside WSL2
-  distributions (`apt`, `dnf`, `pacman`, `zypper`) and GitHub Releases. On macOS:
-  Homebrew, the Mac App Store (iTunes Search API), Sparkle appcasts and GitHub Releases.
+  distributions (`apt`, `dnf`, `pacman`, `zypper`), Windows Update drivers and GitHub
+  Releases. On macOS: Homebrew, the Mac App Store (iTunes Search API), Sparkle appcasts
+  and GitHub Releases.
 - **Shows one update list.** Installed and available versions, release dates when the
   provider knows them, native application icons in the GUI, and one action for the
   updates you select.
@@ -31,8 +32,9 @@ desktop GUI.
   verified is refused with a reason.
 - **Cleans up after uninstalls.** Removes the app and its leftovers (registry key,
   install directory inside a safe root, temp files, shortcuts); orphaned uninstall
-  entries and broken shortcuts are listed for separate cleanup instead of being offered
-  as updates.
+  entries, broken shortcuts and residual/orphaned WSL packages are listed for separate
+  cleanup instead of being offered as updates. WSL packages can also be uninstalled
+  directly. Keep the profile in sync between machines with `cpc sync --remote <path>`.
 
 ## Quick start
 
@@ -60,6 +62,7 @@ cpc upgrade --id 7zip.7zip              # install one update
 cpc upgrade --all                       # install every offered update
 cpc learn "Krita"                       # search GitHub for the app's repository
 cpc learn "Krita" KDE/krita --asset=-setup.exe
+cpc sync --remote ~/iCloudDrive/chipacabra/apps.toml   # merge profile between machines
 ```
 
 From a checkout, `cargo run -- <command>` works the same way. `--profile <path>` points

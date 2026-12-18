@@ -9,7 +9,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 /// A personal profile: which applications to track and how.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
     /// Explicit mappings and overrides.
     #[serde(default)]
@@ -17,7 +17,7 @@ pub struct Profile {
 }
 
 /// A single application rule.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppRule {
     /// Display name of the installed application, as shown by `scan`.
     pub name: String,

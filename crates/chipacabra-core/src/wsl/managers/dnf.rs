@@ -7,6 +7,7 @@ use crate::providers::ProviderError;
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
 use super::PackageUpdate;
 use super::command_label;
+use super::{PackageResidual, ResidualKind};
 
 /// Lists packages `dnf check-update` reports (exit code 100 means updates).
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
@@ -46,6 +47,59 @@ pub(super) fn update(distro: &str, package: &str) -> Result<(), ProviderError> {
     } else {
         Err(command_label("dnf upgrade", &output))
     }
+}
+
+/// Removes one package without interactive prompts.
+pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError> {
+    let output = run_wsl(
+        distro,
+        &[],
+        "dnf",
+        &["-y", "--color=never", "remove", package],
+        UPDATE_TIMEOUT,
+    )?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(command_label("dnf remove", &output))
+    }
+}
+
+/// Lists packages `dnf repoquery --unneeded` reports, when available.
+pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
+    let output = run_wsl(
+        distro,
+        &[],
+        "dnf",
+        &[
+            "-q",
+            "--color=never",
+            "repoquery",
+            "--unneeded",
+            "--queryformat",
+            "%{name}\n",
+        ],
+        CHECK_TIMEOUT,
+    )?;
+    if !output.status.success() {
+        // Older dnf builds may lack --unneeded; keep the check useful without it.
+        return Ok(Vec::new());
+    }
+    let mut names: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| super::valid_package_name(line))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    Ok(names
+        .into_iter()
+        .map(|package| PackageResidual {
+            package,
+            kind: ResidualKind::Orphaned,
+        })
+        .collect())
 }
 
 /// Parses `name.arch  version  repo` rows.

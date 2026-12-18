@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use chipacabra_core::leftovers;
 use chipacabra_core::model::AppUpdate;
+use chipacabra_core::oplog::OperationLog;
 #[cfg(not(target_os = "macos"))]
 use chipacabra_core::uninstall;
 #[cfg(any(not(target_os = "macos"), test))]
@@ -41,6 +42,8 @@ pub(crate) struct UninstallSummary {
     kept_paths: Vec<String>,
     /// Best-effort cleanup warnings.
     warnings: Vec<String>,
+    /// Path of the operation log, when one was created.
+    log_path: Option<String>,
 }
 
 impl UninstallSummary {
@@ -64,6 +67,7 @@ impl UninstallSummary {
             reset_permissions: false,
             kept_paths: list(outcome.kept_paths),
             warnings: outcome.warnings,
+            log_path: None,
         }
     }
 
@@ -87,6 +91,7 @@ impl UninstallSummary {
             reset_permissions: outcome.reset_permissions,
             kept_paths: list(outcome.kept_paths),
             warnings: outcome.warnings,
+            log_path: None,
         }
     }
 }
@@ -185,15 +190,6 @@ fn cached_update(state: &State<'_, AppState>, key: &str) -> Result<AppUpdate, St
         .ok_or_else(|| "unknown application; run a check first".to_owned())
 }
 
-/// Rejects host uninstall requests for packages inside WSL.
-pub(crate) fn ensure_host(update: &AppUpdate) -> Result<(), String> {
-    if update.scope.is_host() {
-        Ok(())
-    } else {
-        Err("uninstalling packages inside WSL is not supported".to_owned())
-    }
-}
-
 /// Summary of cleaning one leftover item.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -204,30 +200,66 @@ pub(crate) struct LeftoverSummary {
     removed: Vec<String>,
     /// Best-effort cleanup warnings.
     warnings: Vec<String>,
+    /// Path of the operation log, when one was created.
+    log_path: Option<String>,
 }
 
-/// Cleans one orphaned uninstall entry or broken shortcut.
+/// Cleans one orphaned uninstall entry, broken shortcut or WSL leftover.
 #[tauri::command]
 pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String> {
-    let outcome = tauri::async_runtime::spawn_blocking(move || leftovers::clean(&id))
-        .await
-        .map_err(|error| format!("cleanup task failed: {error}"))??;
-    let mut removed: Vec<String> = outcome
-        .removed_paths
-        .iter()
-        .map(|path| path.display().to_string())
-        .collect();
-    removed.extend(
-        outcome
-            .removed_registry_keys
-            .into_iter()
-            .map(|key| format!("registry: {key}")),
-    );
-    Ok(LeftoverSummary {
-        name: outcome.name,
-        removed,
-        warnings: outcome.warnings,
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut log = OperationLog::create().ok();
+        if let Some(log) = log.as_mut() {
+            log.record(&format!("cleaning leftover {id}"));
+        }
+        let result = leftovers::clean(&id);
+        match result {
+            Ok(outcome) => {
+                let mut removed: Vec<String> = outcome
+                    .removed_paths
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect();
+                removed.extend(
+                    outcome
+                        .removed_registry_keys
+                        .into_iter()
+                        .map(|key| format!("registry: {key}")),
+                );
+                removed.extend(
+                    outcome
+                        .removed_packages
+                        .into_iter()
+                        .map(|package| format!("package: {package}")),
+                );
+                if let Some(log) = log.as_mut() {
+                    log.record(&format!(
+                        "ok {}: removed {} item(s), {} warning(s)",
+                        outcome.name,
+                        removed.len(),
+                        outcome.warnings.len()
+                    ));
+                    for warning in &outcome.warnings {
+                        log.record(&format!("warning: {warning}"));
+                    }
+                }
+                Ok(LeftoverSummary {
+                    name: outcome.name,
+                    removed,
+                    warnings: outcome.warnings,
+                    log_path: log.as_ref().map(|log| log.path().display().to_string()),
+                })
+            }
+            Err(error) => {
+                if let Some(log) = log.as_mut() {
+                    log.record(&format!("failed leftover {id}: {error}"));
+                }
+                Err(error)
+            }
+        }
     })
+    .await
+    .map_err(|error| format!("cleanup task failed: {error}"))?
 }
 
 /// Preview of a non-macOS uninstall.
@@ -287,16 +319,50 @@ pub(crate) fn portable_plan(update: &AppUpdate) -> Result<PortablePlanView, Stri
     })
 }
 
+/// Builds the preview for uninstalling a package inside a WSL distribution.
+fn wsl_plan(update: &AppUpdate, distro: &str) -> Result<serde_json::Value, String> {
+    #[cfg(windows)]
+    {
+        let manager = update
+            .source
+            .as_deref()
+            .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
+        let command = chipacabra_core::wsl::uninstall_plan(distro, manager, &update.package)?;
+        let plan = PortablePlanView {
+            name: update.app.name.clone(),
+            bundle_id: None,
+            bundle_path: Some(format!("WSL {distro}")),
+            method: format!("WSL package ({manager})"),
+            command: Some(command),
+            items: Vec::new(),
+            admin_required: false,
+            notes: vec![format!(
+                "The package is removed inside the {distro} distribution."
+            )],
+            auto_cleanup: false,
+        };
+        serde_json::to_value(plan)
+            .map_err(|error| format!("cannot serialize uninstall plan: {error}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (update, distro);
+        Err("WSL is only available on Windows".to_owned())
+    }
+}
+
 /// Builds the uninstall preview for one offered application.
 #[tauri::command]
 pub(crate) async fn plan_uninstall(
     key: String,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
+    let update = cached_update(&state, &key)?;
+    if let Some(distro) = update.scope.wsl_distro() {
+        return wsl_plan(&update, distro);
+    }
     #[cfg(target_os = "macos")]
     {
-        let update = cached_update(&state, &key)?;
-        ensure_host(&update)?;
         let plan = tauri::async_runtime::spawn_blocking(move || mac_uninstall::plan(&update.app))
             .await
             .map_err(|error| format!("uninstall plan task failed: {error}"))?;
@@ -305,11 +371,66 @@ pub(crate) async fn plan_uninstall(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let update = cached_update(&state, &key)?;
-        ensure_host(&update)?;
         let plan = portable_plan(&update)?;
         serde_json::to_value(plan)
             .map_err(|error| format!("cannot serialize uninstall plan: {error}"))
+    }
+}
+
+/// Runs the platform uninstall implementation and builds its summary.
+fn run_uninstall(
+    update: &AppUpdate,
+    selected: Option<Vec<String>>,
+) -> Result<UninstallSummary, String> {
+    let key = update_key(update);
+    let name = update.app.name.clone();
+    if let Some(distro) = update.scope.wsl_distro() {
+        #[cfg(windows)]
+        {
+            let manager = update
+                .source
+                .as_deref()
+                .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
+            let command = chipacabra_core::wsl::uninstall_plan(distro, manager, &update.package)?;
+            chipacabra_core::wsl::uninstall_package(distro, manager, &update.package)?;
+            return Ok(UninstallSummary {
+                key,
+                name,
+                command: Some(command),
+                ..UninstallSummary::default()
+            });
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = distro;
+            return Err("WSL is only available on Windows".to_owned());
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = selected;
+        let plan = mac_uninstall::plan(&update.app);
+        let allowed: std::collections::BTreeSet<String> =
+            plan.items.iter().map(|item| item.id.clone()).collect();
+        let ids: Vec<String> = selected.map_or_else(
+            || {
+                plan.items
+                    .iter()
+                    .filter(|item| item.enabled)
+                    .map(|item| item.id.clone())
+                    .collect()
+            },
+            |list| list.into_iter().filter(|id| allowed.contains(id)).collect(),
+        );
+        let outcome =
+            mac_uninstall::execute(&update.app, &ids).map_err(|error| error.to_string())?;
+        Ok(UninstallSummary::from_cleanup(key, &name, outcome))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = selected;
+        let outcome = uninstall::uninstall(&update.app).map_err(|error| error.to_string())?;
+        Ok(UninstallSummary::from_outcome(key, &name, outcome))
     }
 }
 
@@ -321,42 +442,40 @@ pub(crate) async fn uninstall_app(
     state: State<'_, AppState>,
 ) -> Result<UninstallSummary, String> {
     let update = cached_update(&state, &key)?;
-    ensure_host(&update)?;
     let name = update.app.name.clone();
     let summary_key = key.clone();
     let summary = tauri::async_runtime::spawn_blocking(move || {
-        #[cfg(target_os = "macos")]
-        {
-            let plan = mac_uninstall::plan(&update.app);
-            let allowed: std::collections::BTreeSet<String> =
-                plan.items.iter().map(|item| item.id.clone()).collect();
-            let ids: Vec<String> = selected.map_or_else(
-                || {
-                    plan.items
-                        .iter()
-                        .filter(|item| item.enabled)
-                        .map(|item| item.id.clone())
-                        .collect()
-                },
-                |list| list.into_iter().filter(|id| allowed.contains(id)).collect(),
-            );
-            let outcome =
-                mac_uninstall::execute(&update.app, &ids).map_err(|error| error.to_string())?;
-            Ok::<UninstallSummary, String>(UninstallSummary::from_cleanup(
-                summary_key,
-                &name,
-                outcome,
-            ))
+        let mut log = OperationLog::create().ok();
+        if let Some(log) = log.as_mut() {
+            log.record(&format!("uninstalling {name} ({summary_key})"));
         }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = selected;
-            let outcome = uninstall::uninstall(&update.app).map_err(|error| error.to_string())?;
-            Ok::<UninstallSummary, String>(UninstallSummary::from_outcome(
-                summary_key,
-                &name,
-                outcome,
-            ))
+        let result = run_uninstall(&update, selected);
+        match result {
+            Ok(mut summary) => {
+                if let Some(log) = log.as_mut() {
+                    if let Some(command) = &summary.command {
+                        log.record(&format!("command: {command}"));
+                    }
+                    for path in &summary.removed_paths {
+                        log.record(&format!("removed: {path}"));
+                    }
+                    for key in &summary.removed_registry_keys {
+                        log.record(&format!("removed registry: {key}"));
+                    }
+                    for warning in &summary.warnings {
+                        log.record(&format!("warning: {warning}"));
+                    }
+                    log.record(&format!("ok {name}"));
+                    summary.log_path = Some(log.path().display().to_string());
+                }
+                Ok(summary)
+            }
+            Err(error) => {
+                if let Some(log) = log.as_mut() {
+                    log.record(&format!("failed {name}: {error}"));
+                }
+                Err(error)
+            }
         }
     })
     .await

@@ -6,6 +6,8 @@
 
 pub mod cache;
 pub mod config;
+#[cfg(windows)]
+pub(crate) mod elevate;
 pub mod icon;
 pub mod leftovers;
 pub mod matching;
@@ -14,6 +16,7 @@ pub mod oplog;
 pub mod ops;
 pub mod providers;
 pub mod scan;
+pub mod sync;
 pub mod uninstall;
 pub mod verify;
 pub mod version;

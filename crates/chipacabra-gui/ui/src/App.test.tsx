@@ -30,7 +30,7 @@ type UpdateView = {
 
 type LeftoverView = {
   id: string;
-  kind: "orphanedApp" | "brokenShortcut";
+  kind: "orphanedApp" | "brokenShortcut" | "wslResidualConfig" | "wslOrphanedPackage";
   name: string;
   detail: string;
   path?: string | null;
@@ -40,6 +40,7 @@ type LeftoverSummary = {
   name: string;
   removed: string[];
   warnings: string[];
+  logPath?: string | null;
 };
 
 type CheckView = {
@@ -76,6 +77,7 @@ type UninstallSummary = {
   resetPermissions?: boolean;
   keptPaths: string[];
   warnings: string[];
+  logPath?: string | null;
 };
 
 type UninstallPlan = {
@@ -1402,7 +1404,9 @@ describe("App", () => {
     ]);
     expect(rowsInUbuntu[0]?.querySelector(".version-date")).toBeNull();
     expect(rowsInUbuntu[1]?.querySelector(".version-date")?.textContent).toBe("2024-01-01");
-    expect(ubuntu.querySelector(".row-action")).toBeNull();
+    expect(
+      rowsInUbuntu.map((row) => row.querySelector(".row-action")?.getAttribute("aria-label")),
+    ).toEqual(["Uninstall curl", "Uninstall htop"]);
     expect(mainButton(rowsInUbuntu[0]!).disabled).toBe(false);
 
     await click(mainButton(rowsInUbuntu[0]!));
@@ -1414,6 +1418,87 @@ describe("App", () => {
     await click(wslToggle(ubuntu));
     expect(wslToggle(ubuntu).getAttribute("aria-expanded")).toBe("false");
     expect(wslRows(ubuntu)).toHaveLength(0);
+  });
+
+  it("shows driver updates without an uninstall action", async () => {
+    const driver: UpdateView = {
+      package: "d1199072-9923-44f8-b64c-1e175eb8cf7f",
+      provider: "drivers",
+      name: "Intel(R) Wi-Fi 6E AX210 160MHz",
+      version: "23.170.0.1",
+      available: "24.40.0.4",
+      currentReleased: null,
+      availableReleased: null,
+    };
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult([driver]));
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    const row = must(rows(container)[0] ?? null, "driver row");
+    expect(row.querySelector(".row-provider")?.textContent).toBe("drivers");
+    expect(row.querySelector(".row-action")).toBeNull();
+    expect(row.querySelector(".version-current")?.textContent).toBe("23.170.0.1");
+    expect(row.querySelector(".version-new")?.textContent).toBe("24.40.0.4");
+  });
+
+  it("previews and uninstalls a package inside WSL", async () => {
+    const wslPlan: UninstallPlan = {
+      ...UNINSTALL_PLAN,
+      name: "curl",
+      bundleId: null,
+      bundlePath: "WSL Ubuntu",
+      method: "WSL package (apt)",
+      command: "wsl.exe -d Ubuntu -- apt-get -y purge curl",
+      items: [],
+      notes: ["The package is removed inside the Ubuntu distribution."],
+      autoCleanup: false,
+    };
+    const calls: unknown[] = [];
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(COMBINED_UPDATES));
+      if (command === "plan_uninstall") return Promise.resolve(wslPlan);
+      if (command === "uninstall_app") {
+        calls.push(args);
+        return Promise.resolve({
+          ...UNINSTALL_OK,
+          key: "wsl:Ubuntu:curl",
+          name: "curl",
+          command: "wsl.exe -d Ubuntu -- apt-get -y purge curl",
+          logPath: "C:\\logs\\operations-1.log",
+        } satisfies UninstallSummary);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    const ubuntu = wslGroup(container, "Ubuntu");
+    await click(wslToggle(ubuntu));
+    const row = wslRowByName(ubuntu, "curl");
+    await click(
+      must(row.querySelector<HTMLButtonElement>(".row-action"), "uninstall WSL package"),
+    );
+    const dialog = must(container.querySelector<HTMLElement>(".uninstall-dialog"), "dialog");
+    expect(dialog.querySelector(".uninstall-title")?.textContent).toBe("Uninstall curl?");
+    expect(dialog.querySelector(".uninstall-subtitle")?.textContent).toContain(
+      "wsl.exe -d Ubuntu -- apt-get -y purge curl",
+    );
+    expect(dialog.querySelector(".uninstall-note")?.textContent).toContain("Ubuntu");
+    await click(must(dialog.querySelector<HTMLButtonElement>(".confirm-remove"), "confirm"));
+    await settle();
+    expect(calls[0]).toEqual({ key: "wsl:Ubuntu:curl", selected: [] });
+    expect(
+      wslRows(wslGroup(container, "Ubuntu")).map(
+        (item) => item.querySelector(".row-name")?.textContent,
+      ),
+    ).toEqual(["htop"]);
+    expect(container.querySelector(".status")?.getAttribute("title")).toContain(
+      "Log: C:\\logs\\operations-1.log",
+    );
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute("title"),
+    ).toContain("wsl.exe -d Ubuntu -- apt-get -y purge curl");
   });
 
   it("updates selected WSL packages per distro and keeps host selection separate", async () => {
@@ -1606,6 +1691,55 @@ describe("App", () => {
     expect(container.querySelector(".activity-detail")?.textContent).toBe(
       "Cleaned up · 1 warning",
     );
+  });
+
+  it("lists and cleans WSL residual configuration and orphaned packages", async () => {
+    const wslLeftovers: LeftoverView[] = [
+      {
+        id: "wsl:Ubuntu:apt:config:old-app",
+        kind: "wslResidualConfig",
+        name: "old-app",
+        detail: "WSL Ubuntu (apt) · Configuration files left behind",
+      },
+      {
+        id: "wsl:Ubuntu:apt:orphan:libslirp0",
+        kind: "wslOrphanedPackage",
+        name: "libslirp0",
+        detail: "WSL Ubuntu (apt) · Installed dependency nothing requires",
+      },
+    ];
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult([], [], wslLeftovers));
+      if (command === "clean_leftover") {
+        return Promise.resolve({
+          name: "old-app",
+          removed: ["package: wsl:Ubuntu:old-app"],
+          warnings: [],
+          logPath: "C:\\logs\\operations-2.log",
+        } satisfies LeftoverSummary);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    const rows = () => Array.from(container.querySelectorAll<HTMLElement>(".leftover-row"));
+    expect(rows().map((row) => row.querySelector(".leftover-kind")?.textContent)).toEqual([
+      "WSL config",
+      "WSL orphan",
+    ]);
+    await click(
+      must(rows()[0]!.querySelector<HTMLButtonElement>(".row-action"), "delete leftover"),
+    );
+    await click(
+      must(rows()[0]!.querySelector<HTMLButtonElement>(".confirm-remove"), "confirm"),
+    );
+    expect(rows()).toHaveLength(1);
+    expect(container.querySelector(".status")?.getAttribute("title")).toContain(
+      "Log: C:\\logs\\operations-2.log",
+    );
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute("title"),
+    ).toBe("package: wsl:Ubuntu:old-app");
   });
 
   it("reports a leftover cleanup failure and clears it on refresh", async () => {

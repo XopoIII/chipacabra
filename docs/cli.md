@@ -24,6 +24,7 @@ profile file is treated as an empty profile.
 | `cpc upgrade --id <package>` | Runs `check`, then installs the update whose package id matches. |
 | `cpc upgrade --all` | Runs `check`, then installs every offered update one by one. |
 | `cpc tui` | Opens the interactive terminal UI. |
+| `cpc sync --remote <path>` | Three-way merges the local profile with a shared copy in a synced folder (or `CHIPACABRA_SYNC_PATH`). |
 | `cpc learn <name> [owner/repo]` | Adds or updates a GitHub rule in the profile. Without a repository, searches GitHub and picks a confident match. |
 
 ### Options
@@ -46,7 +47,8 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
   distribution.
 - Leftovers found during the same scan are printed as
   `leftover<TAB>name<TAB>kind<TAB>detail`, where `kind` is `app` (an orphaned uninstall
-  entry) or `shortcut` (a broken `.lnk`).
+  entry), `shortcut` (a broken `.lnk`), `wsl-config` (apt residual configuration) or
+  `wsl-orphan` (an orphaned WSL dependency).
 - Provider errors go to standard error as `error: ...`; a failed rule does not hide the
   updates other rules found. If any provider failed, `check` exits non-zero.
 - When nothing is available, `check` prints `everything is up to date`.
@@ -96,8 +98,9 @@ given by `--profile` (default `apps.toml`).
 - macOS: `~/Library/Caches/chipacabra/`
 
 Inside it: `logs/` for operation logs, `github/` for ETag-cached GitHub API responses,
-`appstore/` for iTunes lookup responses and `sparkle/` for cached appcasts. A cache miss
-or a failed write only costs a request.
+`appstore/` for iTunes lookup responses, `sparkle/` for cached appcasts and
+`profile-sync/` for the last merged profile snapshots. A cache miss or a failed write
+only costs a request.
 
 ## Examples
 

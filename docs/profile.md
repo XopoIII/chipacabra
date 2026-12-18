@@ -66,6 +66,19 @@ The SHA-256 comes from `sha256` in the rule or the asset digest GitHub publishes
 installer runs only when it matches. Then the file must pass platform signature
 verification before execution — see [Security and trust](security.md).
 
+## Synchronising between machines
+
+`cpc sync --remote <path>` merges the local profile with a shared copy stored in a folder
+that already syncs between machines (iCloud Drive, OneDrive, Dropbox, Syncthing or a git
+checkout). `CHIPACABRA_SYNC_PATH` can set the shared path instead of passing `--remote`.
+
+The merge is a three-way merge against the last merged snapshot remembered per machine
+under `<cache>/chipacabra/profile-sync/`. Rules are identified by `name` + `provider`;
+additions on both machines are combined, fields changed on only one side are kept, and
+deletions apply when the other side did not edit the rule. If both sides changed the
+same field differently, sync stops with a conflict list and leaves both files untouched.
+If the shared file does not exist yet, it is created from the local profile.
+
 ## `learn` and merging
 
 `cpc learn <name> [owner/repo]` writes a GitHub rule. When a rule with the same name and

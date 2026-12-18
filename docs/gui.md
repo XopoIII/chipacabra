@@ -56,8 +56,8 @@ npm run test:coverage
 WSL2 updates are not mixed into the host list. They appear below it as a separate,
 collapsed-by-default section per distribution, with the package manager name, a counter
 and its own **Update N in <distro>** action. The main **Update** button and **Select all**
-only act on host applications. WSL packages cannot be uninstalled from the GUI. See
-[WSL2 updates](wsl.md).
+only act on host applications. WSL packages can be uninstalled from the expanded list
+through a preview of the package-manager command. See [WSL2 updates](wsl.md).
 
 ## Uninstall previews
 
@@ -76,14 +76,25 @@ Choosing uninstall opens a preview and an inline confirmation first.
   files, installer receipts, privacy permissions and cask zap items. Risky shared items
   are unchecked by default and marked; items are removed selectively, with one
   administrator prompt when system folders are involved.
-- A failed uninstaller stops before cleanup. Paths outside safe install roots are
-  reported in `kept_paths`, best-effort cleanup failures in `warnings`.
+- **Windows elevation**: when an uninstall entry is machine-wide (HKLM), the uninstaller
+  lives under `Program Files`, or the install directory does, chipacabra runs the
+  uninstaller and machine-wide cleanup through one elevated PowerShell helper and shows
+  a single UAC prompt. An MSI product unknown to Windows Installer (`msiexec` exit code
+  1605) falls back to removing the files and uninstall entry directly with a warning.
+  When `InstallLocation` is missing, the install directory is derived from the
+  uninstaller path.
+- A failed uninstaller stops before cleanup. Its exit code and a short explanation are
+  shown in the error. Paths outside safe install roots are reported in `kept_paths`,
+  best-effort cleanup failures in `warnings`.
+- Uninstall and leftover cleanup write an operation log; the footer tooltip shows its
+  path.
 
 ## Leftovers section
 
-Orphaned uninstall entries (whose recorded files are gone) and broken `.lnk` shortcuts
-in the Start menu and on the desktop are listed in a **Leftovers** section. They are
-excluded from the update list. Each row has a trash action with inline confirmation;
-cleaning removes the stale registry key, leftover directory inside a safe root, matching
-temp files and shortcuts. A missing permission shows a warning and keeps the row so it
-can be retried. In the CLI the same items are printed by `cpc check` as `leftover` lines.
+Orphaned uninstall entries (whose recorded files are gone), broken `.lnk` shortcuts in
+the Start menu and on the desktop, and WSL residual config or orphaned packages are
+listed in a **Leftovers** section. They are excluded from the update list. Each row has a
+trash action with inline confirmation; cleaning removes the stale registry key, leftover
+directory inside a safe root, matching temp files and shortcuts, or purges/removes the
+WSL package. A missing permission shows a warning and keeps the row so it can be retried.
+In the CLI the same items are printed by `cpc check` as `leftover` lines.

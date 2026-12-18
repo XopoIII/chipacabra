@@ -16,9 +16,15 @@ type UpdateView = {
   manager?: string | null;
 };
 
+type LeftoverKind =
+  | "orphanedApp"
+  | "brokenShortcut"
+  | "wslResidualConfig"
+  | "wslOrphanedPackage";
+
 type LeftoverView = {
   id: string;
-  kind: "orphanedApp" | "brokenShortcut";
+  kind: LeftoverKind;
   name: string;
   detail: string;
   path?: string | null;
@@ -28,6 +34,7 @@ type LeftoverSummary = {
   name: string;
   removed: string[];
   warnings: string[];
+  logPath?: string | null;
 };
 
 type CheckView = {
@@ -74,6 +81,7 @@ type UninstallSummary = {
   resetPermissions?: boolean;
   keptPaths: string[];
   warnings: string[];
+  logPath?: string | null;
 };
 
 type LeftoverItem = {
@@ -139,6 +147,19 @@ const keyOf = (update: UpdateView) =>
   update.wslDistro
     ? `${update.provider}:${update.wslDistro}:${update.package}`
     : `${update.provider}:${update.package}`;
+
+function leftoverKindLabel(kind: LeftoverKind): string {
+  switch (kind) {
+    case "orphanedApp":
+      return "App";
+    case "brokenShortcut":
+      return "Shortcut";
+    case "wslResidualConfig":
+      return "WSL config";
+    case "wslOrphanedPackage":
+      return "WSL orphan";
+  }
+}
 
 function displayVersion(version: string | null): string {
   if (!version) return "—";
@@ -381,6 +402,7 @@ function App() {
     setLeftoverError(null);
     try {
       const summary = await invoke<LeftoverSummary>("clean_leftover", { id: item.id });
+      if (summary.logPath) setLogPath(summary.logPath);
       const detail =
         summary.warnings.length > 0
           ? `Cleaned up · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`
@@ -513,6 +535,7 @@ function App() {
         key,
         selected: selectedIds,
       });
+      if (summary.logPath) setLogPath(summary.logPath);
       const count =
         summary.removedPaths.length +
         summary.removedRegistryKeys.length +
@@ -835,16 +858,18 @@ function App() {
                           </Show>
                         </span>
                       </button>
-                      <button
-                        class="row-action"
-                        type="button"
-                        aria-label={`Uninstall ${update.name}`}
-                        title={`Uninstall ${update.name}`}
-                        disabled={busy()}
-                        onClick={() => void openUninstallPlan(update)}
-                      >
-                        <TrashIcon />
-                      </button>
+                      <Show when={update.provider !== "drivers"}>
+                        <button
+                          class="row-action"
+                          type="button"
+                          aria-label={`Uninstall ${update.name}`}
+                          title={`Uninstall ${update.name}`}
+                          disabled={busy()}
+                          onClick={() => void openUninstallPlan(update)}
+                        >
+                          <TrashIcon />
+                        </button>
+                      </Show>
                     </div>
                   );
                 }}
@@ -942,6 +967,16 @@ function App() {
                                         </Show>
                                       </span>
                                     </button>
+                                    <button
+                                      class="row-action"
+                                      type="button"
+                                      aria-label={`Uninstall ${update.name}`}
+                                      title={`Uninstall ${update.name}`}
+                                      disabled={busy()}
+                                      onClick={() => void openUninstallPlan(update)}
+                                    >
+                                      <TrashIcon />
+                                    </button>
                                   </div>
                                 );
                               }}
@@ -975,7 +1010,7 @@ function App() {
                       <span class="leftover-text">
                         <span class="leftover-head-line">
                           <span class="leftover-kind">
-                            {item.kind === "orphanedApp" ? "App" : "Shortcut"}
+                            {leftoverKindLabel(item.kind)}
                           </span>
                           <span class="leftover-name">{item.name}</span>
                         </span>

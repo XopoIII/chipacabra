@@ -73,6 +73,9 @@ fn check_distros() -> ProviderCheck {
             .cmp(&right.scope)
             .then_with(|| left.package.cmp(&right.package))
     });
+    let (leftovers, leftover_errors) = super::leftovers::scan();
+    found.leftovers.extend(leftovers);
+    found.errors.extend(leftover_errors);
     found
 }
 

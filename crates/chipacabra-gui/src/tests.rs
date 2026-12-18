@@ -2,7 +2,7 @@ use super::{
     CheckView, InstallEvent, InstallProgress, InstallResult, UpdateView, install_with,
     resolve_profile, resolve_profile_with, update_key,
 };
-use crate::removal::{UninstallSummary, ensure_host};
+use crate::removal::UninstallSummary;
 use chipacabra_core::config::Profile;
 use chipacabra_core::model::{
     AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
@@ -134,8 +134,10 @@ fn maps_wsl_updates_to_distro_scoped_views() {
     assert_eq!(json["manager"], "apt");
     assert_eq!(json["icon"], serde_json::Value::Null);
     assert_eq!(update_key(&wsl), "wsl:Ubuntu:curl");
-    assert!(ensure_host(&wsl).is_err());
-    assert!(ensure_host(&update("7-Zip", "7zip.7zip", Some("1"), "2")).is_ok());
+    assert_eq!(
+        update_key(&update("7-Zip", "7zip.7zip", Some("1"), "2")),
+        "winget:7zip.7zip"
+    );
 }
 
 #[test]

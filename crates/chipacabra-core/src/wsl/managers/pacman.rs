@@ -5,6 +5,7 @@ use crate::providers::ProviderError;
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
 use super::PackageUpdate;
 use super::command_label;
+use super::{PackageResidual, ResidualKind};
 
 /// Lists outdated packages reported by `pacman -Qu`.
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
@@ -38,6 +39,69 @@ pub(super) fn update(distro: &str, _package: &str) -> Result<(), ProviderError> 
     }
 }
 
+/// Removes one package without interactive prompts.
+pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError> {
+    let output = run_wsl(
+        distro,
+        &[],
+        "pacman",
+        &["-R", "--noconfirm", package],
+        UPDATE_TIMEOUT,
+    )?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(command_label("pacman -R", &output))
+    }
+}
+
+/// Removes one orphaned package together with its unneeded dependencies.
+pub(super) fn clean_residual(distro: &str, package: &str) -> Result<(), ProviderError> {
+    let output = run_wsl(
+        distro,
+        &[],
+        "pacman",
+        &["-Rns", "--noconfirm", package],
+        UPDATE_TIMEOUT,
+    )?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(command_label("pacman -Rns", &output))
+    }
+}
+
+/// Lists installed packages that no other package requires.
+pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
+    let output = run_wsl(distro, &[], "pacman", &["-Qtdq"], CHECK_TIMEOUT)?;
+    if output.status.success() {
+        return Ok(parse_orphans(&String::from_utf8_lossy(&output.stdout)));
+    }
+    if String::from_utf8_lossy(&output.stderr).trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    Err(command_label("pacman -Qtdq", &output))
+}
+
+/// Parses one package name per line.
+fn parse_orphans(text: &str) -> Vec<PackageResidual> {
+    let mut names: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| super::valid_package_name(line))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+        .into_iter()
+        .map(|package| PackageResidual {
+            package,
+            kind: ResidualKind::Orphaned,
+        })
+        .collect()
+}
+
 /// Parses `name oldversion -> newversion` rows.
 fn parse_query(text: &str) -> Vec<PackageUpdate> {
     let mut updates: Vec<PackageUpdate> = text
@@ -61,7 +125,7 @@ fn parse_query(text: &str) -> Vec<PackageUpdate> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PackageUpdate, parse_query};
+    use super::{PackageResidual, PackageUpdate, ResidualKind, parse_orphans, parse_query};
 
     #[test]
     fn parses_pacman_query_rows() {
@@ -77,6 +141,27 @@ mod tests {
                     package: "zlib".to_owned(),
                     installed: Some("1:1.3.1-1".to_owned()),
                     available: "1:1.3.1-2".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_orphan_packages() {
+        assert_eq!(
+            parse_orphans("zlib\nbash\n\nauto\n-bad\n"),
+            vec![
+                PackageResidual {
+                    package: "auto".to_owned(),
+                    kind: ResidualKind::Orphaned,
+                },
+                PackageResidual {
+                    package: "bash".to_owned(),
+                    kind: ResidualKind::Orphaned,
+                },
+                PackageResidual {
+                    package: "zlib".to_owned(),
+                    kind: ResidualKind::Orphaned,
                 },
             ]
         );

@@ -88,6 +88,7 @@ impl Provider for Winget {
         ProviderCheck {
             updates,
             errors: Vec::new(),
+            leftovers: Vec::new(),
         }
     }
 
