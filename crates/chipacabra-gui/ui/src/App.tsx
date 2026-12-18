@@ -274,6 +274,7 @@ function App() {
   const [logPath, setLogPath] = createSignal<string | null>(null);
   const [activityOpen, setActivityOpen] = createSignal(true);
   const [expandedDistros, setExpandedDistros] = createSignal<Set<string>>(new Set());
+  const [leftoversOpen, setLeftoversOpen] = createSignal(false);
   const [pendingPlan, setPendingPlan] = createSignal<{ key: string; plan: UninstallPlan } | null>(
     null,
   );
@@ -600,6 +601,10 @@ function App() {
     });
   }
 
+  function toggleLeftovers() {
+    setLeftoversOpen((open) => !open);
+  }
+
   function installWslGroup(group: WslGroup) {
     const chosen = group.updates.filter((update) => selected().has(keyOf(update)));
     const keys = (chosen.length > 0 ? chosen : group.updates).map(keyOf);
@@ -885,7 +890,7 @@ function App() {
             </div>
             </Show>
             <Show when={wslGroups().length > 0}>
-              <div class="wsl-section">
+              <div class="collapsible-section">
                 <For each={wslGroups()}>
                   {(group) => {
                     const expanded = () => expandedDistros().has(group.distro);
@@ -893,19 +898,19 @@ function App() {
                       group.updates.filter((update) => selected().has(keyOf(update))).length;
                     const locked = () => group.updates[0]!.manager === "pacman";
                     return (
-                      <div class="wsl-distro">
-                        <div class="wsl-head">
+                      <div class="wsl-distro collapsible-item">
+                        <div class="collapsible-head">
                           <button
-                            class="wsl-toggle"
+                            class="wsl-toggle collapsible-toggle"
                             type="button"
                             aria-expanded={expanded() ? "true" : "false"}
                             onClick={() => toggleDistro(group.distro)}
                           >
-                            <span class="wsl-caret">{expanded() ? "▾" : "▸"}</span>
-                            <span class="wsl-badge">WSL</span>
-                            <span class="wsl-name">{group.distro}</span>
-                            <span class="wsl-manager">{group.updates[0]!.manager}</span>
-                            <span class="wsl-count">{group.updates.length}</span>
+                            <span class="collapsible-caret">{expanded() ? "▾" : "▸"}</span>
+                            <span class="collapsible-badge">WSL</span>
+                            <span class="wsl-name collapsible-name">{group.distro}</span>
+                            <span class="collapsible-meta">{group.updates[0]!.manager}</span>
+                            <span class="collapsible-count">{group.updates.length}</span>
                           </button>
                           <button
                             class="wsl-update"
@@ -919,7 +924,7 @@ function App() {
                           </button>
                         </div>
                         <Show when={expanded()}>
-                          <div class="update-list wsl-list">
+                          <div class="update-list wsl-list collapsible-body">
                             <For each={group.updates}>
                               {(update) => {
                                 const key = keyOf(update);
@@ -1000,11 +1005,22 @@ function App() {
           </Show>
 
           <Show when={leftovers().length > 0}>
-            <div class="section-head leftover-head">
-              <span class="section-title">Leftovers</span>
-              <span class="section-count">{leftovers().length}</span>
-            </div>
-            <div class="leftover-list">
+            <div class="collapsible-section">
+              <div class="collapsible-item">
+                <div class="collapsible-head">
+                  <button
+                    class="leftover-toggle collapsible-toggle"
+                    type="button"
+                    aria-expanded={leftoversOpen() ? "true" : "false"}
+                    onClick={toggleLeftovers}
+                  >
+                    <span class="collapsible-caret">{leftoversOpen() ? "▾" : "▸"}</span>
+                    <span class="collapsible-name">Leftovers</span>
+                    <span class="collapsible-count">{leftovers().length}</span>
+                  </button>
+                </div>
+                <Show when={leftoversOpen()}>
+                  <div class="leftover-list collapsible-body">
               <For each={leftovers()}>
                 {(item) => (
                   <div class="update-row leftover-row">
@@ -1064,6 +1080,9 @@ function App() {
                   </div>
                 )}
               </For>
+                  </div>
+                </Show>
+              </div>
             </div>
           </Show>
 

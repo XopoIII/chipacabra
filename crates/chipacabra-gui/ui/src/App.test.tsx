@@ -1655,11 +1655,14 @@ describe("App", () => {
 
     expect(container.querySelector(".empty")).toBeNull();
     expect(statusText(container)).toBe("2 leftovers can be cleaned");
-    expect(container.querySelector(".leftover-head .section-title")?.textContent).toBe(
-      "Leftovers",
-    );
-    expect(container.querySelector(".leftover-head .section-count")?.textContent).toBe("2");
+    const toggle = must(container.querySelector<HTMLButtonElement>(".leftover-toggle"), "leftovers toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.querySelector(".collapsible-name")?.textContent).toBe("Leftovers");
+    expect(toggle.querySelector(".collapsible-count")?.textContent).toBe("2");
     const listRows = () => Array.from(container.querySelectorAll<HTMLElement>(".leftover-row"));
+    expect(listRows()).toHaveLength(0);
+    await click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(listRows()).toHaveLength(2);
     expect(listRows().map((row) => row.querySelector(".leftover-kind")?.textContent)).toEqual([
       "App",
@@ -1713,6 +1716,32 @@ describe("App", () => {
     );
   });
 
+  it("puts collapsed WSL and Leftovers lists at the bottom in the same style", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve(checkResult(COMBINED_UPDATES, [], LEFTOVERS));
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    const sections = Array.from(
+      container.querySelectorAll<HTMLElement>(".content > .collapsible-section"),
+    );
+    expect(sections).toHaveLength(2);
+    expect(sections[0]?.querySelector(".collapsible-badge")?.textContent).toBe("WSL");
+    expect(sections[1]?.querySelector(".collapsible-name")?.textContent).toBe("Leftovers");
+    for (const section of sections) {
+      const toggle = must(
+        section.querySelector<HTMLButtonElement>(".collapsible-toggle"),
+        "collapse toggle",
+      );
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    }
+    expect(container.querySelectorAll(".wsl-list, .leftover-list")).toHaveLength(0);
+    expect(sections[0]?.previousElementSibling?.className).toContain("update-list");
+  });
+
   it("lists and cleans WSL residual configuration and orphaned packages", async () => {
     const wslLeftovers: LeftoverView[] = [
       {
@@ -1743,6 +1772,8 @@ describe("App", () => {
     const { container } = mount();
     await settle();
     const rows = () => Array.from(container.querySelectorAll<HTMLElement>(".leftover-row"));
+    expect(rows()).toHaveLength(0);
+    await click(must(container.querySelector<HTMLButtonElement>(".leftover-toggle"), "leftovers toggle"));
     expect(rows().map((row) => row.querySelector(".leftover-kind")?.textContent)).toEqual([
       "WSL config",
       "WSL orphan",
@@ -1774,6 +1805,7 @@ describe("App", () => {
     });
     const { container } = mount();
     await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".leftover-toggle"), "leftovers toggle"));
     await click(
       must(container.querySelector<HTMLButtonElement>(".leftover-row .row-action"), "delete"),
     );

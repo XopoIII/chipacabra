@@ -645,26 +645,29 @@ button:disabled {
 
 /* Secondary WSL section: collapsed by default, visually quieter than host updates */
 
-.wsl-section {
+.collapsible-section {
   display: flex;
   flex-direction: column;
   gap: 2px;
   margin-top: 8px;
 }
 
+.collapsible-item,
 .wsl-distro {
   display: flex;
   flex-direction: column;
 }
 
-.wsl-head {
+.collapsible-head {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 2px;
 }
 
-.wsl-toggle {
+.collapsible-toggle,
+.wsl-toggle,
+.leftover-toggle {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -678,11 +681,13 @@ button:disabled {
   transition: color 100ms ease;
 }
 
-.wsl-toggle:hover {
+.collapsible-toggle:hover,
+.wsl-toggle:hover,
+.leftover-toggle:hover {
   color: var(--text);
 }
 
-.wsl-caret {
+.collapsible-caret {
   width: 10px;
   flex-shrink: 0;
   font-size: 11px;
@@ -690,7 +695,7 @@ button:disabled {
   color: var(--text-tertiary);
 }
 
-.wsl-badge {
+.collapsible-badge {
   flex-shrink: 0;
   padding: 1px 5px;
   border-radius: 4px;
@@ -701,6 +706,7 @@ button:disabled {
   color: var(--text-tertiary);
 }
 
+.collapsible-name,
 .wsl-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -709,18 +715,23 @@ button:disabled {
   font-weight: 600;
 }
 
-.wsl-manager {
+.collapsible-meta {
   flex-shrink: 0;
   font-size: 11px;
   color: var(--text-tertiary);
 }
 
-.wsl-count {
+.collapsible-count {
   margin-left: auto;
   flex-shrink: 0;
   font-size: 11px;
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
+}
+
+.collapsible-body {
+  display: flex;
+  flex-direction: column;
 }
 
 .wsl-update {
@@ -887,10 +898,6 @@ button:disabled {
 }
 
 /* Leftover cleanup: orphaned uninstall entries and broken shortcuts */
-
-.leftover-head {
-  margin-top: 10px;
-}
 
 .leftover-list {
   display: flex;
