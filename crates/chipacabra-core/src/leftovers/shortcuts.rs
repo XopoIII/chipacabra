@@ -152,21 +152,35 @@ mod tests {
 
     #[test]
     fn keeps_only_shortcuts_whose_target_is_missing() {
-        let missing = std::env::temp_dir().join(format!(
-            "chipacabra-missing-shortcut-target-{}.exe",
-            std::process::id()
-        ));
+        let pid = std::process::id();
+        let dir = std::env::temp_dir();
+        let missing_target = dir.join(format!("chipacabra-missing-target-{pid}.exe"));
+        let missing_link = dir.join(format!("Gone-{pid}.lnk"));
+        let ok_link = dir.join(format!("Ok-{pid}.lnk"));
+        let shell_link = dir.join(format!("Shell-{pid}.lnk"));
+        let empty_link = dir.join(format!("Empty-{pid}.lnk"));
         let existing = env!("CARGO_MANIFEST_DIR");
         let text = format!(
-            "C:\\Apps\\Gone.lnk\t{}\nC:\\Apps\\Ok.lnk\t{}\nC:\\Apps\\Shell.lnk\tshell:AppsFolder\\\\foo\nC:\\Apps\\Empty.lnk\t\nbroken\n",
-            missing.display(),
-            existing
+            "{}\t{}\n{}\t{}\n{}\tshell:AppsFolder\\\\foo\n{}\t\nbroken\n",
+            missing_link.display(),
+            missing_target.display(),
+            ok_link.display(),
+            existing,
+            shell_link.display(),
+            empty_link.display(),
         );
         let items = parse_shortcuts(&text);
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].name, "Gone");
-        assert_eq!(items[0].id, "shortcut:c:\\apps\\gone.lnk");
+        assert_eq!(items[0].name, format!("Gone-{pid}"));
+        assert_eq!(
+            items[0].id,
+            format!(
+                "shortcut:{}",
+                missing_link.display().to_string().to_lowercase()
+            )
+        );
         assert!(items[0].detail.contains("target missing"));
+        assert_eq!(items[0].path.as_deref(), Some(missing_link.as_path()));
     }
 
     #[test]
