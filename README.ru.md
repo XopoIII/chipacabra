@@ -13,6 +13,26 @@
 > своих машин. Обещаний поддержки, обязательств по роадмапу и подписанных публичных
 > релизов пока нет. Используйте осторожно.
 
+## Скриншоты
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="285" alt="Список обновлений">
+  <img src="docs/screenshots/search.png" width="285" alt="Поиск рядом с фильтром">
+  <br>
+  <sub>Список обновлений · Поиск рядом с фильтром</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/wsl2.png" width="285" alt="Обновления пакетов WSL2">
+  <img src="docs/screenshots/leftovers.png" width="285" alt="Очистка остатков">
+  <br>
+  <sub>Обновления WSL2 · Очистка остатков</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/loading.png" width="570" alt="Прогресс проверки">
+  <br>
+  <sub>Полноширинный прогресс проверки с этапами и процентом</sub>
+</p>
+
 ## Что умеет
 
 - **Сканирует то, что реально установлено.** На Windows: реестр Uninstall (HKLM/HKCU,

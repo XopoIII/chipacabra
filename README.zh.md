@@ -9,6 +9,26 @@
 > [!NOTE]
 > 这是 [@Xopoiii](https://github.com/Xopoiii) 的个人项目，首先为我自己的机器而做。不承诺支持、不承诺路线图，也还没有签名的公开发布版本。请谨慎使用。
 
+## 截图
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="285" alt="更新列表">
+  <img src="docs/screenshots/search.png" width="285" alt="筛选旁的搜索">
+  <br>
+  <sub>更新列表 · 筛选旁的搜索</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/wsl2.png" width="285" alt="WSL2 软件包更新">
+  <img src="docs/screenshots/leftovers.png" width="285" alt="残留清理">
+  <br>
+  <sub>WSL2 软件包更新 · 残留清理</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/loading.png" width="570" alt="检查进度">
+  <br>
+  <sub>全宽检查进度，显示实际阶段和百分比</sub>
+</p>
+
 ## 功能
 
 - **扫描真正安装的内容。** Windows 上：Uninstall 注册表（HKLM/HKCU，64 位和 32 位视图）、常见安装目录以及 AppX/MSIX 包。macOS 上：磁盘上的 `.app` 包、Spotlight 和 `system_profiler` 的结果，以及 Homebrew cask、formula 和安装收据（`pkgutil`）。

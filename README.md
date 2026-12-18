@@ -14,6 +14,26 @@ desktop GUI.
 > machines first. No support promise, no roadmap commitment, no signed public releases
 > yet. Use it with caution.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="285" alt="Update list">
+  <img src="docs/screenshots/search.png" width="285" alt="Search beside the filter">
+  <br>
+  <sub>Update list · Search beside the filter</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/wsl2.png" width="285" alt="WSL2 package updates">
+  <img src="docs/screenshots/leftovers.png" width="285" alt="Leftovers cleanup">
+  <br>
+  <sub>WSL2 package updates · Leftovers cleanup</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/loading.png" width="570" alt="Live check progress">
+  <br>
+  <sub>Full-width check progress with real stages and percentage</sub>
+</p>
+
 ## What it does
 
 - **Scans what is really installed.** On Windows: the uninstall registry (HKLM/HKCU,
