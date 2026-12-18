@@ -19,8 +19,11 @@ profile file is treated as an empty profile.
 | --- | --- |
 | `cpc` | Prints help. |
 | `cpc --version` | Prints the version. |
-| `cpc scan [--json]` | Lists installed applications. The table is tab-separated: name, version, source, detail. `--json` prints the full inventory JSON. |
+| `cpc scan [--json]` | Lists installed applications. The table is tab-separated: name, version, source, detail. `--json` prints the full inventory JSON. `--unmanaged` keeps only apps no provider or profile rule can update. |
 | `cpc check` | Runs every configured provider and prints offered updates and cleanup leftovers. Exits non-zero when a provider failed. |
+| `cpc show <package> [--json]` | Prints release details and notes for one offered update: versions, release date, link and notes. `--json` prints the update as JSON. |
+| `cpc skip <package>` | Adds the offered version to the rule's `skip` list in the profile; a newer version is offered again. |
+| `cpc unskip <package>` | Clears skipped versions for rules whose `id` matches the package. |
 | `cpc upgrade --id <package>` | Runs `check`, then installs the update whose package id matches. |
 | `cpc upgrade --all` | Runs `check`, then installs every offered update one by one. |
 | `cpc tui` | Opens the interactive terminal UI. |
@@ -31,7 +34,9 @@ profile file is treated as an empty profile.
 
 - `cpc learn` also accepts `--asset <substring>` (asset name filter) and
   `--silent-args <args>` (arguments for a silent install).
-- `cpc upgrade` requires either `--id` or `--all`.
+- `cpc upgrade` requires either `--id` or `--all`. `--close-blockers` closes processes
+  belonging to the application when an install fails and retries once; on an interactive
+  terminal it asks first. Without it, the blocking processes are printed with a hint.
 
 ## Output of `check`
 
@@ -72,6 +77,9 @@ The event loop polls keys every 100 ms.
 | `/` | Start editing the filter; `Enter` applies it, `Esc` clears it. |
 | `Esc` (not editing) | Clear the filter. |
 | `r` | Refresh checks. |
+| `n` | Open release notes for the highlighted update (`j`/`k` or `PageUp`/`PageDown` scroll, `Esc` closes). |
+| `c` | After a failed install blocked by a running process: close those processes and retry the selected updates. |
+| `l` | Open the list of installed apps without an update source; `Enter` searches GitHub for the highlighted app and adds a rule (`cpc learn`), `Esc` closes. |
 | `u` or `Enter` | Install the selected updates. |
 | `q` | Quit; waits for a running install to finish. |
 | `Ctrl-C` | Quit. |

@@ -369,10 +369,15 @@ fn run_brew(args: &[&str]) -> Result<(), UninstallError> {
     if output.status.success() {
         Ok(())
     } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         Err(UninstallError::CommandFailed {
             program: "brew".to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            detail: if stderr.is_empty() {
+                String::new()
+            } else {
+                format!(": {stderr}")
+            },
         })
     }
 }
@@ -397,7 +402,11 @@ fn to_uninstall_error(error: crate::providers::ProviderError) -> UninstallError 
         } => UninstallError::CommandFailed {
             program,
             status,
-            stderr,
+            detail: if stderr.is_empty() {
+                String::new()
+            } else {
+                format!(": {stderr}")
+            },
         },
         other => UninstallError::Unavailable(other.to_string()),
     }

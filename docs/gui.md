@@ -51,6 +51,12 @@ npm run test:coverage
 - A two-column Activity list records installs, uninstalls and leftover cleanups; the
   footer shows the status and one accent **Update N** button. Failed updates stay in the
   list and can be retried.
+- Each row has a **Skip** action that adds the offered version to the rule's `skip`
+  list. Rows whose provider publishes notes (GitHub, Sparkle, App Store) also show an
+  **i** button opening release notes, date and link. When an install fails because a
+  process is running, a notice names the blocker and offers **Close & retry**.
+- A **No update source** section lists installed apps no provider can update, each with
+  a **Find source** button that searches GitHub and writes a rule via `learn`.
 - The profile is read from a local `apps.toml` when one exists, otherwise from
   `~/Library/Application Support/dev.chipacabra.gui/apps.toml` on macOS.
 

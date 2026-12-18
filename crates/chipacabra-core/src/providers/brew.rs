@@ -186,6 +186,8 @@ fn update_for(kind: Kind, item: OutdatedItem, apps: &[InstalledApp]) -> AppUpdat
         source: Some(kind.as_str().to_owned()),
         current_released: None,
         available_released: None,
+        release_notes: None,
+        release_url: None,
         scope: Scope::Host,
     }
 }

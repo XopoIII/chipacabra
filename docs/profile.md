@@ -30,6 +30,12 @@ name = "Some Tool"
 provider = "github"
 id = "owner/repo"
 pin = "1.2.3"
+
+[[apps]]
+name = "Krita"
+provider = "winget"
+id = "KDE.Krita"
+skip = ["6.0.0"]
 ```
 
 | Field | Required | Meaning |
@@ -41,6 +47,7 @@ pin = "1.2.3"
 | `asset` | no | Substring of the GitHub release asset name to install, for example `-setup.exe`. |
 | `silent_args` | no | Arguments passed to the installer for a silent install; split with Windows quoting rules. |
 | `sha256` | no | Expected SHA-256 of the downloaded asset, hex or prefixed with `sha256:`. |
+| `skip` | no | Offered versions to skip until a different version is released; compared as versions (`v1.0` equals `1.0`). |
 
 A rule is identified by `name` + `provider`; saving the same pair replaces the rule.
 An example profile with comments is in [`configs/apps.example.toml`](../configs/apps.example.toml).
@@ -56,6 +63,10 @@ An example profile with comments is in [`configs/apps.example.toml`](../configs/
   newer or the installed version is unknown.
 - **`brew`**: pinned formulae and casks reported by `brew outdated --json=v2 --greedy`
   are skipped; casks are matched to scanned `.app` bundles by compact name.
+- **Any provider**: `skip` withholds the listed offered versions, matched by rule name
+  or package id; a newer version is offered again. `cpc skip <package>` and the GUI/TUI
+  skip actions append to this list, `cpc unskip <package>` clears it. During sync the
+  skip lists from both machines are unioned.
 
 ## Asset choice and verification
 

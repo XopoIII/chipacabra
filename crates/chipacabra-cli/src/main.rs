@@ -5,14 +5,11 @@ mod tui;
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use chipacabra_core::config::{AppRule, Profile};
-use chipacabra_core::model::{
-    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
-};
+use chipacabra_core::config::Profile;
+use chipacabra_core::model::{AppUpdate, InstalledApp};
 use chipacabra_core::oplog::OperationLog;
-use chipacabra_core::scan::normalize;
 use chipacabra_core::version::AppVersion;
-use chipacabra_core::{matching, ops};
+use chipacabra_core::ops;
 use clap::{CommandFactory, Parser, Subcommand};
 
 /// Personal-first software updater.
@@ -35,9 +32,30 @@ enum Command {
         /// Print machine-readable JSON instead of a table.
         #[arg(long)]
         json: bool,
+        /// List only applications no provider or profile rule can update.
+        #[arg(long)]
+        unmanaged: bool,
     },
     /// Checks configured providers for updates.
     Check,
+    /// Shows release details and notes for an offered update.
+    Show {
+        /// Package id to show, as printed by `check`.
+        package: String,
+        /// Print the update as JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Skips the offered version of an update until a newer one appears.
+    Skip {
+        /// Package id to skip, as printed by `check`.
+        package: String,
+    },
+    /// Clears skipped versions for a package.
+    Unskip {
+        /// Package id whose skip list should be cleared.
+        package: String,
+    },
     /// Installs available updates.
     Upgrade {
         /// Package id to upgrade, as printed by `check`.
@@ -46,6 +64,9 @@ enum Command {
         /// Upgrade everything that has an update.
         #[arg(long)]
         all: bool,
+        /// Close processes blocking the update and retry once.
+        #[arg(long)]
+        close_blockers: bool,
     },
     /// Opens the interactive terminal UI.
     Tui,
@@ -74,10 +95,17 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Some(Command::Scan { json }) => scan(json)?,
+        Some(Command::Scan { json, unmanaged }) => scan(json, unmanaged, &cli.profile)?,
         Some(Command::Check) => check(&cli.profile)?,
-        Some(Command::Upgrade { id, all }) => upgrade(&cli.profile, id.as_deref(), all)?,
-        Some(Command::Tui) => tui::run(Profile::load_or_default(&cli.profile)?)?,
+        Some(Command::Show { package, json }) => show(&cli.profile, &package, json)?,
+        Some(Command::Skip { package }) => skip(&cli.profile, &package)?,
+        Some(Command::Unskip { package }) => unskip(&cli.profile, &package)?,
+        Some(Command::Upgrade {
+            id,
+            all,
+            close_blockers,
+        }) => upgrade(&cli.profile, id.as_deref(), all, close_blockers)?,
+        Some(Command::Tui) => tui::run(&cli.profile, Profile::load_or_default(&cli.profile)?)?,
         Some(Command::Sync { remote }) => sync_profile(&cli.profile, remote)?,
         Some(Command::Learn {
             name,
@@ -91,8 +119,12 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn scan(json: bool) -> Result<()> {
-    let apps = chipacabra_core::scan::installed_apps();
+fn scan(json: bool, unmanaged: bool, profile_path: &Path) -> Result<()> {
+    let mut apps = chipacabra_core::scan::installed_apps();
+    if unmanaged {
+        let profile = Profile::load_or_default(profile_path)?;
+        apps = ops::unmanaged_apps(&profile, &apps);
+    }
     if json {
         println!("{}", serde_json::to_string_pretty(&apps)?);
     } else {
@@ -180,8 +212,90 @@ fn check(profile_path: &Path) -> Result<()> {
     }
 }
 
+/// Prints release details and notes for one offered update.
+fn show(profile_path: &Path, package: &str, json: bool) -> Result<()> {
+    let profile = Profile::load_or_default(profile_path)?;
+    let report = ops::check(&profile);
+    for error in &report.errors {
+        eprintln!("error: {error}");
+    }
+    let Some(update) = report
+        .updates
+        .iter()
+        .find(|update| update.package == package)
+    else {
+        if !report.errors.is_empty() {
+            bail!("cannot check every provider");
+        }
+        bail!("no update offered for package {package}");
+    };
+    if json {
+        println!("{}", serde_json::to_string_pretty(update)?);
+        return Ok(());
+    }
+    let installed = update
+        .app
+        .version
+        .as_ref()
+        .map_or("unknown", AppVersion::as_str);
+    println!("{} ({})", update.app.name, update.provider);
+    println!("installed: {installed}");
+    println!("available: {}", update.available);
+    if let Some(date) = &update.available_released {
+        println!("released: {date}");
+    }
+    if let Some(url) = &update.release_url {
+        println!("release: {url}");
+    }
+    if let Some(notes) = &update.release_notes {
+        println!();
+        println!("{notes}");
+    }
+    Ok(())
+}
+
+/// Skips the offered version of one update in the local profile.
+fn skip(profile_path: &Path, package: &str) -> Result<()> {
+    let mut profile = Profile::load_or_default(profile_path)?;
+    let report = ops::check(&profile);
+    for error in &report.errors {
+        eprintln!("error: {error}");
+    }
+    let Some(update) = report
+        .updates
+        .iter()
+        .find(|update| update.package == package)
+    else {
+        if !report.errors.is_empty() {
+            bail!("cannot check every provider");
+        }
+        bail!("no update offered for package {package}");
+    };
+    profile.skip_update(update);
+    profile.save(profile_path)?;
+    println!("skipped {} {}", update.app.name, update.available);
+    Ok(())
+}
+
+/// Clears the skipped versions for one package.
+fn unskip(profile_path: &Path, package: &str) -> Result<()> {
+    let mut profile = Profile::load_or_default(profile_path)?;
+    let changed = profile.unskip_package(package);
+    if changed == 0 {
+        bail!("no skipped versions for package {package}");
+    }
+    profile.save(profile_path)?;
+    println!("unskipped {package}");
+    Ok(())
+}
+
 /// Installs selected updates.
-fn upgrade(profile_path: &Path, id: Option<&str>, all: bool) -> Result<()> {
+fn upgrade(
+    profile_path: &Path,
+    id: Option<&str>,
+    all: bool,
+    close_blockers: bool,
+) -> Result<()> {
     if !all && id.is_none() {
         bail!("pass --id <package> or --all");
     }
@@ -211,7 +325,26 @@ fn upgrade(profile_path: &Path, id: Option<&str>, all: bool) -> Result<()> {
         if let Some(log) = &mut log {
             log.record(&format!("installing {label}"));
         }
-        match ops::install(&profile, update) {
+        let mut result = ops::install(&profile, update);
+        if result.is_err() {
+            let blockers = chipacabra_core::blockers::detect(update);
+            if !blockers.is_empty() {
+                println!(
+                    "blocked by: {}",
+                    chipacabra_core::blockers::describe(&blockers)
+                );
+                let should_close = close_blockers || confirm_close_blockers();
+                if should_close {
+                    match chipacabra_core::blockers::close(&blockers) {
+                        Ok(()) => result = ops::install(&profile, update),
+                        Err(error) => eprintln!("cannot close blockers: {error}"),
+                    }
+                } else {
+                    eprintln!("hint: close the blocking process and retry, or pass --close-blockers");
+                }
+            }
+        }
+        match result {
             Ok(()) => {
                 println!("done: {}", update.package);
                 if let Some(log) = &mut log {
@@ -234,6 +367,22 @@ fn upgrade(profile_path: &Path, id: Option<&str>, all: bool) -> Result<()> {
         bail!("{failures} upgrade(s) failed");
     }
     Ok(())
+}
+
+/// Asks on an interactive terminal whether blocking processes may be closed.
+fn confirm_close_blockers() -> bool {
+    use std::io::{IsTerminal as _, Write as _};
+
+    if !std::io::stdin().is_terminal() {
+        return false;
+    }
+    eprint!("close them and retry? [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut line = String::new();
+    if std::io::stdin().read_line(&mut line).is_err() {
+        return false;
+    }
+    matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
 /// Merges the local profile with a shared copy and writes both back.
@@ -267,69 +416,36 @@ fn learn(
     silent_args: Option<String>,
 ) -> Result<()> {
     let mut profile = Profile::load_or_default(profile_path)?;
-    let repo = match repo {
-        Some(repo) => repo,
-        None => auto_repo(&profile, &name)?,
-    };
-    let existing = profile.find(&name, "github").cloned();
-    let rule = AppRule {
-        name: name.clone(),
-        provider: "github".to_owned(),
-        id: repo.clone(),
-        pin: existing.as_ref().and_then(|rule| rule.pin.clone()),
-        asset: asset.or_else(|| existing.as_ref().and_then(|rule| rule.asset.clone())),
-        silent_args: silent_args
-            .or_else(|| existing.as_ref().and_then(|rule| rule.silent_args.clone())),
-        sha256: existing.as_ref().and_then(|rule| rule.sha256.clone()),
-    };
-    profile.upsert(rule);
-    profile.save(profile_path)?;
-    println!("learned: {name} -> github {repo}");
-    Ok(())
-}
-
-/// Searches GitHub for the repository of an application and picks a confident match.
-fn auto_repo(profile: &Profile, name: &str) -> Result<String> {
     let apps = chipacabra_core::scan::installed_apps();
-    let normalized = normalize::name(name);
-    let app = apps
-        .iter()
-        .find(|app| normalize::name(&app.name) == normalized)
-        .cloned()
-        .unwrap_or_else(|| synthetic_app(name));
-    let matches = ops::github_provider(profile).suggest(&app)?;
-    if let Some(best) = matching::pick(&matches) {
-        println!(
-            "matched {} -> {} (score {})",
-            app.name, best.candidate.full_name, best.score
-        );
-        return Ok(best.candidate.full_name.clone());
-    }
-    if matches.is_empty() {
-        bail!("no GitHub repository looks like \"{name}\"; pass owner/repo explicitly");
-    }
-    println!("ambiguous match for \"{name}\"; pass owner/repo explicitly:");
-    for matched in matches.iter().take(5) {
-        println!("  {:>3}  {}", matched.score, matched.candidate.full_name);
-        if let Some(description) = &matched.candidate.description {
-            println!("       {description}");
+    match ops::learn_github(
+        &mut profile,
+        &apps,
+        &name,
+        repo.as_deref(),
+        asset.as_deref(),
+        silent_args.as_deref(),
+    ) {
+        Ok(result) => {
+            profile.save(profile_path)?;
+            if result.matched {
+                println!("matched {} -> {}", name, result.repo);
+            }
+            println!("learned: {name} -> github {}", result.repo);
+            Ok(())
         }
-    }
-    bail!("cannot pick a repository for \"{name}\" automatically")
-}
-
-/// An entry standing in for an application that is not installed here.
-fn synthetic_app(name: &str) -> InstalledApp {
-    InstalledApp {
-        entry_id: EntryId::new("learn"),
-        name: name.to_owned(),
-        publisher: None,
-        version: None,
-        reported_versions: ReportedVersions::default(),
-        source: InstallSource::PackageManager,
-        install: InstallInfo::default(),
-        uninstall: None,
-
-        meta: chipacabra_core::model::AppMeta::default(),
+        Err(ops::LearnError::Ambiguous(matches)) => {
+            println!("ambiguous match for \"{name}\"; pass owner/repo explicitly:");
+            for matched in matches.iter().take(5) {
+                println!("  {:>3}  {}", matched.score, matched.candidate.full_name);
+                if let Some(description) = &matched.candidate.description {
+                    println!("       {description}");
+                }
+            }
+            bail!("cannot pick a repository for \"{name}\" automatically")
+        }
+        Err(ops::LearnError::NoMatch) => {
+            bail!("no GitHub repository looks like \"{name}\"; pass owner/repo explicitly")
+        }
+        Err(ops::LearnError::Provider(error)) => Err(error.into()),
     }
 }

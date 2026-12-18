@@ -234,6 +234,12 @@ pub struct AppUpdate {
     /// Release date of the offered version (`YYYY-MM-DD`), when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub available_released: Option<String>,
+    /// Release notes of the offered version, when the provider publishes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_notes: Option<String>,
+    /// Link to the offered release's page or notes, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_url: Option<String>,
     /// Whether the update is on the host or inside a WSL distribution.
     #[serde(default)]
     pub scope: Scope,

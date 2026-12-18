@@ -165,6 +165,8 @@ impl Provider for AppStore {
                     .current_version_release_date
                     .as_deref()
                     .and_then(release_date),
+                release_notes: store.release_notes.clone(),
+                release_url: store.track_view_url.clone(),
                 scope: Scope::Host,
             });
         }
@@ -215,6 +217,10 @@ struct StoreApp {
     current_version_release_date: Option<String>,
     /// Store ADAM id.
     track_id: Option<u64>,
+    /// What's new text for the current version.
+    release_notes: Option<String>,
+    /// Store product page URL.
+    track_view_url: Option<String>,
 }
 
 /// Parses an iTunes lookup response and picks the matching bundle id.
@@ -236,6 +242,10 @@ fn parse_lookup(body: &str, bundle_id: &str) -> Result<Option<StoreApp>, serde_j
         current_version_release_date: Option<String>,
         #[serde(rename = "trackId", default)]
         track_id: Option<u64>,
+        #[serde(rename = "releaseNotes", default)]
+        release_notes: Option<String>,
+        #[serde(rename = "trackViewUrl", default)]
+        track_view_url: Option<String>,
     }
     let response: Response = serde_json::from_str(body)?;
     Ok(response
@@ -251,6 +261,11 @@ fn parse_lookup(body: &str, bundle_id: &str) -> Result<Option<StoreApp>, serde_j
             minimum_os_version: item.minimum_os_version,
             current_version_release_date: item.current_version_release_date,
             track_id: item.track_id,
+            release_notes: item
+                .release_notes
+                .map(|notes| notes.trim().to_owned())
+                .filter(|notes| !notes.is_empty()),
+            track_view_url: item.track_view_url,
         }))
 }
 
@@ -407,6 +422,23 @@ mod tests {
             parse_lookup(body, "com.missing.app")
                 .expect("json parses")
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn keeps_release_notes_and_store_url() {
+        let body = r#"{"resultCount":1,"results":[
+            {"bundleId":"com.example.app","version":"2.5.0","trackId":42,
+             "releaseNotes":"  Faster startup.  ",
+             "trackViewUrl":"https://apps.apple.com/app/id42"}
+        ]}"#;
+        let found = parse_lookup(body, "com.example.app")
+            .expect("json parses")
+            .expect("app found");
+        assert_eq!(found.release_notes.as_deref(), Some("Faster startup."));
+        assert_eq!(
+            found.track_view_url.as_deref(),
+            Some("https://apps.apple.com/app/id42")
         );
     }
 }

@@ -108,6 +108,8 @@ fn build_update(distro: &str, manager: PackageManager, item: PackageUpdate) -> A
         source: Some(manager.as_str().to_owned()),
         current_released: None,
         available_released: None,
+        release_notes: None,
+        release_url: None,
         scope: Scope::Wsl {
             distro: distro.to_owned(),
         },

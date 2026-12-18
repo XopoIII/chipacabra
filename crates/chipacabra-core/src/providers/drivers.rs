@@ -258,6 +258,8 @@ fn build_update(row: DriverRow) -> Option<AppUpdate> {
         source: (!hardware_id.is_empty()).then(|| hardware_id.to_owned()),
         current_released: None,
         available_released: looks_like_date(released).then(|| released.to_owned()),
+        release_notes: None,
+        release_url: None,
         scope: Scope::Host,
     })
 }

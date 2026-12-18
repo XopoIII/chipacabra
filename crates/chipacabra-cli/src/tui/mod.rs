@@ -24,16 +24,20 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(100);
 ///
 /// # Errors
 /// Returns an error when the terminal cannot be initialized or drawing fails.
-pub(super) fn run(profile: Profile) -> Result<()> {
+pub(super) fn run(profile_path: &std::path::Path, profile: Profile) -> Result<()> {
     let mut terminal = ratatui::try_init()?;
-    let result = event_loop(&mut terminal, profile);
+    let result = event_loop(&mut terminal, profile, profile_path);
     ratatui::restore();
     result
 }
 
 /// Draws frames, reads keys and drains background events.
-fn event_loop(terminal: &mut DefaultTerminal, profile: Profile) -> Result<()> {
-    let mut app = App::new(profile);
+fn event_loop(
+    terminal: &mut DefaultTerminal,
+    profile: Profile,
+    profile_path: &std::path::Path,
+) -> Result<()> {
+    let mut app = App::new(profile, profile_path.to_path_buf());
     let mut table_state = TableState::default();
     start_check(&mut app);
     loop {

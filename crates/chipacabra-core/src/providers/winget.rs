@@ -319,10 +319,62 @@ fn match_inventory(rows: Vec<WingetRow>, apps: &[InstalledApp]) -> Vec<AppUpdate
                 source: Some(row.source),
                 current_released: None,
                 available_released: None,
+                release_notes: None,
+                release_url: None,
                 scope: Scope::Host,
             }
         })
         .collect()
+}
+
+/// Entry ids of scanned applications that `winget list` reports as packages.
+///
+/// Used to tell which installed applications winget can manage. A failed or
+/// missing winget simply reports no managed entries.
+pub(crate) fn managed_entry_ids(apps: &[InstalledApp]) -> BTreeSet<EntryId> {
+    let output = match run_command(
+        "winget",
+        &["list", "--disable-interactivity"],
+        CHECK_TIMEOUT,
+    ) {
+        Ok(output) if output.status.success() => output,
+        _ => return BTreeSet::new(),
+    };
+    let names: BTreeSet<String> =
+        parse_list_names(&String::from_utf8_lossy(&output.stdout))
+            .into_iter()
+            .map(|name| normalize::name(&name))
+            .collect();
+    apps.iter()
+        .filter(|app| names.contains(&normalize::name(&app.name)))
+        .map(|app| app.entry_id.clone())
+        .collect()
+}
+
+/// Application names in the `winget list` table that have a package id.
+fn parse_list_names(text: &str) -> Vec<String> {
+    text.lines().filter_map(parse_list_row).collect()
+}
+
+/// Parses one `winget list` line into its display name.
+fn parse_list_row(line: &str) -> Option<String> {
+    let columns: Vec<&str> = line
+        .split("  ")
+        .map(str::trim)
+        .filter(|column| !column.is_empty())
+        .collect();
+    let columns = match columns.last() {
+        Some(&source) if matches!(source, "winget" | "msstore") => &columns[..columns.len() - 1],
+        _ => columns.as_slice(),
+    };
+    if columns.len() < 3 {
+        return None;
+    }
+    let id = columns[columns.len() - 2];
+    if !id.contains('.') || id.contains(' ') {
+        return None;
+    }
+    Some(columns[..columns.len() - 2].join("  "))
 }
 
 /// An entry for a package winget knows but the scanner did not find.
@@ -347,8 +399,8 @@ fn synthesized(row: &WingetRow) -> InstalledApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        WingetRow, is_iso_date, match_inventory, parse_release_date, parse_upgrade_table,
-        synthesized, upgrade_args,
+        WingetRow, is_iso_date, match_inventory, parse_list_names, parse_release_date,
+        parse_upgrade_table, synthesized, upgrade_args,
     };
     use crate::config::{AppRule, Profile};
     use crate::model::{
@@ -419,6 +471,23 @@ Some  Name With  Spaces                   Vendor.Package            1.0.0.0     
     }
 
     #[test]
+    fn parses_package_names_from_winget_list() {
+        let sample = "\
+Name                     Id                      Version   Source
+------------------------------------------------------------------
+7-Zip                    7zip.7zip               26.02     winget
+Krita  (x64)             KDE.Krita               5.2.2     winget
+Some App                 Vendor.SomeApp          1.0
+No Package Id            2.0
+Microsoft Edge           Microsoft.Edge          130.0     msstore
+";
+        assert_eq!(
+            parse_list_names(sample),
+            vec!["7-Zip", "Krita  (x64)", "Some App", "Microsoft Edge"]
+        );
+    }
+
+    #[test]
     fn pinned_winget_packages_are_skipped() {
         let mut profile = Profile::default();
         let rule = |id: &str, pin: Option<&str>| AppRule {
@@ -429,6 +498,7 @@ Some  Name With  Spaces                   Vendor.Package            1.0.0.0     
             asset: None,
             silent_args: None,
             sha256: None,
+            skip: Vec::new(),
         };
         profile.upsert(rule("7zip.7zip", Some("26.02")));
         profile.upsert(rule("Happ.Happ", None));
@@ -476,6 +546,8 @@ Version: 1.33.0
             source: Some("msstore".to_owned()),
             current_released: None,
             available_released: None,
+            release_notes: None,
+            release_url: None,
             scope: Scope::Host,
         };
         let args = upgrade_args(&update);

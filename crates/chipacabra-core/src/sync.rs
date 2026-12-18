@@ -14,6 +14,7 @@ use thiserror::Error;
 
 use crate::cache;
 use crate::config::{AppRule, Profile, ProfileError};
+use crate::version::AppVersion;
 
 /// Summary of one successful profile synchronisation.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -238,6 +239,7 @@ fn merge_rule(
         remote_rule.sha256.as_deref(),
         conflicts,
     );
+    let skip = union_skip(base_rule, Some(local_rule), Some(remote_rule));
     Some(AppRule {
         name: key.0.clone(),
         provider: key.1.clone(),
@@ -246,7 +248,31 @@ fn merge_rule(
         asset,
         silent_args,
         sha256,
+        skip,
     })
+}
+
+/// Unions skipped versions from all three sides without duplicates.
+fn union_skip(
+    base: Option<&AppRule>,
+    local: Option<&AppRule>,
+    remote: Option<&AppRule>,
+) -> Vec<String> {
+    let mut skip: Vec<String> = Vec::new();
+    for version in [base, local, remote]
+        .into_iter()
+        .flatten()
+        .flat_map(|rule| rule.skip.iter())
+    {
+        let parsed = AppVersion::parse(version);
+        if !skip
+            .iter()
+            .any(|existing| AppVersion::parse(existing) == parsed)
+        {
+            skip.push(version.clone());
+        }
+    }
+    skip
 }
 
 /// Indexes rules by their `(name, provider)` identity.
@@ -297,6 +323,7 @@ mod tests {
             asset: None,
             silent_args: None,
             sha256: None,
+            skip: Vec::new(),
         }
     }
 
@@ -364,6 +391,22 @@ mod tests {
                 .iter()
                 .any(|line| line.contains("edited on the other"))
         );
+    }
+
+    #[test]
+    fn unions_skipped_versions_without_duplicates() {
+        let base = profile(vec![]);
+        let mut local = rule("Krita", "github", "KDE/krita");
+        local.skip = vec!["1.0".to_owned()];
+        let mut remote = rule("Krita", "github", "KDE/krita");
+        remote.skip = vec!["v1.0".to_owned(), "2.0".to_owned()];
+        let merged = merge_profiles(
+            &base,
+            &profile(vec![local]),
+            &profile(vec![remote]),
+        )
+        .expect("no conflicts");
+        assert_eq!(merged.apps[0].skip, vec!["1.0".to_owned(), "2.0".to_owned()]);
     }
 
     #[test]

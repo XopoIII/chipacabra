@@ -8,6 +8,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::model::AppUpdate;
+use crate::scan::normalize;
+use crate::version::AppVersion;
+
 /// A personal profile: which applications to track and how.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
@@ -37,6 +41,19 @@ pub struct AppRule {
     /// Expected SHA-256 of the asset (hex), checked before running it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
+    /// Offered versions to skip until a different version is released.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip: Vec<String>,
+}
+
+impl AppRule {
+    /// Whether `version` is skipped by this rule.
+    pub fn skips(&self, version: &str) -> bool {
+        let offered = AppVersion::parse(version);
+        self.skip
+            .iter()
+            .any(|skipped| AppVersion::parse(skipped) == offered)
+    }
 }
 
 /// Error while loading a profile.
@@ -110,6 +127,64 @@ impl Profile {
             .find(|rule| rule.name == name && rule.provider == provider)
     }
 
+    /// Whether `update`'s offered version is skipped by a profile rule.
+    ///
+    /// A rule applies when the provider matches and either the application
+    /// name or the package id matches the update.
+    pub fn skips_update(&self, update: &AppUpdate) -> bool {
+        let offered = AppVersion::parse(&update.available);
+        self.apps.iter().any(|rule| {
+            rule.provider == update.provider
+                && (normalize::name(&rule.name) == normalize::name(&update.app.name)
+                    || rule.id.eq_ignore_ascii_case(&update.package))
+                && rule
+                    .skip
+                    .iter()
+                    .any(|skipped| AppVersion::parse(skipped) == offered)
+        })
+    }
+
+    /// Remembers `update`'s offered version as skipped for this application.
+    ///
+    /// Existing rule fields are preserved; a new rule is created for
+    /// provider-discovered updates.
+    pub fn skip_update(&mut self, update: &AppUpdate) {
+        let mut rule = self
+            .find(&update.app.name, &update.provider)
+            .cloned()
+            .unwrap_or_else(|| AppRule {
+                name: update.app.name.clone(),
+                provider: update.provider.clone(),
+                id: update.package.clone(),
+                pin: None,
+                asset: None,
+                silent_args: None,
+                sha256: None,
+                skip: Vec::new(),
+            });
+        if rule.id.is_empty() {
+            rule.id.clone_from(&update.package);
+        }
+        if !rule.skips(&update.available) {
+            rule.skip.push(update.available.clone());
+        }
+        self.upsert(rule);
+    }
+
+    /// Clears skip lists for rules matching `package` by id (case-insensitive).
+    ///
+    /// Returns the number of rules changed.
+    pub fn unskip_package(&mut self, package: &str) -> usize {
+        let mut changed = 0;
+        for rule in &mut self.apps {
+            if rule.id.eq_ignore_ascii_case(package) && !rule.skip.is_empty() {
+                rule.skip.clear();
+                changed += 1;
+            }
+        }
+        changed
+    }
+
     /// Inserts a rule, replacing an existing rule with the same name and provider.
     pub fn upsert(&mut self, rule: AppRule) {
         if let Some(existing) = self
@@ -127,6 +202,7 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::{AppRule, Profile};
+    use crate::model::AppUpdate;
 
     fn rule(name: &str) -> AppRule {
         AppRule {
@@ -137,6 +213,7 @@ mod tests {
             asset: Some("-setup.exe".to_owned()),
             silent_args: Some("/S".to_owned()),
             sha256: None,
+            skip: Vec::new(),
         }
     }
 
@@ -192,5 +269,57 @@ mod tests {
 
         assert_eq!(profile.apps.len(), 1);
         assert_eq!(profile.apps[0].id, "other/repo");
+    }
+
+    fn update(name: &str, provider: &str, package: &str, available: &str) -> AppUpdate {
+        use crate::model::{
+            AppMeta, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
+        };
+        AppUpdate {
+            app: InstalledApp {
+                entry_id: EntryId::new(package),
+                name: name.to_owned(),
+                publisher: None,
+                version: Some(crate::version::AppVersion::parse("1.0")),
+                reported_versions: ReportedVersions::default(),
+                source: InstallSource::PackageManager,
+                install: InstallInfo::default(),
+                uninstall: None,
+                meta: AppMeta::default(),
+            },
+            package: package.to_owned(),
+            available: available.to_owned(),
+            provider: provider.to_owned(),
+            source: None,
+            current_released: None,
+            available_released: None,
+            release_notes: None,
+            release_url: None,
+            scope: Scope::Host,
+        }
+    }
+
+    #[test]
+    fn skipped_versions_are_withheld_until_another_version() {
+        let mut profile = Profile::default();
+        let first = update("Krita", "winget", "KDE.Krita", "6.0");
+        profile.skip_update(&first);
+        assert!(profile.skips_update(&first));
+        assert!(!profile.skips_update(&update("Krita", "winget", "KDE.Krita", "6.1")));
+        assert_eq!(profile.apps[0].skip, vec!["6.0".to_owned()]);
+
+        assert_eq!(profile.unskip_package("kde.krita"), 1);
+        assert!(!profile.skips_update(&first));
+    }
+
+    #[test]
+    fn skipping_preserves_existing_rule_fields() {
+        let mut profile = Profile::default();
+        profile.upsert(rule("Krita"));
+        profile.skip_update(&update("Krita", "github", "owner/repo", "6.0"));
+        assert_eq!(profile.apps.len(), 1);
+        assert_eq!(profile.apps[0].id, "owner/repo");
+        assert_eq!(profile.apps[0].asset.as_deref(), Some("-setup.exe"));
+        assert_eq!(profile.apps[0].skip, vec!["6.0".to_owned()]);
     }
 }

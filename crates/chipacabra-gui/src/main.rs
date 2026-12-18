@@ -52,6 +52,10 @@ struct UpdateView {
     current_released: Option<String>,
     /// Release date of the offered version (`YYYY-MM-DD`), when known.
     available_released: Option<String>,
+    /// Release notes of the offered version, when the provider publishes them.
+    release_notes: Option<String>,
+    /// Link to the offered release's page or notes, when known.
+    release_url: Option<String>,
     /// PNG application icon as a data URL, when one could be extracted.
     icon: Option<String>,
 }
@@ -70,6 +74,8 @@ impl From<&AppUpdate> for UpdateView {
             available: update.available.clone(),
             current_released: update.current_released.clone(),
             available_released: update.available_released.clone(),
+            release_notes: update.release_notes.clone(),
+            release_url: update.release_url.clone(),
             icon: update
                 .scope
                 .is_host()
@@ -99,6 +105,8 @@ struct CheckView {
     errors: Vec<String>,
     /// Orphaned uninstall entries and broken shortcuts available for cleanup.
     leftovers: Vec<chipacabra_core::leftovers::Leftover>,
+    /// Installed application names no provider or rule can update.
+    unmanaged: Vec<String>,
 }
 
 /// Progress event emitted before each installation.
@@ -131,6 +139,8 @@ struct InstallResult {
     ok: bool,
     /// Failure message, when it failed.
     error: Option<String>,
+    /// Processes that appear to block this update, when detected.
+    blockers: Vec<chipacabra_core::blockers::Blocker>,
 }
 
 /// One notification produced while installing updates.
@@ -238,6 +248,11 @@ async fn check_updates(
         let view = CheckView {
             updates: report.updates.iter().map(UpdateView::from).collect(),
             errors: report.errors.iter().map(ToString::to_string).collect(),
+            unmanaged: report
+                .unmanaged
+                .iter()
+                .map(|app| app.name.clone())
+                .collect(),
             leftovers: report.leftovers,
         };
         Ok::<_, String>((report.updates, view))
@@ -250,6 +265,80 @@ async fn check_updates(
         .map_err(|_| "update cache is poisoned".to_owned())?;
     *cached = updates;
     Ok(view)
+}
+
+/// Skips one offered version in the profile and forgets it in the cache.
+#[tauri::command]
+async fn skip_update(
+    profile_path: Option<String>,
+    key: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let path = resolve_profile(profile_path);
+    let update = {
+        let cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        cached
+            .iter()
+            .find(|update| update_key(update) == key)
+            .cloned()
+            .ok_or_else(|| "update is no longer available; run a check again".to_owned())?
+    };
+    let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
+    profile.skip_update(&update);
+    profile.save(&path).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// Searches GitHub for a repository for an unmanaged app and remembers it.
+#[tauri::command]
+async fn learn_app(profile_path: Option<String>, name: String) -> Result<String, String> {
+    let path = resolve_profile(profile_path);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
+        let apps = chipacabra_core::scan::installed_apps();
+        let result = ops::learn_github(&mut profile, &apps, &name, None, None, None).map_err(
+            |error| match error {
+                ops::LearnError::Ambiguous(matches) => {
+                    let names = matches
+                        .iter()
+                        .take(3)
+                        .map(|matched| matched.candidate.full_name.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo")
+                }
+                other => other.to_string(),
+            },
+        )?;
+        profile.save(&path).map_err(|error| error.to_string())?;
+        Ok::<_, String>(result.repo)
+    })
+    .await
+    .map_err(|error| format!("learn task failed: {error}"))?
+}
+
+/// Closes processes blocking a cached update so it can be retried.
+#[tauri::command]
+async fn close_blockers(key: String, state: State<'_, AppState>) -> Result<(), String> {
+    let update = {
+        let cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        cached
+            .iter()
+            .find(|update| update_key(update) == key)
+            .cloned()
+            .ok_or_else(|| "update is no longer available; run a check again".to_owned())?
+    };
+    let blockers = chipacabra_core::blockers::detect(&update);
+    if blockers.is_empty() {
+        return Err("no blocking processes were found".to_owned());
+    }
+    chipacabra_core::blockers::close(&blockers)
 }
 
 /// Installs the selected updates and reports progress through events.
@@ -372,9 +461,13 @@ where
 
 /// Builds the result payload for one update.
 fn result_for(update: &AppUpdate, result: Result<(), String>) -> InstallResult {
-    let (ok, error) = match result {
-        Ok(()) => (true, None),
-        Err(message) => (false, Some(message)),
+    let (ok, error, blockers) = match result {
+        Ok(()) => (true, None, Vec::new()),
+        Err(message) => (
+            false,
+            Some(message),
+            chipacabra_core::blockers::detect(update),
+        ),
     };
     InstallResult {
         package: update.package.clone(),
@@ -382,6 +475,7 @@ fn result_for(update: &AppUpdate, result: Result<(), String>) -> InstallResult {
         key: update_key(update),
         ok,
         error,
+        blockers,
     }
 }
 
@@ -399,6 +493,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             check_updates,
+            skip_update,
+            learn_app,
+            close_blockers,
             install_updates,
             removal::plan_uninstall,
             removal::uninstall_app,

@@ -26,6 +26,12 @@ pub struct Release {
     /// Publication timestamp, ISO 8601 (`YYYY-MM-DDTHH:MM:SSZ`).
     #[serde(default)]
     pub published_at: Option<String>,
+    /// Release notes body (Markdown), when the release has notes.
+    #[serde(default)]
+    pub body: Option<String>,
+    /// API/HTML URL of the release.
+    #[serde(default)]
+    pub html_url: Option<String>,
 }
 
 /// One downloadable asset of a release.

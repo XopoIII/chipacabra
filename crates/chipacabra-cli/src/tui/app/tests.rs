@@ -30,6 +30,8 @@ fn update(name: &str, package: &str) -> AppUpdate {
         source: None,
         current_released: None,
         available_released: None,
+        release_notes: None,
+        release_url: None,
         scope: chipacabra_core::model::Scope::Host,
     }
 }
@@ -39,7 +41,7 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 
 fn ready_app() -> App {
-    let mut app = App::new(Profile::default());
+    let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
     app.apply_event(WorkerEvent::Checked(CheckReport {
         updates: vec![
             update("Krita", "KDE.krita"),
@@ -48,6 +50,7 @@ fn ready_app() -> App {
         ],
         errors: Vec::new(),
         leftovers: Vec::new(),
+        unmanaged: Vec::new(),
     }));
     app
 }
@@ -139,6 +142,7 @@ fn install_progress_updates_status_and_log() {
     app.apply_event(WorkerEvent::InstallFinished {
         name: "Krita".to_owned(),
         result: Ok(()),
+        blockers: Vec::new(),
     });
     app.apply_event(WorkerEvent::InstallDone {
         succeeded: 1,
@@ -154,7 +158,7 @@ fn install_progress_updates_status_and_log() {
 
 #[test]
 fn lost_worker_returns_to_ready_with_an_error() {
-    let mut app = App::new(Profile::default());
+    let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
     let (tx, rx) = mpsc::channel();
     app.begin_check(rx);
     drop(tx);

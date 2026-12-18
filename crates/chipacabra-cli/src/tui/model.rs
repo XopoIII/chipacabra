@@ -22,6 +22,8 @@ pub(super) enum WorkerEvent {
         name: String,
         /// Error message when installation failed.
         result: Result<(), String>,
+        /// Processes that appear to block the application, when detected.
+        blockers: Vec<chipacabra_core::blockers::Blocker>,
     },
     /// All selected updates were processed.
     InstallDone {

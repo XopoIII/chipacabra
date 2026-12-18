@@ -15,6 +15,7 @@ use super::model::{Action, Phase, WorkerEvent};
 #[derive(Debug)]
 pub(super) struct App {
     profile: Profile,
+    profile_path: PathBuf,
     updates: Vec<AppUpdate>,
     visible: Vec<usize>,
     selected: BTreeSet<usize>,
@@ -29,14 +30,25 @@ pub(super) struct App {
     log_path: Option<PathBuf>,
     tick: usize,
     quit: bool,
+    /// Scroll offset while the release-notes overlay is open.
+    details_scroll: Option<u16>,
+    /// Processes that blocked the last install and can be closed to retry.
+    blockers: Vec<chipacabra_core::blockers::Blocker>,
+    /// Applications no provider or rule can update.
+    unmanaged: Vec<chipacabra_core::model::InstalledApp>,
+    /// Whether the unmanaged-apps overlay is open.
+    unmanaged_open: bool,
+    /// Highlighted row in the unmanaged-apps overlay.
+    unmanaged_cursor: usize,
     rx: Option<Receiver<WorkerEvent>>,
 }
 
 impl App {
     /// Creates the initial state before the first check starts.
-    pub(super) fn new(profile: Profile) -> Self {
+    pub(super) fn new(profile: Profile, profile_path: PathBuf) -> Self {
         Self {
             profile,
+            profile_path,
             updates: Vec::new(),
             visible: Vec::new(),
             selected: BTreeSet::new(),
@@ -51,6 +63,11 @@ impl App {
             log_path: None,
             tick: 0,
             quit: false,
+            details_scroll: None,
+            blockers: Vec::new(),
+            unmanaged: Vec::new(),
+            unmanaged_open: false,
+            unmanaged_cursor: 0,
             rx: None,
         }
     }
@@ -157,6 +174,9 @@ impl App {
         self.errors.clear();
         self.progress = None;
         self.filter_editing = false;
+        self.details_scroll = None;
+        self.unmanaged_open = false;
+        self.blockers.clear();
         "checking for updates...".clone_into(&mut self.status);
     }
 
@@ -170,6 +190,9 @@ impl App {
         self.phase = Phase::Installing;
         self.rx = Some(rx);
         self.errors.clear();
+        self.details_scroll = None;
+        self.blockers.clear();
+        self.unmanaged_open = false;
         self.log_tail.clear();
         self.progress = Some((0, total, "preparing...".to_owned()));
         self.log_path = Some(log_path);
@@ -184,12 +207,46 @@ impl App {
             .collect()
     }
 
+    /// The update under the cursor, when one is visible.
+    pub(super) fn current_update(&self) -> Option<&AppUpdate> {
+        self.visible
+            .get(self.cursor)
+            .and_then(|index| self.updates.get(*index))
+    }
+
+    /// Scroll offset of the release-notes overlay while it is open.
+    pub(super) fn details_scroll(&self) -> Option<u16> {
+        self.details_scroll
+    }
+
+    /// Applications without a known update source.
+    pub(super) fn unmanaged(&self) -> &[chipacabra_core::model::InstalledApp] {
+        &self.unmanaged
+    }
+
+    /// Whether the unmanaged-apps overlay is open.
+    pub(super) fn unmanaged_open(&self) -> bool {
+        self.unmanaged_open
+    }
+
+    /// Highlighted row of the unmanaged-apps overlay.
+    pub(super) fn unmanaged_cursor(&self) -> usize {
+        self.unmanaged_cursor
+    }
+
     /// Handles one key press and reports whether it starts an operation.
     pub(super) fn on_key(&mut self, key: KeyEvent) -> Action {
         if key.modifiers.contains(KeyModifiers::CONTROL)
             && matches!(key.code, KeyCode::Char('c' | 'C'))
         {
             return self.request_quit();
+        }
+        if self.unmanaged_open {
+            return self.on_unmanaged_key(key);
+        }
+        if self.details_scroll.is_some() {
+            self.on_details_key(key);
+            return Action::None;
         }
         if self.filter_editing {
             self.on_filter_key(key);
@@ -210,10 +267,158 @@ impl App {
             KeyCode::Char('/') => self.start_filter(),
             KeyCode::Esc => self.clear_filter(),
             KeyCode::Char('r') => return self.request_refresh(),
+            KeyCode::Char('n') => self.open_details(),
+            KeyCode::Char('i') => self.skip_current(),
+            KeyCode::Char('l') => self.open_unmanaged(),
+            KeyCode::Char('c') if !self.blockers.is_empty() => return self.close_blockers_and_retry(),
             KeyCode::Char('u') | KeyCode::Enter => return self.request_install(),
             _ => {}
         }
         Action::None
+    }
+
+    /// Closes processes blocking the last failed install and retries it.
+    fn close_blockers_and_retry(&mut self) -> Action {
+        if self.busy() {
+            self.set_status("wait for the current operation to finish");
+            return Action::None;
+        }
+        let blockers = std::mem::take(&mut self.blockers);
+        match chipacabra_core::blockers::close(&blockers) {
+            Ok(()) => {
+                if self.selected.is_empty() {
+                    self.set_status("closed blocking processes; select the update and press u");
+                    return Action::None;
+                }
+                "retrying installation...".clone_into(&mut self.status);
+                Action::Install
+            }
+            Err(error) => {
+                self.blockers = blockers;
+                self.set_status(format!("cannot close blockers: {error}"));
+                Action::None
+            }
+        }
+    }
+
+    /// Skips the offered version of the highlighted update and saves the profile.
+    fn skip_current(&mut self) {
+        if self.busy() {
+            self.set_status("wait for the current operation to finish");
+            return;
+        }
+        let Some(update) = self.current_update().cloned() else {
+            return;
+        };
+        let mut profile = self.profile.clone();
+        profile.skip_update(&update);
+        match profile.save(&self.profile_path) {
+            Ok(()) => {
+                self.profile = profile;
+                self.updates.retain(|candidate| {
+                    !(candidate.provider == update.provider
+                        && candidate.package == update.package
+                        && candidate.scope == update.scope
+                        && candidate.app.entry_id == update.app.entry_id)
+                });
+                self.selected.clear();
+                self.refresh_visible();
+                self.set_status(format!("skipped {} {}", update.app.name, update.available));
+            }
+            Err(error) => self.set_status(format!("cannot save profile: {error}")),
+        }
+    }
+
+    /// Opens the unmanaged-apps overlay when there is anything to show.
+    fn open_unmanaged(&mut self) {
+        if self.unmanaged.is_empty() {
+            self.set_status("every installed app has an update source");
+            return;
+        }
+        self.unmanaged_open = true;
+        self.unmanaged_cursor = 0;
+    }
+
+    /// Handles keys in the unmanaged-apps overlay.
+    fn on_unmanaged_key(&mut self, key: KeyEvent) -> Action {
+        let last = self.unmanaged.len().saturating_sub(1);
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('l' | 'q') => self.unmanaged_open = false,
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.unmanaged_cursor = self.unmanaged_cursor.saturating_sub(1);
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.unmanaged_cursor = self.unmanaged_cursor.saturating_add(1).min(last);
+            }
+            KeyCode::Enter => return self.learn_current_unmanaged(),
+            _ => {}
+        }
+        Action::None
+    }
+
+    /// Adds a GitHub rule for the highlighted unmanaged app and refreshes.
+    fn learn_current_unmanaged(&mut self) -> Action {
+        let Some(app) = self.unmanaged.get(self.unmanaged_cursor).cloned() else {
+            return Action::None;
+        };
+        let mut profile = self.profile.clone();
+        let apps = std::slice::from_ref(&app);
+        match chipacabra_core::ops::learn_github(
+            &mut profile,
+            apps,
+            &app.name,
+            None,
+            None,
+            None,
+        ) {
+            Ok(result) => match profile.save(&self.profile_path) {
+                Ok(()) => {
+                    self.profile = profile;
+                    self.unmanaged_open = false;
+                    self.phase = Phase::Checking;
+                    self.status = format!("learned {} -> github {}; refreshing...", app.name, result.repo);
+                    Action::Refresh
+                }
+                Err(error) => {
+                    self.set_status(format!("cannot save profile: {error}"));
+                    Action::None
+                }
+            },
+            Err(error) => {
+                self.set_status(format!("{}: {error}", app.name));
+                Action::None
+            }
+        }
+    }
+
+    /// Opens the release-notes overlay for the highlighted update.
+    fn open_details(&mut self) {
+        if self.current_update().is_some() {
+            self.details_scroll = Some(0);
+        }
+    }
+
+    /// Handles scrolling and closing while the details overlay is open.
+    fn on_details_key(&mut self, key: KeyEvent) {
+        let Some(scroll) = self.details_scroll else {
+            return;
+        };
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('n' | 'q') => self.details_scroll = None,
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.details_scroll = Some(scroll.saturating_sub(1));
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.details_scroll = Some(scroll.saturating_add(1));
+            }
+            KeyCode::PageUp => {
+                self.details_scroll = Some(scroll.saturating_sub(10));
+            }
+            KeyCode::PageDown => {
+                self.details_scroll = Some(scroll.saturating_add(10));
+            }
+            _ => {}
+        }
     }
 
     /// Applies all worker events that are already queued.
@@ -255,9 +460,22 @@ impl App {
                 self.status = format!("installing {}/{}: {name}", done + 1, total);
                 self.push_log(format!("installing {name}"));
             }
-            WorkerEvent::InstallFinished { name, result } => match result {
+            WorkerEvent::InstallFinished {
+                name,
+                result,
+                blockers,
+            } => match result {
                 Ok(()) => self.push_log(format!("done: {name}")),
-                Err(message) => self.push_log(format!("failed: {name}: {message}")),
+                Err(message) => {
+                    self.push_log(format!("failed: {name}: {message}"));
+                    if !blockers.is_empty() {
+                        self.blockers = blockers;
+                        let list = chipacabra_core::blockers::describe(&self.blockers);
+                        self.push_log(format!("blocked by: {list}"));
+                        self.status =
+                            format!("{name} is blocked by {list} — press c to close and retry");
+                    }
+                }
             },
             WorkerEvent::InstallDone { succeeded, failed } => {
                 self.phase = Phase::Ready;
@@ -271,22 +489,31 @@ impl App {
     /// Handles a completed provider check.
     fn on_checked(&mut self, report: CheckReport) {
         let count = report.updates.len();
+        let unmanaged = report.unmanaged.len();
         self.errors = report.errors.iter().map(ToString::to_string).collect();
         self.updates = report.updates;
+        self.unmanaged = report.unmanaged;
+        self.unmanaged_cursor = 0;
+        self.unmanaged_open = false;
         self.selected.clear();
         self.phase = Phase::Ready;
         self.progress = None;
         self.cursor = 0;
         self.refresh_visible();
+        let unmanaged_note = if unmanaged > 0 {
+            format!("; {unmanaged} without an update source (press l)")
+        } else {
+            String::new()
+        };
         self.status = if !self.errors.is_empty() {
             format!(
-                "{count} update(s) available; {} provider error(s) were recorded",
+                "{count} update(s) available; {} provider error(s) were recorded{unmanaged_note}",
                 self.errors.len()
             )
         } else if count == 0 {
-            "everything is up to date".to_owned()
+            format!("everything is up to date{unmanaged_note}")
         } else {
-            format!("{count} update(s) available")
+            format!("{count} update(s) available{unmanaged_note}")
         };
         if count == 0 {
             self.filter_editing = false;

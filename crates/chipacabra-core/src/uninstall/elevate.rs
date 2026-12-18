@@ -205,7 +205,6 @@ fn ps_literal(path: &Path) -> String {
 }
 
 /// Appends a human-readable explanation for an uninstaller failure.
-#[cfg(any(windows, test))]
 pub(crate) fn explain_msi_code(code: i32) -> Option<&'static str> {
     match code {
         1602 => Some("the user cancelled the installation"),

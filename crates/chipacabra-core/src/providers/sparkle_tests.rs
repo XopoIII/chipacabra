@@ -68,3 +68,19 @@ fn verifies_eddsa_signature() {
     assert!(verify_signature(&public, &signature, data).is_ok());
     assert!(verify_signature(&public, &signature, b"tampered").is_err());
 }
+
+#[test]
+fn parses_release_notes_and_link() {
+    let xml = r#"<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+      <channel><item>
+        <link>https://example.invalid/releases/2.0</link>
+        <description>Fixed a crash on launch.</description>
+        <sparkle:version>20</sparkle:version>
+        <sparkle:shortVersionString>2.0</sparkle:shortVersionString>
+        <enclosure url="https://example.invalid/app.zip" length="12"
+          sparkle:edSignature="sig"/>
+      </item></channel></rss>"#;
+    let items = parse_appcast(xml).expect("appcast parses");
+    assert_eq!(items[0].notes.as_deref(), Some("Fixed a crash on launch."));
+    assert_eq!(items[0].link.as_deref(), Some("https://example.invalid/releases/2.0"));
+}

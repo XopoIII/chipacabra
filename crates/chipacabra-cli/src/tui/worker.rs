@@ -50,15 +50,24 @@ pub(super) fn spawn_install(
                     let _ = tx.send(WorkerEvent::InstallFinished {
                         name: update.app.name.clone(),
                         result: Ok(()),
+                        blockers: Vec::new(),
                     });
                 }
                 Err(error) => {
                     failed += 1;
                     let message = error.to_string();
+                    let blockers = chipacabra_core::blockers::detect(update);
+                    if !blockers.is_empty() {
+                        log.record(&format!(
+                            "blocked by: {}",
+                            chipacabra_core::blockers::describe(&blockers)
+                        ));
+                    }
                     log.record(&format!("failed {label}: {message}"));
                     let _ = tx.send(WorkerEvent::InstallFinished {
                         name: update.app.name.clone(),
                         result: Err(message),
+                        blockers,
                     });
                 }
             }

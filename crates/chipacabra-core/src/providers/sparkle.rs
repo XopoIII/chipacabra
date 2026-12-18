@@ -51,6 +51,10 @@ struct AppcastItem {
     length: Option<u64>,
     /// `base64` `EdDSA` signature over the archive.
     signature: Option<String>,
+    /// Release notes text from the item's `<description>`.
+    notes: Option<String>,
+    /// Release page link from the item's `<link>`.
+    link: Option<String>,
 }
 
 impl AppcastItem {
@@ -156,6 +160,8 @@ impl Provider for Sparkle {
                 source: Some("sparkle".to_owned()),
                 current_released: None,
                 available_released: None,
+                release_notes: item.notes.clone(),
+                release_url: item.link.clone(),
                 scope: crate::model::Scope::Host,
             });
         }
@@ -324,6 +330,20 @@ fn parse_appcast(xml: &str) -> Result<Vec<AppcastItem>, String> {
         let length = sparkle_attr(enclosure, "length")
             .or_else(|| enclosure.attribute("length").map(str::to_owned))
             .and_then(|value| value.trim().parse::<u64>().ok());
+        let notes = sparkle_child(node, "description")
+            .or_else(|| {
+                node.children()
+                    .find(|child| child.is_element() && child.tag_name().name() == "description")
+            })
+            .and_then(|description| description.text().map(str::trim))
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned);
+        let link = node
+            .children()
+            .find(|child| child.is_element() && child.tag_name().name() == "link")
+            .and_then(|link| link.text().map(str::trim))
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned);
         items.push(AppcastItem {
             version,
             short_version,
@@ -336,6 +356,8 @@ fn parse_appcast(xml: &str) -> Result<Vec<AppcastItem>, String> {
             url: url.to_owned(),
             length,
             signature,
+            notes,
+            link,
         });
     }
     Ok(items)

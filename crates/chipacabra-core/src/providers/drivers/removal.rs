@@ -237,6 +237,8 @@ mod tests {
             source: source.map(str::to_owned),
             current_released: None,
             available_released: Some("2012-04-19".to_owned()),
+            release_notes: None,
+            release_url: None,
             scope: Scope::Host,
         }
     }

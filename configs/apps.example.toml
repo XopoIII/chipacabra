@@ -28,3 +28,10 @@ name = "7-Zip"
 provider = "winget"
 id = "7zip.7zip"
 pin = "26.02"
+
+[[apps]]
+# Skip one offered version; a newer version is offered again.
+name = "Krita"
+provider = "winget"
+id = "KDE.Krita"
+skip = ["6.0.0"]

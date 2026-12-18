@@ -35,6 +35,7 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 
 - API 响应缓存在 `<cache>/chipacabra/github`，通过 `ETag` 重新验证。设置 `GITHUB_TOKEN` 或 `GH_TOKEN` 可提高请求限额。
 - 发布日期：`available_released` 来自 `published_at`；已安装版本的发布日期会尽力通过 `v<版本>` 和 `<版本>` 标签查找。
+- 发布说明（`release_notes`）来自发布的 `body`；`release_url` 是其 `html_url`。Sparkle 从 appcast 条目的 `<description>` 和 `<link>` 填充，App Store 从 `releaseNotes` 和 `trackViewUrl` 填充。
 - 安装包选择只保留当前平台的安装程序：Windows 上为 `.exe`/`.msi`（优先 MSI），macOS 上按 `.dmg`/`.zip`/`.pkg` 顺序优先。配置中的 `asset` 子串会改为选择匹配的包。
 - `silent_args` 按 Windows 引号规则拆分。
 - 下载的安装程序写入唯一的临时目录，安装结束或失败后删除。

@@ -30,6 +30,104 @@ pub(super) fn draw(frame: &mut Frame, app: &App, table_state: &mut TableState) {
     }
     draw_log(frame, log_area, app);
     draw_footer(frame, footer, app);
+    if let Some(scroll) = app.details_scroll() {
+        draw_details(frame, frame.area(), app, scroll);
+    }
+    if app.unmanaged_open() {
+        draw_unmanaged(frame, frame.area(), app);
+    }
+}
+
+/// Centered list of applications without an update source.
+fn draw_unmanaged(frame: &mut Frame, area: Rect, app: &App) {
+    let width = (area.width.saturating_sub(4)).min(90);
+    let height = (area.height.saturating_sub(4)).min(26);
+    let popup = Rect {
+        x: area.x + (area.width.saturating_sub(width)) / 2,
+        y: area.y + (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+    let cursor = app.unmanaged_cursor();
+    let mut lines: Vec<Line> = Vec::new();
+    for (index, item) in app.unmanaged().iter().enumerate() {
+        let marker = if index == cursor { "> " } else { "  " };
+        let detail = item
+            .meta
+            .bundle_id
+            .as_deref()
+            .or(item.meta.cask_token.as_deref())
+            .unwrap_or("");
+        let text = if detail.is_empty() {
+            format!("{marker}{}", item.name)
+        } else {
+            format!("{marker}{}  ({detail})", item.name)
+        };
+        let style = if index == cursor {
+            Style::new().add_modifier(Modifier::REVERSED)
+        } else {
+            Style::new()
+        };
+        lines.push(Line::from(Span::styled(text, style)));
+    }
+    let visible = usize::from(popup.height.saturating_sub(2));
+    let scroll = cursor.saturating_sub(visible.saturating_sub(1));
+    let title = " Without update source (Enter: find GitHub repo, Esc close) ";
+    let paragraph = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
+        .block(Block::default().borders(Borders::ALL).title(title));
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    frame.render_widget(paragraph, popup);
+}
+
+/// Centered release-notes overlay for the highlighted update.
+fn draw_details(frame: &mut Frame, area: Rect, app: &App, scroll: u16) {
+    let Some(update) = app.current_update() else {
+        return;
+    };
+    let width = (area.width.saturating_sub(4)).min(100);
+    let height = (area.height.saturating_sub(4)).min(30);
+    let popup = Rect {
+        x: area.x + (area.width.saturating_sub(width)) / 2,
+        y: area.y + (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+    let installed = update
+        .app
+        .version
+        .as_ref()
+        .map_or_else(|| "unknown".to_owned(), ToString::to_string);
+    let mut text = vec![
+        Line::from(Span::styled(
+            format!("{}: {installed} -> {}", update.app.name, update.available),
+            Style::new().add_modifier(Modifier::BOLD),
+        )),
+        Line::from(format!("provider: {}", update.provider)),
+    ];
+    if let Some(date) = &update.available_released {
+        text.push(Line::from(format!("released: {date}")));
+    }
+    if let Some(url) = &update.release_url {
+        text.push(Line::from(format!("release: {url}")));
+    }
+    text.push(Line::from(""));
+    match &update.release_notes {
+        Some(notes) => {
+            for line in notes.lines() {
+                text.push(Line::from(line.to_owned()));
+            }
+        }
+        None => text.push(Line::from("No release notes provided.")),
+    }
+    let title = " Release notes (j/k scroll, Esc close) ";
+    let paragraph = Paragraph::new(text)
+        .wrap(Wrap { trim: false })
+        .scroll((scroll, 0))
+        .block(Block::default().borders(Borders::ALL).title(title));
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    frame.render_widget(paragraph, popup);
 }
 
 /// Top line with phase and counts.
@@ -200,7 +298,7 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         (app.status().to_owned(), Style::new())
     };
     frame.render_widget(Paragraph::new(Span::styled(status, style)), status_area);
-    let help = "↑/↓ move  space select  a all  / filter  u install  r refresh  q quit";
+    let help = "↑/↓ move  space select  a all  / filter  n notes  i skip  u install  r refresh  q quit";
     let help_style = Style::new().fg(Color::DarkGray);
     frame.render_widget(Paragraph::new(Span::styled(help, help_style)), help_area);
 }
@@ -240,17 +338,20 @@ mod tests {
             source: None,
             current_released: None,
             available_released: None,
+            release_notes: None,
+            release_url: None,
             scope: chipacabra_core::model::Scope::Host,
         }
     }
 
     #[test]
     fn renders_updates_and_status() {
-        let mut app = App::new(Profile::default());
+        let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
         app.apply_event(WorkerEvent::Checked(CheckReport {
             updates: vec![update("Krita", "KDE.krita")],
             errors: Vec::new(),
             leftovers: Vec::new(),
+            unmanaged: Vec::new(),
         }));
         let mut terminal = Terminal::new(TestBackend::new(90, 24)).expect("test terminal");
         let mut state = TableState::default();
@@ -276,7 +377,7 @@ mod tests {
 
     #[test]
     fn renders_an_empty_state() {
-        let mut app = App::new(Profile::default());
+        let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
         app.apply_event(WorkerEvent::Checked(CheckReport::default()));
         let mut terminal = Terminal::new(TestBackend::new(80, 20)).expect("test terminal");
         let mut state = TableState::default();

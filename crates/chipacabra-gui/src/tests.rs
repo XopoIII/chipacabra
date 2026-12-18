@@ -32,6 +32,8 @@ fn update(name: &str, package: &str, version: Option<&str>, available: &str) -> 
         source: Some("winget".to_owned()),
         current_released: None,
         available_released: None,
+        release_notes: None,
+        release_url: None,
         scope: Scope::Host,
     }
 }
@@ -182,6 +184,7 @@ fn serializes_install_events_in_camel_case() {
         key: "winget:7zip.7zip".to_owned(),
         ok: false,
         error: Some("denied".to_owned()),
+        blockers: Vec::new(),
     };
     assert_eq!(
         serde_json::to_value(&result).expect("result serializes")["error"],
@@ -233,6 +236,7 @@ fn install_reports_progress_and_continues_after_failure() {
                 key: "winget:First.One".to_owned(),
                 ok: true,
                 error: None,
+                blockers: Vec::new(),
             }),
             InstallEvent::Progress(InstallProgress {
                 done: 1,
@@ -247,6 +251,7 @@ fn install_reports_progress_and_continues_after_failure() {
                 key: "winget:Second.Two".to_owned(),
                 ok: false,
                 error: Some("provider backend is not available: installer failed".to_owned()),
+                blockers: Vec::new(),
             }),
         ]
     );

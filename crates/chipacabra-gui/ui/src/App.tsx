@@ -10,6 +10,8 @@ type UpdateView = {
   available: string;
   currentReleased: string | null;
   availableReleased: string | null;
+  releaseNotes?: string | null;
+  releaseUrl?: string | null;
   icon?: string | null;
   wslDistro?: string | null;
   manager?: string | null;
@@ -40,6 +42,7 @@ type CheckView = {
   updates: UpdateView[];
   errors: string[];
   leftovers?: LeftoverView[];
+  unmanaged?: string[];
 };
 
 type CheckProgress = {
@@ -61,6 +64,19 @@ type InstallResult = {
   key: string;
   ok: boolean;
   error: string | null;
+  blockers?: BlockerView[];
+};
+
+type BlockerView = {
+  name: string;
+  pid: number;
+};
+
+type BlockedUpdate = {
+  key: string;
+  name: string;
+  blockers: BlockerView[];
+  closeError: string | null;
 };
 
 type WslGroup = {
@@ -281,6 +297,10 @@ function App() {
   const [planLoading, setPlanLoading] = createSignal(false);
   const [planSelected, setPlanSelected] = createSignal<Set<string>>(new Set());
   const [uninstalling, setUninstalling] = createSignal<Uninstalling | null>(null);
+  const [notesFor, setNotesFor] = createSignal<UpdateView | null>(null);
+  const [blocked, setBlocked] = createSignal<BlockedUpdate[]>([]);
+  const [unmanaged, setUnmanaged] = createSignal<string[]>([]);
+  const [learning, setLearning] = createSignal<string | null>(null);
 
   let searchInput: HTMLInputElement | undefined;
   let nextActivityId = 1;
@@ -386,12 +406,15 @@ function App() {
     setCheckError(null);
     setProgress(null);
     setConfirmLeftover(null);
+    setNotesFor(null);
+    setBlocked([]);
     closeUninstallPlan();
     try {
       const result = await invoke<CheckView>("check_updates", { profilePath: null });
       setUpdates(result.updates);
       setErrors(result.errors);
       setLeftovers(result.leftovers ?? []);
+      setUnmanaged(result.unmanaged ?? []);
       if (providerFilter() !== null && !result.updates.some((update) => update.provider === providerFilter())) {
         setProviderFilter(null);
       }
@@ -401,6 +424,7 @@ function App() {
       setUpdates([]);
       setErrors([]);
       setLeftovers([]);
+      setUnmanaged([]);
       setCheckError(String(error));
     } finally {
       setPhase("ready");
@@ -448,6 +472,65 @@ function App() {
       !remaining.some((update) => update.provider === providerFilter())
     ) {
       setProviderFilter(null);
+    }
+  }
+
+  async function skipUpdate(update: UpdateView) {
+    const key = keyOf(update);
+    try {
+      await invoke("skip_update", { profilePath: null, key });
+      removeUpdates((candidate) => keyOf(candidate) === key);
+      setSelected((previous) => {
+        const next = new Set(previous);
+        next.delete(key);
+        return next;
+      });
+      setNotesFor((open) => (open && keyOf(open) === key ? null : open));
+      pushActivity({
+        name: update.name,
+        ok: true,
+        detail: `Skipped ${displayVersion(update.available)}`,
+        tooltip: `${update.name}: skipped ${update.available} until a different version is released`,
+      });
+    } catch (error) {
+      const message = String(error);
+      pushActivity({ name: update.name, ok: false, detail: message, tooltip: message });
+    }
+  }
+
+  async function learnApp(name: string) {
+    if (learning() !== null) return;
+    setLearning(name);
+    try {
+      const repo = await invoke<string>("learn_app", { profilePath: null, name });
+      pushActivity({
+        name,
+        ok: true,
+        detail: `Found source ${repo}`,
+        tooltip: `${name} now updates from GitHub ${repo}`,
+      });
+      setLearning(null);
+      await runCheck(true);
+    } catch (error) {
+      const message = String(error);
+      pushActivity({ name, ok: false, detail: message, tooltip: message });
+      setLearning(null);
+    }
+  }
+
+  async function closeBlockersAndRetry(entry: BlockedUpdate) {
+    if (busy()) return;
+    try {
+      await invoke("close_blockers", { key: entry.key });
+      setBlocked((previous) => previous.filter((item) => item.key !== entry.key));
+      await installKeys([entry.key]);
+    } catch (error) {
+      const message = String(error);
+      setBlocked((previous) =>
+        previous.map((item) =>
+          item.key === entry.key ? { ...item, closeError: message } : item,
+        ),
+      );
     }
   }
 
@@ -670,11 +753,28 @@ function App() {
       if (result.ok) {
         const matched = updates().find((update) => keyOf(update) === result.key);
         if (matched) installSucceeded.add(keyOf(matched));
+        setBlocked((previous) => previous.filter((item) => item.key !== result.key));
+      } else {
+        const blockers = result.blockers ?? [];
+        setBlocked((previous) => {
+          const rest = previous.filter((item) => item.key !== result.key);
+          if (blockers.length === 0) return rest;
+          return [
+            ...rest,
+            { key: result.key, name: result.name, blockers, closeError: null },
+          ];
+        });
       }
+      const blockers = result.blockers ?? [];
+      const detail = result.ok
+        ? "Updated"
+        : blockers.length > 0
+          ? `Blocked by ${blockers.map((blocker) => `${blocker.name} (pid ${blocker.pid})`).join(", ")}`
+          : (result.error ?? "Update failed");
       pushActivity({
         name: result.name,
         ok: result.ok,
-        detail: result.ok ? "Updated" : (result.error ?? "Update failed"),
+        detail,
         tooltip: result.ok ? "Updated" : (result.error ?? "Update failed"),
       });
     }),
@@ -881,6 +981,27 @@ function App() {
                       >
                         <TrashIcon />
                       </button>
+                      <button
+                        class="row-action row-skip"
+                        type="button"
+                        aria-label={`Skip ${update.name} ${displayVersion(update.available)}`}
+                        title={`Skip this version of ${update.name}`}
+                        disabled={busy()}
+                        onClick={() => void skipUpdate(update)}
+                      >
+                        Skip
+                      </button>
+                      <Show when={update.releaseNotes || update.releaseUrl}>
+                        <button
+                          class="row-action row-notes"
+                          type="button"
+                          aria-label={`Release notes for ${update.name}`}
+                          title={`What's new in ${update.name} ${displayVersion(update.available)}`}
+                          onClick={() => setNotesFor(update)}
+                        >
+                          i
+                        </button>
+                      </Show>
                     </div>
                   );
                 }}
@@ -1143,6 +1264,63 @@ function App() {
             </Show>
           </Show>
 
+          <Show when={unmanaged().length > 0}>
+            <div class="collapsible-section unmanaged-section">
+              <div class="section-head">
+                <span class="section-title">No update source</span>
+                <span class="section-count">{unmanaged().length}</span>
+              </div>
+              <div class="unmanaged-list">
+                <For each={unmanaged()}>
+                  {(name) => (
+                    <div class="unmanaged-row">
+                      <span class="unmanaged-name">{name}</span>
+                      <button
+                        class="pill"
+                        type="button"
+                        disabled={learning() !== null || busy()}
+                        title={`Search GitHub for ${name}`}
+                        onClick={() => void learnApp(name)}
+                      >
+                        {learning() === name ? "Searching…" : "Find source"}
+                      </button>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
+
+          <Show when={blocked().length > 0}>
+            <div class="notice warning">
+              <span class="notice-icon">!</span>
+              <span class="notice-body">
+                <span class="notice-title">A running app is blocking an update</span>
+                <For each={blocked()}>
+                  {(entry) => (
+                    <span class="blocker-row">
+                      <span class="notice-text">
+                        {entry.name}:{" "}
+                        {entry.blockers
+                          .map((blocker) => `${blocker.name} (pid ${blocker.pid})`)
+                          .join(", ")}
+                        {entry.closeError ? ` — ${entry.closeError}` : ""}
+                      </span>
+                      <button
+                        class="pill"
+                        type="button"
+                        disabled={busy()}
+                        onClick={() => void closeBlockersAndRetry(entry)}
+                      >
+                        Close &amp; retry
+                      </button>
+                    </span>
+                  )}
+                </For>
+              </span>
+            </div>
+          </Show>
+
           <Show when={checkError()}>
             {(message) => (
               <div class="notice error">
@@ -1245,6 +1423,47 @@ function App() {
             : `Update${selectedCount() > 0 ? ` ${selectedCount()}` : ""}`}
         </button>
       </footer>
+
+      <Show when={notesFor()}>
+        {(update) => (
+          <div
+            class="uninstall-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Release notes for ${update().name}`}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setNotesFor(null);
+            }}
+          >
+            <div class="uninstall-dialog notes-dialog">
+              <div class="uninstall-head">
+                <div class="uninstall-title">{update().name}</div>
+                <div class="uninstall-subtitle">
+                  {displayVersion(update().version)} → {displayVersion(update().available)}
+                  {update().provider ? ` · ${update().provider}` : ""}
+                  {update().availableReleased ? ` · ${update().availableReleased}` : ""}
+                </div>
+              </div>
+              <div class="uninstall-body notes-body">
+                <Show
+                  when={update().releaseNotes}
+                  fallback={<p class="uninstall-empty">No release notes provided.</p>}
+                >
+                  {(notes) => <div class="notes-text">{notes()}</div>}
+                </Show>
+                <Show when={update().releaseUrl}>
+                  {(url) => <div class="notes-url">{url()}</div>}
+                </Show>
+              </div>
+              <div class="uninstall-actions">
+                <button class="pill" type="button" onClick={() => setNotesFor(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Show>
 
       <Show when={pendingPlan()}>
         {(pending) => {

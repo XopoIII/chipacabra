@@ -51,6 +51,9 @@ several providers are merged into one deterministic list.
   Set `GITHUB_TOKEN` or `GH_TOKEN` to raise the rate limit.
 - Release dates: `available_released` comes from `published_at`; the installed release
   date is looked up best-effort by trying `v<version>` and `<version>` tags.
+- Release notes (`release_notes`) come from the release `body`; `release_url` is the
+  release's `html_url`. Sparkle fills them from the appcast item's `<description>` and
+  `<link>`, App Store from `releaseNotes` and `trackViewUrl`.
 - Asset selection keeps only installers for the current platform: `.exe`/`.msi` on
   Windows (MSI preferred), `.dmg`/`.zip`/`.pkg` on macOS in that preference order. A
   profile `asset` substring picks the matching asset instead.

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::cache;
-use crate::config::Profile;
+use crate::config::{AppRule, Profile};
 use crate::leftovers::Leftover;
 use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::Provider;
@@ -33,6 +33,162 @@ pub struct CheckReport {
     pub errors: Vec<ProviderError>,
     /// Orphaned uninstall entries and broken shortcuts that can be cleaned up.
     pub leftovers: Vec<Leftover>,
+    /// Installed applications no provider or rule knows how to update.
+    pub unmanaged: Vec<InstalledApp>,
+}
+
+/// Installed applications that no provider or profile rule can update.
+///
+/// On macOS provenance metadata (cask, formula, App Store, Sparkle feed) and
+/// GitHub rules count as coverage. On Windows a package reported by
+/// `winget list` or a matching GitHub rule counts.
+pub fn unmanaged_apps(profile: &Profile, apps: &[InstalledApp]) -> Vec<InstalledApp> {
+    let github_names: BTreeSet<String> = profile
+        .apps
+        .iter()
+        .filter(|rule| rule.provider == "github")
+        .map(|rule| normalize::name(&rule.name))
+        .collect();
+    #[cfg(windows)]
+    let winget_managed = crate::providers::winget::managed_entry_ids(apps);
+    apps.iter()
+        .filter(|app| !app.meta.orphaned)
+        .filter(|app| {
+            if github_names.contains(&normalize::name(&app.name)) {
+                return false;
+            }
+            #[cfg(target_os = "macos")]
+            if macos_managed(app) {
+                return false;
+            }
+            #[cfg(windows)]
+            if winget_managed.contains(&app.entry_id) {
+                return false;
+            }
+            true
+        })
+        .cloned()
+        .collect()
+}
+
+/// Whether macOS provenance says a provider can update this application.
+#[cfg(target_os = "macos")]
+fn macos_managed(app: &InstalledApp) -> bool {
+    use crate::model::InstallSource;
+    matches!(
+        app.source,
+        InstallSource::HomebrewCask
+            | InstallSource::MacAppStore
+            | InstallSource::PackageManager
+    ) || app.meta.cask_token.is_some()
+        || app.meta.formula.is_some()
+        || app.meta.adam_id.is_some()
+        || (app.meta.sparkle_feed.is_some() && app.meta.sparkle_public_key.is_some())
+}
+
+/// Error from looking up or adding a GitHub rule for an application.
+#[derive(Debug)]
+pub enum LearnError {
+    /// GitHub returned no plausible repository.
+    NoMatch,
+    /// Several candidates tied closely enough that a human should choose.
+    Ambiguous(Vec<crate::matching::RepoMatch>),
+    /// The GitHub request itself failed.
+    Provider(ProviderError),
+}
+
+impl std::fmt::Display for LearnError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoMatch => f.write_str("no GitHub repository looks like this application"),
+            Self::Ambiguous(_) => f.write_str("ambiguous GitHub repository match"),
+            Self::Provider(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for LearnError {}
+
+/// Result of learning a GitHub rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnResult {
+    /// Repository rule written to the profile.
+    pub repo: String,
+    /// Whether the repository was picked automatically by heuristic search.
+    pub matched: bool,
+}
+
+/// Adds or updates a GitHub rule in `profile`.
+///
+/// Without `repo`, searches GitHub and accepts only a confident match.
+/// Existing rule fields (`pin`, `skip`, `asset`, `silent_args`, `sha256`) are
+/// preserved when the caller omits the matching arguments.
+///
+/// # Errors
+/// Returns [`LearnError`] when the search fails, finds no match or is ambiguous.
+pub fn learn_github(
+    profile: &mut Profile,
+    apps: &[InstalledApp],
+    name: &str,
+    repo: Option<&str>,
+    asset: Option<&str>,
+    silent_args: Option<&str>,
+) -> Result<LearnResult, LearnError> {
+    let (repo, matched) = match repo {
+        Some(repo) => (repo.to_owned(), false),
+        None => {
+            let normalized = normalize::name(name);
+            let app = apps
+                .iter()
+                .find(|app| normalize::name(&app.name) == normalized)
+                .cloned()
+                .unwrap_or_else(|| synthetic_app(name));
+            let matches = github_provider(profile)
+                .suggest(&app)
+                .map_err(LearnError::Provider)?;
+            if let Some(best) = crate::matching::pick(&matches) {
+                (best.candidate.full_name.clone(), true)
+            } else if matches.is_empty() {
+                return Err(LearnError::NoMatch);
+            } else {
+                return Err(LearnError::Ambiguous(matches));
+            }
+        }
+    };
+    let existing = profile.find(name, "github").cloned();
+    let rule = AppRule {
+        name: name.to_owned(),
+        provider: "github".to_owned(),
+        id: repo.clone(),
+        pin: existing.as_ref().and_then(|rule| rule.pin.clone()),
+        asset: asset
+            .map(str::to_owned)
+            .or_else(|| existing.as_ref().and_then(|rule| rule.asset.clone())),
+        silent_args: silent_args
+            .map(str::to_owned)
+            .or_else(|| existing.as_ref().and_then(|rule| rule.silent_args.clone())),
+        sha256: existing.as_ref().and_then(|rule| rule.sha256.clone()),
+        skip: existing
+            .as_ref()
+            .map_or_else(Vec::new, |rule| rule.skip.clone()),
+    };
+    profile.upsert(rule);
+    Ok(LearnResult { repo, matched })
+}
+
+/// An entry standing in for an application that is not installed here.
+fn synthetic_app(name: &str) -> InstalledApp {
+    InstalledApp {
+        entry_id: crate::model::EntryId::new("learn"),
+        name: name.to_owned(),
+        publisher: None,
+        version: None,
+        reported_versions: crate::model::ReportedVersions::default(),
+        source: crate::model::InstallSource::PackageManager,
+        install: crate::model::InstallInfo::default(),
+        uninstall: None,
+        meta: crate::model::AppMeta::default(),
+    }
 }
 
 /// Splits scanned apps into live entries and orphan names that must not get updates.
@@ -87,8 +243,10 @@ where
     progress("Looking for leftover files", 12);
     let leftovers = crate::leftovers::scan(&scanned);
     let (apps, orphan_names) = split_inventory(scanned);
+    let unmanaged = unmanaged_apps(profile, &apps);
     let mut report = CheckReport {
         leftovers,
+        unmanaged,
         ..CheckReport::default()
     };
     #[cfg(windows)]
@@ -146,6 +304,8 @@ where
     report
         .updates
         .dedup_by(|later, earlier| later.app.entry_id == earlier.app.entry_id);
+    // Skipped versions are withheld until a different version is released.
+    report.updates.retain(|update| !profile.skips_update(update));
     progress("Finishing up", 100);
     report
 }
@@ -215,7 +375,10 @@ pub fn github_provider(profile: &Profile) -> Github {
 mod tests {
     use super::CheckReport;
     use super::collect;
+    use super::learn_github;
     use super::split_inventory;
+    use super::unmanaged_apps;
+    use crate::config::{AppRule, Profile};
     use crate::model::{
         AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
     };
@@ -249,6 +412,8 @@ mod tests {
                     source: None,
                     current_released: None,
                     available_released: None,
+                    release_notes: None,
+                    release_url: None,
                     scope: crate::model::Scope::Host,
                 }],
                 errors: vec![ProviderError::Unavailable("one rule failed".to_owned())],
@@ -290,5 +455,73 @@ mod tests {
         assert_eq!(apps[0].entry_id, EntryId::new("live"));
         assert!(blocked.contains("gone app"));
         assert!(!blocked.contains("krita"));
+    }
+
+    fn scanned(source: InstallSource, name: &str) -> InstalledApp {
+        InstalledApp {
+            entry_id: EntryId::new(format!("id:{name}")),
+            name: name.to_owned(),
+            publisher: None,
+            version: Some(crate::version::AppVersion::parse("1.0")),
+            reported_versions: ReportedVersions::default(),
+            source,
+            install: InstallInfo::default(),
+            uninstall: None,
+            meta: crate::model::AppMeta::default(),
+        }
+    }
+
+    #[test]
+    fn reports_only_apps_no_provider_or_rule_covers() {
+        let profile = Profile {
+            apps: vec![AppRule {
+                name: "Tracked".to_owned(),
+                provider: "github".to_owned(),
+                id: "owner/repo".to_owned(),
+                pin: None,
+                asset: None,
+                silent_args: None,
+                sha256: None,
+                skip: Vec::new(),
+            }],
+        };
+        let apps = vec![
+            scanned(InstallSource::WindowsRegistry, "Tracked"),
+            scanned(InstallSource::WindowsRegistry, "Loose App"),
+        ];
+        let unmanaged = unmanaged_apps(&profile, &apps);
+        assert_eq!(unmanaged.len(), 1);
+        assert_eq!(unmanaged[0].name, "Loose App");
+    }
+
+    #[test]
+    fn learn_with_explicit_repo_preserves_other_fields() {
+        let mut profile = Profile {
+            apps: vec![AppRule {
+                name: "Krita".to_owned(),
+                provider: "github".to_owned(),
+                id: "old/repo".to_owned(),
+                pin: Some("1.0".to_owned()),
+                asset: Some("-setup.exe".to_owned()),
+                silent_args: Some("/S".to_owned()),
+                sha256: Some("abc".to_owned()),
+                skip: vec!["2.0".to_owned()],
+            }],
+        };
+        let result = learn_github(
+            &mut profile,
+            &[],
+            "Krita",
+            Some("KDE/krita"),
+            None,
+            None,
+        )
+        .expect("explicit repo never searches");
+        assert_eq!(result.repo, "KDE/krita");
+        assert!(!result.matched);
+        assert_eq!(profile.apps.len(), 1);
+        assert_eq!(profile.apps[0].id, "KDE/krita");
+        assert_eq!(profile.apps[0].pin.as_deref(), Some("1.0"));
+        assert_eq!(profile.apps[0].skip, vec!["2.0".to_owned()]);
     }
 }

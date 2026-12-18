@@ -141,6 +141,13 @@ impl Provider for Github {
                     source: None,
                     current_released,
                     available_released,
+                    release_notes: release
+                        .body
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|body| !body.is_empty())
+                        .map(str::to_owned),
+                    release_url: release.html_url.clone(),
                     scope: crate::model::Scope::Host,
                 });
             }
@@ -374,6 +381,8 @@ mod tests {
         Release {
             tag_name: "v2.0.0".to_owned(),
             published_at: Some("2026-12-16T10:00:00Z".to_owned()),
+            body: None,
+            html_url: None,
             assets: vec![
                 Asset {
                     name: "app-2.0.0.zip".to_owned(),
