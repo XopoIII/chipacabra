@@ -58,7 +58,7 @@ impl Provider for MsStore {
     fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
         #[cfg(windows)]
         {
-            let output = match crate::providers::process::run_command(
+            let Ok(output) = crate::providers::process::run_command(
                 "winget",
                 &[
                     "upgrade",
@@ -68,9 +68,8 @@ impl Provider for MsStore {
                     "--disable-interactivity",
                 ],
                 CHECK_TIMEOUT,
-            ) {
-                Ok(output) => output,
-                Err(_) => return ProviderCheck::default(),
+            ) else {
+                return ProviderCheck::default();
             };
             let text = String::from_utf8_lossy(&output.stdout);
             let updates = parse_rows(&text)

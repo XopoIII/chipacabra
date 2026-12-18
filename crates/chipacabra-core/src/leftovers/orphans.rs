@@ -89,7 +89,7 @@ pub(crate) fn candidate_bundle_id(name: &str) -> Option<String> {
 }
 
 /// Sum of file sizes under a path.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 fn path_size(path: &std::path::Path) -> u64 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return 0;

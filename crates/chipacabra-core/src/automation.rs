@@ -3,13 +3,13 @@
 use std::path::Path;
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos"))]
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 /// Timeout for notification and scheduler helper commands.
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos"))]
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// `LaunchAgent` label and plist name on macOS.
@@ -157,7 +157,7 @@ fn ps_escape(value: &str) -> String {
 }
 
 /// Runs a helper command with a short timeout, returning stderr on failure.
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos"))]
 fn run_helper(program: &str, args: &[&str]) -> Result<(), String> {
     let output = crate::providers::process::run_command(program, args, COMMAND_TIMEOUT)
         .map_err(|error| error.to_string())?;

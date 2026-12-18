@@ -26,18 +26,14 @@ pub fn unmanaged_apps(profile: &Profile, apps: &[InstalledApp]) -> Vec<Installed
     apps.iter()
         .filter(|app| !app.meta.orphaned)
         .filter(|app| {
-            if github_names.contains(&normalize::name(&app.name)) {
-                return false;
-            }
+            let github = github_names.contains(&normalize::name(&app.name));
             #[cfg(target_os = "macos")]
-            if macos_managed(app) {
-                return false;
-            }
+            let covered = github || macos_managed(app);
             #[cfg(windows)]
-            if winget_managed.contains(&app.entry_id) {
-                return false;
-            }
-            true
+            let covered = github || winget_managed.contains(&app.entry_id);
+            #[cfg(not(any(windows, target_os = "macos")))]
+            let covered = github;
+            !covered
         })
         .cloned()
         .collect()

@@ -123,7 +123,7 @@ fn detect_in(_root: &Path) -> Vec<Blocker> {
 }
 
 /// Parses `ps -axo pid=,comm=` output, keeping processes inside `root`.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 fn parse_ps_output(text: &str, root: &Path, self_pid: u32) -> Vec<Blocker> {
     let root = root.to_string_lossy();
     let root = root.trim_end_matches('/');
@@ -244,7 +244,9 @@ fn close_one(_pid: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_ps_lines, parse_ps_output};
+    use super::parse_ps_lines;
+    #[cfg(target_os = "macos")]
+    use super::parse_ps_output;
 
     #[cfg(target_os = "macos")]
     #[test]

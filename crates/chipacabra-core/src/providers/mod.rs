@@ -21,18 +21,17 @@ mod sparkle_feed;
 pub mod winget;
 
 use crate::leftovers::Leftover;
-use crate::model::{
-    AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
-};
+#[cfg(any(windows, target_os = "macos"))]
+use crate::model::{AppMeta, EntryId, InstallInfo, InstallSource, ReportedVersions, Scope};
+use crate::model::{AppUpdate, InstalledApp};
+#[cfg(any(windows, target_os = "macos"))]
 use crate::scan::normalize;
+#[cfg(target_os = "macos")]
 use crate::version::AppVersion;
 
 /// Finds the scanned application matching `name`, or synthesizes one for a
 /// package-manager-only entry.
-#[cfg_attr(
-    not(any(windows, target_os = "macos")),
-    allow(dead_code, reason = "used by the Windows and macOS providers")
-)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn app_for_update(
     provider: &str,
     name: &str,
@@ -60,10 +59,7 @@ pub(crate) fn app_for_update(
 }
 
 /// Builds one provider update for a package-manager entry.
-#[cfg_attr(
-    not(any(windows, target_os = "macos")),
-    allow(dead_code, reason = "used by the Windows and macOS providers")
-)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn update_for_package(
     provider: &str,
     name: &str,

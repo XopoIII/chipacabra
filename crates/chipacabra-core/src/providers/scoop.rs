@@ -99,9 +99,8 @@ impl Provider for Scoop {
     fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
         #[cfg(windows)]
         {
-            let output = match run_scoop(&["status"], CHECK_TIMEOUT) {
-                Ok(output) => output,
-                Err(_) => return ProviderCheck::default(),
+            let Ok(output) = run_scoop(&["status"], CHECK_TIMEOUT) else {
+                return ProviderCheck::default();
             };
             let text = String::from_utf8_lossy(&output.stdout);
             let updates = parse_status(&text)
