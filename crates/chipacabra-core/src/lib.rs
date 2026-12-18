@@ -18,6 +18,7 @@ pub mod model;
 pub mod oplog;
 pub mod ops;
 pub mod providers;
+pub mod quarantine;
 pub mod scan;
 pub mod state;
 pub mod sync;

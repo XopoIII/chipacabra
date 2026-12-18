@@ -235,6 +235,7 @@ pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String
                         .into_iter()
                         .map(|package| format!("package: {package}")),
                 );
+                let count = removed.len();
                 if let Some(log) = log.as_mut() {
                     log.record(&format!(
                         "ok {}: removed {} item(s), {} warning(s)",
@@ -246,6 +247,14 @@ pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String
                         log.record(&format!("warning: {warning}"));
                     }
                 }
+                let entry = chipacabra_core::state::HistoryEntry::new(
+                    "cleanup",
+                    &outcome.name,
+                    None,
+                    true,
+                    format!("removed {count} item(s)"),
+                );
+                let _ = chipacabra_core::state::append_history(&entry);
                 Ok(LeftoverSummary {
                     name: outcome.name,
                     removed,
@@ -257,6 +266,14 @@ pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String
                 if let Some(log) = log.as_mut() {
                     log.record(&format!("failed leftover {id}: {error}"));
                 }
+                let entry = chipacabra_core::state::HistoryEntry::new(
+                    "cleanup",
+                    &id,
+                    None,
+                    false,
+                    error.clone(),
+                );
+                let _ = chipacabra_core::state::append_history(&entry);
                 Err(error)
             }
         }
@@ -486,12 +503,32 @@ pub(crate) async fn uninstall_app(
                     log.record(&format!("ok {name}"));
                     summary.log_path = Some(log.path().display().to_string());
                 }
+                let entry = chipacabra_core::state::HistoryEntry::new(
+                    "uninstall",
+                    &summary.name,
+                    None,
+                    true,
+                    format!(
+                        "removed {} path(s), {} registry key(s)",
+                        summary.removed_paths.len(),
+                        summary.removed_registry_keys.len()
+                    ),
+                );
+                let _ = chipacabra_core::state::append_history(&entry);
                 Ok(summary)
             }
             Err(error) => {
                 if let Some(log) = log.as_mut() {
                     log.record(&format!("failed {name}: {error}"));
                 }
+                let entry = chipacabra_core::state::HistoryEntry::new(
+                    "uninstall",
+                    &name,
+                    None,
+                    false,
+                    error.clone(),
+                );
+                let _ = chipacabra_core::state::append_history(&entry);
                 Err(error)
             }
         }

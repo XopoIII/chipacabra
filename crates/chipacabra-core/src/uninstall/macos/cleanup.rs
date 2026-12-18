@@ -15,6 +15,16 @@ pub(super) fn execute_in(
     env: &MacEnv,
     selected_ids: &[String],
 ) -> Result<CleanupOutcome, UninstallError> {
+    execute_in_with(app, env, selected_ids, &mut None)
+}
+
+/// Executes an uninstall with an optional quarantine session.
+pub(super) fn execute_in_with(
+    app: &InstalledApp,
+    env: &MacEnv,
+    selected_ids: &[String],
+    session: &mut Option<crate::quarantine::Session>,
+) -> Result<CleanupOutcome, UninstallError> {
     let plan = plan_in(app, env);
     let mut outcome = CleanupOutcome::default();
     quit_app(app);
@@ -24,10 +34,10 @@ pub(super) fn execute_in(
     remove_native(app, &mut outcome)?;
     let mut admin = AdminBatch::default();
     if let Some(bundle) = plan.bundle_path.as_deref() {
-        remove_bundle(bundle, env, &mut outcome, &mut admin);
+        remove_bundle(bundle, env, &mut outcome, &mut admin, session);
     }
     for id in selected_ids {
-        process_item(id, env, &mut outcome, &mut admin);
+        process_item(id, env, &mut outcome, &mut admin, session);
     }
     apply_admin(admin, &mut outcome);
     Ok(outcome)
@@ -73,6 +83,7 @@ fn remove_bundle(
     env: &MacEnv,
     outcome: &mut CleanupOutcome,
     admin: &mut AdminBatch,
+    session: &mut Option<crate::quarantine::Session>,
 ) {
     if !bundle.exists() {
         return;
@@ -85,7 +96,7 @@ fn remove_bundle(
         ));
         return;
     }
-    if safe_remove(bundle, env, &bundle_roots(env)).is_ok() {
+    if safe_remove(bundle, env, &bundle_roots(env), session).is_ok() {
         outcome.removed_paths.push(bundle.to_path_buf());
     } else {
         admin.remove_path(bundle);
@@ -93,7 +104,13 @@ fn remove_bundle(
 }
 
 /// Processes one selected preview item.
-fn process_item(id: &str, env: &MacEnv, outcome: &mut CleanupOutcome, admin: &mut AdminBatch) {
+fn process_item(
+    id: &str,
+    env: &MacEnv,
+    outcome: &mut CleanupOutcome,
+    admin: &mut AdminBatch,
+    session: &mut Option<crate::quarantine::Session>,
+) {
     if let Some(receipt) = id.strip_prefix("receipt:") {
         admin.receipts.push(receipt.to_owned());
         admin.commands.push(format!(
@@ -144,7 +161,7 @@ fn process_item(id: &str, env: &MacEnv, outcome: &mut CleanupOutcome, admin: &mu
     {
         outcome.stopped_services.push(label.to_owned());
     }
-    if safe_remove(&path, env, &[]).is_ok() {
+    if safe_remove(&path, env, &[], session).is_ok() {
         outcome.removed_paths.push(path);
     } else {
         admin.remove_path(&path);
@@ -251,9 +268,19 @@ fn is_privileged_helper_path(path: &Path) -> bool {
 }
 
 /// Removes a file, symlink or directory without following symlinks outside.
-fn safe_remove(path: &Path, env: &MacEnv, extra_roots: &[PathBuf]) -> Result<(), String> {
+fn safe_remove(
+    path: &Path,
+    env: &MacEnv,
+    extra_roots: &[PathBuf],
+    session: &mut Option<crate::quarantine::Session>,
+) -> Result<(), String> {
     let metadata = std::fs::symlink_metadata(path).map_err(|error| error.to_string())?;
     if metadata.file_type().is_symlink() || metadata.is_file() {
+        if let Some(session) = session.as_mut()
+            && session.quarantine_path(path).is_ok()
+        {
+            return Ok(());
+        }
         return std::fs::remove_file(path).map_err(|error| error.to_string());
     }
     if metadata.is_dir() {
@@ -280,6 +307,11 @@ fn safe_remove(path: &Path, env: &MacEnv, extra_roots: &[PathBuf]) -> Result<(),
             || extra_ok)
         {
             return Err("directory resolves outside cleanup locations".to_owned());
+        }
+        if let Some(session) = session.as_mut()
+            && session.quarantine_path(&canonical).is_ok()
+        {
+            return Ok(());
         }
         return std::fs::remove_dir_all(&canonical).map_err(|error| error.to_string());
     }

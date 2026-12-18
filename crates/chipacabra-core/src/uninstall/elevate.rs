@@ -340,8 +340,8 @@ pub(super) fn uninstall_elevated_in(
         return Err(command_failed(&program, result.code, &result.error));
     }
     let candidates = plan::name_candidates(&app.name);
-    cleanup_temp(env, &candidates, &mut outcome);
-    cleanup_shortcuts(env, &candidates, &mut outcome);
+    cleanup_temp(env, &candidates, &mut outcome, &mut None);
+    cleanup_shortcuts(env, &candidates, &mut outcome, &mut None);
     Ok(outcome)
 }
 

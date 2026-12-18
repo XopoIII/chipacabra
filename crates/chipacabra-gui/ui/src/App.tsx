@@ -21,7 +21,9 @@ type LeftoverKind =
   | "orphanedApp"
   | "brokenShortcut"
   | "wslResidualConfig"
-  | "wslOrphanedPackage";
+  | "wslOrphanedPackage"
+  | "orphanedAutostart"
+  | "orphanedData";
 
 type LeftoverView = {
   id: string;
@@ -29,6 +31,23 @@ type LeftoverView = {
   name: string;
   detail: string;
   path?: string | null;
+  reason?: string | null;
+  sizeBytes?: number | null;
+  risk?: string | null;
+};
+
+type QuarantineEntry = {
+  id: string;
+  createdAt: number;
+  label: string;
+  items: unknown[];
+};
+
+type UndoReport = {
+  id: string;
+  restoredPaths: string[];
+  restoredRegistryKeys: string[];
+  warnings: string[];
 };
 
 type LeftoverSummary = {
@@ -194,6 +213,10 @@ function leftoverKindLabel(kind: LeftoverKind): string {
       return "WSL config";
     case "wslOrphanedPackage":
       return "WSL orphan";
+    case "orphanedAutostart":
+      return "Autostart";
+    case "orphanedData":
+      return "Orphaned data";
   }
 }
 
@@ -318,6 +341,7 @@ function App() {
   const [unmanaged, setUnmanaged] = createSignal<string[]>([]);
   const [learning, setLearning] = createSignal<string | null>(null);
   const [doctorChecks, setDoctorChecks] = createSignal<DoctorCheck[]>([]);
+  const [quarantine, setQuarantine] = createSignal<QuarantineEntry[]>([]);
 
   let searchInput: HTMLInputElement | undefined;
   let nextActivityId = 1;
@@ -468,6 +492,7 @@ function App() {
       if (summary.warnings.length === 0) {
         setLeftovers((previous) => previous.filter((entry) => entry.id !== item.id));
       }
+      void loadQuarantine();
       setConfirmLeftover(null);
     } catch (error) {
       const message = String(error);
@@ -533,6 +558,37 @@ function App() {
       setActivity((previous) => (previous.length > 0 ? previous : items));
     } catch {
       // History is optional; a missing cache just leaves the list empty.
+    }
+  }
+
+  async function loadQuarantine() {
+    try {
+      setQuarantine(await invoke<QuarantineEntry[]>("quarantine_list"));
+    } catch {
+      // Undo is optional when the backend is unavailable.
+    }
+  }
+
+  async function undoLast() {
+    const entries = quarantine();
+    const latest = entries[entries.length - 1];
+    if (!latest || busy()) return;
+    try {
+      const report = await invoke<UndoReport>("undo_quarantine", { id: null });
+      pushActivity({
+        name: latest.label,
+        ok: true,
+        detail: `Restored ${report.restoredPaths.length} path(s)`,
+        tooltip: [
+          ...report.restoredPaths.map((path) => `restored: ${path}`),
+          ...report.warnings.map((warning) => `warning: ${warning}`),
+        ].join("\n") || "Restored from quarantine",
+      });
+      await loadQuarantine();
+      await runCheck(true);
+    } catch (error) {
+      const message = String(error);
+      pushActivity({ name: latest.label, ok: false, detail: message, tooltip: message });
     }
   }
 
@@ -697,6 +753,7 @@ function App() {
       setSelected(
         (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== key)),
       );
+      void loadQuarantine();
     } catch (error) {
       const message = String(error);
       setUninstallError(message);
@@ -833,6 +890,7 @@ function App() {
   queueMicrotask(() => {
     void loadHistory();
     void loadDoctor();
+    void loadQuarantine();
     void runCheck();
   });
 
@@ -1206,9 +1264,18 @@ function App() {
                             {leftoverKindLabel(item.kind)}
                           </span>
                           <span class="leftover-name">{item.name}</span>
+                          <Show when={(item.sizeBytes ?? 0) > 0}>
+                            <span class="leftover-size">{formatBytes(item.sizeBytes ?? 0)}</span>
+                          </Show>
+                          <Show when={item.risk && item.risk !== "safe"}>
+                            <span class="leftover-risk">{item.risk}</span>
+                          </Show>
                         </span>
-                        <span class="leftover-detail" title={item.detail}>
-                          {item.detail}
+                        <span
+                          class="leftover-detail"
+                          title={item.reason ? `${item.detail}\n${item.reason}` : item.detail}
+                        >
+                          {item.reason ? `${item.detail} — ${item.reason}` : item.detail}
                         </span>
                       </span>
                     </span>
@@ -1452,6 +1519,18 @@ function App() {
             {statusText()}
           </span>
         </span>
+        <Show when={quarantine().length > 0}>
+          <button
+            class="ghost-button undo-button"
+            type="button"
+            aria-label="Undo last cleanup"
+            title={`Undo: restore ${quarantine()[quarantine().length - 1]?.label ?? "last cleanup"}`}
+            disabled={busy()}
+            onClick={() => void undoLast()}
+          >
+            Undo
+          </button>
+        </Show>
         <Show when={doctorChecks().length > 0}>
           <span
             class={`doctor-badge${

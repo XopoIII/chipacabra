@@ -5,7 +5,7 @@
 //! dependencies that no installed package needs anymore. Both are listed for
 //! cleanup and removed through the distribution's own manager.
 
-use crate::leftovers::{Leftover, LeftoverKind, LeftoverOutcome};
+use crate::leftovers::{Leftover, LeftoverKind, LeftoverOutcome, LeftoverRisk};
 use crate::providers::ProviderError;
 
 use super::distros::wsl2_distros;
@@ -58,6 +58,14 @@ fn build_leftover(
         name: package.to_owned(),
         detail: format!("WSL {distro} ({}) · {}", manager.as_str(), kind.detail()),
         path: None,
+        reason: format!(
+            "WSL {distro}: {} reports {} as {}",
+            manager.as_str(),
+            package,
+            kind.detail()
+        ),
+        size_bytes: 0,
+        risk: LeftoverRisk::Safe,
     }
 }
 

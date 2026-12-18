@@ -293,6 +293,22 @@ async fn skip_update(
     Ok(())
 }
 
+/// Lists quarantined cleanup operations, oldest first.
+#[tauri::command]
+async fn quarantine_list() -> Result<Vec<chipacabra_core::quarantine::Manifest>, String> {
+    Ok(chipacabra_core::quarantine::list())
+}
+
+/// Restores the newest (or a named) quarantined cleanup operation.
+#[tauri::command]
+async fn undo_quarantine(
+    id: Option<String>,
+) -> Result<chipacabra_core::quarantine::UndoReport, String> {
+    tauri::async_runtime::spawn_blocking(move || chipacabra_core::quarantine::undo(id.as_deref()))
+        .await
+        .map_err(|error| format!("undo task failed: {error}"))?
+}
+
 /// Returns recorded operation history for the activity list.
 #[tauri::command]
 async fn operation_history() -> Result<Vec<chipacabra_core::state::HistoryEntry>, String> {
@@ -524,6 +540,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             learn_app,
             close_blockers,
             operation_history,
+            quarantine_list,
+            undo_quarantine,
             doctor_checks,
             install_updates,
             removal::plan_uninstall,

@@ -253,14 +253,36 @@ impl Environment {
 /// Returns [`UninstallError`] when the application cannot be uninstalled or its
 /// uninstaller fails.
 pub fn uninstall(app: &InstalledApp) -> Result<UninstallOutcome, UninstallError> {
-    uninstall_in(app, &Environment::current(), &mut RealSystem)
+    let mut session = crate::quarantine::Session::new(&app.name).ok();
+    let result = uninstall_in_with(app, &Environment::current(), &mut RealSystem, &mut session);
+    finish_session(session);
+    result
 }
 
-/// Runs the uninstall flow against a specific environment and command runner.
+/// Writes the quarantine manifest after a cleanup operation.
+fn finish_session(session: Option<crate::quarantine::Session>) {
+    if let Some(session) = session
+        && let Err(error) = session.finish()
+    {
+        let _ = error;
+    }
+}
+
+/// Runs the uninstall flow without a quarantine session (tests).
 fn uninstall_in(
     app: &InstalledApp,
     env: &Environment,
     system: &mut dyn System,
+) -> Result<UninstallOutcome, UninstallError> {
+    uninstall_in_with(app, env, system, &mut None)
+}
+
+/// Runs the uninstall flow against a specific environment and command runner.
+fn uninstall_in_with(
+    app: &InstalledApp,
+    env: &Environment,
+    system: &mut dyn System,
+    session: &mut Option<crate::quarantine::Session>,
 ) -> Result<UninstallOutcome, UninstallError> {
     let planned = plan::plan_command(app)?;
     let location = cleanup_location(app, planned.as_ref(), env);
@@ -279,7 +301,7 @@ fn uninstall_in(
         handle_command_result(planned, &result, &mut outcome)?;
     }
 
-    remove_leftovers(app, env, location.as_deref(), system, &mut outcome);
+    remove_leftovers(app, env, location.as_deref(), system, &mut outcome, session);
     Ok(outcome)
 }
 
@@ -340,7 +362,10 @@ fn command_failed(program: &str, code: Option<i32>, stderr: &str) -> UninstallEr
 /// Currently this never fails; cleanup problems are recorded as warnings in the
 /// returned outcome.
 pub fn cleanup_orphan(app: &InstalledApp) -> Result<UninstallOutcome, UninstallError> {
-    cleanup_orphan_in(app, &Environment::current(), &mut RealSystem)
+    let mut session = crate::quarantine::Session::new(&app.name).ok();
+    let result = cleanup_orphan_with(app, &Environment::current(), &mut RealSystem, &mut session);
+    finish_session(session);
+    result
 }
 
 /// Runs orphan cleanup against a specific environment and command runner.
@@ -349,12 +374,22 @@ fn cleanup_orphan_in(
     env: &Environment,
     system: &mut dyn System,
 ) -> Result<UninstallOutcome, UninstallError> {
+    cleanup_orphan_with(app, env, system, &mut None)
+}
+
+/// Runs orphan cleanup with an optional quarantine session.
+fn cleanup_orphan_with(
+    app: &InstalledApp,
+    env: &Environment,
+    system: &mut dyn System,
+    session: &mut Option<crate::quarantine::Session>,
+) -> Result<UninstallOutcome, UninstallError> {
     let location = cleanup_location(app, None, env);
     if env.elevation && needs_elevation(app, None, location.as_deref(), env) {
         return uninstall_elevated_in(app, env, None, location, system);
     }
     let mut outcome = UninstallOutcome::default();
-    remove_leftovers(app, env, location.as_deref(), system, &mut outcome);
+    remove_leftovers(app, env, location.as_deref(), system, &mut outcome, session);
     Ok(outcome)
 }
 
@@ -365,9 +400,10 @@ fn remove_leftovers(
     location: Option<&Path>,
     system: &mut dyn System,
     outcome: &mut UninstallOutcome,
+    session: &mut Option<crate::quarantine::Session>,
 ) {
     if let Some(key) = registry_key_for(app) {
-        remove_registry_key(system, &key, outcome);
+        remove_registry_key(system, &key, outcome, session);
     }
 
     // AppX packages live under WindowsApps and are removed by Remove-AppxPackage,
@@ -378,24 +414,41 @@ fn remove_leftovers(
         && location.exists()
     {
         if plan::is_safe_install_location(location, &env.install_roots) {
-            remove_one(location, outcome);
+            remove_one(location, outcome, session);
         } else {
             outcome.kept_paths.push(location.to_path_buf());
         }
     }
 
     let candidates = plan::name_candidates(&app.name);
-    cleanup_temp(env, &candidates, outcome);
-    cleanup_shortcuts(env, &candidates, outcome);
+    cleanup_temp(env, &candidates, outcome, session);
+    cleanup_shortcuts(env, &candidates, outcome, session);
 }
 
 /// Deletes a leftover uninstall registry key when it still exists.
-fn remove_registry_key(system: &mut dyn System, key: &str, outcome: &mut UninstallOutcome) {
+fn remove_registry_key(
+    system: &mut dyn System,
+    key: &str,
+    outcome: &mut UninstallOutcome,
+    session: &mut Option<crate::quarantine::Session>,
+) {
     let exists = system
         .run("reg", &["query", key], TOOL_TIMEOUT)
         .is_ok_and(|result| result.success);
     if !exists {
         return;
+    }
+    if let Some(session) = session.as_mut() {
+        let (export_path, stored) = session.registry_export_path();
+        let export_text = export_path.to_string_lossy().into_owned();
+        let exported = system
+            .run("reg", &["export", key, &export_text, "/y"], TOOL_TIMEOUT)
+            .is_ok_and(|result| result.success);
+        if exported {
+            session.record_registry(key, stored);
+        } else {
+            let _ = std::fs::remove_file(&export_path);
+        }
     }
     match system.run("reg", &["delete", key, "/f"], TOOL_TIMEOUT) {
         Ok(result) if result.success => outcome.removed_registry_keys.push(key.to_owned()),
@@ -410,7 +463,17 @@ fn remove_registry_key(system: &mut dyn System, key: &str, outcome: &mut Uninsta
 }
 
 /// Deletes one file or directory, recording success or a warning.
-fn remove_one(path: &Path, outcome: &mut UninstallOutcome) {
+fn remove_one(
+    path: &Path,
+    outcome: &mut UninstallOutcome,
+    session: &mut Option<crate::quarantine::Session>,
+) {
+    if let Some(session) = session.as_mut()
+        && session.quarantine_path(path).is_ok()
+    {
+        outcome.removed_paths.push(path.to_path_buf());
+        return;
+    }
     let result = if path.is_dir() {
         std::fs::remove_dir_all(path)
     } else {
@@ -425,7 +488,12 @@ fn remove_one(path: &Path, outcome: &mut UninstallOutcome) {
 }
 
 /// Removes top-level temp entries whose names match the application.
-fn cleanup_temp(env: &Environment, candidates: &[String], outcome: &mut UninstallOutcome) {
+fn cleanup_temp(
+    env: &Environment,
+    candidates: &[String],
+    outcome: &mut UninstallOutcome,
+    session: &mut Option<crate::quarantine::Session>,
+) {
     let Ok(entries) = std::fs::read_dir(&env.temp_dir) else {
         return;
     };
@@ -436,13 +504,18 @@ fn cleanup_temp(env: &Environment, candidates: &[String], outcome: &mut Uninstal
             continue;
         };
         if plan::temp_entry_matches(name, candidates) {
-            remove_one(&path, outcome);
+            remove_one(&path, outcome, session);
         }
     }
 }
 
 /// Removes matching `.lnk` shortcuts below each shortcut directory.
-fn cleanup_shortcuts(env: &Environment, candidates: &[String], outcome: &mut UninstallOutcome) {
+fn cleanup_shortcuts(
+    env: &Environment,
+    candidates: &[String],
+    outcome: &mut UninstallOutcome,
+    session: &mut Option<crate::quarantine::Session>,
+) {
     let mut matches = Vec::new();
     for dir in &env.shortcut_dirs {
         collect_shortcuts(dir, candidates, SHORTCUT_DEPTH, &mut matches);
@@ -450,7 +523,7 @@ fn cleanup_shortcuts(env: &Environment, candidates: &[String], outcome: &mut Uni
     matches.sort();
     matches.dedup();
     for path in matches {
-        remove_one(&path, outcome);
+        remove_one(&path, outcome, session);
     }
 }
 

@@ -29,6 +29,8 @@ profile file is treated as an empty profile.
 | `cpc upgrade --auto` | Installs only updates allowed by a matching rule with `auto = true`. |
 | `cpc auto [--mode notify\|auto]` | Unattended scheduled entry point: saves the snapshot, then notifies about available updates (`notify`, default) or installs allowlisted ones and notifies the result (`auto`). |
 | `cpc doctor [--json]` | Checks provider tools, GitHub token, cache, last snapshot and scheduler. Exits 1 when a check fails. |
+| `cpc leftovers [--json]` | Scans and prints cleanup leftovers without provider checks: name, kind, risk, size, reason and id. `--json` prints the full JSON array. |
+| `cpc undo [op-id]` | Restores the newest (or named) quarantined cleanup operation: puts files back and imports registry exports. |
 | `cpc history [--json]` | Prints recorded install/uninstall/cleanup history (newest last). |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Installs a per-user daily scheduled run (macOS LaunchAgent or Windows Task Scheduler). |
 | `cpc schedule disable` / `cpc schedule status` | Removes the schedule / shows whether it is installed. |
@@ -69,8 +71,9 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
   distribution.
 - Leftovers found during the same scan are printed as
   `leftover<TAB>name<TAB>kind<TAB>detail`, where `kind` is `app` (an orphaned uninstall
-  entry), `shortcut` (a broken `.lnk`), `wsl-config` (apt residual configuration) or
-  `wsl-orphan` (an orphaned WSL dependency).
+  entry), `shortcut` (a broken `.lnk`), `wsl-config` (apt residual configuration),
+  `wsl-orphan` (an orphaned WSL dependency), `autostart` (LaunchAgent/Run value pointing
+  at a missing program) or `orphan-data` (review-only orphaned macOS application data).
 - Provider errors go to standard error as `error: ...`; a failed rule does not hide the
   updates other rules found. If any provider failed, `check` exits non-zero.
 - When nothing is available, `check` prints `everything is up to date`.
@@ -113,6 +116,11 @@ elapsed-seconds prefixes; the path is printed in the TUI on exit.
 - `<cache>/chipacabra/history.json` — bounded operation history, read by `cpc history`
   and loaded into the GUI activity list on start.
 - `<cache>/chipacabra/logs/` — per-run operation logs.
+- `<cache>/chipacabra/quarantine/<op-id>/` — files removed by cleanups/uninstalls and
+  `.reg` exports of deleted registry values, with `manifest.json`. Items older than 7
+  days or beyond 512 MB are pruned automatically. `cpc undo` restores the latest
+  operation (or one by id); `cpc leftovers` shows why each item was detected, its
+  approximate size and risk (`safe`, `review`, `risky`).
 - Scheduled runs: `cpc schedule enable --at 03:30 --mode notify` (default) only checks
   and sends a native notification when updates exist. `--mode auto` additionally
   installs updates whose profile rule has `auto = true`, verifying signatures/SHA as

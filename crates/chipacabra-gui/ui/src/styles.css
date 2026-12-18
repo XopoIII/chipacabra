@@ -1596,3 +1596,22 @@ button:focus-visible {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 15%, transparent);
 }
+
+.leftover-size,
+.leftover-risk {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.leftover-risk {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--warning-bg);
+  color: var(--text);
+}
+
+.undo-button {
+  width: auto;
+  padding: 0 8px;
+  font-size: 12px;
+}

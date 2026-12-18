@@ -4,6 +4,8 @@
 //! path is gone. Broken shortcuts are `.lnk` files whose target no longer
 //! exists. Both can be cleaned without running an uninstaller.
 
+mod autostart;
+mod orphans;
 mod shortcuts;
 
 use std::collections::BTreeSet;
@@ -28,6 +30,23 @@ pub enum LeftoverKind {
     WslResidualConfig,
     /// A dependency inside a WSL distribution that nothing requires anymore.
     WslOrphanedPackage,
+    /// An autostart entry (LaunchAgent or Windows Run value) pointing at a missing program.
+    OrphanedAutostart,
+    /// Application data whose owning application is no longer installed (review only).
+    OrphanedData,
+}
+
+/// How risky removing a leftover is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LeftoverRisk {
+    /// Strong evidence the item belongs to nothing installed.
+    #[default]
+    Safe,
+    /// Heuristic match; review before removing.
+    Review,
+    /// May be shared with other applications.
+    Risky,
 }
 
 /// One leftover item shown to the user for cleanup.
@@ -45,6 +64,15 @@ pub struct Leftover {
     /// File or directory to remove, when the item is a filesystem leftover.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<PathBuf>,
+    /// Why the scanner believes this is a leftover.
+    #[serde(default)]
+    pub reason: String,
+    /// Approximate size in bytes, when known.
+    #[serde(default)]
+    pub size_bytes: u64,
+    /// How safe it is to remove the item.
+    #[serde(default)]
+    pub risk: LeftoverRisk,
 }
 
 /// Result of cleaning one leftover.
@@ -80,6 +108,8 @@ pub fn scan(apps: &[InstalledApp]) -> Vec<Leftover> {
             .into_iter()
             .filter(|item| !orphan_names.contains(&normalize::name(&item.name))),
     );
+    items.extend(autostart::scan());
+    items.extend(orphans::scan(apps));
     items.sort_by(|left, right| {
         left.kind
             .cmp(&right.kind)
@@ -124,7 +154,24 @@ pub fn clean(id: &str) -> Result<LeftoverOutcome, String> {
     if id.starts_with("shortcut:") {
         return shortcuts::clean(id);
     }
+    if id.starts_with("autostart:") {
+        return autostart::clean(id);
+    }
+    if id.starts_with("orphandata:") {
+        return orphans::clean(id);
+    }
     Err("unknown leftover".to_owned())
+}
+
+/// Removes one file or directory into quarantine, or deletes it directly when
+/// quarantining is unavailable.
+pub(super) fn quarantine_remove(name: &str, path: &std::path::Path) -> Result<(), String> {
+    let mut session = crate::quarantine::Session::new(name).map_err(|error| error.to_string())?;
+    session
+        .quarantine_path(path)
+        .map_err(|error| error.to_string())?;
+    session.finish().map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 /// Builds the leftover row for one orphaned uninstall entry.
@@ -144,6 +191,9 @@ fn orphan_leftover(app: &InstalledApp) -> Leftover {
         name: app.name.clone(),
         detail,
         path: app.install.location.clone(),
+        reason: "The uninstall entry remains but its recorded files no longer exist".to_owned(),
+        size_bytes: 0,
+        risk: LeftoverRisk::Safe,
     }
 }
 

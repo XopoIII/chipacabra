@@ -225,7 +225,14 @@ pub fn execute(
     app: &InstalledApp,
     selected_ids: &[String],
 ) -> Result<CleanupOutcome, UninstallError> {
-    execute_in(app, &MacEnv::current(), selected_ids)
+    let mut session = crate::quarantine::Session::new(&app.name).ok();
+    let result = cleanup::execute_in_with(app, &MacEnv::current(), selected_ids, &mut session);
+    if let Some(session) = session
+        && let Err(error) = session.finish()
+    {
+        let _ = error;
+    }
+    result
 }
 
 /// Builds the uninstall plan against a specific environment.

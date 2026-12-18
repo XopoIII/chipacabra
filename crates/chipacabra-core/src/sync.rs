@@ -419,7 +419,6 @@ mod tests {
 
     #[test]
     fn unions_skipped_versions_without_duplicates() {
-        let base = profile(vec![]);
         let mut local = rule("Krita", "github", "KDE/krita");
         local.skip = vec!["1.0".to_owned()];
         let mut remote = rule("Krita", "github", "KDE/krita");

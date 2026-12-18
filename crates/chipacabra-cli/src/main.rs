@@ -89,6 +89,17 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Lists cleanup leftovers without running provider checks.
+    Leftovers {
+        /// Print leftovers as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Restores the latest (or a named) quarantined cleanup operation.
+    Undo {
+        /// Quarantine operation id; omitted, the newest operation is restored.
+        id: Option<String>,
+    },
     /// Shows recorded operation history.
     History {
         /// Print the history as JSON.
@@ -159,6 +170,8 @@ fn main() -> Result<()> {
         }) => upgrade(&cli.profile, id.as_deref(), all, auto, close_blockers)?,
         Some(Command::Auto { mode }) => auto_mode(&cli.profile, &mode)?,
         Some(Command::Doctor { json }) => run_doctor(json)?,
+        Some(Command::Leftovers { json }) => list_leftovers(json)?,
+        Some(Command::Undo { id }) => run_undo(id)?,
         Some(Command::History { json }) => run_history(json)?,
         Some(Command::Schedule { action }) => schedule(&cli.profile, action)?,
         Some(Command::Tui) => tui::run(&cli.profile, Profile::load_or_default(&cli.profile)?)?,
@@ -255,12 +268,7 @@ fn check(profile_path: &Path, json: bool) -> Result<()> {
             );
         }
         for leftover in &report.leftovers {
-            let kind = match leftover.kind {
-                chipacabra_core::leftovers::LeftoverKind::OrphanedApp => "app",
-                chipacabra_core::leftovers::LeftoverKind::BrokenShortcut => "shortcut",
-                chipacabra_core::leftovers::LeftoverKind::WslResidualConfig => "wsl-config",
-                chipacabra_core::leftovers::LeftoverKind::WslOrphanedPackage => "wsl-orphan",
-            };
+            let kind = leftover_kind_label(leftover.kind);
             println!("leftover\t{}\t{kind}\t{}", leftover.name, leftover.detail);
         }
     }
@@ -550,6 +558,72 @@ fn auto_mode(profile_path: &Path, mode: &str) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// Short label for a leftover kind.
+fn leftover_kind_label(kind: chipacabra_core::leftovers::LeftoverKind) -> &'static str {
+    use chipacabra_core::leftovers::LeftoverKind;
+    match kind {
+        LeftoverKind::OrphanedApp => "app",
+        LeftoverKind::BrokenShortcut => "shortcut",
+        LeftoverKind::WslResidualConfig => "wsl-config",
+        LeftoverKind::WslOrphanedPackage => "wsl-orphan",
+        LeftoverKind::OrphanedAutostart => "autostart",
+        LeftoverKind::OrphanedData => "orphan-data",
+    }
+}
+
+/// Prints cleanup leftovers with their reasons, sizes and risk.
+fn list_leftovers(json: bool) -> Result<()> {
+    let apps = chipacabra_core::scan::installed_apps();
+    let items = chipacabra_core::leftovers::scan(&apps);
+    if json {
+        println!("{}", serde_json::to_string_pretty(&items)?);
+        return Ok(());
+    }
+    for item in &items {
+        let risk = match item.risk {
+            chipacabra_core::leftovers::LeftoverRisk::Safe => "safe",
+            chipacabra_core::leftovers::LeftoverRisk::Review => "review",
+            chipacabra_core::leftovers::LeftoverRisk::Risky => "risky",
+        };
+        println!(
+            "{}\t{}\t{}\t{}\t{}\t{}",
+            item.name,
+            leftover_kind_label(item.kind),
+            risk,
+            item.size_bytes,
+            item.reason,
+            item.id
+        );
+    }
+    let total: u64 = items.iter().map(|item| item.size_bytes).sum();
+    if total > 0 {
+        println!("total\t{total}");
+    }
+    Ok(())
+}
+
+/// Restores a quarantined cleanup operation.
+fn run_undo(id: Option<String>) -> Result<()> {
+    match chipacabra_core::quarantine::undo(id.as_deref()) {
+        Ok(report) => {
+            println!(
+                "restored {} operation: {} path(s), {} registry key(s)",
+                report.id,
+                report.restored_paths.len(),
+                report.restored_registry_keys.len()
+            );
+            for path in &report.restored_paths {
+                println!("restored: {}", path.display());
+            }
+            for warning in &report.warnings {
+                eprintln!("warning: {warning}");
+            }
+            Ok(())
+        }
+        Err(error) => bail!(error),
+    }
 }
 
 /// Prints diagnostics from tools, tokens, cache, last check and scheduler.

@@ -26,6 +26,8 @@ cpc [--profile <路径>] <命令>
 | `cpc upgrade --auto` | 只安装匹配规则中 `auto = true` 的更新。 |
 | `cpc auto [--mode notify\|auto]` | 定时运行入口：保存快照，然后通知可用更新（`notify`，默认），或安装允许的更新并通知结果（`auto`）。 |
 | `cpc doctor [--json]` | 检查来源工具、GitHub 令牌、缓存、最近快照和定时任务。有失败项时退出码为 1。 |
+| `cpc leftovers [--json]` | 不运行来源检查，直接扫描并打印清理残留：名称、类型、风险、大小、原因和 id。`--json` 输出完整 JSON 数组。 |
+| `cpc undo [op-id]` | 恢复最近（或指定）的隔离清理操作：放回文件并导入注册表导出。 |
 | `cpc history [--json]` | 打印记录的安装/卸载/清理历史（最新的在最后）。 |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent 或 Windows 任务计划程序）。 |
 | `cpc schedule disable` / `cpc schedule status` | 删除定时任务 / 查看是否已安装。 |
@@ -51,7 +53,7 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 ```
 
 - 来源列为 `[provider]`，WSL2 发行版内的软件包为 `[wsl:<distro>]`。
-- 同一次扫描发现的残留以 `leftover<TAB>名称<TAB>类型<TAB>详情` 打印，`类型` 为 `app`（孤立的卸载条目）或 `shortcut`（损坏的 `.lnk`）。
+- 同一次扫描发现的残留以 `leftover<TAB>名称<TAB>类型<TAB>详情` 打印，`类型` 为 `app`（孤立的卸载条目）、`shortcut`（损坏的 `.lnk`）、`wsl-config`/`wsl-orphan`（WSL 残留）、`autostart`（指向不存在程序的 LaunchAgent/Run 值）或 `orphan-data`（仅审查的 macOS 孤立应用数据）。
 - 来源错误以 `error: ...` 输出到标准错误；某条规则失败不会隐藏其他规则发现的更新。只要有来源失败，`check` 就以非零状态退出。
 - 没有可用更新时，`check` 打印 `everything is up to date`。
 
@@ -85,6 +87,7 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 - `<cache>/chipacabra/last-check.json` —— 最近一次检查的快照（更新、残留、错误字符串、无来源应用）。由 `check`、`upgrade`、`auto`、TUI 和 GUI 写入。
 - `<cache>/chipacabra/history.json` —— 有上限的操作历史，供 `cpc history` 读取，GUI 启动时加载到 Activity 列表。
 - `<cache>/chipacabra/logs/` —— 每次运行的操作日志。
+- `<cache>/chipacabra/quarantine/<op-id>/` —— 清理/卸载移除的文件、删除注册表值的 `.reg` 导出和 `manifest.json`。超过 7 天或总共超过 512 MB 的条目会自动清理。`cpc undo` 恢复最近一次（或按 id）操作；`cpc leftovers` 显示每个条目的检测原因、大致大小和风险（`safe`、`review`、`risky`）。
 - 定时运行：`cpc schedule enable --at 03:30 --mode notify`（默认）只检查并在有更新时发送系统通知。`--mode auto` 还会安装配置规则中 `auto = true` 的更新，正常验证签名/SHA；失败项记录到历史和日志，其余继续。
 
 ## `learn`

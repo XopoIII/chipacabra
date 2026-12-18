@@ -59,6 +59,9 @@ npm run test:coverage
   a **Find source** button that searches GitHub and writes a rule via `learn`.
 - On start the Activity list is seeded from `history.json` (`cpc history`), and a small
   footer badge summarizes `cpc doctor` results (hover for details).
+- Leftover rows show the detection reason, approximate size and risk badge (review
+  items), and the footer gets an **Undo** button while the quarantine has entries,
+  restoring the latest cleanup (`cpc undo`).
 - The profile is read from a local `apps.toml` when one exists, otherwise from
   `~/Library/Application Support/dev.chipacabra.gui/apps.toml` on macOS.
 

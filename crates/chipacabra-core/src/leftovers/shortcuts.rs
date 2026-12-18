@@ -23,7 +23,12 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
     let Some(path) = item.path else {
         return Err("leftover has no path".to_owned());
     };
-    match std::fs::remove_file(&path) {
+    let result = if super::quarantine_remove(&item.name, &path).is_ok() {
+        Ok(())
+    } else {
+        std::fs::remove_file(&path)
+    };
+    match result {
         Ok(()) => Ok(LeftoverOutcome {
             name: item.name,
             removed_paths: vec![path],
@@ -119,6 +124,9 @@ fn parse_shortcuts(text: &str) -> Vec<Leftover> {
             name,
             detail: format!("{path} → {target} (target missing)"),
             path: Some(path_buf),
+            reason: format!("The shortcut points to a missing target: {target}"),
+            size_bytes: std::fs::symlink_metadata(path).map_or(0, |meta| meta.len()),
+            risk: super::LeftoverRisk::Safe,
         });
     }
     items.sort_by(|left, right| left.id.cmp(&right.id));
