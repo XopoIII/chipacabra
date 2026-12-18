@@ -7,6 +7,7 @@
 pub mod cache;
 pub mod config;
 pub mod icon;
+pub mod leftovers;
 pub mod matching;
 pub mod model;
 pub mod oplog;
@@ -16,3 +17,5 @@ pub mod scan;
 pub mod uninstall;
 pub mod verify;
 pub mod version;
+#[cfg(windows)]
+pub mod wsl;

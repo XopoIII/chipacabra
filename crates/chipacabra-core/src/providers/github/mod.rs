@@ -141,6 +141,7 @@ impl Provider for Github {
                     source: None,
                     current_released,
                     available_released,
+                    scope: crate::model::Scope::Host,
                 });
             }
         }

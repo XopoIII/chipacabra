@@ -30,6 +30,7 @@ fn update(name: &str, package: &str) -> AppUpdate {
         source: None,
         current_released: None,
         available_released: None,
+        scope: chipacabra_core::model::Scope::Host,
     }
 }
 
@@ -46,6 +47,7 @@ fn ready_app() -> App {
             update("Git", "Git.Git"),
         ],
         errors: Vec::new(),
+        leftovers: Vec::new(),
     }));
     app
 }

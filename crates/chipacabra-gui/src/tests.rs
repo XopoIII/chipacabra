@@ -2,10 +2,10 @@ use super::{
     CheckView, InstallEvent, InstallProgress, InstallResult, UpdateView, install_with,
     resolve_profile, resolve_profile_with, update_key,
 };
-use crate::removal::UninstallSummary;
+use crate::removal::{UninstallSummary, ensure_host};
 use chipacabra_core::config::Profile;
 use chipacabra_core::model::{
-    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
 };
 use chipacabra_core::providers::ProviderError;
 use chipacabra_core::uninstall::UninstallOutcome;
@@ -32,7 +32,19 @@ fn update(name: &str, package: &str, version: Option<&str>, available: &str) -> 
         source: Some("winget".to_owned()),
         current_released: None,
         available_released: None,
+        scope: Scope::Host,
     }
+}
+
+fn wsl_update(name: &str, distro: &str, package: &str) -> AppUpdate {
+    let mut update = update(name, package, Some("1.0"), "2.0");
+    update.provider = "wsl".to_owned();
+    update.source = Some("apt".to_owned());
+    update.scope = Scope::Wsl {
+        distro: distro.to_owned(),
+    };
+    update.app.source = InstallSource::WslPackage;
+    update
 }
 
 #[test]
@@ -73,6 +85,8 @@ fn maps_updates_to_camel_case_views() {
         serde_json::json!({
             "package": "7zip.7zip",
             "provider": "winget",
+            "wslDistro": null,
+            "manager": null,
             "name": "7-Zip",
             "version": "26.02",
             "available": "26.06",
@@ -85,10 +99,43 @@ fn maps_updates_to_camel_case_views() {
     let check = CheckView {
         updates: vec![view],
         errors: vec!["one rule failed".to_owned()],
+        leftovers: vec![chipacabra_core::leftovers::Leftover {
+            id: "shortcut:c:\\gone.lnk".to_owned(),
+            kind: chipacabra_core::leftovers::LeftoverKind::BrokenShortcut,
+            name: "Gone".to_owned(),
+            detail: "missing".to_owned(),
+            path: Some(PathBuf::from(r"C:\Gone.lnk")),
+        }],
     };
     let json = serde_json::to_value(&check).expect("check serializes");
     assert_eq!(json["updates"][0]["name"], "7-Zip");
     assert_eq!(json["errors"][0], "one rule failed");
+    assert_eq!(json["leftovers"][0]["kind"], "brokenShortcut");
+    assert_eq!(json["leftovers"][0]["name"], "Gone");
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn builds_a_portable_uninstall_plan() {
+    let update = update("7-Zip", "7zip.7zip", Some("1"), "2");
+    let plan = crate::removal::portable_plan(&update).expect("portable plan");
+    let json = serde_json::to_value(&plan).expect("plan serializes");
+    assert_eq!(json["name"], "7-Zip");
+    assert_eq!(json["method"], "Install directory cleanup");
+    assert_eq!(json["autoCleanup"], true);
+    assert_eq!(json["items"], serde_json::json!([]));
+}
+
+#[test]
+fn maps_wsl_updates_to_distro_scoped_views() {
+    let wsl = wsl_update("curl", "Ubuntu", "curl");
+    let json = serde_json::to_value(UpdateView::from(&wsl)).expect("view serializes");
+    assert_eq!(json["wslDistro"], "Ubuntu");
+    assert_eq!(json["manager"], "apt");
+    assert_eq!(json["icon"], serde_json::Value::Null);
+    assert_eq!(update_key(&wsl), "wsl:Ubuntu:curl");
+    assert!(ensure_host(&wsl).is_err());
+    assert!(ensure_host(&update("7-Zip", "7zip.7zip", Some("1"), "2")).is_ok());
 }
 
 #[test]
@@ -115,6 +162,7 @@ fn serializes_install_events_in_camel_case() {
         total: 2,
         name: "7-Zip".to_owned(),
         package: "7zip.7zip".to_owned(),
+        key: "winget:7zip.7zip".to_owned(),
     };
     assert_eq!(
         serde_json::to_value(&progress).expect("progress serializes"),
@@ -123,11 +171,13 @@ fn serializes_install_events_in_camel_case() {
             "total": 2,
             "name": "7-Zip",
             "package": "7zip.7zip",
+            "key": "winget:7zip.7zip",
         })
     );
     let result = InstallResult {
         package: "7zip.7zip".to_owned(),
         name: "7-Zip".to_owned(),
+        key: "winget:7zip.7zip".to_owned(),
         ok: false,
         error: Some("denied".to_owned()),
     };
@@ -173,10 +223,12 @@ fn install_reports_progress_and_continues_after_failure() {
                 total: 2,
                 name: "First".to_owned(),
                 package: "First.One".to_owned(),
+                key: "winget:First.One".to_owned(),
             }),
             InstallEvent::Result(InstallResult {
                 package: "First.One".to_owned(),
                 name: "First".to_owned(),
+                key: "winget:First.One".to_owned(),
                 ok: true,
                 error: None,
             }),
@@ -185,10 +237,12 @@ fn install_reports_progress_and_continues_after_failure() {
                 total: 2,
                 name: "Second".to_owned(),
                 package: "Second.Two".to_owned(),
+                key: "winget:Second.Two".to_owned(),
             }),
             InstallEvent::Result(InstallResult {
                 package: "Second.Two".to_owned(),
                 name: "Second".to_owned(),
+                key: "winget:Second.Two".to_owned(),
                 ok: false,
                 error: Some("provider backend is not available: installer failed".to_owned()),
             }),

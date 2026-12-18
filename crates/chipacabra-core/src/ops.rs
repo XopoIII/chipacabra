@@ -1,7 +1,10 @@
 //! Update operations shared by the CLI and the TUI.
 
+use std::collections::BTreeSet;
+
 use crate::cache;
 use crate::config::Profile;
+use crate::leftovers::Leftover;
 use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::Provider;
 use crate::providers::ProviderError;
@@ -16,6 +19,8 @@ use crate::providers::sparkle::Sparkle;
 use crate::providers::winget::Winget;
 use crate::scan;
 use crate::scan::normalize;
+#[cfg(windows)]
+use crate::wsl::Wsl;
 
 /// Outcome of checking every configured provider.
 #[derive(Debug, Default)]
@@ -24,14 +29,41 @@ pub struct CheckReport {
     pub updates: Vec<AppUpdate>,
     /// Providers that failed while checking.
     pub errors: Vec<ProviderError>,
+    /// Orphaned uninstall entries and broken shortcuts that can be cleaned up.
+    pub leftovers: Vec<Leftover>,
+}
+
+/// Splits scanned apps into live entries and orphan names that must not get updates.
+fn split_inventory(apps: Vec<InstalledApp>) -> (Vec<InstalledApp>, BTreeSet<String>) {
+    let live_names: BTreeSet<String> = apps
+        .iter()
+        .filter(|app| !app.meta.orphaned)
+        .map(|app| normalize::name(&app.name))
+        .collect();
+    let orphan_names: BTreeSet<String> = apps
+        .iter()
+        .filter(|app| app.meta.orphaned)
+        .map(|app| normalize::name(&app.name))
+        .filter(|name| !live_names.contains(name))
+        .collect();
+    let live = apps.into_iter().filter(|app| !app.meta.orphaned).collect();
+    (live, orphan_names)
 }
 
 /// Checks every configured provider against the scanned inventory.
 pub fn check(profile: &Profile) -> CheckReport {
-    let apps = scan::installed_apps();
-    let mut report = CheckReport::default();
+    let scanned = scan::installed_apps();
+    let leftovers = crate::leftovers::scan(&scanned);
+    let (apps, orphan_names) = split_inventory(scanned);
+    let mut report = CheckReport {
+        leftovers,
+        ..CheckReport::default()
+    };
     #[cfg(windows)]
-    collect(&Winget::new(profile), &apps, &mut report);
+    {
+        collect(&Winget::new(profile), &apps, &mut report);
+        collect(&Wsl, &apps, &mut report);
+    }
     #[cfg(target_os = "macos")]
     {
         let cache_dir = cache::cache_dir();
@@ -42,6 +74,10 @@ pub fn check(profile: &Profile) -> CheckReport {
     if profile.apps.iter().any(|rule| rule.provider == "github") {
         collect(&github_provider(profile), &apps, &mut report);
     }
+    // Winget reports packages from stale uninstall entries; never offer those.
+    report.updates.retain(|update| {
+        !update.scope.is_host() || !orphan_names.contains(&normalize::name(&update.app.name))
+    });
     // One update per installed application: provider priority decides which
     // source wins when two of them see the same newer version.
     report.updates.sort_by(|left, right| {
@@ -81,6 +117,8 @@ pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderErro
         #[cfg(target_os = "macos")]
         "sparkle" => Sparkle::new(cache::cache_dir()).update(update),
         "github" => github_provider(profile).update(update),
+        #[cfg(windows)]
+        "wsl" => Wsl.update(update),
         other => Err(ProviderError::Unavailable(format!(
             "unknown provider {other}"
         ))),
@@ -94,6 +132,7 @@ fn provider_priority(provider: &str) -> u8 {
         "appstore" => 1,
         "sparkle" => 2,
         "github" => 3,
+        "wsl" => 4,
         _ => 9,
     }
 }
@@ -116,6 +155,7 @@ pub fn github_provider(profile: &Profile) -> Github {
 mod tests {
     use super::CheckReport;
     use super::collect;
+    use super::split_inventory;
     use crate::model::{
         AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
     };
@@ -149,6 +189,7 @@ mod tests {
                     source: None,
                     current_released: None,
                     available_released: None,
+                    scope: crate::model::Scope::Host,
                 }],
                 errors: vec![ProviderError::Unavailable("one rule failed".to_owned())],
             }
@@ -161,5 +202,32 @@ mod tests {
         collect(&Partial, &[], &mut report);
         assert_eq!(report.updates.len(), 1);
         assert_eq!(report.errors.len(), 1);
+    }
+
+    #[test]
+    fn separates_orphans_from_live_inventory() {
+        let live = InstalledApp {
+            entry_id: EntryId::new("live"),
+            name: "Krita".to_owned(),
+            publisher: None,
+            version: None,
+            reported_versions: ReportedVersions::default(),
+            source: InstallSource::WindowsRegistry,
+            install: InstallInfo::default(),
+            uninstall: None,
+            meta: crate::model::AppMeta::default(),
+        };
+        let mut orphan = live.clone();
+        orphan.entry_id = EntryId::new("orphan");
+        orphan.name = "Gone App".to_owned();
+        orphan.meta.orphaned = true;
+        let mut stale_duplicate = orphan.clone();
+        stale_duplicate.entry_id = EntryId::new("stale");
+        stale_duplicate.name = "Krita".to_owned();
+        let (apps, blocked) = split_inventory(vec![live, orphan, stale_duplicate]);
+        assert_eq!(apps.len(), 1);
+        assert_eq!(apps[0].entry_id, EntryId::new("live"));
+        assert!(blocked.contains("gone app"));
+        assert!(!blocked.contains("krita"));
     }
 }

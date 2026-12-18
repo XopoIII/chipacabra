@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::model::{
-    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
 };
 use crate::providers::process::run;
 use crate::providers::{Provider, ProviderCheck, ProviderError};
@@ -185,6 +185,7 @@ fn update_for(kind: Kind, item: OutdatedItem, apps: &[InstalledApp]) -> AppUpdat
         source: Some(kind.as_str().to_owned()),
         current_released: None,
         available_released: None,
+        scope: Scope::Host,
     }
 }
 

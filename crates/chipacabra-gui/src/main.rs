@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chipacabra_core::config::Profile;
-use chipacabra_core::model::AppUpdate;
+use chipacabra_core::model::{AppUpdate, Scope};
 use chipacabra_core::oplog::OperationLog;
 use chipacabra_core::ops;
 use chipacabra_core::providers::ProviderError;
@@ -38,6 +38,10 @@ struct UpdateView {
     package: String,
     /// Provider identifier, for example `winget` or `brew`.
     provider: String,
+    /// WSL distribution name when the update is inside WSL2.
+    wsl_distro: Option<String>,
+    /// Package manager inside WSL (`apt`, `dnf`, `pacman`, `zypper`).
+    manager: Option<String>,
     /// Display name of the installed application.
     name: String,
     /// Installed version, when known.
@@ -54,15 +58,23 @@ struct UpdateView {
 
 impl From<&AppUpdate> for UpdateView {
     fn from(update: &AppUpdate) -> Self {
+        let wsl_distro = update.scope.wsl_distro().map(str::to_owned);
+        let manager = wsl_distro.as_ref().and_then(|_| update.source.clone());
         Self {
             package: update.package.clone(),
             provider: update.provider.clone(),
+            wsl_distro,
+            manager,
             name: update.app.name.clone(),
             version: update.app.version.as_ref().map(ToString::to_string),
             available: update.available.clone(),
             current_released: update.current_released.clone(),
             available_released: update.available_released.clone(),
-            icon: chipacabra_core::icon::icon_data_url(&update.app),
+            icon: update
+                .scope
+                .is_host()
+                .then(|| chipacabra_core::icon::icon_data_url(&update.app))
+                .flatten(),
         }
     }
 }
@@ -75,6 +87,8 @@ struct CheckView {
     updates: Vec<UpdateView>,
     /// Provider errors that did not stop the check.
     errors: Vec<String>,
+    /// Orphaned uninstall entries and broken shortcuts available for cleanup.
+    leftovers: Vec<chipacabra_core::leftovers::Leftover>,
 }
 
 /// Progress event emitted before each installation.
@@ -89,6 +103,8 @@ struct InstallProgress {
     name: String,
     /// Package id of the item.
     package: String,
+    /// Unique update key including scope.
+    key: String,
 }
 
 /// Result event emitted after each installation.
@@ -99,6 +115,8 @@ struct InstallResult {
     package: String,
     /// Display name of the item.
     name: String,
+    /// Unique update key including scope.
+    key: String,
     /// Whether the installation succeeded.
     ok: bool,
     /// Failure message, when it failed.
@@ -128,7 +146,10 @@ struct InstallSummary {
 
 /// Key used by the webview to identify one offered update.
 pub(crate) fn update_key(update: &AppUpdate) -> String {
-    format!("{}:{}", update.provider, update.package)
+    match &update.scope {
+        Scope::Host => format!("{}:{}", update.provider, update.package),
+        Scope::Wsl { distro } => format!("{}:{distro}:{}", update.provider, update.package),
+    }
 }
 
 /// Resolves the profile path requested by the webview.
@@ -144,7 +165,9 @@ fn resolve_profile(requested: Option<String>) -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_default();
     let fallback = default_profile_path();
     let path = resolve_profile_with(None, &cwd, &fallback);
-    if path == fallback && let Some(parent) = path.parent() {
+    if path == fallback
+        && let Some(parent) = path.parent()
+    {
         let _ = std::fs::create_dir_all(parent);
     }
     path
@@ -196,6 +219,7 @@ async fn check_updates(
         let view = CheckView {
             updates: report.updates.iter().map(UpdateView::from).collect(),
             errors: report.errors.iter().map(ToString::to_string).collect(),
+            leftovers: report.leftovers,
         };
         Ok::<_, String>((report.updates, view))
     })
@@ -294,6 +318,7 @@ where
             total,
             name: update.app.name.clone(),
             package: update.package.clone(),
+            key: update_key(update),
         }));
         if let Some(log) = log.as_mut() {
             log.record(&format!("{}/{total} installing {label}", index + 1));
@@ -335,6 +360,7 @@ fn result_for(update: &AppUpdate, result: Result<(), String>) -> InstallResult {
     InstallResult {
         package: update.package.clone(),
         name: update.app.name.clone(),
+        key: update_key(update),
         ok,
         error,
     }
@@ -356,7 +382,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             check_updates,
             install_updates,
             removal::plan_uninstall,
-            removal::uninstall_app
+            removal::uninstall_app,
+            removal::clean_leftover
         ])
         .run(tauri::generate_context!())?;
     Ok(())

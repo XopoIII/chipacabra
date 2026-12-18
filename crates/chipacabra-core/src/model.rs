@@ -94,6 +94,18 @@ pub struct AppMeta {
     /// Path of the `.app` bundle this entry describes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundle_path: Option<PathBuf>,
+    /// Whether the uninstall entry is orphaned: its recorded files are gone.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub orphaned: bool,
+}
+
+/// Serde helper that omits `false` flags.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Version strings as reported by each discovery source.
@@ -166,6 +178,37 @@ pub enum InstallSource {
     AppxPackage,
     /// A package manager database.
     PackageManager,
+    /// A package installed inside a WSL distribution.
+    WslPackage,
+}
+
+/// Which environment an update belongs to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scope {
+    /// The native host operating system.
+    #[default]
+    Host,
+    /// A package inside a WSL2 distribution.
+    Wsl {
+        /// Name of the WSL distribution, as shown by WSL.
+        distro: String,
+    },
+}
+
+impl Scope {
+    /// The WSL distribution name, when the update is inside WSL.
+    pub fn wsl_distro(&self) -> Option<&str> {
+        match self {
+            Self::Host => None,
+            Self::Wsl { distro } => Some(distro),
+        }
+    }
+
+    /// Whether the update belongs to the native host.
+    pub fn is_host(&self) -> bool {
+        matches!(self, Self::Host)
+    }
 }
 
 /// An update offered by a provider.
@@ -189,4 +232,7 @@ pub struct AppUpdate {
     /// Release date of the offered version (`YYYY-MM-DD`), when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub available_released: Option<String>,
+    /// Whether the update is on the host or inside a WSL distribution.
+    #[serde(default)]
+    pub scope: Scope,
 }

@@ -156,6 +156,7 @@ impl Provider for Sparkle {
                 source: Some("sparkle".to_owned()),
                 current_released: None,
                 available_released: None,
+                scope: crate::model::Scope::Host,
             });
         }
         found

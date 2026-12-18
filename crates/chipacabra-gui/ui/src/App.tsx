@@ -12,11 +12,28 @@ type UpdateView = {
   currentReleased: string | null;
   availableReleased: string | null;
   icon?: string | null;
+  wslDistro?: string | null;
+  manager?: string | null;
+};
+
+type LeftoverView = {
+  id: string;
+  kind: "orphanedApp" | "brokenShortcut";
+  name: string;
+  detail: string;
+  path?: string | null;
+};
+
+type LeftoverSummary = {
+  name: string;
+  removed: string[];
+  warnings: string[];
 };
 
 type CheckView = {
   updates: UpdateView[];
   errors: string[];
+  leftovers?: LeftoverView[];
 };
 
 type InstallProgress = {
@@ -24,13 +41,20 @@ type InstallProgress = {
   total: number;
   name: string;
   package: string;
+  key: string;
 };
 
 type InstallResult = {
   package: string;
   name: string;
+  key: string;
   ok: boolean;
   error: string | null;
+};
+
+type WslGroup = {
+  distro: string;
+  updates: UpdateView[];
 };
 
 type InstallSummary = {
@@ -73,6 +97,7 @@ type UninstallPlan = {
   items: LeftoverItem[];
   adminRequired: boolean;
   notes: string[];
+  autoCleanup?: boolean;
 };
 
 function formatBytes(size: number): string {
@@ -110,7 +135,10 @@ const TILE_COLORS = [
   "#f59e0b",
 ];
 
-const keyOf = (update: UpdateView) => `${update.provider}:${update.package}`;
+const keyOf = (update: UpdateView) =>
+  update.wslDistro
+    ? `${update.provider}:${update.wslDistro}:${update.package}`
+    : `${update.provider}:${update.package}`;
 
 function displayVersion(version: string | null): string {
   if (!version) return "—";
@@ -210,8 +238,13 @@ function App() {
   const [checkError, setCheckError] = createSignal<string | null>(null);
   const [installError, setInstallError] = createSignal<string | null>(null);
   const [uninstallError, setUninstallError] = createSignal<string | null>(null);
+  const [leftoverError, setLeftoverError] = createSignal<string | null>(null);
+  const [leftovers, setLeftovers] = createSignal<LeftoverView[]>([]);
+  const [confirmLeftover, setConfirmLeftover] = createSignal<string | null>(null);
+  const [cleaningLeftover, setCleaningLeftover] = createSignal<string | null>(null);
   const [logPath, setLogPath] = createSignal<string | null>(null);
   const [activityOpen, setActivityOpen] = createSignal(true);
+  const [expandedDistros, setExpandedDistros] = createSignal<Set<string>>(new Set());
   const [pendingPlan, setPendingPlan] = createSignal<{ key: string; plan: UninstallPlan } | null>(
     null,
   );
@@ -223,7 +256,11 @@ function App() {
   let nextActivityId = 1;
 
   const busy = createMemo(
-    () => phase() !== "ready" || uninstalling() !== null || planLoading(),
+    () =>
+      phase() !== "ready" ||
+      uninstalling() !== null ||
+      planLoading() ||
+      cleaningLeftover() !== null,
   );
 
   const providers = createMemo(() => {
@@ -240,19 +277,44 @@ function App() {
     return updates().filter((update) => {
       if (provider !== null && update.provider !== provider) return false;
       if (!needle) return true;
-      return [update.name, update.package, update.provider, update.available, update.version ?? ""]
+      return [
+        update.name,
+        update.package,
+        update.provider,
+        update.wslDistro ?? "",
+        update.manager ?? "",
+        update.available,
+        update.version ?? "",
+      ]
         .join(" ")
         .toLowerCase()
         .includes(needle);
     });
   });
 
+  const hostFiltered = createMemo(() => filtered().filter((update) => !update.wslDistro));
+
+  const wslGroups = createMemo<WslGroup[]>(() => {
+    const groups = new Map<string, UpdateView[]>();
+    for (const update of filtered()) {
+      const distro = update.wslDistro;
+      if (!distro) continue;
+      const list = groups.get(distro) ?? [];
+      list.push(update);
+      groups.set(distro, list);
+    }
+    return [...groups.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([distro, list]) => ({ distro, updates: list }));
+  });
+
   const selectedCount = createMemo(
-    () => updates().filter((update) => selected().has(keyOf(update))).length,
+    () =>
+      updates().filter((update) => !update.wslDistro && selected().has(keyOf(update))).length,
   );
 
   const allVisibleSelected = createMemo(() => {
-    const visible = filtered();
+    const visible = hostFiltered();
     return visible.length > 0 && visible.every((update) => selected().has(keyOf(update)));
   });
 
@@ -265,28 +327,40 @@ function App() {
     }
     const removing = uninstalling();
     if (removing) return `Uninstalling ${removing.name}…`;
-    if (checkError() || installError() || uninstallError()) return "Something went wrong";
-    const count = updates().length;
-    if (count === 0) return "Everything is up to date";
-    if (errors().length > 0) {
-      return `${count} update${count === 1 ? "" : "s"} · ${errors().length} check error${errors().length === 1 ? "" : "s"}`;
+    if (checkError() || installError() || uninstallError() || leftoverError()) {
+      return "Something went wrong";
     }
-    return `${count} update${count === 1 ? "" : "s"} available`;
+    const count = updates().length;
+    if (count === 0) {
+      const stale = leftovers().length;
+      return stale > 0
+        ? `${stale} leftover${stale === 1 ? "" : "s"} can be cleaned`
+        : "Everything is up to date";
+    }
+    const wslCount = updates().filter((update) => update.wslDistro).length;
+    const suffix = wslCount > 0 ? ` · ${wslCount} in WSL` : "";
+    if (errors().length > 0) {
+      return `${count} update${count === 1 ? "" : "s"} · ${errors().length} check error${errors().length === 1 ? "" : "s"}${suffix}`;
+    }
+    return `${count} update${count === 1 ? "" : "s"} available${suffix}`;
   });
 
   async function runCheck(clearActionErrors = false) {
     if (clearActionErrors) {
       setInstallError(null);
       setUninstallError(null);
+      setLeftoverError(null);
     }
     setPhase("checking");
     setCheckError(null);
     setProgress(null);
+    setConfirmLeftover(null);
     closeUninstallPlan();
     try {
       const result = await invoke<CheckView>("check_updates", { profilePath: null });
       setUpdates(result.updates);
       setErrors(result.errors);
+      setLeftovers(result.leftovers ?? []);
       if (providerFilter() !== null && !result.updates.some((update) => update.provider === providerFilter())) {
         setProviderFilter(null);
       }
@@ -295,9 +369,39 @@ function App() {
     } catch (error) {
       setUpdates([]);
       setErrors([]);
+      setLeftovers([]);
       setCheckError(String(error));
     } finally {
       setPhase("ready");
+    }
+  }
+
+  async function cleanLeftover(item: LeftoverView) {
+    setCleaningLeftover(item.id);
+    setLeftoverError(null);
+    try {
+      const summary = await invoke<LeftoverSummary>("clean_leftover", { id: item.id });
+      const detail =
+        summary.warnings.length > 0
+          ? `Cleaned up · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`
+          : "Cleaned up";
+      const lines = [...summary.removed, ...summary.warnings];
+      pushActivity({
+        name: summary.name,
+        ok: true,
+        detail,
+        tooltip: lines.length > 0 ? lines.join("\n") : "Cleaned up",
+      });
+      if (summary.warnings.length === 0) {
+        setLeftovers((previous) => previous.filter((entry) => entry.id !== item.id));
+      }
+      setConfirmLeftover(null);
+    } catch (error) {
+      const message = String(error);
+      setLeftoverError(message);
+      pushActivity({ name: item.name, ok: false, detail: message, tooltip: message });
+    } finally {
+      setCleaningLeftover(null);
     }
   }
 
@@ -316,12 +420,16 @@ function App() {
   }
 
   async function installSelected() {
+    const keys = updates()
+      .filter((update) => !update.wslDistro && selected().has(keyOf(update)))
+      .map(keyOf);
+    await installKeys(keys);
+  }
+
+  async function installKeys(keys: string[]) {
     if (installInFlight) return;
     installInFlight = true;
     try {
-      const keys = updates()
-        .filter((update) => selected().has(keyOf(update)))
-        .map(keyOf);
       installSucceeded = new Set<string>();
       setPhase("installing");
       setInstallError(null);
@@ -451,8 +559,23 @@ function App() {
     });
   }
 
+  function toggleDistro(distro: string) {
+    setExpandedDistros((previous) => {
+      const next = new Set(previous);
+      if (next.has(distro)) next.delete(distro);
+      else next.add(distro);
+      return next;
+    });
+  }
+
+  function installWslGroup(group: WslGroup) {
+    const chosen = group.updates.filter((update) => selected().has(keyOf(update)));
+    const keys = (chosen.length > 0 ? chosen : group.updates).map(keyOf);
+    void installKeys(keys);
+  }
+
   function toggleAllVisible() {
-    const visible = filtered();
+    const visible = hostFiltered();
     setSelected((previous) => {
       const next = new Set(previous);
       if (allVisibleSelected()) {
@@ -503,9 +626,7 @@ function App() {
     listen<InstallResult>("install-result", (event) => {
       const result = event.payload;
       if (result.ok) {
-        const matched = updates().find(
-          (update) => update.package === result.package && update.name === result.name,
-        );
+        const matched = updates().find((update) => keyOf(update) === result.key);
         if (matched) installSucceeded.add(keyOf(matched));
       }
       pushActivity({
@@ -657,14 +778,16 @@ function App() {
                     </div>
                   </Show>
                 </div>
-                <button class="pill" type="button" disabled={busy()} onClick={toggleAllVisible}>
-                  {allVisibleSelected() ? "Clear" : "Select all"}
-                </button>
+                <Show when={hostFiltered().length > 0}>
+                  <button class="pill" type="button" disabled={busy()} onClick={toggleAllVisible}>
+                    {allVisibleSelected() ? "Clear" : "Select all"}
+                  </button>
+                </Show>
               </div>
             </div>
-            <Show when={filtered().length > 0}>
+            <Show when={hostFiltered().length > 0}>
             <div class="update-list">
-              <For each={filtered()}>
+              <For each={hostFiltered()}>
                 {(update) => {
                   const key = keyOf(update);
                   const isSelected = () => selected().has(key);
@@ -728,9 +851,187 @@ function App() {
               </For>
             </div>
             </Show>
+            <Show when={wslGroups().length > 0}>
+              <div class="wsl-section">
+                <For each={wslGroups()}>
+                  {(group) => {
+                    const expanded = () => expandedDistros().has(group.distro);
+                    const selectedInGroup = () =>
+                      group.updates.filter((update) => selected().has(keyOf(update))).length;
+                    const locked = () => group.updates[0]!.manager === "pacman";
+                    return (
+                      <div class="wsl-distro">
+                        <div class="wsl-head">
+                          <button
+                            class="wsl-toggle"
+                            type="button"
+                            aria-expanded={expanded() ? "true" : "false"}
+                            onClick={() => toggleDistro(group.distro)}
+                          >
+                            <span class="wsl-caret">{expanded() ? "▾" : "▸"}</span>
+                            <span class="wsl-badge">WSL</span>
+                            <span class="wsl-name">{group.distro}</span>
+                            <span class="wsl-manager">{group.updates[0]!.manager}</span>
+                            <span class="wsl-count">{group.updates.length}</span>
+                          </button>
+                          <button
+                            class="wsl-update"
+                            type="button"
+                            disabled={busy()}
+                            onClick={() => installWslGroup(group)}
+                          >
+                            {selectedInGroup() > 0
+                              ? `Update ${selectedInGroup()} in ${group.distro}`
+                              : `Update all in ${group.distro}`}
+                          </button>
+                        </div>
+                        <Show when={expanded()}>
+                          <div class="update-list wsl-list">
+                            <For each={group.updates}>
+                              {(update) => {
+                                const key = keyOf(update);
+                                const isSelected = () => selected().has(key);
+                                return (
+                                  <div
+                                    class={`update-row wsl-row${
+                                      isSelected() ? " selected" : ""
+                                    }`}
+                                  >
+                                    <button
+                                      class="row-main"
+                                      type="button"
+                                      aria-pressed={isSelected() ? "true" : "false"}
+                                      disabled={locked()}
+                                      title={`${update.name} · WSL ${group.distro}\n${update.version ?? "unknown"} → ${update.available}`}
+                                      onClick={() => toggle(update)}
+                                    >
+                                      <span
+                                        class="tile-icon"
+                                        style={{ "--tile-color": tileColor(update.name) }}
+                                      >
+                                        {initials(update.name)}
+                                        <Show when={isSelected()}>
+                                          <span class="tile-check">
+                                            <CheckIcon />
+                                          </span>
+                                        </Show>
+                                      </span>
+                                      <span class="row-text">
+                                        <span class="row-name">{update.name}</span>
+                                        <span class="row-provider">WSL · {update.manager}</span>
+                                      </span>
+                                      <span class="version-group version-current-group">
+                                        <span class="version-current">
+                                          {displayVersion(update.version)}
+                                        </span>
+                                        <Show when={update.currentReleased}>
+                                          {(date) => (
+                                            <span class="version-date">{date()}</span>
+                                          )}
+                                        </Show>
+                                      </span>
+                                      <span class="version-arrow">→</span>
+                                      <span class="version-group version-new-group">
+                                        <span class="version-new">
+                                          {displayVersion(update.available)}
+                                        </span>
+                                        <Show when={update.availableReleased}>
+                                          {(date) => (
+                                            <span class="version-date">{date()}</span>
+                                          )}
+                                        </Show>
+                                      </span>
+                                    </button>
+                                  </div>
+                                );
+                              }}
+                            </For>
+                          </div>
+                        </Show>
+                      </div>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
           </Show>
 
-          <Show when={phase() === "ready" && updates().length === 0 && !checkError()}>
+          <Show when={leftovers().length > 0}>
+            <div class="section-head leftover-head">
+              <span class="section-title">Leftovers</span>
+              <span class="section-count">{leftovers().length}</span>
+            </div>
+            <div class="leftover-list">
+              <For each={leftovers()}>
+                {(item) => (
+                  <div class="update-row leftover-row">
+                    <span class="row-main leftover-main">
+                      <span
+                        class="tile-icon"
+                        style={{ "--tile-color": tileColor(item.name) }}
+                      >
+                        {initials(item.name)}
+                      </span>
+                      <span class="leftover-text">
+                        <span class="leftover-head-line">
+                          <span class="leftover-kind">
+                            {item.kind === "orphanedApp" ? "App" : "Shortcut"}
+                          </span>
+                          <span class="leftover-name">{item.name}</span>
+                        </span>
+                        <span class="leftover-detail" title={item.detail}>
+                          {item.detail}
+                        </span>
+                      </span>
+                    </span>
+                    <Show
+                      when={confirmLeftover() === item.id}
+                      fallback={
+                        <button
+                          class="row-action"
+                          type="button"
+                          aria-label={`Delete leftover ${item.name}`}
+                          title={`Delete leftover ${item.name}`}
+                          disabled={busy()}
+                          onClick={() => setConfirmLeftover(item.id)}
+                        >
+                          <TrashIcon />
+                        </button>
+                      }
+                    >
+                      <span class="row-confirm">
+                        <button
+                          class="confirm-remove"
+                          type="button"
+                          disabled={busy()}
+                          onClick={() => void cleanLeftover(item)}
+                        >
+                          Delete
+                        </button>
+                        <button
+                          class="confirm-cancel"
+                          type="button"
+                          disabled={busy()}
+                          onClick={() => setConfirmLeftover(null)}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    </Show>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <Show
+            when={
+              phase() === "ready" &&
+              updates().length === 0 &&
+              leftovers().length === 0 &&
+              !checkError()
+            }
+          >
             <div class="empty">
               <span class="empty-icon">
                 <CheckIcon />
@@ -818,6 +1119,18 @@ function App() {
             )}
           </Show>
 
+          <Show when={leftoverError()}>
+            {(message) => (
+              <div class="notice error">
+                <span class="notice-icon">!</span>
+                <span class="notice-body">
+                  <span class="notice-title">Could not clean leftover</span>
+                  <span class="notice-text">{message()}</span>
+                </span>
+              </div>
+            )}
+          </Show>
+
           <Show when={errors().length > 0}>
             <details class="notice warning">
               <summary>
@@ -890,7 +1203,13 @@ function App() {
               <div class="uninstall-body">
                 <Show
                   when={current().items.length > 0}
-                  fallback={<p class="uninstall-empty">No leftover files were found.</p>}
+                  fallback={
+                    <p class="uninstall-empty">
+                      {current().autoCleanup
+                        ? "Leftover files and shortcuts will be cleaned up automatically."
+                        : "No leftover files were found."}
+                    </p>
+                  }
                 >
                   <div class="uninstall-toolbar">
                     <span class="uninstall-count">

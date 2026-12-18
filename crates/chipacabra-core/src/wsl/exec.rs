@@ -1,0 +1,120 @@
+//! Running commands inside a WSL distribution with a timeout.
+
+use std::process::{Command, Output};
+use std::time::Duration;
+
+use crate::providers::ProviderError;
+
+/// Timeout for read-only queries inside one distribution.
+pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// Timeout for one installation; full upgrades can take several minutes.
+pub(crate) const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
+
+/// Runs a program inside `distro` as root, non-interactively, with `LC_ALL=C`.
+///
+/// # Errors
+/// Returns [`ProviderError`] when `wsl.exe` cannot be started, times out or
+/// WSL is not available on this platform.
+pub(crate) fn run_wsl(
+    distro: &str,
+    env: &[(&str, &str)],
+    program: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<Output, ProviderError> {
+    let command = command(distro, env, program, args);
+    #[cfg(windows)]
+    {
+        crate::providers::process::run(command, timeout)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (command, timeout);
+        Err(ProviderError::Unavailable(
+            "WSL is only available on Windows".to_owned(),
+        ))
+    }
+}
+
+/// Builds the `wsl.exe` invocation for one Linux program.
+fn command(distro: &str, env: &[(&str, &str)], program: &str, args: &[&str]) -> Command {
+    let mut command = Command::new("wsl.exe");
+    command
+        .arg("-u")
+        .arg("root")
+        .arg("-d")
+        .arg(distro)
+        .arg("--exec")
+        .arg("env")
+        .arg("LC_ALL=C");
+    for (key, value) in env {
+        command.arg(format!("{key}={value}"));
+    }
+    command.arg(program).args(args);
+    command
+}
+
+/// Turns a failed command result into a provider error.
+pub(crate) fn failed(program: &str, output: &Output) -> ProviderError {
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    let detail = if stderr.is_empty() {
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    } else {
+        stderr
+    };
+    ProviderError::CommandFailed {
+        program: program.to_owned(),
+        status: output.status.to_string(),
+        stderr: detail,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::command;
+
+    #[test]
+    fn builds_a_non_interactive_wsl_invocation() {
+        let command = command(
+            "Ubuntu",
+            &[("DEBIAN_FRONTEND", "noninteractive")],
+            "apt-get",
+            &["--just-print", "upgrade"],
+        );
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "-u",
+                "root",
+                "-d",
+                "Ubuntu",
+                "--exec",
+                "env",
+                "LC_ALL=C",
+                "DEBIAN_FRONTEND=noninteractive",
+                "apt-get",
+                "--just-print",
+                "upgrade",
+            ]
+        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn fails_cleanly_off_windows() {
+        let error = super::run_wsl(
+            "Ubuntu",
+            &[],
+            "true",
+            &[],
+            std::time::Duration::from_secs(1),
+        )
+        .expect_err("WSL is unavailable off Windows");
+        assert!(error.to_string().contains("only available on Windows"));
+    }
+}

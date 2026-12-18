@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use crate::config::Profile;
 use crate::model::{
-    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+    AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
 };
 use crate::providers::process::run_command;
 use crate::providers::{Provider, ProviderCheck, ProviderError};
@@ -318,6 +318,7 @@ fn match_inventory(rows: Vec<WingetRow>, apps: &[InstalledApp]) -> Vec<AppUpdate
                 source: Some(row.source),
                 current_released: None,
                 available_released: None,
+                scope: Scope::Host,
             }
         })
         .collect()
@@ -350,7 +351,7 @@ mod tests {
     };
     use crate::config::{AppRule, Profile};
     use crate::model::{
-        AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+        AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
     };
 
     const SAMPLE: &str = "\
@@ -474,6 +475,7 @@ Version: 1.33.0
             source: Some("msstore".to_owned()),
             current_released: None,
             available_released: None,
+            scope: Scope::Host,
         };
         let args = upgrade_args(&update);
         assert!(args.windows(2).any(|pair| pair == ["--source", "msstore"]));

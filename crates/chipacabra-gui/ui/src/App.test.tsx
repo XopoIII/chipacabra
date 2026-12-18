@@ -24,9 +24,46 @@ type UpdateView = {
   currentReleased: string | null;
   availableReleased: string | null;
   icon?: string | null;
+  wslDistro?: string | null;
+  manager?: string | null;
 };
 
-type CheckView = { updates: UpdateView[]; errors: string[] };
+type LeftoverView = {
+  id: string;
+  kind: "orphanedApp" | "brokenShortcut";
+  name: string;
+  detail: string;
+  path?: string | null;
+};
+
+type LeftoverSummary = {
+  name: string;
+  removed: string[];
+  warnings: string[];
+};
+
+type CheckView = {
+  updates: UpdateView[];
+  errors: string[];
+  leftovers?: LeftoverView[];
+};
+
+const LEFTOVERS: LeftoverView[] = [
+  {
+    id: "registry:windows-registry:hklm\\uninstall\\gone",
+    kind: "orphanedApp",
+    name: "Gone App",
+    detail: "Uninstall entry left behind; C:\\Gone is gone",
+    path: "C:\\Gone",
+  },
+  {
+    id: "shortcut:c:\\apps\\gone.lnk",
+    kind: "brokenShortcut",
+    name: "Gone Shortcut",
+    detail: "C:\\Apps\\Gone.lnk → C:\\Apps\\Gone.exe (target missing)",
+    path: "C:\\Apps\\Gone.lnk",
+  },
+];
 
 type UninstallSummary = {
   key: string;
@@ -60,6 +97,7 @@ type UninstallPlan = {
   }>;
   adminRequired: boolean;
   notes: string[];
+  autoCleanup?: boolean;
 };
 
 type Handler = (event: { payload: unknown }) => void;
@@ -93,6 +131,47 @@ const UPDATES: UpdateView[] = [
     availableReleased: "2026-05-21",
   },
 ];
+
+const WSL_UPDATES: UpdateView[] = [
+  {
+    package: "curl",
+    provider: "wsl",
+    name: "curl",
+    version: "8.5.0",
+    available: "8.5.1",
+    currentReleased: null,
+    availableReleased: null,
+    icon: null,
+    wslDistro: "Ubuntu",
+    manager: "apt",
+  },
+  {
+    package: "htop",
+    provider: "wsl",
+    name: "htop",
+    version: null,
+    available: "3.3.0",
+    currentReleased: "2024-01-01",
+    availableReleased: "2026-01-01",
+    icon: null,
+    wslDistro: "Ubuntu",
+    manager: "apt",
+  },
+  {
+    package: "bash",
+    provider: "wsl",
+    name: "bash",
+    version: "5.2",
+    available: "5.3",
+    currentReleased: null,
+    availableReleased: null,
+    icon: null,
+    wslDistro: "Arch",
+    manager: "pacman",
+  },
+];
+
+const COMBINED_UPDATES: UpdateView[] = [...UPDATES, ...WSL_UPDATES];
 
 const UNINSTALL_PLAN: UninstallPlan = {
   name: "Krita",
@@ -210,6 +289,29 @@ function actionButton(row: HTMLElement): HTMLButtonElement {
   return must(row.querySelector<HTMLButtonElement>(".row-action"), "row action button");
 }
 
+function wslGroup(container: HTMLElement, distro: string): HTMLElement {
+  const groups = Array.from(container.querySelectorAll<HTMLElement>(".wsl-distro"));
+  const group = groups.find((item) => item.querySelector(".wsl-name")?.textContent === distro);
+  return must(group ?? null, `WSL group ${distro}`);
+}
+
+function wslUpdateButton(group: HTMLElement): HTMLButtonElement {
+  return must(group.querySelector<HTMLButtonElement>(".wsl-update"), "WSL update button");
+}
+
+function wslToggle(group: HTMLElement): HTMLButtonElement {
+  return must(group.querySelector<HTMLButtonElement>(".wsl-toggle"), "WSL toggle");
+}
+
+function wslRows(group: HTMLElement): HTMLElement[] {
+  return Array.from(group.querySelectorAll<HTMLElement>(".wsl-row"));
+}
+
+function wslRowByName(group: HTMLElement, name: string): HTMLElement {
+  const row = wslRows(group).find((item) => item.querySelector(".row-name")?.textContent === name);
+  return must(row ?? null, `WSL row ${name}`);
+}
+
 function primary(container: HTMLElement): HTMLButtonElement {
   return must(container.querySelector<HTMLButtonElement>(".primary"), "primary button");
 }
@@ -226,8 +328,12 @@ function statusText(container: HTMLElement): string {
   return must(container.querySelector(".status-text"), "status text").textContent ?? "";
 }
 
-function checkResult(updates: UpdateView[] = UPDATES, errors: string[] = []): CheckView {
-  return { updates, errors };
+function checkResult(
+  updates: UpdateView[] = UPDATES,
+  errors: string[] = [],
+  leftovers?: LeftoverView[],
+): CheckView {
+  return leftovers === undefined ? { updates, errors } : { updates, errors, leftovers };
 }
 
 function mockCheck(updates: UpdateView[] = UPDATES, errors: string[] = []) {
@@ -779,6 +885,7 @@ describe("App", () => {
       total: 2,
       name: "7-Zip",
       package: "7zip.7zip",
+      key: "winget:7zip.7zip",
     });
     await settle();
     expect(statusText(container)).toBe("Installing 1 of 2 · 7-Zip");
@@ -786,6 +893,7 @@ describe("App", () => {
     emit("install-result", {
       package: "7zip.7zip",
       name: "7-Zip",
+      key: "winget:7zip.7zip",
       ok: true,
       error: null,
     });
@@ -797,6 +905,7 @@ describe("App", () => {
     emit("install-result", {
       package: "KDE.krita",
       name: "Krita",
+      key: "github:KDE.krita",
       ok: false,
       error: "denied",
     });
@@ -822,6 +931,7 @@ describe("App", () => {
     emit("install-result", {
       package: "KDE.krita",
       name: "Krita",
+      key: "github:KDE.krita",
       ok: false,
       error: null,
     });
@@ -847,6 +957,7 @@ describe("App", () => {
     emit("install-result", {
       package: "unknown.pkg",
       name: "Unknown",
+      key: "winget:unknown.pkg",
       ok: true,
       error: null,
     });
@@ -1234,6 +1345,346 @@ describe("App", () => {
     expect(
       must(container.querySelector<HTMLElement>(".activity-item"), "activity").title,
     ).toContain("Removed 3 leftover(s)");
+  });
+
+  it("renders WSL updates in a collapsed secondary section with per-distro controls", async () => {
+    mockCheck(COMBINED_UPDATES);
+    const { container } = mount();
+    await settle();
+
+    expect(rows(container)).toHaveLength(3);
+    expect(container.querySelector(".section-count")?.textContent).toBe("6");
+    expect(statusText(container)).toBe("6 updates available · 3 in WSL");
+    const groups = Array.from(container.querySelectorAll<HTMLElement>(".wsl-distro"));
+    expect(groups.map((group) => group.querySelector(".wsl-name")?.textContent)).toEqual([
+      "Arch",
+      "Ubuntu",
+    ]);
+    expect(groups.map((group) => wslUpdateButton(group).textContent)).toEqual([
+      "Update all in Arch",
+      "Update all in Ubuntu",
+    ]);
+    expect(groups.map((group) => wslToggle(group).getAttribute("aria-expanded"))).toEqual([
+      "false",
+      "false",
+    ]);
+    expect(container.querySelectorAll(".wsl-list")).toHaveLength(0);
+
+    const arch = wslGroup(container, "Arch");
+    await click(wslToggle(arch));
+    expect(wslToggle(arch).getAttribute("aria-expanded")).toBe("true");
+    expect(wslRows(arch)).toHaveLength(1);
+    expect(mainButton(wslRows(arch)[0]!).disabled).toBe(true);
+    expect(mainButton(wslRows(arch)[0]!).title).toContain("WSL Arch");
+
+    const ubuntu = wslGroup(container, "Ubuntu");
+    await click(wslToggle(ubuntu));
+    const rowsInUbuntu = wslRows(ubuntu);
+    expect(rowsInUbuntu.map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "curl",
+      "htop",
+    ]);
+    expect(rowsInUbuntu.map((row) => row.querySelector(".row-provider")?.textContent)).toEqual([
+      "WSL · apt",
+      "WSL · apt",
+    ]);
+    expect(rowsInUbuntu.map((row) => row.querySelector(".tile-icon")?.textContent)).toEqual([
+      "CU",
+      "HT",
+    ]);
+    expect(rowsInUbuntu.map((row) => row.querySelector(".version-current")?.textContent)).toEqual([
+      "8.5.0",
+      "—",
+    ]);
+    expect(rowsInUbuntu.map((row) => row.querySelector(".version-new")?.textContent)).toEqual([
+      "8.5.1",
+      "3.3.0",
+    ]);
+    expect(rowsInUbuntu[0]?.querySelector(".version-date")).toBeNull();
+    expect(rowsInUbuntu[1]?.querySelector(".version-date")?.textContent).toBe("2024-01-01");
+    expect(ubuntu.querySelector(".row-action")).toBeNull();
+    expect(mainButton(rowsInUbuntu[0]!).disabled).toBe(false);
+
+    await click(mainButton(rowsInUbuntu[0]!));
+    expect(rowsInUbuntu[0]?.className).toContain("selected");
+    expect(wslUpdateButton(ubuntu).textContent).toBe("Update 1 in Ubuntu");
+    expect(primary(container).textContent).toBe("Update");
+    expect(primary(container).disabled).toBe(true);
+
+    await click(wslToggle(ubuntu));
+    expect(wslToggle(ubuntu).getAttribute("aria-expanded")).toBe("false");
+    expect(wslRows(ubuntu)).toHaveLength(0);
+  });
+
+  it("updates selected WSL packages per distro and keeps host selection separate", async () => {
+    const calls: Array<{ profilePath: string | null; keys: string[] }> = [];
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(COMBINED_UPDATES));
+      if (command === "install_updates") {
+        calls.push(args as { profilePath: string | null; keys: string[] });
+        return Promise.resolve({ succeeded: 0, failed: 0, logPath: null });
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+
+    const ubuntu = wslGroup(container, "Ubuntu");
+    const arch = wslGroup(container, "Arch");
+    await click(wslUpdateButton(ubuntu));
+    await click(wslUpdateButton(arch));
+    expect(calls.map((call) => call.keys)).toEqual([
+      ["wsl:Ubuntu:curl", "wsl:Ubuntu:htop"],
+      ["wsl:Arch:bash"],
+    ]);
+
+    await click(wslToggle(ubuntu));
+    await click(mainButton(wslRowByName(ubuntu, "curl")));
+    expect(wslUpdateButton(ubuntu).textContent).toBe("Update 1 in Ubuntu");
+    expect(primary(container).disabled).toBe(true);
+    await click(wslUpdateButton(ubuntu));
+    expect(calls[2]?.keys).toEqual(["wsl:Ubuntu:curl"]);
+
+    await click(mainButton(rowByName(container, "7-Zip")));
+    expect(primary(container).textContent).toBe("Update 1");
+    await click(primary(container));
+    expect(calls[3]?.keys).toEqual(["winget:7zip.7zip"]);
+  });
+
+  it("removes updated WSL rows locally after result events", async () => {
+    const gate = deferred<{ succeeded: number; failed: number; logPath: string | null }>();
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(COMBINED_UPDATES));
+      if (command === "install_updates") {
+        return gate.promise;
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+
+    const ubuntu = wslGroup(container, "Ubuntu");
+    await click(wslToggle(ubuntu));
+    await click(wslUpdateButton(ubuntu));
+    expect(mocks.invoke).toHaveBeenCalledWith("install_updates", {
+      profilePath: null,
+      keys: ["wsl:Ubuntu:curl", "wsl:Ubuntu:htop"],
+    });
+    emit("install-result", {
+      package: "curl",
+      name: "curl",
+      key: "wsl:Ubuntu:curl",
+      ok: true,
+      error: null,
+    });
+    emit("install-result", {
+      package: "htop",
+      name: "htop",
+      key: "wsl:Ubuntu:htop",
+      ok: true,
+      error: null,
+    });
+    await settle();
+    gate.resolve({ succeeded: 2, failed: 0, logPath: null });
+    await settle();
+
+    expect(
+      Array.from(container.querySelectorAll(".wsl-name")).map((item) => item.textContent),
+    ).toEqual(["Arch"]);
+    expect(rows(container)).toHaveLength(3);
+    expect(statusText(container)).toBe("4 updates available · 1 in WSL");
+  });
+
+  it("filters WSL updates by distro search and provider menu", async () => {
+    mockCheck(COMBINED_UPDATES);
+    const { container } = mount();
+    await settle();
+
+    await click(toggleButton(container));
+    await typeQuery(container, "Ubuntu");
+    expect(rows(container)).toHaveLength(0);
+    expect(container.querySelector(".section-count")?.textContent).toBe("2");
+    expect(
+      Array.from(container.querySelectorAll(".wsl-name")).map((item) => item.textContent),
+    ).toEqual(["Ubuntu"]);
+    expect(container.querySelector(".section-head .pill")).toBeNull();
+
+    await typeQuery(container, "apt");
+    expect(
+      Array.from(container.querySelectorAll(".wsl-name")).map((item) => item.textContent),
+    ).toEqual(["Ubuntu"]);
+    await typeQuery(container, "zzz");
+    expect(container.querySelector(".wsl-distro")).toBeNull();
+    expect(container.querySelector(".empty-title")?.textContent).toBe("No matches");
+    await click(must(container.querySelector<HTMLButtonElement>(".search-clear"), "clear search"));
+    await click(toggleButton(container));
+    expect(rows(container)).toHaveLength(3);
+    expect(container.querySelectorAll(".wsl-distro")).toHaveLength(2);
+
+    await click(must(container.querySelector<HTMLButtonElement>(".filter-button"), "filter"));
+    const options = Array.from(container.querySelectorAll<HTMLButtonElement>(".filter-option"));
+    expect(options.map((option) => option.textContent)).toContain("wsl3");
+    const wsl = options.find((option) => option.textContent === "wsl3");
+    await click(must(wsl ?? null, "wsl filter"));
+    expect(rows(container)).toHaveLength(0);
+    expect(container.querySelectorAll(".wsl-distro")).toHaveLength(2);
+    expect(container.querySelector(".section-head .pill")).toBeNull();
+  });
+
+  it("lists and cleans orphaned apps and broken shortcuts", async () => {
+    const cleanGate = deferred<LeftoverSummary>();
+    const cleanCalls: unknown[] = [];
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") return Promise.resolve(checkResult([], [], LEFTOVERS));
+      if (command === "clean_leftover") {
+        cleanCalls.push(args);
+        if (cleanCalls.length === 1) return cleanGate.promise;
+        if (cleanCalls.length === 2) {
+          return Promise.resolve({ name: "Gone Shortcut", removed: [], warnings: ["locked"] });
+        }
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+
+    expect(container.querySelector(".empty")).toBeNull();
+    expect(statusText(container)).toBe("2 leftovers can be cleaned");
+    expect(container.querySelector(".leftover-head .section-title")?.textContent).toBe(
+      "Leftovers",
+    );
+    expect(container.querySelector(".leftover-head .section-count")?.textContent).toBe("2");
+    const listRows = () => Array.from(container.querySelectorAll<HTMLElement>(".leftover-row"));
+    expect(listRows()).toHaveLength(2);
+    expect(listRows().map((row) => row.querySelector(".leftover-kind")?.textContent)).toEqual([
+      "App",
+      "Shortcut",
+    ]);
+    expect(listRows().map((row) => row.querySelector(".leftover-name")?.textContent)).toEqual([
+      "Gone App",
+      "Gone Shortcut",
+    ]);
+    expect(listRows().map((row) => row.querySelector(".leftover-detail")?.textContent)).toEqual([
+      "Uninstall entry left behind; C:\\Gone is gone",
+      "C:\\Apps\\Gone.lnk → C:\\Apps\\Gone.exe (target missing)",
+    ]);
+
+    expect(
+      must(listRows()[0]!.querySelector<HTMLButtonElement>(".row-action"), "delete").getAttribute(
+        "aria-label",
+      ),
+    ).toBe("Delete leftover Gone App");
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".row-action"), "delete"));
+    expect(listRows()[0]!.querySelector(".row-confirm")).not.toBeNull();
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".confirm-cancel"), "cancel"));
+    expect(listRows()[0]!.querySelector(".row-confirm")).toBeNull();
+
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".row-action"), "delete"));
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    expect(cleanCalls[0]).toEqual({ id: LEFTOVERS[0]!.id });
+    expect(
+      must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh").disabled,
+    ).toBe(true);
+    cleanGate.resolve({
+      name: "Gone App",
+      removed: ["C:\\Gone", "registry: HKLM\\Uninstall\\Gone"],
+      warnings: [],
+    });
+    await settle();
+    expect(listRows()).toHaveLength(1);
+    expect(container.querySelector(".activity-name")?.textContent).toBe("Gone App");
+    expect(container.querySelector(".activity-item")?.getAttribute("title")).toBe(
+      "C:\\Gone\nregistry: HKLM\\Uninstall\\Gone",
+    );
+    expect(statusText(container)).toBe("1 leftover can be cleaned");
+
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".row-action"), "delete"));
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    expect(cleanCalls[1]).toEqual({ id: LEFTOVERS[1]!.id });
+    expect(listRows()).toHaveLength(1);
+    expect(statusText(container)).toBe("1 leftover can be cleaned");
+    expect(container.querySelector(".activity-detail")?.textContent).toBe(
+      "Cleaned up · 1 warning",
+    );
+  });
+
+  it("reports a leftover cleanup failure and clears it on refresh", async () => {
+    let checks = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        checks += 1;
+        return Promise.resolve(checkResult([], [], LEFTOVERS.slice(0, 1)));
+      }
+      if (command === "clean_leftover") return Promise.reject("access denied");
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".leftover-row .row-action"), "delete"),
+    );
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".leftover-row .confirm-remove"), "remove"),
+    );
+    expect(container.querySelector(".leftover-row")).not.toBeNull();
+    expect(container.querySelector(".activity-detail")?.textContent).toBe("access denied");
+    expect(container.querySelector(".notice-title")?.textContent).toBe("Could not clean leftover");
+    expect(container.querySelector(".notice-text")?.textContent).toBe("access denied");
+    expect(statusText(container)).toBe("Something went wrong");
+
+    await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
+    expect(checks).toBe(2);
+    expect(container.querySelector(".notice-title")).toBeNull();
+    expect(statusText(container)).toBe("1 leftover can be cleaned");
+  });
+
+  it("previews and runs a Windows uninstall without a leftover checklist", async () => {
+    const windowsPlan: UninstallPlan = {
+      ...UNINSTALL_PLAN,
+      name: "7-Zip",
+      bundleId: null,
+      bundlePath: "C:/Program Files/7-Zip",
+      method: "Windows uninstaller",
+      command: "unins000.exe /VERYSILENT",
+      items: [],
+      notes: [
+        "The uninstaller runs and leftover files and shortcuts are cleaned up automatically.",
+      ],
+      autoCleanup: true,
+    };
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "plan_uninstall") return Promise.resolve(windowsPlan);
+      if (command === "uninstall_app") {
+        return Promise.resolve({
+          ...UNINSTALL_OK,
+          key: "winget:7zip.7zip",
+          name: "7-Zip",
+        } satisfies UninstallSummary);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(actionButton(rowByName(container, "7-Zip")));
+    const dialog = must(container.querySelector<HTMLElement>(".uninstall-dialog"), "dialog");
+    expect(dialog.querySelector(".uninstall-subtitle")?.textContent).toContain(
+      "Windows uninstaller",
+    );
+    expect(dialog.querySelector(".uninstall-subtitle")?.textContent).toContain(
+      "unins000.exe /VERYSILENT",
+    );
+    expect(dialog.querySelector(".uninstall-empty")?.textContent).toBe(
+      "Leftover files and shortcuts will be cleaned up automatically.",
+    );
+    expect(dialog.querySelector(".uninstall-count")).toBeNull();
+    await click(must(dialog.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("uninstall_app", {
+      key: "winget:7zip.7zip",
+      selected: [],
+    });
+    expect(rows(container)).toHaveLength(2);
   });
 
   it("uses the macOS titlebar layout without the custom close button", async () => {

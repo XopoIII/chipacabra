@@ -120,12 +120,16 @@ fn draw_table(frame: &mut Frame, area: Rect, app: &App, table_state: &mut TableS
                 .version
                 .as_ref()
                 .map_or_else(|| "?".to_owned(), ToString::to_string);
+            let provider = update.scope.wsl_distro().map_or_else(
+                || update.provider.clone(),
+                |distro| format!("{}:{distro}", update.provider),
+            );
             Some(Row::new(vec![
                 Cell::from(mark).style(mark_style),
                 Cell::from(update.app.name.clone()),
                 Cell::from(installed),
                 Cell::from(update.available.clone()),
-                Cell::from(update.provider.clone()),
+                Cell::from(provider),
             ]))
         })
         .collect();
@@ -135,7 +139,7 @@ fn draw_table(frame: &mut Frame, area: Rect, app: &App, table_state: &mut TableS
         Constraint::Min(18),
         Constraint::Length(16),
         Constraint::Length(16),
-        Constraint::Length(9),
+        Constraint::Length(14),
     ];
     let table = Table::new(rows, widths)
         .header(header)
@@ -236,6 +240,7 @@ mod tests {
             source: None,
             current_released: None,
             available_released: None,
+            scope: chipacabra_core::model::Scope::Host,
         }
     }
 
@@ -245,6 +250,7 @@ mod tests {
         app.apply_event(WorkerEvent::Checked(CheckReport {
             updates: vec![update("Krita", "KDE.krita")],
             errors: Vec::new(),
+            leftovers: Vec::new(),
         }));
         let mut terminal = Terminal::new(TestBackend::new(90, 24)).expect("test terminal");
         let mut state = TableState::default();

@@ -237,10 +237,45 @@ fn uninstall_in(
         }
     }
 
-    if let Some(info) = &app.uninstall
-        && !info.key.is_empty()
-    {
-        remove_registry_key(system, &info.key, &mut outcome);
+    remove_leftovers(app, env, system, &mut outcome);
+    Ok(outcome)
+}
+
+/// Removes a leftover uninstall entry and its files without running an uninstaller.
+///
+/// # Errors
+/// Currently this never fails; cleanup problems are recorded as warnings in the
+/// returned outcome.
+pub fn cleanup_orphan(app: &InstalledApp) -> Result<UninstallOutcome, UninstallError> {
+    cleanup_orphan_in(app, &Environment::current(), &mut RealSystem)
+}
+
+/// Runs orphan cleanup against a specific environment and command runner.
+fn cleanup_orphan_in(
+    app: &InstalledApp,
+    env: &Environment,
+    system: &mut dyn System,
+) -> Result<UninstallOutcome, UninstallError> {
+    let mut outcome = UninstallOutcome::default();
+    remove_leftovers(app, env, system, &mut outcome);
+    Ok(outcome)
+}
+
+/// Removes the uninstall registry key, install location, temp files and shortcuts.
+fn remove_leftovers(
+    app: &InstalledApp,
+    env: &Environment,
+    system: &mut dyn System,
+    outcome: &mut UninstallOutcome,
+) {
+    let registry_key = app
+        .uninstall
+        .as_ref()
+        .map(|info| info.key.as_str())
+        .filter(|key| !key.is_empty())
+        .or_else(|| app.entry_id.as_str().strip_prefix("windows-registry:"));
+    if let Some(key) = registry_key {
+        remove_registry_key(system, key, outcome);
     }
 
     // AppX packages live under WindowsApps and are removed by Remove-AppxPackage,
@@ -251,16 +286,15 @@ fn uninstall_in(
         && location.exists()
     {
         if plan::is_safe_install_location(location, &env.install_roots) {
-            remove_one(location, &mut outcome);
+            remove_one(location, outcome);
         } else {
             outcome.kept_paths.push(location.clone());
         }
     }
 
     let candidates = plan::name_candidates(&app.name);
-    cleanup_temp(env, &candidates, &mut outcome);
-    cleanup_shortcuts(env, &candidates, &mut outcome);
-    Ok(outcome)
+    cleanup_temp(env, &candidates, outcome);
+    cleanup_shortcuts(env, &candidates, outcome);
 }
 
 /// Deletes a leftover uninstall registry key when it still exists.

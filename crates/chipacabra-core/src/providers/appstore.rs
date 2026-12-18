@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::cache::{self, HttpCacheEntry};
-use crate::model::{AppUpdate, InstallSource, InstalledApp};
+use crate::model::{AppUpdate, InstallSource, InstalledApp, Scope};
 use crate::providers::process::run;
 use crate::providers::{Provider, ProviderCheck, ProviderError, macos_version};
 use crate::version::AppVersion;
@@ -165,6 +165,7 @@ impl Provider for AppStore {
                     .current_version_release_date
                     .as_deref()
                     .and_then(release_date),
+                scope: Scope::Host,
             });
         }
         found

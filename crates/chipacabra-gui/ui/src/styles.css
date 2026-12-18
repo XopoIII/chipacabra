@@ -665,6 +665,157 @@ button:disabled {
   opacity: 0.45;
 }
 
+/* Secondary WSL section: collapsed by default, visually quieter than host updates */
+
+.wsl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.wsl-distro {
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  overflow: hidden;
+}
+
+.wsl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 8px;
+}
+
+.wsl-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--text-secondary);
+  transition: color 100ms ease;
+}
+
+.wsl-toggle:hover {
+  color: var(--text);
+}
+
+.wsl-caret {
+  width: 10px;
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
+.wsl-badge {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--text-tertiary);
+}
+
+.wsl-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wsl-manager {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.wsl-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wsl-update {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
+}
+
+.wsl-update:hover:not(:disabled) {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.wsl-update:disabled {
+  opacity: 0.45;
+}
+
+.wsl-list {
+  margin: 0;
+  padding: 0 2px 3px;
+  opacity: 0.86;
+}
+
+.wsl-row {
+  min-height: 46px;
+}
+
+.wsl-row:hover {
+  background: var(--card);
+}
+
+.wsl-row .tile-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.wsl-row .row-main {
+  grid-template-columns: 28px minmax(0, 1.3fr) minmax(0, 1fr) 16px minmax(0, 1fr);
+  min-height: 46px;
+  padding: 4px 6px;
+}
+
+.wsl-row .row-provider {
+  color: var(--text-tertiary);
+}
+
+.wsl-row .version-new {
+  color: var(--text-secondary);
+}
+
+.wsl-row.selected .version-new {
+  color: var(--accent);
+}
+
+.wsl-row .row-main:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
 /* Checking skeletons */
 
 .checking-note {
@@ -745,6 +896,68 @@ button:disabled {
   font-size: 12px;
   color: var(--text-secondary);
   max-width: 250px;
+}
+
+/* Leftover cleanup: orphaned uninstall entries and broken shortcuts */
+
+.leftover-head {
+  margin-top: 10px;
+}
+
+.leftover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -4px;
+}
+
+.leftover-row {
+  min-height: 46px;
+}
+
+.leftover-main {
+  grid-template-columns: 34px minmax(0, 1fr);
+  padding: 4px 6px 4px 8px;
+}
+
+.leftover-head-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.leftover-kind {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.leftover-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.leftover-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.leftover-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-tertiary);
 }
 
 /* Activity list, like the Start menu recommended items */

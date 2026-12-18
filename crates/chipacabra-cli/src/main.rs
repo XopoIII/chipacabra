@@ -126,6 +126,7 @@ fn source_label(app: &InstalledApp) -> &'static str {
         InstallSource::ProgramFiles => "dir",
         InstallSource::LocalAppData => "local",
         InstallSource::AppxPackage => "appx",
+        InstallSource::WslPackage => "wsl",
         _ => "other",
     }
 }
@@ -143,10 +144,21 @@ fn check(profile_path: &Path) -> Result<()> {
             .version
             .as_ref()
             .map_or("unknown", AppVersion::as_str);
-        println!(
-            "{}\t{installed} -> {}\t{}\t[{}]",
-            update.app.name, update.available, update.package, update.provider
+        let provider = update.scope.wsl_distro().map_or_else(
+            || update.provider.clone(),
+            |distro| format!("{}:{distro}", update.provider),
         );
+        println!(
+            "{}\t{installed} -> {}\t{}\t[{provider}]",
+            update.app.name, update.available, update.package
+        );
+    }
+    for leftover in &report.leftovers {
+        let kind = match leftover.kind {
+            chipacabra_core::leftovers::LeftoverKind::OrphanedApp => "app",
+            chipacabra_core::leftovers::LeftoverKind::BrokenShortcut => "shortcut",
+        };
+        println!("leftover\t{}\t{kind}\t{}", leftover.name, leftover.detail);
     }
     for error in &report.errors {
         eprintln!("error: {error}");

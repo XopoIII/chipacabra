@@ -58,6 +58,8 @@ fn read_entry(parent: &Key, parent_path: &str, subkey: &str) -> Option<Installed
 
     let key_path = format!("{parent_path}\\{subkey}");
     let product_code = product_code(subkey);
+    let location =
+        string(&key, "InstallLocation").map(|location| PathBuf::from(location.trim_matches('"')));
     let executable = string(&key, "DisplayIcon").and_then(|icon| executable_from_icon(&icon));
     let exe = executable
         .as_deref()
@@ -83,6 +85,15 @@ fn read_entry(parent: &Key, parent_path: &str, subkey: &str) -> Option<Installed
         command,
         quiet_command: string(&key, "QuietUninstallString"),
     });
+    let orphaned = is_orphaned(
+        location.as_deref(),
+        executable.as_deref(),
+        uninstall.as_ref(),
+    );
+    let meta = crate::model::AppMeta {
+        orphaned,
+        ..crate::model::AppMeta::default()
+    };
 
     Some(InstalledApp {
         entry_id: EntryId::new(format!("{ID_PREFIX}{}", key_path.to_lowercase())),
@@ -95,15 +106,76 @@ fn read_entry(parent: &Key, parent_path: &str, subkey: &str) -> Option<Installed
         },
         source: InstallSource::WindowsRegistry,
         install: InstallInfo {
-            location: string(&key, "InstallLocation")
-                .map(|location| PathBuf::from(location.trim_matches('"'))),
+            location,
             executable,
             exe,
         },
         uninstall,
-
-        meta: crate::model::AppMeta::default(),
+        meta,
     })
+}
+
+/// Whether recorded installation paths exist, treating empty directories as missing.
+fn path_present(path: &std::path::Path) -> bool {
+    if path.is_dir() {
+        std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
+    } else {
+        path.exists()
+    }
+}
+
+/// Whether an uninstall entry is orphaned: every recorded application path is gone.
+fn is_orphaned(
+    location: Option<&std::path::Path>,
+    executable: Option<&std::path::Path>,
+    uninstall: Option<&UninstallInfo>,
+) -> bool {
+    let mut evidence: Vec<PathBuf> = Vec::new();
+    if let Some(path) = location {
+        evidence.push(path.to_path_buf());
+    }
+    if let Some(path) = executable {
+        evidence.push(path.to_path_buf());
+    }
+    if let Some(info) = uninstall {
+        for command in [Some(info.command.as_str()), info.quiet_command.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(program) = command_program(command)
+                && !is_system_tool(&program)
+            {
+                evidence.push(program);
+            }
+        }
+    }
+    !evidence.is_empty() && !evidence.iter().any(|path| path_present(path))
+}
+
+/// Extracts an absolute program path from an uninstall command line.
+fn command_program(command: &str) -> Option<PathBuf> {
+    let program = crate::providers::process::split_args(command)
+        .into_iter()
+        .next()?;
+    let path = PathBuf::from(program);
+    path.is_absolute().then_some(path)
+}
+
+/// Whether a program is a Windows tool that does not prove an app is installed.
+fn is_system_tool(path: &std::path::Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            matches!(
+                name.to_ascii_lowercase().as_str(),
+                "msiexec"
+                    | "msiexec.exe"
+                    | "rundll32.exe"
+                    | "cmd.exe"
+                    | "powershell.exe"
+                    | "pwsh.exe"
+            )
+        })
 }
 
 /// Whether the entry is an installer component rather than an application.
@@ -155,7 +227,9 @@ fn executable_from_icon(raw: &str) -> Option<PathBuf> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{executable_from_icon, product_code};
+    use super::{executable_from_icon, is_orphaned, product_code};
+    use crate::model::UninstallInfo;
+    use std::path::Path;
 
     #[test]
     fn recognizes_msi_product_codes() {
@@ -178,5 +252,32 @@ mod tests {
             Some(PathBuf::from(r"C:\App\app.exe"))
         );
         assert_eq!(executable_from_icon(r"C:\App\icon.ico"), None);
+    }
+
+    #[test]
+    fn detects_orphaned_entries_when_all_recorded_files_are_missing() {
+        let temp =
+            std::env::temp_dir().join(format!("chipacabra-orphan-test-{}", std::process::id()));
+        let missing = temp.join("missing.exe");
+        let info = |command: &str| UninstallInfo {
+            key: "HKLM\\Uninstall\\test".to_owned(),
+            product_code: None,
+            command: command.to_owned(),
+            quiet_command: None,
+        };
+        assert!(is_orphaned(Some(&missing), None, None));
+        assert!(!is_orphaned(None, None, None));
+        assert!(!is_orphaned(None, None, Some(&info("MsiExec.exe /X{ABC}"))));
+        assert!(is_orphaned(
+            Some(&missing),
+            Some(&missing),
+            Some(&info(r#""C:\Gone\unins000.exe" /SILENT"#))
+        ));
+        assert!(!is_orphaned(
+            Some(Path::new(env!("CARGO_MANIFEST_DIR"))),
+            Some(&missing),
+            None
+        ));
+        let _ = temp;
     }
 }
