@@ -1,11 +1,14 @@
 //! Native notifications and the per-user scheduled auto run.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 /// Timeout for notification and scheduler helper commands.
+#[cfg(any(windows, target_os = "macos", test))]
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// `LaunchAgent` label and plist name on macOS.

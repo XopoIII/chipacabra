@@ -12,9 +12,11 @@ use serde::{Deserialize, Serialize};
 use crate::model::AppUpdate;
 
 /// Timeout for the process listing command.
+#[cfg(any(windows, target_os = "macos"))]
 const LIST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Timeout for closing one process.
+#[cfg(any(windows, target_os = "macos"))]
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Pause after closing processes so they can release their files.

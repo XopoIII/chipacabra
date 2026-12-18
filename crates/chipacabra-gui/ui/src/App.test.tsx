@@ -23,6 +23,8 @@ type UpdateView = {
   available: string;
   currentReleased: string | null;
   availableReleased: string | null;
+  releaseNotes?: string | null;
+  releaseUrl?: string | null;
   icon?: string | null;
   wslDistro?: string | null;
   manager?: string | null;
@@ -30,10 +32,19 @@ type UpdateView = {
 
 type LeftoverView = {
   id: string;
-  kind: "orphanedApp" | "brokenShortcut" | "wslResidualConfig" | "wslOrphanedPackage";
+  kind:
+    | "orphanedApp"
+    | "brokenShortcut"
+    | "wslResidualConfig"
+    | "wslOrphanedPackage"
+    | "orphanedAutostart"
+    | "orphanedData";
   name: string;
   detail: string;
   path?: string | null;
+  reason?: string | null;
+  sizeBytes?: number | null;
+  risk?: string | null;
 };
 
 type LeftoverSummary = {
@@ -1888,4 +1899,693 @@ describe("App", () => {
       Object.defineProperty(navigator, "platform", { value: original, configurable: true });
     }
   });
+});
+
+describe("v0.4 features", () => {
+  const RICH_UPDATES: UpdateView[] = [
+    {
+      package: "7zip.7zip",
+      provider: "winget",
+      name: "7-Zip",
+      version: "26.02",
+      available: "26.06",
+      currentReleased: null,
+      availableReleased: null,
+    },
+    {
+      package: "KDE.krita",
+      provider: "github",
+      name: "Krita",
+      version: "5.2.0",
+      available: "5.2.2",
+      currentReleased: null,
+      availableReleased: "2026-01-02",
+      releaseNotes: "Fixed brush lag on large canvases.",
+      releaseUrl: "https://example.invalid/krita",
+    },
+    {
+      package: "url.only",
+      provider: "",
+      name: "UrlOnly",
+      version: "1",
+      available: "2",
+      currentReleased: null,
+      availableReleased: null,
+      releaseUrl: "https://example.invalid/only",
+    },
+  ];
+
+  const RICH_LEFTOVERS: LeftoverView[] = [
+    {
+      id: "autostart:/tmp/agent.plist",
+      kind: "orphanedAutostart",
+      name: "OldAgent",
+      detail: "LaunchAgent runs missing program",
+      reason: "Autostart program missing",
+      sizeBytes: 20480,
+      risk: "safe",
+    },
+    {
+      id: "orphandata:/tmp/com.gone.app",
+      kind: "orphanedData",
+      name: "com.gone.app",
+      detail: "No installed app owns this folder",
+      reason: "Bundle id unused",
+      sizeBytes: 10,
+      risk: "review",
+    },
+    {
+      id: "registry:gone",
+      kind: "orphanedApp",
+      name: "Gone",
+      detail: "Uninstall entry left behind",
+      path: null,
+    },
+  ];
+
+  it("renders notes, skip, doctor badge, history, leftovers and undo", async () => {
+    let quarantineCalls = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          updates: RICH_UPDATES,
+          errors: [],
+          leftovers: RICH_LEFTOVERS,
+          unmanaged: [],
+        });
+      }
+      if (command === "operation_history") {
+        return Promise.resolve([
+          {
+            timestamp: 1,
+            action: "install",
+            name: "7-Zip",
+            package: "7zip.7zip",
+            ok: true,
+            detail: "updated to 26.06",
+          },
+          { timestamp: 2, action: "uninstall", name: "Krita", ok: false, detail: "denied" },
+        ]);
+      }
+      if (command === "doctor_checks") {
+        return Promise.resolve([{ id: "cache", label: "Cache", status: "ok", detail: "writable" }]);
+      }
+      if (command === "quarantine_list") {
+        quarantineCalls += 1;
+        return Promise.resolve(
+          quarantineCalls === 1
+            ? [{ id: "op1", createdAt: 1, label: "Krita", items: [] }]
+            : [],
+        );
+      }
+      if (command === "skip_update") return Promise.resolve();
+      if (command === "undo_quarantine") {
+        return Promise.resolve({
+          id: "op1",
+          restoredPaths: ["/tmp/restored"],
+          restoredRegistryKeys: [],
+          warnings: ["review item"],
+        });
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+
+    const activityRows = () => Array.from(container.querySelectorAll<HTMLElement>(".activity-item"));
+    expect(activityRows()).toHaveLength(2);
+    expect(activityRows()[0]?.querySelector(".activity-detail")?.textContent).toBe(
+      "uninstall · denied",
+    );
+    expect(activityRows()[1]?.getAttribute("title")).toBe(
+      "install 7-Zip (7zip.7zip): updated to 26.06",
+    );
+    expect(activityRows()[0]?.getAttribute("title")).toBe("uninstall Krita: denied");
+
+    const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "doctor badge");
+    expect(badge.textContent).toBe("✓");
+    expect(badge.className).toBe("doctor-badge");
+    expect(badge.title).toBe("OK: Cache: writable");
+
+    const undo = must(
+      container.querySelector<HTMLButtonElement>(".undo-button"),
+      "undo button",
+    );
+    expect(undo.title).toBe("Undo: restore Krita");
+    await click(undo);
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("undo_quarantine", { id: null });
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
+        "title",
+      ),
+    ).toBe("restored: /tmp/restored\nwarning: review item");
+    expect(container.querySelector(".undo-button")).toBeNull();
+
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".leftover-toggle"), "leftovers toggle"),
+    );
+    const leftoverRows = Array.from(container.querySelectorAll<HTMLElement>(".leftover-row"));
+    expect(leftoverRows.map((row) => row.querySelector(".leftover-kind")?.textContent)).toEqual([
+      "Autostart",
+      "Orphaned data",
+      "App",
+    ]);
+    expect(leftoverRows[0]?.querySelector(".leftover-size")?.textContent).toBe("20 KB");
+    expect(leftoverRows[1]?.querySelector(".leftover-size")?.textContent).toBe("10 B");
+    expect(leftoverRows[1]?.querySelector(".leftover-risk")?.textContent).toBe("review");
+    expect(leftoverRows[0]?.querySelector(".leftover-size")).not.toBeNull();
+    expect(leftoverRows[2]?.querySelector(".leftover-size")).toBeNull();
+    expect(leftoverRows[2]?.querySelector(".leftover-risk")).toBeNull();
+    expect(
+      must(leftoverRows[0]?.querySelector<HTMLElement>(".leftover-detail"), "detail").textContent,
+    ).toContain("Autostart program missing");
+    expect(
+      must(leftoverRows[2]?.querySelector<HTMLElement>(".leftover-detail"), "detail").title,
+    ).toBe("Uninstall entry left behind");
+
+    const notesButton = (name: string) =>
+      must(
+        rowByName(container, name).querySelector<HTMLButtonElement>(".row-notes"),
+        `notes ${name}`,
+      );
+    await click(notesButton("Krita"));
+    const dialog = () => container.querySelector<HTMLElement>(".notes-dialog");
+    const overlay = () =>
+      container.querySelector<HTMLElement>('.uninstall-overlay[aria-label="Release notes for Krita"]');
+    expect(must(dialog(), "notes dialog").querySelector(".uninstall-subtitle")?.textContent).toBe(
+      "5.2.0 → 5.2.2 · github · 2026-01-02",
+    );
+    expect(dialog()?.querySelector(".notes-text")?.textContent).toBe(
+      "Fixed brush lag on large canvases.",
+    );
+    expect(dialog()?.querySelector(".notes-url")?.textContent).toBe(
+      "https://example.invalid/krita",
+    );
+    overlay()?.click();
+    await settle();
+    expect(dialog()).toBeNull();
+    await click(notesButton("Krita"));
+    await click(
+      must(
+        must(dialog() ?? null, "notes dialog").querySelector<HTMLButtonElement>(
+          ".uninstall-actions .pill",
+        ),
+        "close",
+      ),
+    );
+    await settle();
+    expect(dialog()).toBeNull();
+
+    await click(notesButton("UrlOnly"));
+    expect(
+      container.querySelector(".notes-dialog .uninstall-empty")?.textContent,
+    ).toBe("No release notes provided.");
+    expect(container.querySelector(".notes-url")?.textContent).toBe(
+      "https://example.invalid/only",
+    );
+    await click(must(container.querySelector<HTMLButtonElement>(".notes-dialog .uninstall-actions .pill"), "close"));
+    await settle();
+
+    await click(mainButton(rowByName(container, "Krita")));
+    expect(primary(container).textContent).toBe("Update 1");
+    await click(notesButton("Krita"));
+    expect(dialog()).not.toBeNull();
+    await click(
+      must(rowByName(container, "Krita").querySelector<HTMLButtonElement>(".row-skip"), "skip"),
+    );
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("skip_update", {
+      profilePath: null,
+      key: "github:KDE.krita",
+    });
+    expect(dialog()).toBeNull();
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "7-Zip",
+      "UrlOnly",
+    ]);
+    expect(primary(container).textContent).toBe("Update");
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity")
+        .querySelector(".activity-detail")?.textContent,
+    ).toBe("Skipped 5.2.2");
+  });
+
+  it("reports skip errors and leaves the row in place", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve({ updates: UPDATES, errors: [] });
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      if (command === "skip_update") return Promise.reject("denied");
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    await click(
+      must(
+        rowByName(container, "7-Zip").querySelector<HTMLButtonElement>(".row-skip"),
+        "skip",
+      ),
+    );
+    await settle();
+    expect(rows(container)).toHaveLength(3);
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
+        "title",
+      ),
+    ).toBe("denied");
+  });
+
+  it("finds a source for unmanaged apps and handles errors", async () => {
+    let checks = 0;
+    let learnCalls = 0;
+    const gate = deferred<string>();
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        checks += 1;
+        return Promise.resolve({
+          updates: checks === 1 ? [] : UPDATES,
+          errors: [],
+          unmanaged: checks === 1 ? ["Loose One", "Loose Two"] : [],
+        });
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      if (command === "learn_app") {
+        learnCalls += 1;
+        return gate.promise;
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    expect(container.querySelector(".unmanaged-section .section-title")?.textContent).toBe(
+      "No update source",
+    );
+    expect(container.querySelector(".unmanaged-section .section-count")?.textContent).toBe("2");
+    const buttons = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".unmanaged-row .pill"));
+    expect(buttons()[0]?.textContent).toBe("Find source");
+    await click(must(buttons()[0] ?? null, "find source"));
+    expect(buttons()[0]?.textContent).toBe("Searching…");
+    expect(buttons()[0]?.disabled).toBe(true);
+    must(buttons()[1] ?? null, "second find source").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await settle();
+    expect(learnCalls).toBe(1);
+    expect(mocks.invoke).toHaveBeenCalledWith("learn_app", {
+      profilePath: null,
+      name: "Loose One",
+    });
+    gate.resolve("Owner/Loose");
+    await settle();
+    await settle();
+    expect(checks).toBe(2);
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity")
+        .querySelector(".activity-detail")?.textContent,
+    ).toBe("Found source Owner/Loose");
+    expect(container.querySelector(".unmanaged-section")).toBeNull();
+
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({ updates: [], errors: [], unmanaged: ["Bad App"] });
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      if (command === "learn_app") return Promise.reject("not found");
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const second = mount();
+    await settle();
+    await settle();
+    const badButton = must(
+      second.container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"),
+      "bad app find source",
+    );
+    await click(badButton);
+    await settle();
+    expect(badButton.textContent).toBe("Find source");
+    expect(
+      must(second.container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
+        "title",
+      ),
+    ).toBe("not found");
+  });
+
+  it("closes blocking processes, retries and reports close errors", async () => {
+    let closeCalls = 0;
+    const installGate = deferred<{ succeeded: number; failed: number; logPath: null }>();
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve({ updates: UPDATES, errors: [] });
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      if (command === "close_blockers") {
+        closeCalls += 1;
+        return closeCalls === 1 ? Promise.reject("still running") : Promise.resolve();
+      }
+      if (command === "install_updates") return installGate.promise;
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    emit("install-result", {
+      package: "7zip.7zip",
+      name: "7-Zip",
+      key: "winget:7zip.7zip",
+      ok: false,
+      error: "denied",
+      blockers: [
+        { name: "explorer", pid: 12 },
+        { name: "7zFM", pid: 34 },
+      ],
+    });
+    emit("install-result", {
+      package: "KDE.krita",
+      name: "Krita",
+      key: "github:KDE.krita",
+      ok: false,
+      error: "busy",
+      blockers: [{ name: "krita", pid: 56 }],
+    });
+    await settle();
+    const blockerRows = () =>
+      Array.from(container.querySelectorAll<HTMLElement>(".blocker-row"));
+    expect(blockerRows()[0]?.querySelector(".notice-text")?.textContent).toContain(
+      "7-Zip: explorer (pid 12), 7zFM (pid 34)",
+    );
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
+        "title",
+      ),
+    ).toBe("busy");
+    const retryButtons = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".blocker-row .pill"));
+    await click(retryButtons()[0]!);
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("close_blockers", { key: "winget:7zip.7zip" });
+    expect(blockerRows()).toHaveLength(2);
+    expect(blockerRows()[0]?.querySelector(".notice-text")?.textContent).toContain(
+      "still running",
+    );
+    await click(retryButtons()[0]!);
+    await settle();
+    expect(closeCalls).toBe(2);
+    expect(mocks.invoke).toHaveBeenCalledWith("install_updates", {
+      profilePath: null,
+      keys: ["winget:7zip.7zip"],
+    });
+    expect(statusText(container)).toBe("Preparing installation…");
+    expect(blockerRows()).toHaveLength(1);
+    expect(container.querySelector(".blocker-row .pill")?.hasAttribute("disabled")).toBe(true);
+    installGate.resolve({ succeeded: 1, failed: 0, logPath: null });
+    await settle();
+    await settle();
+    expect(blockerRows()).toHaveLength(1);
+    expect(container.querySelector(".blocker-row .pill")?.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("shows a warning doctor badge", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve({ updates: [], errors: [] });
+      if (command === "operation_history" || command === "quarantine_list") {
+        return Promise.resolve([]);
+      }
+      if (command === "doctor_checks") {
+        return Promise.resolve([
+          { id: "token", label: "GitHub token", status: "warn", detail: "not set" },
+        ]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "badge");
+    expect(badge.textContent).toBe("?");
+    expect(badge.className).toBe("doctor-badge warn");
+    expect(badge.title).toBe("WARN: GitHub token: not set");
+  });
+
+  it("shows a failing doctor badge", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve({ updates: [], errors: [] });
+      if (command === "operation_history" || command === "quarantine_list") {
+        return Promise.resolve([]);
+      }
+      if (command === "doctor_checks") {
+        return Promise.resolve([
+          { id: "cache", label: "Cache", status: "fail", detail: "read-only" },
+          { id: "token", label: "GitHub token", status: "warn", detail: "not set" },
+        ]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "badge");
+    expect(badge.textContent).toBe("!");
+    expect(badge.className).toBe("doctor-badge bad");
+  });
+
+  it("handles undo failures and empty restore reports", async () => {
+    let undoCalls = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve({ updates: UPDATES, errors: [] });
+      if (command === "operation_history" || command === "doctor_checks") {
+        return Promise.resolve([]);
+      }
+      if (command === "quarantine_list") {
+        return Promise.resolve([
+          { id: "op1", createdAt: 1, label: "Krita", items: [] },
+          { id: "op2", createdAt: 2, label: "Gimp", items: [] },
+        ]);
+      }
+      if (command === "undo_quarantine") {
+        undoCalls += 1;
+        return undoCalls === 1
+          ? Promise.reject("cannot restore")
+          : Promise.resolve({
+              id: "op2",
+              restoredPaths: [],
+              restoredRegistryKeys: [],
+              warnings: [],
+            });
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".undo-button"), "undo button"),
+    );
+    await settle();
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
+        "title",
+      ),
+    ).toBe("cannot restore");
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".undo-button"), "undo button"),
+    );
+    await settle();
+    await settle();
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
+        "title",
+      ),
+    ).toBe("Restored from quarantine");
+    expect(container.querySelector(".undo-button")).not.toBeNull();
+  });
+
+  it("keeps existing activity when history arrives later and handles unmatched results", async () => {
+    const history = deferred<unknown[]>();
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve({ updates: UPDATES, errors: [] });
+      if (command === "operation_history") return history.promise;
+      if (command === "doctor_checks" || command === "quarantine_list") {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    emit("install-result", {
+      package: "x",
+      name: "Manual",
+      key: "winget:none",
+      ok: false,
+      error: null,
+    });
+    emit("install-result", {
+      package: "y",
+      name: "Ghost",
+      key: "winget:ghost",
+      ok: true,
+      error: null,
+    });
+    await settle();
+    expect(
+      Array.from(container.querySelectorAll(".activity-name")).map((item) => item.textContent),
+    ).toEqual(["Ghost", "Manual"]);
+    expect(container.querySelector(".activity-detail")?.textContent).toBe("Updated");
+    history.resolve([
+      { timestamp: 1, action: "install", name: "Old", ok: true, detail: "ok" },
+    ]);
+    await settle();
+    expect(
+      Array.from(container.querySelectorAll(".activity-name")).map((item) => item.textContent),
+    ).toEqual(["Ghost", "Manual"]);
+  });
+
+
+  it("cleans leftovers with empty and plural warning summaries and skips without notes", async () => {
+    let cleanCalls = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult([], [], LEFTOVERS));
+      if (command === "operation_history" || command === "doctor_checks") {
+        return Promise.resolve([]);
+      }
+      if (command === "quarantine_list") return Promise.resolve([]);
+      if (command === "clean_leftover") {
+        cleanCalls += 1;
+        return Promise.resolve(
+          cleanCalls === 1
+            ? { name: "Gone App", removed: [], warnings: [] }
+            : { name: "Gone Shortcut", removed: ["C:\\Gone.lnk"], warnings: ["locked", "busy"] },
+        );
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".leftover-toggle"), "leftovers toggle"),
+    );
+    const leftoverRows = () => Array.from(container.querySelectorAll<HTMLElement>(".leftover-row"));
+    await click(
+      must(
+        leftoverRows()[0]!.querySelector<HTMLButtonElement>(".row-action"),
+        "delete first leftover",
+      ),
+    );
+    await click(
+      must(
+        leftoverRows()[0]!.querySelector<HTMLButtonElement>(".row-confirm .confirm-remove"),
+        "confirm cleanup",
+      ),
+    );
+    await settle();
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
+        "title",
+      ),
+    ).toBe("Cleaned up");
+    expect(container.querySelector(".activity-detail")?.textContent).toBe("Cleaned up");
+    await click(
+      must(
+        leftoverRows()[0]!.querySelector<HTMLButtonElement>(".row-action"),
+        "delete second leftover",
+      ),
+    );
+    await click(
+      must(
+        leftoverRows()[0]!.querySelector<HTMLButtonElement>(".row-confirm .confirm-remove"),
+        "confirm cleanup",
+      ),
+    );
+    await settle();
+    expect(container.querySelector(".activity-detail")?.textContent).toBe(
+      "Cleaned up · 2 warnings",
+    );
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
+        "title",
+      ),
+    ).toBe("C:\\Gone.lnk\nlocked\nbusy");
+  });
+
+  it("toggles uninstall plan items and shows the empty no-notes state, then skips without notes", async () => {
+    const emptyNoNotes: UninstallPlan = {
+      name: "7-Zip",
+      bundleId: null,
+      bundlePath: null,
+      method: "manual",
+      command: null,
+      items: [],
+      adminRequired: false,
+      notes: [],
+      autoCleanup: false,
+    };
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "operation_history" || command === "doctor_checks") {
+        return Promise.resolve([]);
+      }
+      if (command === "quarantine_list") return Promise.resolve([]);
+      if (command === "plan_uninstall") {
+        const key = (args as { key?: string }).key;
+        return Promise.resolve(key === "github:KDE.krita" ? UNINSTALL_PLAN : emptyNoNotes);
+      }
+      if (command === "skip_update") return Promise.resolve();
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    await click(actionButton(rowByName(container, "Krita")));
+    const dialog = () =>
+      must(container.querySelector<HTMLElement>(".uninstall-dialog"), "uninstall dialog");
+    const checkbox = must(
+      dialog().querySelector<HTMLInputElement>(".uninstall-item input[type=checkbox]"),
+      "leftover checkbox",
+    );
+    expect(checkbox.checked).toBe(true);
+    checkbox.click();
+    await settle();
+    expect(checkbox.checked).toBe(false);
+    await click(
+      must(
+        dialog().querySelector<HTMLButtonElement>(".uninstall-actions .confirm-cancel"),
+        "cancel uninstall",
+      ),
+    );
+    expect(container.querySelector(".uninstall-dialog")).toBeNull();
+    await click(actionButton(rowByName(container, "7-Zip")));
+    expect(dialog().querySelector(".uninstall-empty")?.textContent).toBe(
+      "No leftover files were found.",
+    );
+    await click(
+      must(
+        dialog().querySelector<HTMLButtonElement>(".uninstall-actions .confirm-cancel"),
+        "cancel uninstall",
+      ),
+    );
+    await click(
+      must(
+        rowByName(container, "7-Zip").querySelector<HTMLButtonElement>(".row-skip"),
+        "skip 7-Zip",
+      ),
+    );
+    await settle();
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "Krita",
+      "Google Chrome",
+    ]);
+    expect(container.querySelector(".activity-detail")?.textContent).toBe("Skipped 26.06");
+  });
+
 });

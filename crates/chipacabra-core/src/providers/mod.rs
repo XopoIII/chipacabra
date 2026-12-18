@@ -29,6 +29,10 @@ use crate::version::AppVersion;
 
 /// Finds the scanned application matching `name`, or synthesizes one for a
 /// package-manager-only entry.
+#[cfg_attr(
+    not(any(windows, target_os = "macos")),
+    allow(dead_code, reason = "used by the Windows and macOS providers")
+)]
 pub(crate) fn app_for_update(
     provider: &str,
     name: &str,
@@ -56,6 +60,10 @@ pub(crate) fn app_for_update(
 }
 
 /// Builds one provider update for a package-manager entry.
+#[cfg_attr(
+    not(any(windows, target_os = "macos")),
+    allow(dead_code, reason = "used by the Windows and macOS providers")
+)]
 pub(crate) fn update_for_package(
     provider: &str,
     name: &str,

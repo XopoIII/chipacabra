@@ -1,5 +1,6 @@
 //! Environment diagnostics shown by `cpc doctor` and the GUI.
 
+#[cfg(any(windows, target_os = "macos"))]
 use std::time::Duration;
 
 use serde::Serialize;
