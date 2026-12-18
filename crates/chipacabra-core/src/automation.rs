@@ -3,6 +3,7 @@
 use std::path::Path;
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
+#[cfg(any(windows, target_os = "macos", test))]
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
