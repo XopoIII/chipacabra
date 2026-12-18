@@ -1,0 +1,45 @@
+# chipacabra
+
+> chipacabra is a personal-first software updater for Windows and macOS, written in Rust.
+> It scans what is actually installed (uninstall registry, install directories and AppX/MSIX
+> packages on Windows; `.app` bundles, Spotlight, `system_profiler`, Homebrew and `pkgutil`
+> receipts on macOS), checks the update sources you already use (`winget`, WSL2 packages via
+> apt/dnf/pacman/zypper, Homebrew, Mac App Store, Sparkle appcasts and GitHub Releases),
+> verifies every downloaded installer before running it, and applies the updates you select
+> from the CLI (`cpc`), the interactive TUI or the Tauri/Solid desktop GUI. It also removes
+> applications with their leftovers and cleans orphaned uninstall entries and broken
+> shortcuts.
+
+Version: 0.2.0. Last verified: 2026-12-18.
+
+Key facts:
+
+- Platforms: Windows and macOS. Linux builds for tests only (no scanner or providers).
+- CLI: `cpc scan [--json]`, `cpc check`, `cpc upgrade --id <package> | --all`, `cpc tui`,
+  `cpc learn <name> [owner/repo] [--asset <substring>] [--silent-args <args>]`, global
+  `--profile <path>`. The binary is `cpc` from the `chipacabra-cli` crate.
+- GUI: Tauri v2 host with a SolidJS 2 frontend in `crates/chipacabra-gui/ui`; requires
+  Node.js 22.12+. It shows native icons, release dates, a provider filter, WSL2 sections
+  and uninstall previews with leftover cleanup.
+- Profile (`apps.toml`) is private machine state and git-ignored; rules with fields
+  `name`, `provider` (`winget` or `github`), `id`, `pin`, `asset`, `silent_args`, `sha256`.
+- Verification: SHA-256 plus Authenticode (`WinVerifyTrust`) on Windows; codesign + Gatekeeper
+  or Sparkle EdDSA signatures on macOS. Unverifiable downloads are refused.
+- Builds are not code-signed or notarized and GitHub releases carry no binaries.
+- License: MIT OR Apache-2.0. No telemetry.
+
+Docs:
+
+- [Overview](https://xopoiii.github.io/chipacabra/overview/): features, quick start, profile, GUI.
+- [Documentation index](https://xopoiii.github.io/chipacabra/docs/): every guide in one place.
+- [CLI and TUI](https://xopoiii.github.io/chipacabra/cli/): commands, flags, TUI keys, logs.
+- [Profile](https://xopoiii.github.io/chipacabra/profile/): apps.toml schema and learn merging.
+- [Scanning and providers](https://xopoiii.github.io/chipacabra/providers/): scanners, providers, verification.
+- [Desktop GUI and uninstall](https://xopoiii.github.io/chipacabra/gui/): window, WSL sections, previews, Leftovers.
+- [WSL2 updates](https://xopoiii.github.io/chipacabra/wsl/): distros, managers, root upgrades.
+- [Security and trust](https://xopoiii.github.io/chipacabra/security/): verification policy and reporting.
+- [Building and development](https://xopoiii.github.io/chipacabra/development/): tests, lint gates, rules.
+- [FAQ](https://xopoiii.github.io/chipacabra/faq/): platforms, releases, crates.io, leftovers.
+- Russian and Simplified Chinese versions live under `/ru/` and `/zh/`.
+
+Source: https://github.com/Xopoiii/chipacabra

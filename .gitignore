@@ -40,6 +40,16 @@ QWEN.md
 .github/agents/
 llms.txt
 llms-full.txt
+# The copy under `site/public` is published with the docs site for AI assistants, so it is
+# the single exception.
+!site/public/llms.txt
+
+# Documentation site: dependencies, build output and the generated content tree.
+/site/node_modules
+/site/dist
+/site/.astro
+/site/src/content/docs
+/site/src/sidebar.generated.mjs
 *.instructions.md
 *.prompt.md
 

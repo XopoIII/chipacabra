@@ -1,0 +1,91 @@
+---
+/**
+ * Starlight head override.
+ *
+ * The site-wide `head` in `astro.config.mjs` carries only the parts that are the same on
+ * every page. Structured data and the Twitter text are page-specific, so they are derived
+ * here from the page id and frontmatter.
+ */
+import Default from '@astrojs/starlight/components/Head.astro';
+import { basePath, siteUrl } from '../../site.mjs';
+
+const { id, lang, entry } = Astro.locals.starlightRoute;
+const { title, description } = entry.data;
+
+const pagePath = `${basePath}/${id ? `${id}/` : ''}`.replace(/\/{2,}/g, '/');
+const url = new URL(pagePath, siteUrl).href;
+
+const isHome = id === '' || id === 'ru' || id === 'zh';
+const homeUrl = `${siteUrl}${basePath}/`;
+
+const application = {
+  '@type': 'SoftwareApplication',
+  name: 'chipacabra',
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Windows, macOS',
+  description:
+    'A personal-first software updater for Windows and macOS: scans installed software, matches winget, WSL2, Homebrew, Mac App Store, Sparkle and GitHub Releases, verifies installers and applies updates from CLI, TUI and GUI.',
+  url: homeUrl,
+  codeRepository: 'https://github.com/Xopoiii/chipacabra',
+  license: 'https://github.com/Xopoiii/chipacabra/blob/main/LICENSE-MIT',
+  author: { '@type': 'Person', name: 'Xopoiii' },
+  inLanguage: lang,
+};
+
+const article = {
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  inLanguage: lang,
+  url,
+  mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+  author: { '@type': 'Person', name: 'Xopoiii' },
+};
+
+const crumbs = id
+  ? {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'chipacabra', item: homeUrl },
+        { '@type': 'ListItem', position: 2, name: title, item: url },
+      ],
+    }
+  : null;
+
+const graph = isHome
+  ? [application, { '@type': 'WebSite', name: 'chipacabra', url: homeUrl, inLanguage: lang }]
+  : [article];
+if (crumbs) graph.push(crumbs);
+
+const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(
+  /</g,
+  '\\u003c',
+);
+
+const twitterTitle = isHome ? title : `${title} - chipacabra`;
+const twitterTags = [
+  { name: 'twitter:title', content: twitterTitle },
+  { name: 'twitter:description', content: description },
+];
+const alternates = lang === 'en' ? ['ru', 'zh'] : lang === 'ru' ? ['en', 'zh'] : ['en', 'ru'];
+---
+
+<Default />
+
+{
+  twitterTags.map(({ name, content }) => (
+    <meta name={name} content={content} />
+  ))
+}
+
+{
+  alternates.map((alternate) => (
+    <meta property="og:locale:alternate" content={alternate} />
+  ))
+}
+
+{
+  graph.length > 0 && (
+    <script type="application/ld+json" is:inline set:html={json} />
+  )
+}

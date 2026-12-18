@@ -1,0 +1,54 @@
+---
+title: "chipacabra documentation"
+description: "A personal-first software updater for Windows and macOS: scans installed software, verifies installers and applies updates from CLI, TUI and GUI."
+template: splash
+editUrl: https://github.com/Xopoiii/chipacabra/edit/main/site/content/index.mdx
+hero:
+  title: chipacabra
+  tagline: A personal-first software updater for Windows and macOS. Scans what is installed, checks winget, WSL2, Homebrew, Mac App Store, Sparkle and GitHub Releases, verifies every installer and applies updates from the CLI, TUI or desktop GUI.
+  actions:
+    - text: Install
+      link: /chipacabra/overview/#quick-start
+      variant: primary
+    - text: Documentation
+      link: /chipacabra/docs/
+---
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Scans what is really installed">
+    Uninstall registry, install directories and AppX/MSIX packages on Windows; `.app`
+    bundles, Spotlight, `system_profiler`, Homebrew and `pkgutil` receipts on macOS.
+  </Card>
+  <Card title="Uses the providers you already have">
+    `winget` and WSL2 packages (`apt`, `dnf`, `pacman`, `zypper`) on Windows; Homebrew,
+    Mac App Store, Sparkle and GitHub Releases on macOS and everywhere else.
+  </Card>
+  <Card title="Verifies every installer">
+    SHA-256 plus Authenticode on Windows; codesign, Gatekeeper and Sparkle EdDSA on macOS.
+    Anything that cannot be verified is refused with a reason.
+  </Card>
+  <Card title="One list, three frontends">
+    The `cpc` CLI, an interactive ratatui TUI and a Tauri/Solid desktop GUI share the same
+    core; the GUI shows native icons, release dates and WSL2 sections.
+  </Card>
+  <Card title="Cleans up uninstalls">
+    Uninstaller, AppX removal, leftover registry keys, safe install directories, temp files
+    and shortcuts. Orphaned entries and broken shortcuts become Leftovers.
+  </Card>
+  <Card title="Private by default">
+    MIT/Apache-2.0, no telemetry. The `apps.toml` profile describes your machines and is
+    never committed.
+  </Card>
+</CardGrid>
+
+## Start here
+
+- [Overview](/chipacabra/overview/) — what chipacabra does, quick start, profile and GUI.
+- [Documentation](/chipacabra/docs/) — the full table of contents.
+- [CLI and TUI](/chipacabra/cli/) — commands, flags and keys.
+- [Desktop GUI and uninstall](/chipacabra/gui/) — previews, cleanup and Leftovers.
+- [FAQ](/chipacabra/faq/) — platforms, releases and verification.
+
+chipacabra is a personal project by [@Xopoiii](https://github.com/Xopoiii) and is provided
+as is, without warranty of any kind.

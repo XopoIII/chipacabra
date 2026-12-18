@@ -1,0 +1,52 @@
+---
+title: "chipacabra 文档"
+description: "面向 Windows 和 macOS 的个人优先软件更新工具：扫描已安装软件，验证安装程序，并从 CLI、TUI 和 GUI 应用更新。"
+template: splash
+editUrl: https://github.com/Xopoiii/chipacabra/edit/main/site/content/zh/index.mdx
+hero:
+  title: chipacabra
+  tagline: 面向 Windows 和 macOS 的个人优先软件更新工具。扫描已安装软件，检查 winget、WSL2、Homebrew、Mac App Store、Sparkle 和 GitHub Releases，验证每个安装程序，并从 CLI、TUI 或桌面 GUI 应用更新。
+  actions:
+    - text: 安装
+      link: /chipacabra/zh/overview/
+      variant: primary
+    - text: 文档
+      link: /chipacabra/zh/docs/
+---
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="扫描真正安装的内容">
+    Windows 上的 Uninstall 注册表、安装目录和 AppX/MSIX 包；macOS 上的 `.app` 包、
+    Spotlight、`system_profiler`、Homebrew 和 `pkgutil` 安装收据。
+  </Card>
+  <Card title="使用你已有的来源">
+    Windows 上的 `winget` 和 WSL2 软件包（`apt`、`dnf`、`pacman`、`zypper`）；macOS
+    和其他地方可用的 Homebrew、Mac App Store、Sparkle 和 GitHub Releases。
+  </Card>
+  <Card title="验证每个安装程序">
+    Windows 上做 SHA-256 和 Authenticode；macOS 上做 codesign、Gatekeeper 和 Sparkle
+    EdDSA。无法验证的内容会被拒绝并说明原因。
+  </Card>
+  <Card title="一个列表，三个前端">
+    `cpc` CLI、交互式 ratatui TUI 和 Tauri/Solid 桌面 GUI 共享同一个核心；GUI 显示原生
+    图标、发布日期和 WSL2 区域。
+  </Card>
+  <Card title="卸载后清理干净">
+    卸载程序、AppX 移除、残留注册表键、安全的安装目录、临时文件和快捷方式。孤立条目
+    和损坏的快捷方式进入 Leftovers。
+  </Card>
+  <Card title="默认私有">
+    MIT/Apache-2.0，无遥测。`apps.toml` 配置文件描述你的机器，永远不会提交。
+  </Card>
+</CardGrid>
+
+## 从这里开始
+
+- [概览](/chipacabra/zh/overview/) — chipacabra 的功能、快速开始、配置文件和 GUI。
+- [文档](/chipacabra/zh/docs/) — 完整目录。
+- [CLI 和 TUI](/chipacabra/zh/cli/) — 命令、参数和按键。
+- [桌面 GUI 与卸载](/chipacabra/zh/gui/) — 预览、清理和 Leftovers。
+- [FAQ](/chipacabra/zh/faq/) — 平台、发布和验证。
+
+chipacabra 是 [@Xopoiii](https://github.com/Xopoiii) 的个人项目，按“原样”提供，不附带任何保证。

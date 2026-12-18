@@ -1,0 +1,57 @@
+# 扫描、更新来源与验证
+
+[English](../providers.md) · [Русский](../ru/providers.md) · 简体中文
+
+chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，然后每个来源检查清单中是否有更新版本。多个来源的更新会合并成一个确定性的列表。
+
+## Windows 清单
+
+- **Uninstall 注册表**，位于 HKLM 和 HKCU，包含原生和 `WOW6432Node` 两个视图。带有 `SystemComponent`、`ParentKeyName`、补丁 `ReleaseType` 或空名称的条目会被跳过。条目标识是规范化的注册表键路径；MSI 产品代码会保留用于卸载和 `learn`。
+- **安装目录**（`Program Files`、`%LocalAppData%`）用于发现没有卸载条目的应用。
+- **AppX/MSIX 包**从每用户的 AppModel 仓库和每个包的 `AppxManifest.xml` 读取；framework 和 resource 包被跳过，未解析的 `ms-resource:` 名称回退为包标识。
+- 可执行文件版本优先用 `pelite` 读取，失败时回退到 `GetFileVersionInfo`。字符串版本优先于固定版本，因为 `VS_FIXEDFILEINFO` 经常过时。
+- 所有记录的安装路径都消失的条目会被标记为孤立条目，成为待清理残留，而不再作为更新候选。
+
+## macOS 清单
+
+- `/Applications`、`~/Applications` 和 Setapp 目录下的 `.app` 包（最多向下三层，跳过隐藏目录），并由 `system_profiler SPApplicationsDataType` 和 Spotlight（`mdfind`）补充。
+- 包元数据来自 `Info.plist`（XML 或二进制）；辅助包、更新器和组件会被过滤掉，系统副本让位于用户应用副本。
+- Homebrew cask 和 formula、`pkgutil` 安装收据以及 App Store 收据为条目补充来源、cask token、App Store id 和 bundle id。
+- 条目身份为 `macos-app:<小写包路径>`。
+
+## 更新来源
+
+| 来源 | 平台 | 如何检查 | 如何更新 |
+| --- | --- | --- | --- |
+| `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`，解析表格并与清单匹配；固定的 id 被隐藏；发布日期来自并行的 `winget show` 调用。 | `winget upgrade --id <id> --exact [--source <source>] --silent`，带协议和无交互标志。 |
+| `wsl` | Windows | 每个 WSL2 发行版、每个检测到的包管理器。见 [WSL2 更新](wsl.md)。 | 在发行版内以 root 非交互升级。 |
+| `brew` | macOS | `brew outdated --json=v2 --greedy`；固定包被跳过；cask 按紧凑名称匹配 `.app` 包，未匹配的 cask/formula 成为合成条目。 | `brew upgrade --cask <token>` 或 `brew upgrade <名称>`，禁用自动更新、提示和分析并设置 `NONINTERACTIVE=1`。 |
+| `appstore` | macOS | 按 bundle id 查询公开的 iTunes Lookup API，使用 ETag 缓存并遵守最低 macOS 版本要求。 | `mas update <adam-id>` 并请求管理员权限；当 `mas` 下载后卡住时，保留已下载的包，以 root 安装并验证包版本。 |
+| `sparkle` | macOS | 从 `Info.plist` 读取 `SUFeedURL` 和 `SUPublicEDKey`，获取 appcast（ETag 缓存、重试和过期缓存回退），选择与本机 OS 版本、通道和硬件兼容的最新条目。 | 下载归档、验证 EdDSA 签名并安装归档。 |
+| `github` | 两者 | 配置文件规则将应用映射到仓库；向 GitHub API 请求最新发布并比较版本。 | 下载选中的包，检查 SHA-256，验证安装程序并静默运行。 |
+
+### GitHub Releases 细节
+
+- API 响应缓存在 `<cache>/chipacabra/github`，通过 `ETag` 重新验证。设置 `GITHUB_TOKEN` 或 `GH_TOKEN` 可提高请求限额。
+- 发布日期：`available_released` 来自 `published_at`；已安装版本的发布日期会尽力通过 `v<版本>` 和 `<版本>` 标签查找。
+- 安装包选择只保留当前平台的安装程序：Windows 上为 `.exe`/`.msi`（优先 MSI），macOS 上按 `.dmg`/`.zip`/`.pkg` 顺序优先。配置中的 `asset` 子串会改为选择匹配的包。
+- `silent_args` 按 Windows 引号规则拆分。
+- 下载的安装程序写入唯一的临时目录，安装结束或失败后删除。
+
+## 结果合并
+
+- 排序是确定性的：来源优先级（`brew`/`winget`，然后 `appstore`、`sparkle`、`github`、`wsl`），然后按规范化应用名称、包 id、来源和条目标识排序。
+- 每个已安装应用只保留一个更新；优先级更高的来源获胜。
+- 来源检查会同时返回更新和部分错误。失败的 GitHub 规则或失败的 WSL 发行版会被记录，其余检查继续。
+- 为孤立清单条目报告的更新会被丢弃。
+
+## 验证
+
+每个下载的安装程序在执行前都会被检查；策略见 [安全与信任](security.md)。
+
+- **SHA-256** —— 规则中的 `sha256` 或 GitHub 发布的包摘要；接受 `sha256:` 前缀。
+- **Windows** —— 通过 `WinVerifyTrust` 验证 Authenticode，使用缓存的信任状态且不显示 UI。
+- **macOS `.pkg`** —— `pkgutil --check-signature` 和 `spctl --assess --type install`。
+- **macOS 包和可执行文件** —— `codesign --verify --deep --strict` 和 `spctl --assess --type execute`；两者都需要，因为单独 `codesign` 会接受 ad-hoc 和自签名。
+- **Sparkle** —— 归档的 EdDSA 签名对照应用的 `SUPublicEDKey` 验证。
+- 在没有验证实现的平台上，下载会被拒绝而不是未经检查地运行。

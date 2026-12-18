@@ -1,0 +1,76 @@
+# Profile (`apps.toml`)
+
+English · [Russian](ru/profile.md) · [Chinese](zh/profile.md)
+
+The profile is machine-local state: it lists explicit rules for applications and is
+never committed to the repository. It lives at `apps.toml` in the current directory or
+at the path passed with `--profile`. The GUI reads a local `apps.toml` when one exists,
+otherwise `~/Library/Application Support/dev.chipacabra.gui/apps.toml` on macOS.
+
+A profile pulled from someone else's repository is executable input: treat it like code.
+
+## Schema
+
+```toml
+[[apps]]
+name = "7-Zip"
+provider = "winget"
+id = "7zip.7zip"
+
+[[apps]]
+name = "ripgrep"
+provider = "github"
+id = "BurntSushi/ripgrep"
+asset = "-x86_64-pc-windows-msvc.zip"
+silent_args = "/S"
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+[[apps]]
+name = "Some Tool"
+provider = "github"
+id = "owner/repo"
+pin = "1.2.3"
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `name` | yes | Display name of the installed application, as printed by `scan`. Matching is by normalized name. |
+| `provider` | yes | Provider identifier: `winget` or `github`. Other providers (`wsl`, `brew`, `appstore`, `sparkle`) work without profile rules. |
+| `id` | yes | Provider-specific identifier: the winget package id, or `owner/repo` for GitHub. |
+| `pin` | no | Pinned version. While set, updates for this rule are skipped. |
+| `asset` | no | Substring of the GitHub release asset name to install, for example `-setup.exe`. |
+| `silent_args` | no | Arguments passed to the installer for a silent install; split with Windows quoting rules. |
+| `sha256` | no | Expected SHA-256 of the downloaded asset, hex or prefixed with `sha256:`. |
+
+A rule is identified by `name` + `provider`; saving the same pair replaces the rule.
+An example profile with comments is in [`configs/apps.example.toml`](../configs/apps.example.toml).
+
+## How rules are used
+
+- **`winget`**: a rule with `pin` hides that package id from `check`; matching is
+  case-insensitive. No other winget rule is required because the provider parses
+  `winget upgrade` directly and matches rows against the scanned inventory.
+- **`github`**: the provider only runs when at least one rule has `provider = "github"`.
+  The rule's `name` must match an installed app; pinned rules are skipped. The release is
+  compared with the installed version, and the newest release wins when the version is
+  newer or the installed version is unknown.
+- **`brew`**: pinned formulae and casks reported by `brew outdated --json=v2 --greedy`
+  are skipped; casks are matched to scanned `.app` bundles by compact name.
+
+## Asset choice and verification
+
+For a GitHub release, the provider keeps only installer assets for the current platform
+(`.exe`/`.msi` on Windows; `.dmg`/`.pkg`/`.zip` on macOS). If `asset` is set, the first
+matching asset is used; otherwise an MSI (or the preferred macOS archive) is chosen.
+The SHA-256 comes from `sha256` in the rule or the asset digest GitHub publishes; the
+installer runs only when it matches. Then the file must pass platform signature
+verification before execution — see [Security and trust](security.md).
+
+## `learn` and merging
+
+`cpc learn <name> [owner/repo]` writes a GitHub rule. When a rule with the same name and
+provider already exists, `learn` merges into it: an omitted `--asset` or `--silent-args`
+keeps the previous value, and `pin` and `sha256` are always preserved. Without a
+repository argument, `learn` searches GitHub and accepts only a confident, unambiguous
+match; otherwise it lists candidates and asks for `owner/repo`. See
+[CLI and TUI](cli.md#learn).

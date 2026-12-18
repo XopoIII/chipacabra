@@ -1,0 +1,89 @@
+# 构建与开发
+
+[English](../development.md) · [Русский](../ru/development.md) · 简体中文
+
+## 要求
+
+- Rust 1.98 或更高版本（edition 2024）。GUI crate 声明了自己的 rust-version。
+- GUI 和文档站点需要 Node.js 22.12 或更高版本；CI 对 GUI 使用 Node 24，对站点使用当前 LTS。
+- 平台工具：Windows 上的 WebView2，macOS 上用于 GUI 的 Xcode 命令行工具。
+
+## 核心 workspace
+
+```sh
+cargo build
+cargo test
+cargo fmt --check
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+CI 在 Linux x86_64、macOS aarch64 和 Windows x86_64 上运行 `cargo build --locked`、`cargo clippy --all-targets --locked -- -D warnings` 和 `cargo nextest run --locked`。
+
+`.github/workflows/ci.yml` 中的其他检查：
+
+- `sh scripts/check-file-size.sh` —— 每个被跟踪的 `.rs` 文件不得超过 500 行。
+- `taplo fmt --check` —— TOML 格式。
+- `actionlint` —— workflow 语法。
+- `cargo deny check` —— 依赖策略（core 和 GUI）。
+- `cargo machete` —— 未使用的依赖。
+
+文档检查：
+
+```sh
+sh scripts/check-english.sh      # 除翻译镜像外只允许英文
+sh scripts/check-docs.sh         # 英文页面都有 ru 和 zh 镜像
+sh scripts/check-links.sh        # 相对链接都指向存在的文件
+```
+
+## GUI
+
+GUI 是 `crates/chipacabra-gui` 中的独立 workspace，避免 Tauri/WebView 依赖进入核心 workspace。
+
+```sh
+npm ci --prefix crates/chipacabra-gui/ui
+npm run build --prefix crates/chipacabra-gui/ui
+npm run test:coverage --prefix crates/chipacabra-gui/ui
+cargo clippy --manifest-path crates/chipacabra-gui/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path crates/chipacabra-gui/Cargo.toml --locked
+cargo build --manifest-path crates/chipacabra-gui/Cargo.toml --locked
+```
+
+前端测试使用 Vitest + jsdom。覆盖率阈值：语句 99%，分支/函数 98%，行 100%。`styles.test.ts` 是视觉契约：系统浅色/深色 token、无 backdrop-filter 的不透明窗口、整像素可读字号、`App.tsx` 渲染的每个 class 都有样式、每个 CSS 变量都有定义。Rust GUI 测试位于 `crates/chipacabra-gui/src/tests.rs`。
+
+运行应用和 UI 契约见 [桌面 GUI 与卸载](gui.md)。
+
+## 文档站点
+
+事实来源是 Markdown：`README*.md` 和 `docs/`。`site/` 是支持三种语言（`en`、`ru`、`zh`）的 Astro Starlight 站点。`scripts/build-docs-site.mjs` 在每次 `dev`/`build` 前从 Markdown 生成 Starlight 内容树和侧边栏，并在内部链接无法映射到页面或仓库文件时失败。
+
+```sh
+cd site
+npm ci
+npm run build
+```
+
+生成的内容树（`site/src/content/docs`、`site/src/sidebar.generated.mjs`）、`node_modules`、`dist` 和 `.astro` 都被 git 忽略。英文页面是权威版本；翻译位于 `docs/ru/` 和 `docs/zh/`，应保持相同的文件名。推送到 `main` 且涉及文档或站点的提交会通过 `.github/workflows/docs.yml` 构建并部署到 GitHub Pages。
+
+## 目录结构
+
+```
+crates/chipacabra-core    # 与 UI 和运行时无关：扫描、模型、匹配、版本规范化、
+                          # 来源、配置文件、卸载、验证
+crates/chipacabra-cli     # 核心之上的轻量前端：`cpc` CLI 和 ratatui TUI
+crates/chipacabra-gui     # Tauri v2 宿主 + `ui/` 中的 SolidJS 2 前端
+configs/apps.example.toml # 示例配置；真实的 apps.toml 保持私有
+docs/                     # 英文、俄文和中文文档
+site/                     # Astro Starlight 文档站点
+scripts/                  # 仓库检查和辅助脚本
+```
+
+## 硬性规则
+
+- workspace 全局禁止 `unsafe_code`。唯一例外是 `crates/chipacabra-core/src/scan/windows/version_winapi.rs` 和 `crates/chipacabra-core/src/verify/wintrust.rs`，每个都带有 `#[expect(unsafe_code, reason = ...)]`，且每个块都有 `// SAFETY:` 注释。
+- 生产代码禁止 `unwrap`、`expect`、`panic`、`todo!` 和 `unimplemented!`；测试中可以使用。
+- 超过 500 行的 `.rs` 文件必须拆分为模块。
+- 禁止 `HashMap`：使用 `BTreeMap`（确定性输出）或显式 hasher。
+- 确定性输出很重要：更新列表不能依赖枚举顺序。
+- 配置文件（`apps.toml`）和其他本机状态永远不会提交。
+- 项目产物使用英文书写；只有翻译镜像（`README.<lang>.md`、`docs/<lang>/`、`site/i18n/<lang>.mjs`、`site/content/<lang>/`）使用其他语言。
+- 不要提交 `PLAN.md`、`AGENTS.md` 或其他工作笔记。

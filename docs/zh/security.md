@@ -1,0 +1,39 @@
+# 安全与信任
+
+[English](../security.md) · [Русский](../ru/security.md) · 简体中文
+
+chipacabra 会运行安装程序，因此其能力等同于下载器。它的核心承诺是：任何下载的安装程序在执行前都必须经过验证，无法验证的内容会被拒绝并说明原因。仓库中的 [`SECURITY.md`](../../SECURITY.md) 是简明策略；本页说明如何落实它。
+
+## 安装程序验证
+
+1. **SHA-256** —— 当校验和已知时（配置文件的 `sha256` 字段或 GitHub 为发布包提供的摘要），下载的字节必须匹配。接受 `sha256:` 前缀。
+2. **平台签名** —— 在哈希检查之后：
+   - **Windows**：通过 `WinVerifyTrust` 验证 Authenticode，使用离线缓存的信任状态且不显示 UI。未签名、无效或不受信任的文件会被拒绝。
+   - **macOS `.pkg`**：`pkgutil --check-signature` 和 `spctl --assess --type install`。
+   - **macOS 包和可执行文件**：`codesign --verify --deep --strict` 和 `spctl --assess --type execute`。两者都需要，因为单独 `codesign` 会接受 ad-hoc 和自签名。
+   - **Sparkle**：安装前使用应用的 `SUPublicEDKey` 验证下载归档的 EdDSA 签名。
+3. **拒绝** —— 无法验证的下载会被删除且不会运行。在 Windows 和 macOS 以外的平台上尚未实现验证，下载会被拒绝而不是未经检查地运行。
+
+下载的安装程序位于唯一的临时目录中，无论验证或安装成功还是失败都会在结束后删除。macOS `.zip`/`.dmg` 安装会保留旧包直到新副本成功替换，失败时恢复旧包。
+
+## 卸载安全
+
+- 只有严格位于已知安装根目录（`Program Files`、`LocalAppData\Programs`、`/Applications`）内的安装目录才会被删除；根目录本身和其他路径永远不会被删除。
+- 不在这些规则内的残留会报告在 `kept_paths` 中而不是被删除。
+- 临时文件和快捷方式清理匹配由应用名称派生的名称；前缀匹配至少需要四个字符。
+- 卸载程序失败时会在任何清理之前停止。
+
+## 配置文件是可执行输入
+
+`apps.toml` 是本机状态并被 git 忽略。从别人仓库拿到的配置文件可以指向任意 GitHub 仓库、安装包、静默参数和哈希，因此请像对待代码一样对待它：使用前先审阅。配置文件从不包含凭据。`GITHUB_TOKEN` / `GH_TOKEN` 从环境变量读取。
+
+## 秘密与网络
+
+- 唯一使用的外部凭据是用于 GitHub API 的 `GITHUB_TOKEN` 和 `GH_TOKEN`。
+- HTTP 响应缓存在 `<cache>/chipacabra/` 中用于 ETag 重新验证；缓存未命中或写入失败只会多发一次请求。
+- 来源命令带超时运行且没有交互提示。不收集遥测，也不会上传任何内容。
+
+## 报告漏洞
+
+请通过 GitHub Security Advisories 私下报告：
+<https://github.com/Xopoiii/chipacabra/security/advisories/new>。不要为漏洞公开 issue。目前还没有受支持的发布版本；项目是个人优先且处于 1.0 之前。

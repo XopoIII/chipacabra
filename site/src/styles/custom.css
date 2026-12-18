@@ -1,0 +1,12 @@
+/* chipacabra accent: the blue-violet of the app icon. */
+:root {
+  --sl-color-accent-low: #2a2352;
+  --sl-color-accent: #8c7bff;
+  --sl-color-accent-high: #e6e1ff;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e6e1ff;
+  --sl-color-accent: #3556d8;
+  --sl-color-accent-high: #1c2a6b;
+}

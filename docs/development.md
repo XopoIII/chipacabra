@@ -1,0 +1,110 @@
+# Building and development
+
+English · [Russian](ru/development.md) · [Chinese](zh/development.md)
+
+## Requirements
+
+- Rust 1.98 or newer (edition 2024). The GUI crate declares its own rust-version.
+- Node.js 22.12 or newer for the GUI and the documentation site; CI uses Node 24 for the
+  GUI and the current LTS for the site.
+- Platform tools: WebView2 on Windows, Xcode command line tools on macOS for the GUI.
+
+## Core workspace
+
+```sh
+cargo build
+cargo test
+cargo fmt --check
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+CI runs `cargo build --locked`, `cargo clippy --all-targets --locked -- -D warnings` and
+`cargo nextest run --locked` on Linux x86_64, macOS aarch64 and Windows x86_64.
+
+Other checks from `.github/workflows/ci.yml`:
+
+- `sh scripts/check-file-size.sh` — every tracked `.rs` file must stay at or below 500
+  lines.
+- `taplo fmt --check` — TOML formatting.
+- `actionlint` — workflow syntax.
+- `cargo deny check` — dependency policy (core and GUI).
+- `cargo machete` — unused dependencies.
+
+Documentation checks:
+
+```sh
+sh scripts/check-english.sh      # English only outside translated mirrors
+sh scripts/check-docs.sh         # English pages have ru and zh mirrors
+sh scripts/check-links.sh        # relative links point at existing files
+```
+
+## GUI
+
+The GUI is its own workspace in `crates/chipacabra-gui` so Tauri/WebView dependencies
+stay out of the core workspace.
+
+```sh
+npm ci --prefix crates/chipacabra-gui/ui
+npm run build --prefix crates/chipacabra-gui/ui
+npm run test:coverage --prefix crates/chipacabra-gui/ui
+cargo clippy --manifest-path crates/chipacabra-gui/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path crates/chipacabra-gui/Cargo.toml --locked
+cargo build --manifest-path crates/chipacabra-gui/Cargo.toml --locked
+```
+
+Frontend tests use Vitest + jsdom. Coverage thresholds are 99% statements, 98%
+branches/functions and 100% lines. `styles.test.ts` is the visual contract: system
+light/dark tokens, opaque window without backdrop filters, whole-pixel readable font
+sizes, every class rendered by `App.tsx` styled, every CSS variable defined. Rust GUI
+tests live in `crates/chipacabra-gui/src/tests.rs`.
+
+See [Desktop GUI and uninstall](gui.md) for running the app and the UI contract.
+
+## Documentation site
+
+Source of truth is Markdown: `README*.md` and `docs/`. `site/` is an Astro Starlight
+site in three locales (`en`, `ru`, `zh`). `scripts/build-docs-site.mjs` generates the
+Starlight content tree and sidebar from the Markdown before every `dev`/`build` and
+fails when an internal link cannot be mapped to a page or repository file.
+
+```sh
+cd site
+npm ci
+npm run build
+```
+
+The generated content tree (`site/src/content/docs`, `site/src/sidebar.generated.mjs`),
+`node_modules`, `dist` and `.astro` are git-ignored. English pages are canonical;
+translations live in `docs/ru/` and `docs/zh/` and should keep the same file names.
+Pushes to `main` touching docs or site files build and deploy to GitHub Pages via
+`.github/workflows/docs.yml`.
+
+## Layout
+
+```
+crates/chipacabra-core    # UI-agnostic, runtime-free: scan, model, matching,
+                          # version normalization, providers, profile, uninstall, verify
+crates/chipacabra-cli     # thin frontend over core: `cpc` CLI and ratatui TUI
+crates/chipacabra-gui     # Tauri v2 host + SolidJS 2 frontend in `ui/`
+configs/apps.example.toml # example profile; real apps.toml stays private
+docs/                     # documentation in English, Russian and Chinese
+site/                     # Astro Starlight documentation site
+scripts/                  # repository checks and helpers
+```
+
+## Hard rules
+
+- `unsafe_code` is denied workspace-wide. The only allowed places are
+  `crates/chipacabra-core/src/scan/windows/version_winapi.rs` and
+  `crates/chipacabra-core/src/verify/wintrust.rs`, each with an
+  `#[expect(unsafe_code, reason = ...)]` and a `// SAFETY:` comment on every block.
+- `unwrap`, `expect`, `panic`, `todo!` and `unimplemented!` are denied in production
+  code; tests may use them.
+- A `.rs` file above 500 lines must be split into modules.
+- `HashMap` is disallowed: use `BTreeMap` (deterministic output) or an explicit hasher.
+- Deterministic output matters: update lists must not depend on enumeration order.
+- Profile files (`apps.toml`) and other machine-local state are never committed.
+- Project artifacts are written in English; only translated mirrors
+  (`README.<lang>.md`, `docs/<lang>/`, `site/i18n/<lang>.mjs`, `site/content/<lang>/`)
+  use other languages.
+- Do not commit `PLAN.md`, `AGENTS.md`, or other working notes.

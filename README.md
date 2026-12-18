@@ -1,8 +1,13 @@
 # chipacabra
 
-[English](README.md) | [Русский](README.ru.md)
+English · [Russian](README.ru.md) · [Chinese](README.zh.md)
 
-A personal-first software updater for Windows and macOS.
+[![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/)
+
+**A personal-first software updater for Windows and macOS.** It scans what is actually
+installed, checks the update sources you already use, verifies every installer before
+running it and applies the updates you select from the CLI, the interactive TUI or the
+desktop GUI.
 
 > [!NOTE]
 > This is a personal project by [@Xopoiii](https://github.com/Xopoiii), built for my own
@@ -11,70 +16,129 @@ A personal-first software updater for Windows and macOS.
 
 ## What it does
 
-- Scans what is actually installed: the Windows uninstall registry, the common
-  install directories and AppX/MSIX packages on Windows; on macOS `.app` bundles
-  found on disk, through Spotlight and `system_profiler`, plus Homebrew casks and
-  formulae and installer receipts (`pkgutil`).
-- Checks the providers you already use: `winget` on Windows and `wsl` for packages
-  inside WSL2 distributions (`apt`, `dnf`, `pacman`, `zypper`); on macOS `brew`,
-  the Mac App Store (iTunes Search API), Sparkle appcasts and GitHub Releases;
-  plus GitHub Releases for everything else.
-- Shows one update list and applies the updates you select, from the CLI or the
-  interactive TUI. The GUI shows native application icons and previews every
-  leftover before uninstalling.
-- Verifies downloaded installers (SHA-256 and Authenticode on Windows; codesign,
-  Gatekeeper and Sparkle EdDSA signatures on macOS) and refuses to run anything
-  it cannot verify.
+- **Scans what is really installed.** On Windows: the uninstall registry (HKLM/HKCU,
+  64- and 32-bit views), common install directories and AppX/MSIX packages. On macOS:
+  `.app` bundles found on disk, through Spotlight and `system_profiler`, plus Homebrew
+  casks and formulae and installer receipts (`pkgutil`).
+- **Checks the providers you already use.** On Windows: `winget`, packages inside WSL2
+  distributions (`apt`, `dnf`, `pacman`, `zypper`) and GitHub Releases. On macOS:
+  Homebrew, the Mac App Store (iTunes Search API), Sparkle appcasts and GitHub Releases.
+- **Shows one update list.** Installed and available versions, release dates when the
+  provider knows them, native application icons in the GUI, and one action for the
+  updates you select.
+- **Verifies every installer before running it.** SHA-256 and Authenticode on Windows;
+  codesign, Gatekeeper and Sparkle EdDSA signatures on macOS. Anything that cannot be
+  verified is refused with a reason.
+- **Cleans up after uninstalls.** Removes the app and its leftovers (registry key,
+  install directory inside a safe root, temp files, shortcuts); orphaned uninstall
+  entries and broken shortcuts are listed for separate cleanup instead of being offered
+  as updates.
 
-## Usage
+## Quick start
+
+Rust 1.98 or newer is required. From a checkout:
 
 ```sh
-cargo install chipacabra-cli            # installs the `cpc` command
+cargo build --release
+./target/release/cpc --help
+```
+
+Or install the CLI command `cpc` from source:
+
+```sh
+cargo install --path crates/chipacabra-cli
+```
+
+`cargo install chipacabra-cli` also works from crates.io, but the published crate may
+lag behind the repository. See the [FAQ](docs/faq.md) for details.
+
+```sh
 cpc scan                                # list installed applications
 cpc check                               # updates from every configured provider
 cpc tui                                 # pick and install updates interactively
 cpc upgrade --id 7zip.7zip              # install one update
+cpc upgrade --all                       # install every offered update
 cpc learn "Krita"                       # search GitHub for the app's repository
 cpc learn "Krita" KDE/krita --asset=-setup.exe
 ```
 
-From a checkout, `cargo run -- <command>` works the same way.
+From a checkout, `cargo run -- <command>` works the same way. `--profile <path>` points
+at another profile file instead of `apps.toml`.
 
-Rules live in a private `apps.toml` (see `configs/apps.example.toml`); `--profile`
-points at another file.
+## Profile
 
-### GUI
+Rules live in a private `apps.toml` (see [`configs/apps.example.toml`](configs/apps.example.toml));
+it describes your machines and is git-ignored. Providers that discover packages on their
+own (`winget`, `wsl`, `brew`, `appstore`, `sparkle`) need no rules; `github` rules map an
+installed app to a repository and optionally pin it, pick an asset, pass silent arguments
+or require a SHA-256:
 
-The desktop window follows the system light/dark theme and takes the Windows 11
-Start menu as its visual reference. Updates are shown as a horizontal list with
-installed and available versions (build metadata after `+` is hidden in the row
-and kept in the tooltip) and their release dates when the provider knows them;
-each row also has an uninstall action that
-removes the app and its leftovers (AppX/MSIX packages via `Remove-AppxPackage`,
-desktop apps via their uninstaller, then the leftover uninstall registry key,
-install directory, matching temp files and shortcuts). On macOS the uninstall
-action opens a preview of caches, preferences, containers, launch agents/daemons,
-installer receipts, temp files and privacy permissions; selected items are
-removed, with one administrator prompt when system folders are involved. Updates
-inside WSL2 distributions appear in a separate, collapsed-by-default secondary
-section per distribution with its own update action; WSL packages are upgraded
-non-interactively as root through `wsl.exe` and cannot be uninstalled from the GUI.
-Orphaned uninstall entries whose files are gone and broken shortcuts are listed
-in a Leftovers section for cleanup, and are excluded from the update list. It
-needs Node.js 22.12 or newer:
+```toml
+[[apps]]
+name = "ripgrep"
+provider = "github"
+id = "BurntSushi/ripgrep"
+asset = "-x86_64-pc-windows-msvc.zip"
+```
+
+The full schema and `learn` merge rules are in [Profile](docs/profile.md).
+
+## Desktop GUI
+
+The Tauri v2 + SolidJS GUI follows the system light/dark theme and takes the Windows 11
+Start menu as its visual reference. Updates are rows with installed and available
+versions, release dates and native icons; updates inside WSL2 distributions appear in a
+separate collapsed section per distribution with their own update action. The uninstall
+action previews every leftover first: on Windows the uninstaller command and cleanup
+plan, on macOS caches, preferences, containers, launch agents/daemons, installer
+receipts, temp files and privacy permissions. Orphaned uninstall entries and broken
+shortcuts are listed in a Leftovers section for cleanup.
+
+It needs Node.js 22.12 or newer:
 
 ```sh
 cd crates/chipacabra-gui/ui
 npm install
 cd ..
-./ui/node_modules/.bin/tauri dev        # development
-./ui/node_modules/.bin/tauri build      # .app in target/release/bundle/macos
+./ui/node_modules/.bin/tauri dev        # development (macOS / Linux / Git Bash)
+./ui/node_modules/.bin/tauri build      # macOS .app in target/release/bundle/macos
 ```
 
-On macOS the window uses the native overlay titlebar. The profile is read from a
-local `apps.toml` when one exists, otherwise from
-`~/Library/Application Support/dev.chipacabra.gui/apps.toml` (useful for the
-bundled app launched from Finder).
+On Windows cmd or PowerShell use `ui\node_modules\.bin\tauri.cmd dev`. On macOS the
+window uses the native overlay titlebar. The GUI profile is read from a local `apps.toml`
+when one exists, otherwise from
+`~/Library/Application Support/dev.chipacabra.gui/apps.toml` (useful for the bundled app
+launched from Finder). See [Desktop GUI and uninstall](docs/gui.md) for the full tour.
+
+## Security
+
+chipacabra runs installers, which makes it equivalent in power to a downloader. Every
+downloaded installer must pass SHA-256 (when a checksum is known), then platform
+signature verification; unverifiable files are deleted and refused. Profiles pulled from
+someone else's repository are executable input: treat them like code. See
+[Security and trust](docs/security.md) and [`SECURITY.md`](SECURITY.md).
+
+## Status
+
+Early. The Windows and macOS scanners, the `winget`, `wsl`, `brew`, Mac App Store,
+Sparkle and GitHub Releases providers, the TUI and the Tauri/Solid GUI work. Builds are
+not code-signed or notarized yet and the GitHub releases carry no binaries; build from
+source.
+
+## Documentation
+
+Full documentation is available in English, Russian and Simplified Chinese at
+<https://xopoiii.github.io/chipacabra/>, and in the repository:
+
+- [Documentation index](docs/README.md)
+- [CLI and TUI](docs/cli.md)
+- [Profile (`apps.toml`)](docs/profile.md)
+- [Scanning, providers and verification](docs/providers.md)
+- [Desktop GUI and uninstall](docs/gui.md)
+- [WSL2 updates](docs/wsl.md)
+- [Security and trust](docs/security.md)
+- [Building and development](docs/development.md)
+- [FAQ](docs/faq.md)
 
 ## Building
 
@@ -82,13 +146,11 @@ Rust 1.98 or newer:
 
 ```sh
 cargo build
+cargo test
 ```
 
-## Status
-
-Early. The Windows and macOS scanners, the `winget`, `wsl`, `brew`, Mac App Store,
-Sparkle and GitHub Releases providers, the TUI and the Tauri/Solid GUI work.
-Builds are not code-signed or notarized yet.
+The GUI, its tests and all lint gates are described in
+[Building and development](docs/development.md).
 
 ## Layout
 
@@ -97,6 +159,8 @@ crates/chipacabra-core    # scanning, matching, providers, profile
 crates/chipacabra-cli     # the `cpc` binary
 crates/chipacabra-gui     # Tauri v2 host + SolidJS 2 frontend in `ui/`
 configs/apps.example.toml # example profile; the real apps.toml stays private
+docs/                     # documentation (en, ru, zh)
+site/                     # documentation site (Astro Starlight)
 ```
 
 ## License

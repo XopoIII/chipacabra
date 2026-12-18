@@ -1,0 +1,54 @@
+---
+title: "Документация chipacabra"
+description: "Персональный апдейтер для Windows и macOS: сканирует установленное ПО, проверяет установщики и ставит обновления из CLI, TUI и GUI."
+template: splash
+editUrl: https://github.com/Xopoiii/chipacabra/edit/main/site/content/ru/index.mdx
+hero:
+  title: chipacabra
+  tagline: Персональный апдейтер для Windows и macOS. Сканирует установленное ПО, проверяет winget, WSL2, Homebrew, Mac App Store, Sparkle и GitHub Releases, верифицирует каждый установщик и ставит обновления из CLI, TUI или настольного GUI.
+  actions:
+    - text: Установка
+      link: /chipacabra/ru/overview/
+      variant: primary
+    - text: Документация
+      link: /chipacabra/ru/docs/
+---
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Сканирует то, что реально установлено">
+    Реестр Uninstall, каталоги установки и пакеты AppX/MSIX на Windows; `.app`-бандлы,
+    Spotlight, `system_profiler`, Homebrew и чеки `pkgutil` на macOS.
+  </Card>
+  <Card title="Использует ваши провайдеры">
+    `winget` и пакеты WSL2 (`apt`, `dnf`, `pacman`, `zypper`) на Windows; Homebrew,
+    Mac App Store, Sparkle и GitHub Releases на macOS и везде остальном.
+  </Card>
+  <Card title="Проверяет каждый установщик">
+    SHA-256 и Authenticode на Windows; codesign, Gatekeeper и Sparkle EdDSA на macOS.
+    Всё, что не удалось проверить, отклоняется с указанием причины.
+  </Card>
+  <Card title="Один список, три фронтенда">
+    CLI `cpc`, интерактивный TUI на ratatui и настольный GUI на Tauri/Solid используют
+    одно ядро; GUI показывает нативные иконки, даты выхода и секции WSL2.
+  </Card>
+  <Card title="Убирает остатки после удаления">
+    Деинсталлятор, удаление AppX, оставшиеся ключи реестра, безопасные каталоги установки,
+    временные файлы и ярлыки. Осиротевшие записи и битые ярлыки попадают в Leftovers.
+  </Card>
+  <Card title="Приватность по умолчанию">
+    MIT/Apache-2.0, без телеметрии. Профиль `apps.toml` описывает ваши машины и никогда
+    не коммитится.
+  </Card>
+</CardGrid>
+
+## С чего начать
+
+- [Обзор](/chipacabra/ru/overview/) — что делает chipacabra, быстрый старт, профиль и GUI.
+- [Документация](/chipacabra/ru/docs/) — полное оглавление.
+- [CLI и TUI](/chipacabra/ru/cli/) — команды, флаги и клавиши.
+- [GUI и удаление](/chipacabra/ru/gui/) — превью, очистка и Leftovers.
+- [FAQ](/chipacabra/ru/faq/) — платформы, релизы и проверка.
+
+chipacabra — личный проект [@Xopoiii](https://github.com/Xopoiii), поставляется «как есть»,
+без каких-либо гарантий.

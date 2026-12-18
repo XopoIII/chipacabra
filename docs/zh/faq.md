@@ -1,0 +1,43 @@
+# FAQ
+
+[English](../faq.md) · [Русский](../ru/faq.md) · 简体中文
+
+## 支持哪些平台？
+
+Windows（包括 WSL2 发行版内的软件包）和 macOS。核心为了测试可以在 Linux 上构建，但 Linux 还没有扫描器和来源：扫描返回空列表，也没有原生来源。
+
+## 为什么是“个人优先”？
+
+它是为一台 Windows PC 和一台 MacBook 打造的。不承诺支持，也不承诺路线图。`apps.toml` 配置文件描述个人机器，永远不会进入仓库。
+
+## 有签名的发布版本或安装程序吗？
+
+还没有。构建产物尚未代码签名或公证，GitHub 发布目前也不附带二进制文件。请从源码构建 CLI 和 GUI。
+
+## 为什么 `cargo install chipacabra-cli` 安装的是旧版本？
+
+crates.io 上的 crate 可能落后于仓库，尤其是打标签发布期间。要使用当前代码，请在检出目录中执行 `cargo install --path crates/chipacabra-cli`，或运行 `cargo build --release`。
+
+## 需要为每个应用写规则吗？
+
+不需要。`winget`、`wsl`、`brew`、`appstore` 和 `sparkle` 会自行发现更新。规则只用于 GitHub Releases 映射以及固定版本/静默参数。使用 `cpc learn` 创建 GitHub 规则。
+
+## 安装程序如何验证？
+
+在已知校验和时检查 SHA-256，然后在 Windows 上验证 Authenticode，在 macOS 上验证 codesign + Gatekeeper，Sparkle 更新还会验证 EdDSA 签名。无法验证的文件会被删除并拒绝。详情见 [安全与信任](security.md)。
+
+## 运行 `learn` 时配置文件会怎样？
+
+`learn` 会合并到同名同来源的现有 GitHub 规则：未提供的 `--asset` 或 `--silent-args` 保留原值，而 `pin` 和 `sha256` 始终保留。
+
+## 为什么 WSL 软件包不能从 GUI 卸载？
+
+WSL 软件包属于 Linux 发行版，通过其包管理器（`apt`、`dnf`、`pacman`、`zypper`）以 root 身份升级。GUI 单独显示它们并只提供更新；请到发行版内卸载。
+
+## 什么是 Leftovers？
+
+文件已消失的孤立 Windows 卸载条目，以及开始菜单或桌面上损坏的 `.lnk` 快捷方式。它们不会出现在更新中，可以在 GUI 的 Leftovers 区域清理，或通过 `cpc check` 的输出看到。
+
+## 什么是 macOS 卸载预览？
+
+在移除 macOS 应用前，chipacabra 会列出发现的残留（缓存、偏好设置、容器、launch agents/daemons、收据、临时文件、隐私权限等）及其大小和风险标记。只删除选中的项目，涉及系统文件夹时只请求一次管理员权限。

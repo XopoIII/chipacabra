@@ -1,0 +1,89 @@
+# Desktop GUI and uninstall
+
+English · [Russian](ru/gui.md) · [Chinese](zh/gui.md)
+
+The desktop window lives in `crates/chipacabra-gui`: a Tauri v2 host with a SolidJS 2
+and Vite frontend in `ui/`. It is a separate workspace so the Tauri/WebView dependencies
+do not enter the core crates.
+
+## Building and running
+
+Requirements: Rust toolchain, Node.js 22.12 or newer (CI uses Node 24) and the Tauri
+platform prerequisites (WebView2 on Windows, Xcode command line tools on macOS).
+
+```sh
+cd crates/chipacabra-gui/ui
+npm install
+cd ..
+./ui/node_modules/.bin/tauri dev        # development (macOS / Linux / Git Bash)
+./ui/node_modules/.bin/tauri build      # bundle
+```
+
+On Windows cmd or PowerShell use `ui\node_modules\.bin\tauri.cmd dev`. The Tauri
+configuration is `crates/chipacabra-gui/tauri.conf.json`; it runs `npm run dev` or
+`npm run build` in `ui/` before starting. The bundle target is `app`: `tauri build`
+produces a macOS `.app` in `target/release/bundle/macos`.
+
+Frontend tests:
+
+```sh
+cd crates/chipacabra-gui/ui
+npm test
+npm run test:coverage
+```
+
+## The window
+
+- One frameless, opaque window (580×680 by default, minimum 480×520) with a solid
+  `#f3f3f3`/`#202020` ground and system light/dark variables. Transparency is off on
+  purpose: it costs subpixel text antialiasing. On macOS the window uses a native
+  overlay titlebar.
+- Visual reference is the Windows 11 Start menu. The top bar shows `chipacabra` and a
+  search button that expands the search input on demand; a provider filter menu sits
+  next to Select all.
+- Updates are a horizontal list laid out as a fixed grid: native/monogram icon, name,
+  provider, installed version with release date, arrow, available version with release
+  date, and an uninstall button. Build metadata after `+` is hidden in the row and kept
+  in the tooltip. Dates appear when the provider knows them (`YYYY-MM-DD`).
+- A two-column Activity list records installs, uninstalls and leftover cleanups; the
+  footer shows the status and one accent **Update N** button. Failed updates stay in the
+  list and can be retried.
+- The profile is read from a local `apps.toml` when one exists, otherwise from
+  `~/Library/Application Support/dev.chipacabra.gui/apps.toml` on macOS.
+
+## WSL section
+
+WSL2 updates are not mixed into the host list. They appear below it as a separate,
+collapsed-by-default section per distribution, with the package manager name, a counter
+and its own **Update N in <distro>** action. The main **Update** button and **Select all**
+only act on host applications. WSL packages cannot be uninstalled from the GUI. See
+[WSL2 updates](wsl.md).
+
+## Uninstall previews
+
+Choosing uninstall opens a preview and an inline confirmation first.
+
+- **Windows** (`portable_plan`): shows the uninstaller command derived from
+  `QuietUninstallString`, the MSI product code or the adapted `UninstallString`
+  (`msiexec`, Inno Setup, NSIS, or an AppX command using `Get-AppxPackage ...
+  Remove-AppxPackage`). After the uninstaller succeeds, chipacabra removes the original
+  uninstall registry key if it remains, the install directory (only strictly inside
+  Program Files / LocalAppData Programs or `/Applications` roots), matching top-level
+  temp entries and matching `.lnk` shortcuts.
+- **macOS**: previews discovered leftovers grouped by kind — caches, preferences,
+  application support, containers, group containers, application scripts, saved state,
+  HTTP storage, WebKit data, logs, launch agents/daemons, privileged helpers, temp
+  files, installer receipts, privacy permissions and cask zap items. Risky shared items
+  are unchecked by default and marked; items are removed selectively, with one
+  administrator prompt when system folders are involved.
+- A failed uninstaller stops before cleanup. Paths outside safe install roots are
+  reported in `kept_paths`, best-effort cleanup failures in `warnings`.
+
+## Leftovers section
+
+Orphaned uninstall entries (whose recorded files are gone) and broken `.lnk` shortcuts
+in the Start menu and on the desktop are listed in a **Leftovers** section. They are
+excluded from the update list. Each row has a trash action with inline confirmation;
+cleaning removes the stale registry key, leftover directory inside a safe root, matching
+temp files and shortcuts. A missing permission shows a warning and keeps the row so it
+can be retried. In the CLI the same items are printed by `cpc check` as `leftover` lines.
