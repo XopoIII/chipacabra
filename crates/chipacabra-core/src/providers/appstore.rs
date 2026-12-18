@@ -2,8 +2,9 @@
 //!
 //! Installed App Store applications are recognised by their bundle receipt.
 //! Lookups compare the installed short version with the store version and
-//! respect the release's minimum macOS version. Installations go through
-//! `mas update <adam-id>` with an administrator prompt.
+//! respect the release's minimum macOS version. Installations download through
+//! `mas update <adam-id>` with an administrator prompt, with a fallback
+//! installer for when `mas` hangs after downloading.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -16,6 +17,8 @@ use crate::model::{AppUpdate, InstallSource, InstalledApp};
 use crate::providers::process::run;
 use crate::providers::{Provider, ProviderCheck, ProviderError, macos_version};
 use crate::version::AppVersion;
+
+mod install;
 
 /// Timeout for one lookup request.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -179,34 +182,24 @@ impl Provider for AppStore {
                 update.app.name
             )));
         };
+        let Some(bundle) = update.app.meta.bundle_path.as_deref() else {
+            return Err(ProviderError::Unavailable(format!(
+                "appstore {}: missing application bundle path",
+                update.app.name
+            )));
+        };
         let mas = ensure_mas()?;
         let (uid, gid, user, home) = current_user()?;
-        let script = format!(
-            "SUDO_UID={} SUDO_GID={} SUDO_USER={} USER={} LOGNAME={} HOME={} {} update {id}",
-            shell_quote(&uid),
-            shell_quote(&gid),
-            shell_quote(&user),
-            shell_quote(&user),
-            shell_quote(&user),
-            shell_quote(&home),
-            shell_quote(&mas)
-        );
-        let escaped = script.replace('\\', "\\\\").replace('"', "\\\"");
-        let apple_script = format!("do shell script \"{escaped}\" with administrator privileges");
-        let output = crate::providers::process::run_command(
-            "/usr/bin/osascript",
-            &["-e", &apple_script],
-            Duration::from_mins(15),
-        )?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(ProviderError::CommandFailed {
-                program: "mas update".to_owned(),
-                status: output.status.to_string(),
-                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            })
-        }
+        install::run(&install::Request {
+            adam_id: id,
+            mas: &mas,
+            bundle,
+            available: &update.available,
+            uid: &uid,
+            gid: &gid,
+            user: &user,
+            home: &home,
+        })
     }
 }
 
@@ -386,11 +379,6 @@ fn find_mas() -> Option<String> {
     }
     let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     (!path.is_empty()).then_some(path)
-}
-
-/// Quotes a string for a POSIX shell script.
-fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 #[cfg(test)]
