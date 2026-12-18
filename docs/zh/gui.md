@@ -36,6 +36,7 @@ npm run test:coverage
 - **No update source** 区域列出没有任何来源可更新的已安装应用，每项有 **Find source** 按钮，通过 `learn` 搜索 GitHub 并写入规则。
 - 启动时 Activity 列表从 `history.json`（`cpc history`）加载，底部的小徽标汇总 `cpc doctor` 结果（悬停查看详情）。
 - 残留行显示检测原因、大致大小和风险标记（review 项）；隔离区有记录时底部会出现 **Undo** 按钮，用于恢复最近一次清理（`cpc undo`）。
+- 应用驻留在系统托盘/菜单栏中并显示实时更新计数：macOS/Linux 面板在图标标题中显示数字，Windows 在工具提示中显示，所有平台的菜单项为 **Check for updates (N)**。左键单击图标会打开并聚焦窗口；菜单包含 **Open chipacabra**、**Check for updates** 和 **Quit chipacabra**。关闭窗口会将其隐藏到托盘而不是退出；请使用托盘菜单中的 **Quit chipacabra** 退出。
 - 配置文件首先读取本地 `apps.toml`，否则在 macOS 上读取 `~/Library/Application Support/dev.chipacabra.gui/apps.toml`。
 
 ## WSL 区域

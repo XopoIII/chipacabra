@@ -123,7 +123,9 @@ separate collapsed section per distribution with their own update action. The un
 action previews every leftover first: on Windows the uninstaller command and cleanup
 plan, on macOS caches, preferences, containers, launch agents/daemons, installer
 receipts, temp files and privacy permissions. Orphaned uninstall entries and broken
-shortcuts are listed in a Leftovers section for cleanup.
+shortcuts are listed in a Leftovers section for cleanup. The app also lives in the system
+tray / menu bar with a live update counter and a **Quit chipacabra** menu item; closing
+the window hides it there.
 
 It needs Node.js 22.12 or newer:
 

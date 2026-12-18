@@ -13,6 +13,7 @@
 
 mod commands;
 mod removal;
+mod tray;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -23,7 +24,7 @@ use chipacabra_core::oplog::OperationLog;
 use chipacabra_core::ops;
 use chipacabra_core::providers::ProviderError;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Cached updates from the last check, used to resolve selected packages.
 #[derive(Debug, Default)]
@@ -235,6 +236,7 @@ async fn check_updates(
     state: State<'_, AppState>,
 ) -> Result<CheckView, String> {
     let path = resolve_profile(profile_path);
+    let tray_app = app.clone();
     let (updates, view) = tauri::async_runtime::spawn_blocking(move || {
         let profile = load_profile(&path)?;
         let report = ops::check_with_progress(&profile, |label, percent| {
@@ -261,11 +263,15 @@ async fn check_updates(
     })
     .await
     .map_err(|error| format!("check task failed: {error}"))??;
-    let mut cached = state
-        .updates
-        .lock()
-        .map_err(|_| "update cache is poisoned".to_owned())?;
-    *cached = updates;
+    let count = {
+        let mut cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        *cached = updates;
+        cached.len()
+    };
+    tray::set_count(&tray_app, count);
     Ok(view)
 }
 
@@ -324,10 +330,16 @@ fn install_selected(profile: &Profile, updates: &[AppUpdate], app: &AppHandle) -
                     if result.ok {
                         "updated".to_owned()
                     } else {
-                        result.error.clone().unwrap_or_else(|| "update failed".to_owned())
+                        result
+                            .error
+                            .clone()
+                            .unwrap_or_else(|| "update failed".to_owned())
                     },
                 );
                 let _ = chipacabra_core::state::append_history(&entry);
+                if result.ok {
+                    forget_cached_update(app, &result.key);
+                }
                 let _ = app.emit("install-result", result);
             }
         },
@@ -336,6 +348,18 @@ fn install_selected(profile: &Profile, updates: &[AppUpdate], app: &AppHandle) -
         succeeded: summary.succeeded,
         failed: summary.failed,
         log_path: log.as_ref().map(|log| log.path().display().to_string()),
+    }
+}
+
+/// Drops an updated package from the cache and refreshes the tray counter.
+fn forget_cached_update(app: &AppHandle, key: &str) {
+    let state = app.state::<AppState>();
+    let count = state.updates.lock().map(|mut cached| {
+        cached.retain(|update| update_key(update) != key);
+        cached.len()
+    });
+    if let Ok(count) = count {
+        tray::set_count(app, count);
     }
 }
 
@@ -431,6 +455,16 @@ fn main() {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     tauri::Builder::default()
         .manage(AppState::default())
+        .setup(|app| {
+            tray::setup(app.handle())?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             check_updates,
             commands::skip_update,

@@ -62,6 +62,12 @@ npm run test:coverage
 - Leftover rows show the detection reason, approximate size and risk badge (review
   items), and the footer gets an **Undo** button while the quarantine has entries,
   restoring the latest cleanup (`cpc undo`).
+- The app lives in the system tray / menu bar with a live update counter: the icon title
+  shows the number on macOS/Linux panels, the tooltip on Windows, and the menu item reads
+  **Check for updates (N)** everywhere. Left-clicking the icon opens and focuses the
+  window; its menu has **Open chipacabra**, **Check for updates** and **Quit chipacabra**.
+  Closing the window hides it to the tray instead of quitting; use **Quit chipacabra** in
+  the tray menu to exit.
 - The profile is read from a local `apps.toml` when one exists, otherwise from
   `~/Library/Application Support/dev.chipacabra.gui/apps.toml` on macOS.
 

@@ -20,7 +20,7 @@ tauri-build = { version = "2", features = [] }
 chipacabra-core = { path = "../chipacabra-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 
 [lints.rust]
 unsafe_code = "deny"

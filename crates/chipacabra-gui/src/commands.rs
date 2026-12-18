@@ -2,7 +2,7 @@
 
 use chipacabra_core::config::Profile;
 use chipacabra_core::ops;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::{AppState, resolve_profile, update_key};
 
@@ -11,6 +11,7 @@ use crate::{AppState, resolve_profile, update_key};
 pub(crate) async fn skip_update(
     profile_path: Option<String>,
     key: String,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let path = resolve_profile(profile_path);
@@ -28,12 +29,22 @@ pub(crate) async fn skip_update(
     let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
     profile.skip_update(&update);
     profile.save(&path).map_err(|error| error.to_string())?;
+    let remaining = {
+        let mut cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        cached.retain(|cached| update_key(cached) != key);
+        cached.len()
+    };
+    crate::tray::set_count(&app, remaining);
     Ok(())
 }
 
 /// Lists quarantined cleanup operations, oldest first.
 #[tauri::command]
-pub(crate) async fn quarantine_list() -> Result<Vec<chipacabra_core::quarantine::Manifest>, String> {
+pub(crate) async fn quarantine_list() -> Result<Vec<chipacabra_core::quarantine::Manifest>, String>
+{
     Ok(chipacabra_core::quarantine::list())
 }
 
@@ -49,7 +60,8 @@ pub(crate) async fn undo_quarantine(
 
 /// Returns recorded operation history for the activity list.
 #[tauri::command]
-pub(crate) async fn operation_history() -> Result<Vec<chipacabra_core::state::HistoryEntry>, String> {
+pub(crate) async fn operation_history() -> Result<Vec<chipacabra_core::state::HistoryEntry>, String>
+{
     Ok(chipacabra_core::state::load_history())
 }
 
@@ -63,25 +75,31 @@ pub(crate) async fn doctor_checks() -> Result<Vec<chipacabra_core::doctor::Check
 
 /// Searches GitHub for a repository for an unmanaged app and remembers it.
 #[tauri::command]
-pub(crate) async fn learn_app(profile_path: Option<String>, name: String) -> Result<String, String> {
+pub(crate) async fn learn_app(
+    profile_path: Option<String>,
+    name: String,
+) -> Result<String, String> {
     let path = resolve_profile(profile_path);
     tauri::async_runtime::spawn_blocking(move || {
         let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
         let apps = chipacabra_core::scan::installed_apps();
-        let result = ops::learn_github(&mut profile, &apps, &name, None, None, None).map_err(
-            |error| match error {
-                ops::LearnError::Ambiguous(matches) => {
-                    let names = matches
-                        .iter()
-                        .take(3)
-                        .map(|matched| matched.candidate.full_name.clone())
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    format!("ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo")
+        let result =
+            ops::learn_github(&mut profile, &apps, &name, None, None, None).map_err(|error| {
+                match error {
+                    ops::LearnError::Ambiguous(matches) => {
+                        let names = matches
+                            .iter()
+                            .take(3)
+                            .map(|matched| matched.candidate.full_name.clone())
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        format!(
+                            "ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo"
+                        )
+                    }
+                    other => other.to_string(),
                 }
-                other => other.to_string(),
-            },
-        )?;
+            })?;
         profile.save(&path).map_err(|error| error.to_string())?;
         Ok::<_, String>(result.repo)
     })

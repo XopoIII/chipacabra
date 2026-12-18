@@ -17,7 +17,7 @@ use chipacabra_core::uninstall::UninstallOutcome;
 #[cfg(target_os = "macos")]
 use chipacabra_core::uninstall::macos::{self as mac_uninstall, CleanupOutcome};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[cfg(target_os = "macos")]
 pub(crate) use views::UninstallPlanView;
@@ -396,6 +396,7 @@ fn run_uninstall(
 pub(crate) async fn uninstall_app(
     key: String,
     selected: Option<Vec<String>>,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<UninstallSummary, String> {
     let update = cached_update(&state, &key)?;
@@ -457,10 +458,14 @@ pub(crate) async fn uninstall_app(
     })
     .await
     .map_err(|error| format!("uninstall task failed: {error}"))??;
-    state
-        .updates
-        .lock()
-        .map_err(|_| "update cache is poisoned".to_owned())?
-        .retain(|update| update_key(update) != key);
+    let remaining = {
+        let mut cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        cached.retain(|update| update_key(update) != key);
+        cached.len()
+    };
+    crate::tray::set_count(&app, remaining);
     Ok(summary)
 }

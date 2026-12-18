@@ -846,6 +846,11 @@ function App() {
     }),
   );
   track(
+    listen("tray-check", () => {
+      if (phase() === "ready") void runCheck();
+    }),
+  );
+  track(
     listen<InstallProgress>("install-progress", (event) => {
       setProgress(event.payload);
     }),

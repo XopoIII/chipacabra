@@ -419,6 +419,36 @@ describe("App", () => {
     expect(statusText(container)).toBe("Checking for updates: 42%");
   });
 
+  it("runs a fresh check from the tray menu only when idle", async () => {
+    let resolveFirst!: (value: CheckView) => void;
+    let checks = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        checks += 1;
+        if (checks === 1) {
+          return new Promise<CheckView>((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return Promise.resolve(checkResult(UPDATES));
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    expect(listeners.has("tray-check")).toBe(true);
+    emit("tray-check", null);
+    await settle();
+    expect(checks).toBe(1);
+    resolveFirst(checkResult([]));
+    await settle();
+    emit("tray-check", null);
+    await settle();
+    await settle();
+    expect(checks).toBe(2);
+    expect(rows(container)).toHaveLength(3);
+  });
+
   it("renders updates as a horizontal list with name, versions and uninstall action", async () => {
     mockCheck();
     const { container } = mount();
@@ -1039,7 +1069,7 @@ describe("App", () => {
     dispose();
     await settle();
     expect(listeners.size).toBe(0);
-    expect(unlisteners).toHaveLength(3);
+    expect(unlisteners).toHaveLength(4);
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 1)).toBe(true);
   });
 
@@ -1166,7 +1196,7 @@ describe("App", () => {
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 0)).toBe(true);
 
     dispose();
-    expect(unlisteners).toHaveLength(3);
+    expect(unlisteners).toHaveLength(4);
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 1)).toBe(true);
   });
 
