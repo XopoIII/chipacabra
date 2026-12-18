@@ -1,0 +1,180 @@
+//! The MacPorts provider backed by `port outdated`.
+
+use std::time::Duration;
+
+use crate::model::{AppUpdate, InstalledApp};
+use crate::providers::{Provider, ProviderCheck, ProviderError, update_for_package};
+
+/// Timeout for read-only queries.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Timeout for installing an upgrade after authorization.
+const UPDATE_TIMEOUT: Duration = Duration::from_mins(20);
+
+/// The MacPorts provider.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MacPorts;
+
+/// One outdated port.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Outdated {
+    name: String,
+    installed: String,
+    available: String,
+}
+
+/// Parses `port outdated` lines (`name installed < available`).
+fn parse_outdated(text: &str) -> Vec<Outdated> {
+    let mut items = Vec::new();
+    for line in text.lines() {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.len() == 4 && tokens[2] == "<" {
+            items.push(Outdated {
+                name: tokens[0].to_owned(),
+                installed: tokens[1].to_owned(),
+                available: tokens[3].to_owned(),
+            });
+        }
+    }
+    items
+}
+
+/// Whether a port name is safe to embed in the elevated shell command.
+fn valid_port_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '@' | '.' | '_' | '+' | '-'))
+}
+
+/// Builds the AppleScript that runs `port upgrade <name>` as administrator.
+fn upgrade_applescript(port: &str, name: &str) -> String {
+    let command = format!(
+        "PATH=/opt/local/bin:/usr/local/bin:/usr/bin:/bin:{} upgrade {}",
+        shell_quote(port),
+        shell_quote(name)
+    );
+    let escaped = command.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("do shell script \"{escaped}\" with administrator privileges")
+}
+
+/// Quotes one shell word with single quotes.
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+impl Provider for MacPorts {
+    fn id(&self) -> &'static str {
+        "macports"
+    }
+
+    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
+        #[cfg(target_os = "macos")]
+        {
+            let port = if std::path::Path::new("/opt/local/bin/port").exists() {
+                "/opt/local/bin/port"
+            } else {
+                "port"
+            };
+            let output = match crate::providers::process::run_command(
+                port,
+                &["-q", "outdated"],
+                CHECK_TIMEOUT,
+            ) {
+                Ok(output) => output,
+                Err(_) => return ProviderCheck::default(),
+            };
+            let text = String::from_utf8_lossy(&output.stdout);
+            let updates = parse_outdated(&text)
+                .into_iter()
+                .map(|item| {
+                    update_for_package(
+                        "macports",
+                        &item.name,
+                        Some(&item.installed),
+                        &item.name,
+                        &item.available,
+                        None,
+                        apps,
+                    )
+                })
+                .collect();
+            ProviderCheck {
+                updates,
+                errors: Vec::new(),
+                leftovers: Vec::new(),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = apps;
+            ProviderCheck::default()
+        }
+    }
+
+    fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
+        #[cfg(target_os = "macos")]
+        {
+            if !valid_port_name(&update.package) {
+                return Err(ProviderError::Unavailable(format!(
+                    "macports: invalid port name {}",
+                    update.package
+                )));
+            }
+            let port = if std::path::Path::new("/opt/local/bin/port").exists() {
+                "/opt/local/bin/port"
+            } else {
+                "port"
+            };
+            let script = upgrade_applescript(port, &update.package);
+            let output = crate::providers::process::run_command(
+                "/usr/bin/osascript",
+                &["-e", &script],
+                UPDATE_TIMEOUT,
+            )?;
+            if output.status.success() {
+                Ok(())
+            } else {
+                Err(ProviderError::CommandFailed {
+                    program: "port upgrade".to_owned(),
+                    status: output.status.to_string(),
+                    stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                })
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = update;
+            Err(ProviderError::Unsupported)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_outdated, upgrade_applescript, valid_port_name};
+
+    #[test]
+    fn parses_port_outdated_output() {
+        let text = "\
+The following installed ports are outdated:
+curl                           8.5.0_0 < 8.5.1_0
+openssl3                       3.2.1_0 < 3.2.2_0
+";
+        let items = parse_outdated(text);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].name, "curl");
+        assert_eq!(items[0].installed, "8.5.0_0");
+        assert_eq!(items[0].available, "8.5.1_0");
+        assert_eq!(items[1].name, "openssl3");
+    }
+
+    #[test]
+    fn builds_elevated_commands_safely() {
+        let script = upgrade_applescript("/opt/local/bin/port", "curl");
+        assert!(script.contains("/opt/local/bin/port' upgrade 'curl'"));
+        assert!(script.contains("with administrator privileges"));
+        assert!(valid_port_name("libcxx"));
+        assert!(!valid_port_name("curl; rm -rf /"));
+    }
+}

@@ -310,7 +310,7 @@ HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run
             run_executable(&values[0].1),
             Some(std::path::PathBuf::from("C:\\Program Files\\Gone\\gone.exe"))
         );
-        assert_eq!(run_executable(&"\"C:\\A B\\x.exe\" /x".to_owned()).is_some(), true);
+        assert!(run_executable("\"C:\\A B\\x.exe\" /x").is_some());
         assert!(run_executable("%LOCALAPPDATA%\\app.exe").is_none());
         assert!(run_executable("notepad.exe").is_none());
     }

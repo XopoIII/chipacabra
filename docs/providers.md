@@ -38,10 +38,14 @@ several providers are merged into one deterministic list.
 | Provider | Platform | How it checks | How it updates |
 | --- | --- | --- | --- |
 | `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`, parsed into rows and matched to the inventory; pinned ids are hidden; release dates come from parallel `winget show` calls. | `winget upgrade --id <id> --exact [--source <source>] --silent` with agreement and no-interactivity flags. |
+| `scoop` | Windows | Parses the `scoop status` table for outdated packages. Unavailable Scoop is treated as no packages. | `scoop update <name>` through `cmd /C scoop`. |
+| `chocolatey` | Windows | `choco outdated -r --no-progress` (`name\|current\|available\|pinned`); pinned packages are skipped. | `choco upgrade <name> -y --no-progress --limit-output`. |
+| `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, keeping only `msstore` rows (no UI automation). | `winget upgrade --id <id> --exact --source msstore --silent ...`. |
 | `wsl` | Windows | Every WSL2 distribution, every detected package manager. See [WSL2 updates](wsl.md). | Non-interactive root upgrade inside the distribution. |
 | `drivers` | Windows | Windows Update Agent COM API (`Microsoft.Update.Session`) searches visible `Type='Driver'` updates served through Microsoft Update; installed versions come from `Win32_PnPSignedDriver` by device name, and updates not newer than the installed version are skipped. Driver titles are parsed for offered versions; when a title has no version, the row shows `latest` with the driver release date. | Downloads and installs the selected update through Windows Update Agent in one elevated PowerShell helper (UAC); Windows enforces driver signature verification at install time. Uninstalling a driver row removes a bound third-party `oemNN.inf` package with `pnputil /delete-driver ... /uninstall /force`, or hides the Windows Update offer when no installed package exists. |
 | `brew` | macOS | `brew outdated --json=v2 --greedy`; pinned packages are skipped; casks match `.app` bundles by compact name, unmatched casks/formulae become synthesized entries. | `brew upgrade --cask <token>` or `brew upgrade <name>` with auto-update, hints and analytics disabled and `NONINTERACTIVE=1`. |
 | `appstore` | macOS | Public iTunes Lookup API by bundle id, with ETag caching and the minimum macOS version respected. | `mas update <adam-id>` with an administrator prompt; when `mas` hangs after downloading, the downloaded package is kept, installed as root and the bundle version verified. |
+| `macports` | macOS | `port -q outdated` (`name installed < available`). Missing MacPorts yields no packages. | `port upgrade <name>` as administrator through `osascript` (`with administrator privileges`), after validating the port name. |
 | `sparkle` | macOS | Reads `SUFeedURL` and `SUPublicEDKey` from `Info.plist`, fetches the appcast (ETag cache, retries and stale-cache fallback) and picks the latest item compatible with this Mac's OS version, channel and hardware. | Downloads the enclosure, verifies its EdDSA signature and installs the archive. |
 | `github` | Both | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. |
 
@@ -63,8 +67,9 @@ several providers are merged into one deterministic list.
 
 ## Merging results
 
-- Sorting is deterministic: provider priority (`brew`/`winget`, then `appstore`, `sparkle`,
-  `github`, `wsl`, `drivers`), then normalized app name, package id, provider and entry id.
+- Sorting is deterministic: provider priority (`brew`/`winget`, then
+  `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`, then `sparkle`, `github`, `wsl`,
+  `drivers`), then normalized app name, package id, provider and entry id.
 - WSL checks and driver searches continue on partial errors; a failing leftover scan is
   reported like any other provider error while its updates are kept.
 - One update is kept per installed application; the higher-priority provider wins.

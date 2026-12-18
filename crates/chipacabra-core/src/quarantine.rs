@@ -307,7 +307,7 @@ fn prune_in(root: &Path, max_age: Duration, max_bytes: u64) {
     let age_secs = max_age.as_secs();
     let mut dirs: Vec<(u64, u64, PathBuf)> = entries
         .flatten()
-        .filter_map(|entry| {
+        .map(|entry| {
             let path = entry.path();
             let created = entry
                 .metadata()
@@ -316,17 +316,15 @@ fn prune_in(root: &Path, max_age: Duration, max_bytes: u64) {
                 .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
                 .map_or(0, |elapsed| elapsed.as_secs());
             let size = dir_size(&path);
-            Some((created, size, path))
+            (created, size, path)
         })
         .collect();
     dirs.sort_by_key(|(created, _, _)| *created);
     let mut total: u64 = dirs.iter().map(|(_, size, _)| *size).sum();
     for (created, size, path) in dirs {
         let expired = now.saturating_sub(created) > age_secs;
-        if expired || total > max_bytes {
-            if std::fs::remove_dir_all(&path).is_ok() {
-                total = total.saturating_sub(size);
-            }
+        if (expired || total > max_bytes) && std::fs::remove_dir_all(&path).is_ok() {
+            total = total.saturating_sub(size);
         }
     }
 }

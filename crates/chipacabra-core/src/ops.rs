@@ -13,8 +13,16 @@ use crate::providers::appstore::AppStore;
 #[cfg(target_os = "macos")]
 use crate::providers::brew::Brew;
 #[cfg(windows)]
+use crate::providers::chocolatey::Chocolatey;
+#[cfg(windows)]
 use crate::providers::drivers::Drivers;
 use crate::providers::github::Github;
+#[cfg(target_os = "macos")]
+use crate::providers::macports::MacPorts;
+#[cfg(windows)]
+use crate::providers::msstore::MsStore;
+#[cfg(windows)]
+use crate::providers::scoop::Scoop;
 #[cfg(target_os = "macos")]
 use crate::providers::sparkle::Sparkle;
 #[cfg(windows)]
@@ -226,9 +234,9 @@ where
 {
     let github = profile.apps.iter().any(|rule| rule.provider == "github");
     #[cfg(windows)]
-    let provider_count = 3 + usize::from(github);
+    let provider_count = 6 + usize::from(github);
     #[cfg(target_os = "macos")]
-    let provider_count = 3 + usize::from(github);
+    let provider_count = 4 + usize::from(github);
     #[cfg(not(any(windows, target_os = "macos")))]
     let provider_count = usize::from(github);
     let provider_count = provider_count.max(1);
@@ -255,6 +263,15 @@ where
         progress("Checking winget packages", next_percent(step));
         step += 1;
         collect(&Winget::new(profile), &apps, &mut report);
+        progress("Checking Scoop packages", next_percent(step));
+        step += 1;
+        collect(&Scoop, &apps, &mut report);
+        progress("Checking Chocolatey packages", next_percent(step));
+        step += 1;
+        collect(&Chocolatey, &apps, &mut report);
+        progress("Checking Microsoft Store packages", next_percent(step));
+        step += 1;
+        collect(&MsStore, &apps, &mut report);
         progress("Checking WSL2 packages", next_percent(step));
         step += 1;
         collect(&Wsl, &apps, &mut report);
@@ -267,6 +284,9 @@ where
         progress("Checking Homebrew packages", next_percent(step));
         step += 1;
         collect(&Brew, &apps, &mut report);
+        progress("Checking MacPorts packages", next_percent(step));
+        step += 1;
+        collect(&MacPorts, &apps, &mut report);
         progress("Checking the Mac App Store", next_percent(step));
         step += 1;
         let cache_dir = cache::cache_dir();
@@ -328,8 +348,16 @@ pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderErro
     match update.provider.as_str() {
         #[cfg(windows)]
         "winget" => Winget::default().update(update),
+        #[cfg(windows)]
+        "scoop" => Scoop.update(update),
+        #[cfg(windows)]
+        "chocolatey" => Chocolatey.update(update),
+        #[cfg(windows)]
+        "msstore" => MsStore.update(update),
         #[cfg(target_os = "macos")]
         "brew" => Brew.update(update),
+        #[cfg(target_os = "macos")]
+        "macports" => MacPorts.update(update),
         #[cfg(target_os = "macos")]
         "appstore" => AppStore::new(cache::cache_dir()).update(update),
         #[cfg(target_os = "macos")]
@@ -349,7 +377,7 @@ pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderErro
 fn provider_priority(provider: &str) -> u8 {
     match provider {
         "brew" | "winget" => 0,
-        "appstore" => 1,
+        "scoop" | "chocolatey" | "macports" | "msstore" | "appstore" => 1,
         "sparkle" => 2,
         "github" => 3,
         "wsl" => 4,

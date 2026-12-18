@@ -4,11 +4,19 @@
 pub mod appstore;
 pub mod brew;
 #[cfg(windows)]
+pub mod chocolatey;
+#[cfg(windows)]
 pub mod drivers;
 pub mod github;
 #[cfg(target_os = "macos")]
 pub mod mac_install;
+#[cfg(target_os = "macos")]
+pub mod macports;
+#[cfg(windows)]
+pub mod msstore;
 pub(crate) mod process;
+#[cfg(windows)]
+pub mod scoop;
 #[cfg(target_os = "macos")]
 pub mod sparkle;
 #[cfg(target_os = "macos")]
@@ -17,7 +25,67 @@ mod sparkle_feed;
 pub mod winget;
 
 use crate::leftovers::Leftover;
-use crate::model::{AppUpdate, InstalledApp};
+use crate::model::{
+    AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
+};
+use crate::scan::normalize;
+use crate::version::AppVersion;
+
+/// Finds the scanned application matching `name`, or synthesizes one for a
+/// package-manager-only entry.
+pub(crate) fn app_for_update(
+    provider: &str,
+    name: &str,
+    installed: Option<&str>,
+    apps: &[InstalledApp],
+) -> InstalledApp {
+    let wanted = normalize::name(name);
+    if let Some(app) = apps
+        .iter()
+        .find(|app| normalize::name(&app.name) == wanted)
+    {
+        return app.clone();
+    }
+    InstalledApp {
+        entry_id: EntryId::new(format!("{provider}:{}", name.to_lowercase())),
+        name: name.to_owned(),
+        publisher: None,
+        version: installed.map(AppVersion::parse),
+        reported_versions: ReportedVersions {
+            installer: installed.map(str::to_owned),
+            executable: None,
+        },
+        source: InstallSource::PackageManager,
+        install: InstallInfo::default(),
+        uninstall: None,
+        meta: AppMeta::default(),
+    }
+}
+
+/// Builds one provider update for a package-manager entry.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn update_for_package(
+    provider: &str,
+    name: &str,
+    installed: Option<&str>,
+    package: &str,
+    available: &str,
+    source: Option<&str>,
+    apps: &[InstalledApp],
+) -> AppUpdate {
+    AppUpdate {
+        app: app_for_update(provider, name, installed, apps),
+        package: package.to_owned(),
+        available: available.to_owned(),
+        provider: provider.to_owned(),
+        source: source.map(str::to_owned),
+        current_released: None,
+        available_released: None,
+        release_notes: None,
+        release_url: None,
+        scope: Scope::Host,
+    }
+}
 
 /// A source that can check for and install updates.
 pub trait Provider {

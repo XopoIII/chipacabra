@@ -132,21 +132,21 @@ fn upgrade_args(update: &AppUpdate) -> Vec<&str> {
 
 /// One row of the `winget upgrade` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct WingetRow {
+pub(crate) struct WingetRow {
     /// Display name as winget reports it.
-    name: String,
+    pub(crate) name: String,
     /// Package identifier, for example `7zip.7zip`.
-    id: String,
+    pub(crate) id: String,
     /// Installed version, when winget can determine it.
-    installed: Option<String>,
+    pub(crate) installed: Option<String>,
     /// Version winget offers.
-    available: String,
+    pub(crate) available: String,
     /// Source the package comes from (`winget` or `msstore`).
-    source: String,
+    pub(crate) source: String,
 }
 
 /// Parses the upgrade table, skipping headers, separators and footers.
-fn parse_upgrade_table(text: &str) -> Vec<WingetRow> {
+pub(crate) fn parse_upgrade_table(text: &str) -> Vec<WingetRow> {
     text.lines().filter_map(parse_row).collect()
 }
 
