@@ -25,6 +25,7 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 | --- | --- | --- | --- |
 | `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`，解析表格并与清单匹配；固定的 id 被隐藏；发布日期来自并行的 `winget show` 调用。 | `winget upgrade --id <id> --exact [--source <source>] --silent`，带协议和无交互标志。 |
 | `wsl` | Windows | 每个 WSL2 发行版、每个检测到的包管理器。见 [WSL2 更新](wsl.md)。 | 在发行版内以 root 非交互升级。 |
+| `drivers` | Windows | Windows Update Agent COM API（`Microsoft.Update.Session`）搜索 Microsoft Update 提供的可见 `Type='Driver'` 更新；已安装版本通过 `Win32_PnPSignedDriver` 按设备名称匹配，不比已安装版本新的更新会被跳过。会从驱动标题解析可用版本；没有版本时显示 `latest` 和驱动发布日期。 | 通过一个提权的 PowerShell 辅助程序（UAC）使用 Windows Update Agent 下载并安装选中的更新；Windows 在安装时强制验证驱动签名。卸载驱动行会用 `pnputil /delete-driver ... /uninstall /force` 移除绑定的第三方 `oemNN.inf` 包；没有已安装包时则隐藏 Windows Update 中的提议。 |
 | `brew` | macOS | `brew outdated --json=v2 --greedy`；固定包被跳过；cask 按紧凑名称匹配 `.app` 包，未匹配的 cask/formula 成为合成条目。 | `brew upgrade --cask <token>` 或 `brew upgrade <名称>`，禁用自动更新、提示和分析并设置 `NONINTERACTIVE=1`。 |
 | `appstore` | macOS | 按 bundle id 查询公开的 iTunes Lookup API，使用 ETag 缓存并遵守最低 macOS 版本要求。 | `mas update <adam-id>` 并请求管理员权限；当 `mas` 下载后卡住时，保留已下载的包，以 root 安装并验证包版本。 |
 | `sparkle` | macOS | 从 `Info.plist` 读取 `SUFeedURL` 和 `SUPublicEDKey`，获取 appcast（ETag 缓存、重试和过期缓存回退），选择与本机 OS 版本、通道和硬件兼容的最新条目。 | 下载归档、验证 EdDSA 签名并安装归档。 |

@@ -871,18 +871,16 @@ function App() {
                           </Show>
                         </span>
                       </button>
-                      <Show when={update.provider !== "drivers"}>
-                        <button
-                          class="row-action"
-                          type="button"
-                          aria-label={`Uninstall ${update.name}`}
-                          title={`Uninstall ${update.name}`}
-                          disabled={busy()}
-                          onClick={() => void openUninstallPlan(update)}
-                        >
-                          <TrashIcon />
-                        </button>
-                      </Show>
+                      <button
+                        class="row-action"
+                        type="button"
+                        aria-label={`Uninstall ${update.name}`}
+                        title={`Uninstall ${update.name}`}
+                        disabled={busy()}
+                        onClick={() => void openUninstallPlan(update)}
+                      >
+                        <TrashIcon />
+                      </button>
                     </div>
                   );
                 }}
@@ -1266,11 +1264,13 @@ function App() {
                 <Show
                   when={current().items.length > 0}
                   fallback={
-                    <p class="uninstall-empty">
-                      {current().autoCleanup
-                        ? "Leftover files and shortcuts will be cleaned up automatically."
-                        : "No leftover files were found."}
-                    </p>
+                    current().autoCleanup || current().notes.length === 0 ? (
+                      <p class="uninstall-empty">
+                        {current().autoCleanup
+                          ? "Leftover files and shortcuts will be cleaned up automatically."
+                          : "No leftover files were found."}
+                      </p>
+                    ) : null
                   }
                 >
                   <div class="uninstall-toolbar">

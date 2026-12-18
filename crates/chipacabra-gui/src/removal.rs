@@ -1,5 +1,8 @@
 //! Uninstall preview and cleanup commands shared with the webview.
 
+#[cfg(windows)]
+mod driver;
+
 use std::path::PathBuf;
 
 use chipacabra_core::leftovers;
@@ -290,6 +293,10 @@ pub(crate) struct PortablePlanView {
 /// Builds the uninstall preview for a host application outside macOS.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn portable_plan(update: &AppUpdate) -> Result<PortablePlanView, String> {
+    #[cfg(windows)]
+    if update.provider == "drivers" {
+        return driver::driver_plan(update);
+    }
     let command = uninstall::plan::plan_command(&update.app)
         .map_err(|error| error.to_string())?
         .map(|plan| plan.display());
@@ -384,6 +391,17 @@ fn run_uninstall(
 ) -> Result<UninstallSummary, String> {
     let key = update_key(update);
     let name = update.app.name.clone();
+    #[cfg(windows)]
+    if update.provider == "drivers" {
+        let outcome = chipacabra_core::providers::drivers::remove(update)?;
+        return Ok(UninstallSummary {
+            key,
+            name,
+            command: Some(outcome.command),
+            warnings: outcome.warnings,
+            ..UninstallSummary::default()
+        });
+    }
     if let Some(distro) = update.scope.wsl_distro() {
         #[cfg(windows)]
         {

@@ -4,6 +4,11 @@
 //! COM API is used through PowerShell so the crate needs no new `unsafe` code.
 //! Installed driver versions come from `Win32_PnPSignedDriver` and are matched
 //! by device name; updates whose offered version is not newer are skipped.
+//! Titles without a version show `latest` with the driver release date.
+
+mod removal;
+
+pub use removal::{DriverRemovalOutcome, DriverRemovalPlan, plan_removal, remove};
 
 use std::time::Duration;
 
@@ -38,6 +43,10 @@ struct DriverRow {
     #[serde(default)]
     publisher: String,
     #[serde(default)]
+    hardware_id: String,
+    #[serde(default)]
+    ver_date: String,
+    #[serde(default)]
     installed: Option<String>,
 }
 
@@ -54,7 +63,7 @@ $ProgressPreference = 'SilentlyContinue'
 $ErrorActionPreference = 'Stop'
 $session = New-Object -ComObject Microsoft.Update.Session
 $searcher = $session.CreateUpdateSearcher()
-$found = $searcher.Search("IsInstalled=0 and Type='Driver'")
+$found = $searcher.Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
 $installed = @{}
 try {
   Get-CimInstance Win32_PnPSignedDriver | ForEach-Object {
@@ -69,6 +78,10 @@ foreach ($u in $found.Updates) {
   try { $publisher = [string]$u.DriverProvider } catch {}
   $class = ''
   try { $class = [string]$u.DriverClass } catch {}
+  $hardwareId = ''
+  try { $hardwareId = [string]$u.DriverHardwareID } catch {}
+  $verDate = ''
+  try { $verDate = ([datetime]$u.DriverVerDate).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } catch {}
   $inst = $null
   if ($model -and $installed.ContainsKey($model)) { $inst = $installed[$model] }
   $items += [pscustomobject]@{
@@ -76,6 +89,8 @@ foreach ($u in $found.Updates) {
     title = [string]$u.Title
     model = $model
     publisher = $publisher
+    hardware_id = $hardwareId
+    ver_date = $verDate
     class = $class
     installed = $inst
   }
@@ -200,18 +215,21 @@ fn build_update(row: DriverRow) -> Option<AppUpdate> {
     if !valid_driver_id(&row.id) || row.title.trim().is_empty() {
         return None;
     }
-    let available = version_from_title(&row.title).unwrap_or_else(|| row.title.trim().to_owned());
+    let offered = version_from_title(&row.title);
+    let available = offered.clone().unwrap_or_else(|| "latest".to_owned());
     let installed = row
         .installed
         .as_deref()
         .map(str::trim)
         .filter(|version| !version.is_empty());
     if let Some(installed_version) = installed
-        && version_from_title(&available).is_some()
-        && AppVersion::parse(installed_version) >= AppVersion::parse(&available)
+        && let Some(offered_version) = offered.as_deref()
+        && AppVersion::parse(installed_version) >= AppVersion::parse(offered_version)
     {
         return None;
     }
+    let hardware_id = row.hardware_id.trim();
+    let released = row.ver_date.trim();
     let name = if row.model.trim().is_empty() {
         row.title.trim().to_owned()
     } else {
@@ -236,11 +254,24 @@ fn build_update(row: DriverRow) -> Option<AppUpdate> {
         package: row.id,
         available,
         provider: "drivers".to_owned(),
-        source: None,
+        // The hardware id lets removal match the installed OEM package.
+        source: (!hardware_id.is_empty()).then(|| hardware_id.to_owned()),
         current_released: None,
-        available_released: None,
+        available_released: looks_like_date(released).then(|| released.to_owned()),
         scope: Scope::Host,
     })
+}
+
+/// Whether a string is a plain `YYYY-MM-DD` date.
+fn looks_like_date(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
 }
 
 /// Extracts the driver version from a title such as `Intel ... (24.40.0.4)`.
@@ -267,7 +298,7 @@ fn looks_like_version(text: &str) -> bool {
 }
 
 /// Whether an update id is a plain GUID safe to embed in PowerShell.
-fn valid_driver_id(id: &str) -> bool {
+pub(super) fn valid_driver_id(id: &str) -> bool {
     id.len() == 36
         && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
         && id.chars().filter(|c| *c == '-').count() == 4
@@ -288,7 +319,7 @@ mod tests {
     use crate::model::InstallSource;
 
     const SAMPLE: &str = r#"{"updates":[
-      {"id":"d1199072-9923-44f8-b64c-1e175eb8cf7f","title":"Intel net Driver Update (24.40.0.4)","model":"Intel(R) Wi-Fi 6E AX210 160MHz","publisher":"Intel","class":"Networking","installed":"23.170.0.1"},
+      {"id":"d1199072-9923-44f8-b64c-1e175eb8cf7f","title":"Intel net Driver Update (24.40.0.4)","model":"Intel(R) Wi-Fi 6E AX210 160MHz","publisher":"Intel","class":"Networking","hardware_id":"pci\\ven_8086&dev_2725","ver_date":"2026-04-13","installed":"23.170.0.1"},
       {"id":"0754c93d-940b-4c96-b06d-9015ee2622eb","title":"Intel Corporation Display Driver Update (32.0.101.7085)","model":"Intel(R) UHD Graphics 770","publisher":"Intel Corporation","class":"Video","installed":"32.0.101.7088"},
       {"id":"bad","title":"Ignored","model":"","publisher":"","class":"","installed":null}
     ]}"#;
@@ -311,6 +342,8 @@ mod tests {
             update.app.entry_id.as_str(),
             "driver:d1199072-9923-44f8-b64c-1e175eb8cf7f"
         );
+        assert_eq!(update.source.as_deref(), Some("pci\\ven_8086&dev_2725"));
+        assert_eq!(update.available_released.as_deref(), Some("2026-04-13"));
     }
 
     #[test]
@@ -335,6 +368,8 @@ mod tests {
             title: "Garmin - Bus Controllers and Ports, Other hardware - Garmin USB GPS".to_owned(),
             model: String::new(),
             publisher: "Garmin".to_owned(),
+            hardware_id: "usb\\vid_091e&pid_0003".to_owned(),
+            ver_date: "2012-04-19".to_owned(),
             installed: None,
         })
         .expect("update builds");
@@ -342,7 +377,27 @@ mod tests {
             update.app.name,
             "Garmin - Bus Controllers and Ports, Other hardware - Garmin USB GPS"
         );
+        assert_eq!(update.available, "latest");
+        assert_eq!(update.available_released.as_deref(), Some("2012-04-19"));
+        assert_eq!(update.source.as_deref(), Some("usb\\vid_091e&pid_0003"));
         assert!(update.app.version.is_none());
+    }
+
+    #[test]
+    fn keeps_garmin_model_without_a_title_version_short() {
+        let update = build_update(DriverRow {
+            id: "2fba6339-e495-4335-8575-5e211ed4522b".to_owned(),
+            title: "Garmin - Bus Controllers and Ports, Other hardware - Garmin USB GPS".to_owned(),
+            model: "Garmin USB GPS".to_owned(),
+            publisher: "Garmin".to_owned(),
+            hardware_id: "usb\\vid_091e&pid_0003".to_owned(),
+            ver_date: "2012-04-19".to_owned(),
+            installed: None,
+        })
+        .expect("update builds");
+        assert_eq!(update.app.name, "Garmin USB GPS");
+        assert_eq!(update.available, "latest");
+        assert!(!update.available.contains("Bus Controllers"));
     }
 
     #[test]

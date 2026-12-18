@@ -66,8 +66,10 @@ machines are kept and conflicting edits are reported instead of overwritten.
 
 On Windows the `drivers` provider queries the Windows Update Agent for driver updates
 served through Microsoft Update, compares them with the installed driver version and
-installs selected ones through one elevation prompt. Driver rows have no uninstall
-action; use Windows device management for rollback.
+installs selected ones through one elevation prompt. Uninstalling a driver row removes a
+bound third-party driver package with `pnputil`, or hides the offer in Windows Update
+when no installed package exists; removing a driver can disable the device until
+Windows installs a driver again.
 
 ## What is the macOS uninstall preview?
 

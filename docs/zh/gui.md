@@ -43,6 +43,7 @@ WSL2 更新不会混入主机列表。它们显示在下方，按发行版分成
 选择卸载会先打开预览和内联确认。
 
 - **Windows**（`portable_plan`）：显示根据 `QuietUninstallString`、MSI 产品代码或适配后的 `UninstallString` 得到的卸载程序命令（`msiexec`、Inno Setup、NSIS，或使用 `Get-AppxPackage ... Remove-AppxPackage` 的 AppX 命令）。卸载程序成功后，chipacabra 会删除仍存在的原卸载注册表键、安装目录（仅严格位于 Program Files / LocalAppData Programs 或 `/Applications` 根目录内）、匹配的顶层临时条目和匹配的 `.lnk` 快捷方式。
+- **Windows 驱动程序**：当设备绑定了第三方驱动包时，预览会显示 `pnputil /delete-driver <oemNN.inf> /uninstall /force`。如果更新只是没有已安装第三方包的提议，预览会说明确认后将在 Windows Update 中隐藏该提议。两个操作都需要一次 UAC 提示；移除驱动包可能会导致设备在 Windows 重新安装驱动前无法工作。
 - **macOS**：按类型预览发现的残留——缓存、偏好设置、Application Support、容器、Group Containers、应用脚本、已保存状态、HTTP 存储、WebKit 数据、日志、launch agents/daemons、privileged helpers、临时文件、安装收据、隐私权限以及 cask zap 项。有风险的共享项默认不勾选并带有标记；只删除选中的项目，涉及系统文件夹时只请求一次管理员权限。
 - 卸载程序失败会在清理前停止。安全安装根目录之外的路径报告在 `kept_paths`，尽力清理失败报告在 `warnings`。
 

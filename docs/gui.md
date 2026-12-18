@@ -73,6 +73,12 @@ Choosing uninstall opens a preview and an inline confirmation first.
   uninstall registry key if it remains, the install directory (only strictly inside
   Program Files / LocalAppData Programs or `/Applications` roots), matching top-level
   temp entries and matching `.lnk` shortcuts.
+- **Windows drivers**: the preview shows `pnputil /delete-driver <oemNN.inf>
+  /uninstall /force` when a third-party driver package is bound to the device. If the
+  update is only an offer with no installed third-party package, the preview explains
+  that confirming hides the offer in Windows Update. Both actions require one UAC
+  prompt; removing a driver package can disable the device until Windows installs a
+  driver again.
 - **macOS**: previews discovered leftovers grouped by kind — caches, preferences,
   application support, containers, group containers, application scripts, saved state,
   HTTP storage, WebKit data, logs, launch agents/daemons, privileged helpers, temp

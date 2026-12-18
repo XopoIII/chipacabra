@@ -1352,9 +1352,7 @@ describe("App", () => {
     await settle();
     await click(actionButton(rowByName(container, "Krita")));
     const dialog = must(container.querySelector<HTMLElement>(".uninstall-dialog"), "dialog");
-    expect(dialog.querySelector(".uninstall-empty")?.textContent).toBe(
-      "No leftover files were found.",
-    );
+    expect(dialog.querySelector(".uninstall-empty")).toBeNull();
     expect(dialog.querySelector(".uninstall-note")?.textContent).toBe(
       "No application bundle was found on disk",
     );
@@ -1440,7 +1438,7 @@ describe("App", () => {
     expect(wslRows(ubuntu)).toHaveLength(0);
   });
 
-  it("shows driver updates without an uninstall action", async () => {
+  it("shows driver updates with an uninstall action", async () => {
     const driver: UpdateView = {
       package: "d1199072-9923-44f8-b64c-1e175eb8cf7f",
       provider: "drivers",
@@ -1448,7 +1446,7 @@ describe("App", () => {
       version: "23.170.0.1",
       available: "24.40.0.4",
       currentReleased: null,
-      availableReleased: null,
+      availableReleased: "2026-04-13",
     };
     mocks.invoke.mockImplementation((command: string) => {
       if (command === "check_updates") return Promise.resolve(checkResult([driver]));
@@ -1458,9 +1456,12 @@ describe("App", () => {
     await settle();
     const row = must(rows(container)[0] ?? null, "driver row");
     expect(row.querySelector(".row-provider")?.textContent).toBe("drivers");
-    expect(row.querySelector(".row-action")).toBeNull();
+    expect(row.querySelector(".row-action")?.getAttribute("aria-label")).toBe(
+      "Uninstall Intel(R) Wi-Fi 6E AX210 160MHz",
+    );
     expect(row.querySelector(".version-current")?.textContent).toBe("23.170.0.1");
     expect(row.querySelector(".version-new")?.textContent).toBe("24.40.0.4");
+    expect(row.querySelector(".version-date")?.textContent).toBe("2026-04-13");
   });
 
   it("previews and uninstalls a package inside WSL", async () => {
