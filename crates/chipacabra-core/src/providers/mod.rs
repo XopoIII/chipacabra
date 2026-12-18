@@ -26,7 +26,7 @@ use crate::model::{AppMeta, EntryId, InstallInfo, InstallSource, ReportedVersion
 use crate::model::{AppUpdate, InstalledApp};
 #[cfg(any(windows, target_os = "macos"))]
 use crate::scan::normalize;
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 use crate::version::AppVersion;
 
 /// Finds the scanned application matching `name`, or synthesizes one for a
