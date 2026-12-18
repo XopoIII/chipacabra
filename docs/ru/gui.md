@@ -55,6 +55,8 @@ npm run test:coverage
   запущенного процесса, уведомление называет блокер и предлагает **Close & retry**.
 - Секция **No update source** перечисляет приложения без источника обновлений; кнопка
   **Find source** ищет репозиторий на GitHub и записывает правило через `learn`.
+- При старте Activity подгружается из `history.json` (`cpc history`), а маленький
+  индикатор в футере показывает итог `cpc doctor` (подробности в подсказке).
 - Профиль читается из локального `apps.toml`, если он есть, иначе на macOS — из
   `~/Library/Application Support/dev.chipacabra.gui/apps.toml`.
 

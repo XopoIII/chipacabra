@@ -240,6 +240,7 @@ fn merge_rule(
         conflicts,
     );
     let skip = union_skip(base_rule, Some(local_rule), Some(remote_rule));
+    let auto = merge_auto(base_rule, local_rule, remote_rule, &label, conflicts);
     Some(AppRule {
         name: key.0.clone(),
         provider: key.1.clone(),
@@ -249,7 +250,29 @@ fn merge_rule(
         silent_args,
         sha256,
         skip,
+        auto,
     })
+}
+
+/// Three-way merge of the `auto` flag; a real conflict is reported.
+fn merge_auto(
+    base: Option<&AppRule>,
+    local: &AppRule,
+    remote: &AppRule,
+    label: &str,
+    conflicts: &mut Vec<String>,
+) -> bool {
+    let base = base.is_some_and(|rule| rule.auto);
+    if local.auto == remote.auto {
+        local.auto
+    } else if local.auto == base {
+        remote.auto
+    } else if remote.auto == base {
+        local.auto
+    } else {
+        conflicts.push(format!("{label}: auto differs"));
+        local.auto
+    }
 }
 
 /// Unions skipped versions from all three sides without duplicates.
@@ -324,6 +347,7 @@ mod tests {
             silent_args: None,
             sha256: None,
             skip: Vec::new(),
+            auto: false,
         }
     }
 
@@ -401,12 +425,32 @@ mod tests {
         let mut remote = rule("Krita", "github", "KDE/krita");
         remote.skip = vec!["v1.0".to_owned(), "2.0".to_owned()];
         let merged = merge_profiles(
-            &base,
+            &profile(vec![]),
             &profile(vec![local]),
             &profile(vec![remote]),
         )
         .expect("no conflicts");
         assert_eq!(merged.apps[0].skip, vec!["1.0".to_owned(), "2.0".to_owned()]);
+    }
+
+    #[test]
+    fn merges_auto_flag() {
+        let base = profile(vec![rule("Krita", "github", "KDE/krita")]);
+        let mut local = rule("Krita", "github", "KDE/krita");
+        local.auto = true;
+        let remote = rule("Krita", "github", "KDE/krita");
+        let merged = merge_profiles(&base, &profile(vec![local.clone()]), &profile(vec![remote]))
+            .expect("one-sided change wins");
+        assert!(merged.apps[0].auto);
+
+        let remote_also = local.clone();
+        let merged = merge_profiles(
+            &base,
+            &profile(vec![local]),
+            &profile(vec![remote_also]),
+        )
+        .expect("same change on both sides agrees");
+        assert!(merged.apps[0].auto);
     }
 
     #[test]

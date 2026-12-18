@@ -17,19 +17,28 @@ cpc [--profile <路径>] <命令>
 | `cpc` | 打印帮助。 |
 | `cpc --version` | 打印版本。 |
 | `cpc scan [--json]` | 列出已安装的应用。表格以制表符分隔：名称、版本、来源、详情。`--json` 输出完整清单 JSON。`--unmanaged` 只保留没有来源或配置规则可更新的应用。 |
-| `cpc check` | 运行所有已配置的来源，打印可用更新和待清理残留。有来源失败时以非零状态退出。 |
+| `cpc check [--json]` | 运行所有已配置的来源，打印可用更新和待清理残留。`--json` 输出快照（含无更新来源的应用和错误字符串）。写入 `last-check.json`。有可用更新时退出码为 10，有来源失败时为 1，否则为 0。 |
 | `cpc show <包> [--json]` | 打印某个可用更新的发布详情和更新说明：版本、发布日期、链接和说明。`--json` 以 JSON 输出该更新。 |
 | `cpc skip <包>` | 将当前提供的版本加入配置规则的 `skip` 列表；出现更新版本时会再次提示。 |
 | `cpc unskip <包>` | 清空 `id` 与该包匹配的规则的跳过列表。 |
 | `cpc upgrade --id <包>` | 先运行 `check`，然后安装包 id 匹配的那个更新。 |
 | `cpc upgrade --all` | 先运行 `check`，然后逐个安装所有可用更新。 |
+| `cpc upgrade --auto` | 只安装匹配规则中 `auto = true` 的更新。 |
+| `cpc auto [--mode notify\|auto]` | 定时运行入口：保存快照，然后通知可用更新（`notify`，默认），或安装允许的更新并通知结果（`auto`）。 |
+| `cpc doctor [--json]` | 检查来源工具、GitHub 令牌、缓存、最近快照和定时任务。有失败项时退出码为 1。 |
+| `cpc history [--json]` | 打印记录的安装/卸载/清理历史（最新的在最后）。 |
+| `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent 或 Windows 任务计划程序）。 |
+| `cpc schedule disable` / `cpc schedule status` | 删除定时任务 / 查看是否已安装。 |
 | `cpc tui` | 打开交互式终端界面。 |
 | `cpc learn <名称> [owner/repo]` | 在配置文件中添加或更新 GitHub 规则。不指定仓库时搜索 GitHub 并选择有把握的匹配。 |
 
 ### 选项
 
 - `cpc learn` 还接受 `--asset <子串>`（安装包名称过滤）和 `--silent-args <参数>`（静默安装参数）。
-- `cpc upgrade` 需要 `--id` 或 `--all`。`--close-blockers` 会在安装失败时关闭属于该应用的进程并重试一次；在交互式终端中会先询问。不指定时只打印阻塞进程并给出提示。
+- `cpc upgrade` 需要 `--id`、`--all` 或 `--auto` 之一，可组合使用。`--close-blockers` 会在安装失败时关闭属于该应用的进程并重试一次；在交互式终端中会先询问。不指定时只打印阻塞进程并给出提示。
+- `cpc check` 退出码：`0` 表示没有更新，`10` 表示有可用更新，`1` 表示至少一个来源失败（详情在标准错误）。
+- `cpc schedule enable` 会把配置文件和可执行文件解析为绝对路径，并每天在指定本地时间运行 `<cpc> --profile <路径> auto --mode <模式>`。任务以当前用户身份运行，不需要管理员权限。`cpc auto` 使用与普通检查相同的 `GITHUB_TOKEN`/`GH_TOKEN` 环境变量。
+- `cpc history` 输出以制表符分隔的行：Unix 时间戳、操作（`install`、`uninstall`、`cleanup`）、`ok`/`failed`、名称、详情。历史保存在 `<cache>/chipacabra/history.json`（最近 200 条）。
 
 ## `check` 的输出
 
@@ -70,6 +79,13 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 | `Ctrl-C` | 退出。 |
 
 底部显示当前进度和状态。每次安装会话都会把操作日志写入 `<cache>/chipacabra/logs/operations-<时间戳>-<pid>.log`，每行带经过秒数前缀；退出时 TUI 会打印日志路径。
+
+## 本地状态和后台运行
+
+- `<cache>/chipacabra/last-check.json` —— 最近一次检查的快照（更新、残留、错误字符串、无来源应用）。由 `check`、`upgrade`、`auto`、TUI 和 GUI 写入。
+- `<cache>/chipacabra/history.json` —— 有上限的操作历史，供 `cpc history` 读取，GUI 启动时加载到 Activity 列表。
+- `<cache>/chipacabra/logs/` —— 每次运行的操作日志。
+- 定时运行：`cpc schedule enable --at 03:30 --mode notify`（默认）只检查并在有更新时发送系统通知。`--mode auto` 还会安装配置规则中 `auto = true` 的更新，正常验证签名/SHA；失败项记录到历史和日志，其余继续。
 
 ## `learn`
 

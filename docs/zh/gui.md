@@ -34,6 +34,7 @@ npm run test:coverage
 - 两列的 Activity 列表记录安装、卸载和残留清理；底部显示状态和一个强调样式的 **Update N** 按钮。失败的更新留在列表中并可重试。
 - 每行有一个 **Skip** 操作，将提供的版本加入规则的 `skip` 列表。来源提供发布说明（GitHub、Sparkle、App Store）时还会显示 **i** 按钮，打开发布说明、日期和链接。若安装因进程运行而失败，通知会指出阻塞进程并提供 **Close & retry**。
 - **No update source** 区域列出没有任何来源可更新的已安装应用，每项有 **Find source** 按钮，通过 `learn` 搜索 GitHub 并写入规则。
+- 启动时 Activity 列表从 `history.json`（`cpc history`）加载，底部的小徽标汇总 `cpc doctor` 结果（悬停查看详情）。
 - 配置文件首先读取本地 `apps.toml`，否则在 macOS 上读取 `~/Library/Application Support/dev.chipacabra.gui/apps.toml`。
 
 ## WSL 区域

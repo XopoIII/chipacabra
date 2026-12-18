@@ -499,6 +499,7 @@ Microsoft Edge           Microsoft.Edge          130.0     msstore
             silent_args: None,
             sha256: None,
             skip: Vec::new(),
+            auto: false,
         };
         profile.upsert(rule("7zip.7zip", Some("26.02")));
         profile.upsert(rule("Happ.Happ", None));

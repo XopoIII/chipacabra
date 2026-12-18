@@ -171,6 +171,7 @@ pub fn learn_github(
         skip: existing
             .as_ref()
             .map_or_else(Vec::new, |rule| rule.skip.clone()),
+        auto: existing.as_ref().is_some_and(|rule| rule.auto),
     };
     profile.upsert(rule);
     Ok(LearnResult { repo, matched })
@@ -483,6 +484,7 @@ mod tests {
                 silent_args: None,
                 sha256: None,
                 skip: Vec::new(),
+                auto: false,
             }],
         };
         let apps = vec![
@@ -506,6 +508,7 @@ mod tests {
                 silent_args: Some("/S".to_owned()),
                 sha256: Some("abc".to_owned()),
                 skip: vec!["2.0".to_owned()],
+                auto: false,
             }],
         };
         let result = learn_github(

@@ -18,6 +18,7 @@ pub(super) fn spawn_check(profile: Profile) -> Receiver<WorkerEvent> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let report = ops::check(&profile);
+        let _ = chipacabra_core::state::CheckSnapshot::from_report(&report).save();
         let _ = tx.send(WorkerEvent::Checked(report));
     });
     rx
@@ -47,6 +48,14 @@ pub(super) fn spawn_install(
                 Ok(()) => {
                     succeeded += 1;
                     log.record(&format!("ok {label}"));
+                    let entry = chipacabra_core::state::HistoryEntry::new(
+                        "install",
+                        &update.app.name,
+                        Some(&update.package),
+                        true,
+                        format!("updated to {}", update.available),
+                    );
+                    let _ = chipacabra_core::state::append_history(&entry);
                     let _ = tx.send(WorkerEvent::InstallFinished {
                         name: update.app.name.clone(),
                         result: Ok(()),
@@ -56,6 +65,14 @@ pub(super) fn spawn_install(
                 Err(error) => {
                     failed += 1;
                     let message = error.to_string();
+                    let entry = chipacabra_core::state::HistoryEntry::new(
+                        "install",
+                        &update.app.name,
+                        Some(&update.package),
+                        false,
+                        message.clone(),
+                    );
+                    let _ = chipacabra_core::state::append_history(&entry);
                     let blockers = chipacabra_core::blockers::detect(update);
                     if !blockers.is_empty() {
                         log.record(&format!(

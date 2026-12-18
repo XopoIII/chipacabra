@@ -20,12 +20,18 @@ profile file is treated as an empty profile.
 | `cpc` | Prints help. |
 | `cpc --version` | Prints the version. |
 | `cpc scan [--json]` | Lists installed applications. The table is tab-separated: name, version, source, detail. `--json` prints the full inventory JSON. `--unmanaged` keeps only apps no provider or profile rule can update. |
-| `cpc check` | Runs every configured provider and prints offered updates and cleanup leftovers. Exits non-zero when a provider failed. |
+| `cpc check [--json]` | Runs every configured provider and prints offered updates and cleanup leftovers. `--json` prints the snapshot (with unmanaged apps and error strings). Saves `last-check.json`. Exits 10 when updates are available, 1 when a provider failed, 0 otherwise. |
 | `cpc show <package> [--json]` | Prints release details and notes for one offered update: versions, release date, link and notes. `--json` prints the update as JSON. |
 | `cpc skip <package>` | Adds the offered version to the rule's `skip` list in the profile; a newer version is offered again. |
 | `cpc unskip <package>` | Clears skipped versions for rules whose `id` matches the package. |
 | `cpc upgrade --id <package>` | Runs `check`, then installs the update whose package id matches. |
 | `cpc upgrade --all` | Runs `check`, then installs every offered update one by one. |
+| `cpc upgrade --auto` | Installs only updates allowed by a matching rule with `auto = true`. |
+| `cpc auto [--mode notify\|auto]` | Unattended scheduled entry point: saves the snapshot, then notifies about available updates (`notify`, default) or installs allowlisted ones and notifies the result (`auto`). |
+| `cpc doctor [--json]` | Checks provider tools, GitHub token, cache, last snapshot and scheduler. Exits 1 when a check fails. |
+| `cpc history [--json]` | Prints recorded install/uninstall/cleanup history (newest last). |
+| `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Installs a per-user daily scheduled run (macOS LaunchAgent or Windows Task Scheduler). |
+| `cpc schedule disable` / `cpc schedule status` | Removes the schedule / shows whether it is installed. |
 | `cpc tui` | Opens the interactive terminal UI. |
 | `cpc sync --remote <path>` | Three-way merges the local profile with a shared copy in a synced folder (or `CHIPACABRA_SYNC_PATH`). |
 | `cpc learn <name> [owner/repo]` | Adds or updates a GitHub rule in the profile. Without a repository, searches GitHub and picks a confident match. |
@@ -34,9 +40,20 @@ profile file is treated as an empty profile.
 
 - `cpc learn` also accepts `--asset <substring>` (asset name filter) and
   `--silent-args <args>` (arguments for a silent install).
-- `cpc upgrade` requires either `--id` or `--all`. `--close-blockers` closes processes
-  belonging to the application when an install fails and retries once; on an interactive
-  terminal it asks first. Without it, the blocking processes are printed with a hint.
+- `cpc upgrade` requires one of `--id`, `--all` or `--auto`; flags can be combined.
+  `--close-blockers` closes processes belonging to the application when an install
+  fails and retries once; on an interactive terminal it asks first. Without it, the
+  blocking processes are printed with a hint.
+- Exit codes for `cpc check`: `0` means no updates, `10` means updates are available,
+  `1` means at least one provider failed (details on standard error).
+- `cpc schedule enable` resolves the profile and executable to absolute paths and
+  invokes `<cpc> --profile <path> auto --mode <mode>` daily at the given local time.
+  The job runs as the current user; no administrator rights are needed. `cpc auto`
+  uses the same `GITHUB_TOKEN`/`GH_TOKEN` environment as normal checks, so set the
+  token in the environment the scheduler inherits (or omit it, which still works).
+- `cpc history` prints tab-separated lines: unix timestamp, action (`install`,
+  `uninstall`, `cleanup`), `ok`/`failed`, name, detail. History is kept in
+  `<cache>/chipacabra/history.json` (last 200 entries).
 
 ## Output of `check`
 
@@ -87,6 +104,19 @@ The event loop polls keys every 100 ms.
 The footer shows the current progress and status. Every install session writes an
 operation log to `<cache>/chipacabra/logs/operations-<timestamp>-<pid>.log` with
 elapsed-seconds prefixes; the path is printed in the TUI on exit.
+
+## Local state and background runs
+
+- `<cache>/chipacabra/last-check.json` — the snapshot of the latest check (updates,
+  leftovers, error strings, unmanaged apps). Written by `check`, `upgrade`, `auto`, the
+  TUI and the GUI.
+- `<cache>/chipacabra/history.json` — bounded operation history, read by `cpc history`
+  and loaded into the GUI activity list on start.
+- `<cache>/chipacabra/logs/` — per-run operation logs.
+- Scheduled runs: `cpc schedule enable --at 03:30 --mode notify` (default) only checks
+  and sends a native notification when updates exist. `--mode auto` additionally
+  installs updates whose profile rule has `auto = true`, verifying signatures/SHA as
+  usual; failed items are recorded in history and the log, and the rest continue.
 
 ## `learn`
 

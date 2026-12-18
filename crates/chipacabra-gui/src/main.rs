@@ -245,6 +245,7 @@ async fn check_updates(
                 },
             );
         });
+        let _ = chipacabra_core::state::CheckSnapshot::from_report(&report).save();
         let view = CheckView {
             updates: report.updates.iter().map(UpdateView::from).collect(),
             errors: report.errors.iter().map(ToString::to_string).collect(),
@@ -290,6 +291,20 @@ async fn skip_update(
     profile.skip_update(&update);
     profile.save(&path).map_err(|error| error.to_string())?;
     Ok(())
+}
+
+/// Returns recorded operation history for the activity list.
+#[tauri::command]
+async fn operation_history() -> Result<Vec<chipacabra_core::state::HistoryEntry>, String> {
+    Ok(chipacabra_core::state::load_history())
+}
+
+/// Runs environment diagnostics for the footer indicator.
+#[tauri::command]
+async fn doctor_checks() -> Result<Vec<chipacabra_core::doctor::Check>, String> {
+    tauri::async_runtime::spawn_blocking(chipacabra_core::doctor::inspect)
+        .await
+        .map_err(|error| format!("doctor task failed: {error}"))
 }
 
 /// Searches GitHub for a repository for an unmanaged app and remembers it.
@@ -388,6 +403,18 @@ fn install_selected(profile: &Profile, updates: &[AppUpdate], app: &AppHandle) -
                 let _ = app.emit("install-progress", progress);
             }
             InstallEvent::Result(result) => {
+                let entry = chipacabra_core::state::HistoryEntry::new(
+                    "install",
+                    &result.name,
+                    Some(&result.package),
+                    result.ok,
+                    if result.ok {
+                        "updated".to_owned()
+                    } else {
+                        result.error.clone().unwrap_or_else(|| "update failed".to_owned())
+                    },
+                );
+                let _ = chipacabra_core::state::append_history(&entry);
                 let _ = app.emit("install-result", result);
             }
         },
@@ -496,6 +523,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             skip_update,
             learn_app,
             close_blockers,
+            operation_history,
+            doctor_checks,
             install_updates,
             removal::plan_uninstall,
             removal::uninstall_app,

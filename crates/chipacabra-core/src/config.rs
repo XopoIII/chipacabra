@@ -44,6 +44,18 @@ pub struct AppRule {
     /// Offered versions to skip until a different version is released.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skip: Vec<String>,
+    /// Whether unattended `--auto` runs may install updates for this rule.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto: bool,
+}
+
+/// Serde helper that omits `false` flags.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl AppRule {
@@ -144,6 +156,16 @@ impl Profile {
         })
     }
 
+    /// Whether `update` may be installed by an unattended `--auto` run.
+    pub fn allows_auto(&self, update: &AppUpdate) -> bool {
+        self.apps.iter().any(|rule| {
+            rule.auto
+                && rule.provider == update.provider
+                && (normalize::name(&rule.name) == normalize::name(&update.app.name)
+                    || rule.id.eq_ignore_ascii_case(&update.package))
+        })
+    }
+
     /// Remembers `update`'s offered version as skipped for this application.
     ///
     /// Existing rule fields are preserved; a new rule is created for
@@ -161,6 +183,7 @@ impl Profile {
                 silent_args: None,
                 sha256: None,
                 skip: Vec::new(),
+                auto: false,
             });
         if rule.id.is_empty() {
             rule.id.clone_from(&update.package);
@@ -214,6 +237,7 @@ mod tests {
             silent_args: Some("/S".to_owned()),
             sha256: None,
             skip: Vec::new(),
+            auto: false,
         }
     }
 
@@ -310,6 +334,21 @@ mod tests {
 
         assert_eq!(profile.unskip_package("kde.krita"), 1);
         assert!(!profile.skips_update(&first));
+    }
+
+    #[test]
+    fn auto_flag_allows_only_matching_rules_and_providers() {
+        let krita = update("Krita", "winget", "KDE.Krita", "6.0");
+        let mut profile = Profile::default();
+        assert!(!profile.allows_auto(&krita));
+        let mut rule = rule("Krita");
+        rule.provider = "winget".to_owned();
+        rule.id = "KDE.Krita".to_owned();
+        rule.auto = true;
+        profile.upsert(rule);
+        assert!(profile.allows_auto(&krita));
+        assert!(!profile.allows_auto(&update("Krita", "brew", "krita", "6.0")));
+        assert!(!profile.allows_auto(&update("Other", "winget", "Other.App", "2.0")));
     }
 
     #[test]

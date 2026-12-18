@@ -1572,3 +1572,27 @@ button:focus-visible {
   height: 24px;
   font-size: 11px;
 }
+
+.doctor-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  background: var(--card);
+}
+
+.doctor-badge.warn {
+  color: var(--text);
+  background: var(--warning-bg);
+}
+
+.doctor-badge.bad {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+}

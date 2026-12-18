@@ -36,6 +36,7 @@ name = "Krita"
 provider = "winget"
 id = "KDE.Krita"
 skip = ["6.0.0"]
+auto = true
 ```
 
 | Field | Required | Meaning |
@@ -48,6 +49,7 @@ skip = ["6.0.0"]
 | `silent_args` | no | Arguments passed to the installer for a silent install; split with Windows quoting rules. |
 | `sha256` | no | Expected SHA-256 of the downloaded asset, hex or prefixed with `sha256:`. |
 | `skip` | no | Offered versions to skip until a different version is released; compared as versions (`v1.0` equals `1.0`). |
+| `auto` | no | `true` lets unattended runs (`cpc upgrade --auto`, `cpc auto --mode auto`) install this rule's updates. Default `false`. |
 
 A rule is identified by `name` + `provider`; saving the same pair replaces the rule.
 An example profile with comments is in [`configs/apps.example.toml`](../configs/apps.example.toml).
@@ -67,6 +69,11 @@ An example profile with comments is in [`configs/apps.example.toml`](../configs/
   or package id; a newer version is offered again. `cpc skip <package>` and the GUI/TUI
   skip actions append to this list, `cpc unskip <package>` clears it. During sync the
   skip lists from both machines are unioned.
+- **Unattended runs**: `auto = true` marks a rule as safe to install without asking in
+  `cpc upgrade --auto` and `cpc auto --mode auto`. Any provider works (for provider-
+  discovered updates, add a rule with the matching `name` or `id`); rules without
+  `auto` are never installed unattended. Everything still goes through the normal
+  verification and skip rules.
 
 ## Asset choice and verification
 
@@ -88,6 +95,7 @@ under `<cache>/chipacabra/profile-sync/`. Rules are identified by `name` + `prov
 additions on both machines are combined, fields changed on only one side are kept, and
 deletions apply when the other side did not edit the rule. If both sides changed the
 same field differently, sync stops with a conflict list and leaves both files untouched.
+Skip lists from both sides are unioned; `auto` follows the usual one-sided merge.
 If the shared file does not exist yet, it is created from the local profile.
 
 ## `learn` and merging

@@ -39,8 +39,9 @@ skip = ["6.0.0"]
 | `silent_args` | 否 | 传给安装程序的静默安装参数；按 Windows 引号规则拆分。 |
 | `sha256` | 否 | 下载文件的预期 SHA-256，十六进制或带 `sha256:` 前缀。 |
 | `skip` | 否 | 要跳过的已提供版本，直到出现其他版本；按版本比较（`v1.0` 等于 `1.0`）。 |
+| `auto` | 否 | `true` 允许无人值守运行（`cpc upgrade --auto`、`cpc auto --mode auto`）安装该规则的更新。默认 `false`。 |
 
-规则由 `name` + `provider` 标识；保存相同的组合会替换原规则。带注释的示例配置见 [`configs/apps.example.toml`](../../configs/apps.example.toml)。
+规则由 `name` + `provider` 标识；保存相同的组合会替换原规则。同步时 `skip` 列表取并集，`auto` 按普通字段合并（单侧修改会保留）。带注释的示例配置见 [`configs/apps.example.toml`](../../configs/apps.example.toml)。
 
 ## 规则如何生效
 
@@ -48,6 +49,7 @@ skip = ["6.0.0"]
 - **`github`**：只有当至少有一条 `provider = "github"` 的规则时才会运行。规则的 `name` 必须匹配已安装的应用；带 `pin` 的规则被跳过。发布版本与已安装版本比较，当版本更新或已安装版本未知时选择最新发布。
 - **`brew`**：`brew outdated --json=v2 --greedy` 中固定的 formula 和 cask 会被跳过；cask 按紧凑名称与扫描到的 `.app` 包匹配。
 - **任何来源**：`skip` 会隐藏列出的已提供版本，按规则名称或包 id 匹配；出现更新版本时会再次提供。`cpc skip <包>` 以及 GUI/TUI 的 Skip 操作会追加到该列表，`cpc unskip <包>` 会清空它。同步时两端的 skip 列表会取并集。
+- **无人值守运行**：`auto = true` 表示该规则可在 `cpc upgrade --auto` 和 `cpc auto --mode auto` 中无需询问地安装。任何来源都适用（对自动发现的来源，添加匹配 `name` 或 `id` 的规则）；没有 `auto` 的规则永远不会自动安装；仍会执行正常的签名验证和 skip 规则。
 
 ## 安装包选择与验证
 

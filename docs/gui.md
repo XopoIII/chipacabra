@@ -57,6 +57,8 @@ npm run test:coverage
   process is running, a notice names the blocker and offers **Close & retry**.
 - A **No update source** section lists installed apps no provider can update, each with
   a **Find source** button that searches GitHub and writes a rule via `learn`.
+- On start the Activity list is seeded from `history.json` (`cpc history`), and a small
+  footer badge summarizes `cpc doctor` results (hover for details).
 - The profile is read from a local `apps.toml` when one exists, otherwise from
   `~/Library/Application Support/dev.chipacabra.gui/apps.toml` on macOS.
 

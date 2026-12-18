@@ -35,3 +35,10 @@ name = "Krita"
 provider = "winget"
 id = "KDE.Krita"
 skip = ["6.0.0"]
+
+[[apps]]
+# Allow unattended runs (`cpc upgrade --auto`, `cpc auto --mode auto`) to install it.
+name = "7-Zip"
+provider = "winget"
+id = "7zip.7zip"
+auto = true

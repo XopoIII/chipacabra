@@ -4,12 +4,14 @@ mod tui;
 
 use std::path::Path;
 
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
+use chipacabra_core::automation::{self, ScheduleMode};
 use chipacabra_core::config::Profile;
 use chipacabra_core::model::{AppUpdate, InstalledApp};
 use chipacabra_core::oplog::OperationLog;
+use chipacabra_core::state::{self, HistoryEntry};
 use chipacabra_core::version::AppVersion;
-use chipacabra_core::ops;
+use chipacabra_core::{doctor, ops};
 use clap::{CommandFactory, Parser, Subcommand};
 
 /// Personal-first software updater.
@@ -37,7 +39,11 @@ enum Command {
         unmanaged: bool,
     },
     /// Checks configured providers for updates.
-    Check,
+    Check {
+        /// Print the check result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Shows release details and notes for an offered update.
     Show {
         /// Package id to show, as printed by `check`.
@@ -64,9 +70,36 @@ enum Command {
         /// Upgrade everything that has an update.
         #[arg(long)]
         all: bool,
+        /// Upgrade only updates whose profile rule has `auto = true`.
+        #[arg(long)]
+        auto: bool,
         /// Close processes blocking the update and retry once.
         #[arg(long)]
         close_blockers: bool,
+    },
+    /// Runs a scheduled check: notify or install allowlisted updates.
+    Auto {
+        /// `notify` (default) only reports updates; `auto` installs `auto = true` rules.
+        #[arg(long, default_value = "notify")]
+        mode: String,
+    },
+    /// Diagnoses provider tools, tokens, cache, last check and scheduler.
+    Doctor {
+        /// Print the diagnostics as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Shows recorded operation history.
+    History {
+        /// Print the history as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Manages the per-user scheduled check and auto-update run.
+    Schedule {
+        /// Action to perform.
+        #[command(subcommand)]
+        action: ScheduleAction,
     },
     /// Opens the interactive terminal UI.
     Tui,
@@ -91,20 +124,43 @@ enum Command {
     },
 }
 
+/// Subcommands of `cpc schedule`.
+#[derive(Debug, Subcommand)]
+enum ScheduleAction {
+    /// Installs the per-user daily scheduled run.
+    Enable {
+        /// Time of day, HH:MM (24-hour local time).
+        #[arg(long)]
+        at: String,
+        /// `notify` or `auto`.
+        #[arg(long, default_value = "notify")]
+        mode: String,
+    },
+    /// Removes the scheduled run.
+    Disable,
+    /// Shows whether the scheduled run is installed.
+    Status,
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
         Some(Command::Scan { json, unmanaged }) => scan(json, unmanaged, &cli.profile)?,
-        Some(Command::Check) => check(&cli.profile)?,
+        Some(Command::Check { json }) => check(&cli.profile, json)?,
         Some(Command::Show { package, json }) => show(&cli.profile, &package, json)?,
         Some(Command::Skip { package }) => skip(&cli.profile, &package)?,
         Some(Command::Unskip { package }) => unskip(&cli.profile, &package)?,
         Some(Command::Upgrade {
             id,
             all,
+            auto,
             close_blockers,
-        }) => upgrade(&cli.profile, id.as_deref(), all, close_blockers)?,
+        }) => upgrade(&cli.profile, id.as_deref(), all, auto, close_blockers)?,
+        Some(Command::Auto { mode }) => auto_mode(&cli.profile, &mode)?,
+        Some(Command::Doctor { json }) => run_doctor(json)?,
+        Some(Command::History { json }) => run_history(json)?,
+        Some(Command::Schedule { action }) => schedule(&cli.profile, action)?,
         Some(Command::Tui) => tui::run(&cli.profile, Profile::load_or_default(&cli.profile)?)?,
         Some(Command::Sync { remote }) => sync_profile(&cli.profile, remote)?,
         Some(Command::Learn {
@@ -172,44 +228,53 @@ fn source_label(app: &InstalledApp) -> &'static str {
 }
 
 /// Checks every configured provider against the scanned inventory.
-fn check(profile_path: &Path) -> Result<()> {
+fn check(profile_path: &Path, json: bool) -> Result<()> {
     let profile = Profile::load_or_default(profile_path)?;
     let report = ops::check(&profile);
-    if report.updates.is_empty() {
-        println!("everything is up to date");
-    }
-    for update in &report.updates {
-        let installed = update
-            .app
-            .version
-            .as_ref()
-            .map_or("unknown", AppVersion::as_str);
-        let provider = update.scope.wsl_distro().map_or_else(
-            || update.provider.clone(),
-            |distro| format!("{}:{distro}", update.provider),
-        );
-        println!(
-            "{}\t{installed} -> {}\t{}\t[{provider}]",
-            update.app.name, update.available, update.package
-        );
-    }
-    for leftover in &report.leftovers {
-        let kind = match leftover.kind {
-            chipacabra_core::leftovers::LeftoverKind::OrphanedApp => "app",
-            chipacabra_core::leftovers::LeftoverKind::BrokenShortcut => "shortcut",
-            chipacabra_core::leftovers::LeftoverKind::WslResidualConfig => "wsl-config",
-            chipacabra_core::leftovers::LeftoverKind::WslOrphanedPackage => "wsl-orphan",
-        };
-        println!("leftover\t{}\t{kind}\t{}", leftover.name, leftover.detail);
+    let snapshot = state::CheckSnapshot::from_report(&report);
+    let _ = snapshot.save();
+    if json {
+        println!("{}", serde_json::to_string_pretty(&snapshot)?);
+    } else {
+        if report.updates.is_empty() {
+            println!("everything is up to date");
+        }
+        for update in &report.updates {
+            let installed = update
+                .app
+                .version
+                .as_ref()
+                .map_or("unknown", AppVersion::as_str);
+            let provider = update.scope.wsl_distro().map_or_else(
+                || update.provider.clone(),
+                |distro| format!("{}:{distro}", update.provider),
+            );
+            println!(
+                "{}\t{installed} -> {}\t{}\t[{provider}]",
+                update.app.name, update.available, update.package
+            );
+        }
+        for leftover in &report.leftovers {
+            let kind = match leftover.kind {
+                chipacabra_core::leftovers::LeftoverKind::OrphanedApp => "app",
+                chipacabra_core::leftovers::LeftoverKind::BrokenShortcut => "shortcut",
+                chipacabra_core::leftovers::LeftoverKind::WslResidualConfig => "wsl-config",
+                chipacabra_core::leftovers::LeftoverKind::WslOrphanedPackage => "wsl-orphan",
+            };
+            println!("leftover\t{}\t{kind}\t{}", leftover.name, leftover.detail);
+        }
     }
     for error in &report.errors {
         eprintln!("error: {error}");
     }
-    if report.errors.is_empty() {
-        Ok(())
-    } else {
-        bail!("{} provider(s) failed", report.errors.len())
+    if !report.errors.is_empty() {
+        bail!("{} provider(s) failed", report.errors.len());
     }
+    if !report.updates.is_empty() {
+        // Script-friendly: 10 means updates are available.
+        std::process::exit(10);
+    }
+    Ok(())
 }
 
 /// Prints release details and notes for one offered update.
@@ -294,20 +359,24 @@ fn upgrade(
     profile_path: &Path,
     id: Option<&str>,
     all: bool,
+    auto: bool,
     close_blockers: bool,
 ) -> Result<()> {
-    if !all && id.is_none() {
-        bail!("pass --id <package> or --all");
+    if !all && !auto && id.is_none() {
+        bail!("pass --id <package>, --all or --auto");
     }
     let profile = Profile::load_or_default(profile_path)?;
     let report = ops::check(&profile);
+    let _ = state::CheckSnapshot::from_report(&report).save();
     for error in &report.errors {
         eprintln!("error: {error}");
     }
     let selected: Vec<&AppUpdate> = report
         .updates
         .iter()
-        .filter(|update| all || id == Some(update.package.as_str()))
+        .filter(|update| {
+            all || (auto && profile.allows_auto(update)) || id == Some(update.package.as_str())
+        })
         .collect();
     if selected.is_empty() {
         if report.errors.is_empty() {
@@ -350,6 +419,14 @@ fn upgrade(
                 if let Some(log) = &mut log {
                     log.record(&format!("ok {label}"));
                 }
+                let entry = HistoryEntry::new(
+                    "install",
+                    &update.app.name,
+                    Some(&update.package),
+                    true,
+                    format!("updated to {}", update.available),
+                );
+                let _ = state::append_history(&entry);
             }
             Err(error) => {
                 failures += 1;
@@ -357,6 +434,14 @@ fn upgrade(
                 if let Some(log) = &mut log {
                     log.record(&format!("failed {label}: {error}"));
                 }
+                let entry = HistoryEntry::new(
+                    "install",
+                    &update.app.name,
+                    Some(&update.package),
+                    false,
+                    error.to_string(),
+                );
+                let _ = state::append_history(&entry);
             }
         }
     }
@@ -365,6 +450,183 @@ fn upgrade(
     }
     if failures > 0 {
         bail!("{failures} upgrade(s) failed");
+    }
+    Ok(())
+}
+
+/// Runs one unattended scheduled check (`notify` or `auto`).
+fn auto_mode(profile_path: &Path, mode: &str) -> Result<()> {
+    let mode = ScheduleMode::parse(mode).ok_or_else(|| anyhow!("mode must be notify or auto"))?;
+    let profile = Profile::load_or_default(profile_path)?;
+    let report = ops::check(&profile);
+    let _ = state::CheckSnapshot::from_report(&report).save();
+    for error in &report.errors {
+        eprintln!("error: {error}");
+    }
+    if mode == ScheduleMode::Auto {
+        let eligible: Vec<&AppUpdate> = report
+            .updates
+            .iter()
+            .filter(|update| profile.allows_auto(update))
+            .collect();
+        if eligible.is_empty() {
+            return Ok(());
+        }
+        let mut log = OperationLog::create().ok();
+        let mut succeeded = 0usize;
+        let mut failed = 0usize;
+        for update in &eligible {
+            let label = format!("{} ({})", update.app.name, update.package);
+            if let Some(log) = &mut log {
+                log.record(&format!("installing {label}"));
+            }
+            match ops::install(&profile, update) {
+                Ok(()) => {
+                    succeeded += 1;
+                    println!("done: {}", update.package);
+                    if let Some(log) = &mut log {
+                        log.record(&format!("ok {label}"));
+                    }
+                    let entry = HistoryEntry::new(
+                        "install",
+                        &update.app.name,
+                        Some(&update.package),
+                        true,
+                        format!("auto updated to {}", update.available),
+                    );
+                    let _ = state::append_history(&entry);
+                }
+                Err(error) => {
+                    failed += 1;
+                    eprintln!("failed: {label}: {error}");
+                    if let Some(log) = &mut log {
+                        log.record(&format!("failed {label}: {error}"));
+                    }
+                    let entry = HistoryEntry::new(
+                        "install",
+                        &update.app.name,
+                        Some(&update.package),
+                        false,
+                        error.to_string(),
+                    );
+                    let _ = state::append_history(&entry);
+                }
+            }
+        }
+        if let Some(log) = &log {
+            println!("log: {}", log.path().display());
+        }
+        let body = if failed == 0 {
+            format!("Installed {succeeded} update(s)")
+        } else if succeeded == 0 {
+            format!("Failed to install {failed} update(s)")
+        } else {
+            format!("Installed {succeeded}, failed {failed}")
+        };
+        let _ = automation::notify("chipacabra", &body);
+        if failed > 0 {
+            bail!("{failed} upgrade(s) failed");
+        }
+        return Ok(());
+    }
+    if !report.updates.is_empty() {
+        let count = report.updates.len();
+        let names: Vec<&str> = report
+            .updates
+            .iter()
+            .take(3)
+            .map(|update| update.app.name.as_str())
+            .collect();
+        let mut body = names.join(", ");
+        if count > 3 {
+            body.push_str(&format!(" and {} more", count - 3));
+        }
+        let _ = automation::notify(
+            &format!(
+                "{count} update{} available",
+                if count == 1 { "" } else { "s" }
+            ),
+            &body,
+        );
+    }
+    Ok(())
+}
+
+/// Prints diagnostics from tools, tokens, cache, last check and scheduler.
+fn run_doctor(json: bool) -> Result<()> {
+    let checks = doctor::inspect();
+    if json {
+        println!("{}", serde_json::to_string_pretty(&checks)?);
+    } else {
+        for check in &checks {
+            let mark = match check.status.as_str() {
+                "ok" => "ok",
+                "warn" => "warn",
+                _ => "fail",
+            };
+            println!("[{mark}] {}: {}", check.label, check.detail);
+        }
+    }
+    if checks.iter().any(|check| check.status == "fail") {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// Prints recorded operation history.
+fn run_history(json: bool) -> Result<()> {
+    let entries = state::load_history();
+    if json {
+        println!("{}", serde_json::to_string_pretty(&entries)?);
+    } else {
+        for entry in &entries {
+            println!(
+                "{}\t{}\t{}\t{}\t{}",
+                entry.timestamp,
+                entry.action,
+                if entry.ok { "ok" } else { "failed" },
+                entry.name,
+                entry.detail
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Manages the per-user scheduled run.
+fn schedule(profile_path: &Path, action: ScheduleAction) -> Result<()> {
+    match action {
+        ScheduleAction::Enable { at, mode } => {
+            let mode = ScheduleMode::parse(&mode)
+                .ok_or_else(|| anyhow!("mode must be notify or auto"))?;
+            automation::validate_time(&at).map_err(|error| anyhow!(error))?;
+            let exe = std::env::current_exe()
+                .map_err(|error| anyhow!("cannot locate cpc executable: {error}"))?;
+            let profile = std::fs::canonicalize(profile_path).unwrap_or_else(|_| {
+                std::env::current_dir()
+                    .unwrap_or_default()
+                    .join(profile_path)
+            });
+            let detail = automation::enable_schedule(&exe, &profile, &at, mode)
+                .map_err(|error| anyhow!(error))?;
+            println!(
+                "scheduled {} at {} daily at {at}: {detail}",
+                mode.as_str(),
+                profile.display()
+            );
+        }
+        ScheduleAction::Disable => {
+            automation::disable_schedule().map_err(|error| anyhow!(error))?;
+            println!("schedule disabled");
+        }
+        ScheduleAction::Status => {
+            let status = automation::schedule_status();
+            println!(
+                "{}: {}",
+                if status.enabled { "enabled" } else { "disabled" },
+                status.detail
+            );
+        }
     }
     Ok(())
 }

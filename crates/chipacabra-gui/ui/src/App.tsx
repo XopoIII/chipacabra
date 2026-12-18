@@ -148,6 +148,22 @@ type Activity = {
   tooltip: string;
 };
 
+type HistoryEntry = {
+  timestamp: number;
+  action: string;
+  name: string;
+  package?: string | null;
+  ok: boolean;
+  detail: string;
+};
+
+type DoctorCheck = {
+  id: string;
+  label: string;
+  status: string;
+  detail: string;
+};
+
 type Phase = "checking" | "ready" | "installing";
 
 type Uninstalling = { key: string; name: string };
@@ -301,6 +317,7 @@ function App() {
   const [blocked, setBlocked] = createSignal<BlockedUpdate[]>([]);
   const [unmanaged, setUnmanaged] = createSignal<string[]>([]);
   const [learning, setLearning] = createSignal<string | null>(null);
+  const [doctorChecks, setDoctorChecks] = createSignal<DoctorCheck[]>([]);
 
   let searchInput: HTMLInputElement | undefined;
   let nextActivityId = 1;
@@ -495,6 +512,35 @@ function App() {
     } catch (error) {
       const message = String(error);
       pushActivity({ name: update.name, ok: false, detail: message, tooltip: message });
+    }
+  }
+
+  async function loadHistory() {
+    try {
+      const entries = await invoke<HistoryEntry[]>("operation_history");
+      if (entries.length === 0) return;
+      const items: Activity[] = entries
+        .slice()
+        .reverse()
+        .slice(0, 8)
+        .map((entry) => ({
+          id: nextActivityId++,
+          name: entry.name,
+          ok: entry.ok,
+          detail: `${entry.action} · ${entry.detail}`,
+          tooltip: `${entry.action} ${entry.name}${entry.package ? ` (${entry.package})` : ""}: ${entry.detail}`,
+        }));
+      setActivity((previous) => (previous.length > 0 ? previous : items));
+    } catch {
+      // History is optional; a missing cache just leaves the list empty.
+    }
+  }
+
+  async function loadDoctor() {
+    try {
+      setDoctorChecks(await invoke<DoctorCheck[]>("doctor_checks"));
+    } catch {
+      // Diagnostics are optional in the GUI.
     }
   }
 
@@ -784,7 +830,11 @@ function App() {
     for (const unlisten of unlisteners) unlisten();
   });
 
-  queueMicrotask(() => void runCheck());
+  queueMicrotask(() => {
+    void loadHistory();
+    void loadDoctor();
+    void runCheck();
+  });
 
   const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
 
@@ -1402,6 +1452,27 @@ function App() {
             {statusText()}
           </span>
         </span>
+        <Show when={doctorChecks().length > 0}>
+          <span
+            class={`doctor-badge${
+              doctorChecks().some((check) => check.status === "fail")
+                ? " bad"
+                : doctorChecks().some((check) => check.status === "warn")
+                  ? " warn"
+                  : ""
+            }`}
+            title={doctorChecks()
+              .map((check) => `${check.status.toUpperCase()}: ${check.label}: ${check.detail}`)
+              .join("\n")}
+            aria-label="Environment diagnostics"
+          >
+            {doctorChecks().some((check) => check.status === "fail")
+              ? "!"
+              : doctorChecks().some((check) => check.status === "warn")
+                ? "?"
+                : "✓"}
+          </span>
+        </Show>
         <button
           class="ghost-button"
           type="button"

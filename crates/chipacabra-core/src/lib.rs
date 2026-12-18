@@ -4,9 +4,11 @@
 //! update providers and produces an update plan. Frontends (CLI, TUI, GUI) only
 //! render the results and send commands back.
 
+pub mod automation;
 pub mod blockers;
 pub mod cache;
 pub mod config;
+pub mod doctor;
 #[cfg(windows)]
 pub(crate) mod elevate;
 pub mod icon;
@@ -17,6 +19,7 @@ pub mod oplog;
 pub mod ops;
 pub mod providers;
 pub mod scan;
+pub mod state;
 pub mod sync;
 pub mod uninstall;
 pub mod verify;
