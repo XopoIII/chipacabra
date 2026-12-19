@@ -12,6 +12,7 @@
 )]
 
 mod commands;
+mod install;
 mod removal;
 mod tray;
 
@@ -20,11 +21,9 @@ use std::sync::Mutex;
 
 use chipacabra_core::config::Profile;
 use chipacabra_core::model::{AppUpdate, Scope};
-use chipacabra_core::oplog::OperationLog;
 use chipacabra_core::ops;
-use chipacabra_core::providers::ProviderError;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 /// Cached updates from the last check, used to resolve selected packages.
 #[derive(Debug, Default)]
@@ -97,6 +96,16 @@ struct CheckProgress {
     percent: u8,
 }
 
+/// One installed application without an update source.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UnmanagedView {
+    /// Display name of the application.
+    name: String,
+    /// Why no source covers it.
+    reason: String,
+}
+
 /// Result of one check.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -107,63 +116,8 @@ struct CheckView {
     errors: Vec<String>,
     /// Orphaned uninstall entries and broken shortcuts available for cleanup.
     leftovers: Vec<chipacabra_core::leftovers::Leftover>,
-    /// Installed application names no provider or rule can update.
-    unmanaged: Vec<String>,
-}
-
-/// Progress event emitted before each installation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct InstallProgress {
-    /// Index of the item being installed.
-    done: usize,
-    /// Total number of selected items.
-    total: usize,
-    /// Display name of the item.
-    name: String,
-    /// Package id of the item.
-    package: String,
-    /// Unique update key including scope.
-    key: String,
-}
-
-/// Result event emitted after each installation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct InstallResult {
-    /// Package id of the item.
-    package: String,
-    /// Display name of the item.
-    name: String,
-    /// Unique update key including scope.
-    key: String,
-    /// Whether the installation succeeded.
-    ok: bool,
-    /// Failure message, when it failed.
-    error: Option<String>,
-    /// Processes that appear to block this update, when detected.
-    blockers: Vec<chipacabra_core::blockers::Blocker>,
-}
-
-/// One notification produced while installing updates.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum InstallEvent {
-    /// Emitted before an item starts installing.
-    Progress(InstallProgress),
-    /// Emitted after an item finishes.
-    Result(InstallResult),
-}
-
-/// Summary of one install run.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct InstallSummary {
-    /// Items installed successfully.
-    succeeded: usize,
-    /// Items that failed.
-    failed: usize,
-    /// Path of the operation log, when one was created.
-    log_path: Option<String>,
+    /// Installed applications no provider or rule can update, with reasons.
+    unmanaged: Vec<UnmanagedView>,
 }
 
 /// Key used by the webview to identify one offered update.
@@ -255,7 +209,10 @@ async fn check_updates(
             unmanaged: report
                 .unmanaged
                 .iter()
-                .map(|app| app.name.clone())
+                .map(|app| UnmanagedView {
+                    name: app.name.clone(),
+                    reason: ops::unmanaged_reason(app).to_owned(),
+                })
                 .collect(),
             leftovers: report.leftovers,
         };
@@ -273,174 +230,6 @@ async fn check_updates(
     };
     tray::set_count(&tray_app, count);
     Ok(view)
-}
-
-/// Installs the selected updates and reports progress through events.
-#[tauri::command]
-async fn install_updates(
-    profile_path: Option<String>,
-    keys: Vec<String>,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<InstallSummary, String> {
-    let selected: Vec<AppUpdate> = {
-        let cached = state
-            .updates
-            .lock()
-            .map_err(|_| "update cache is poisoned".to_owned())?;
-        cached
-            .iter()
-            .filter(|update| keys.contains(&update_key(update)))
-            .cloned()
-            .collect()
-    };
-    if selected.is_empty() {
-        return Err("no updates selected; run a check first".to_owned());
-    }
-    let path = resolve_profile(profile_path);
-    let summary = tauri::async_runtime::spawn_blocking(move || {
-        let profile = load_profile(&path)?;
-        Ok::<_, String>(install_selected(&profile, &selected, &app))
-    })
-    .await
-    .map_err(|error| format!("install task failed: {error}"))??;
-    // Keep the cached updates: failed items stay retryable without a full
-    // re-check, and successful rows are removed from the webview list locally.
-    Ok(summary)
-}
-
-/// Installs updates one by one, logging and emitting progress events.
-fn install_selected(profile: &Profile, updates: &[AppUpdate], app: &AppHandle) -> InstallSummary {
-    let mut log = OperationLog::create().ok();
-    let summary = install_with(
-        profile,
-        updates,
-        log.as_mut(),
-        ops::install,
-        |event| match event {
-            InstallEvent::Progress(progress) => {
-                let _ = app.emit("install-progress", progress);
-            }
-            InstallEvent::Result(result) => {
-                let entry = chipacabra_core::state::HistoryEntry::new(
-                    "install",
-                    &result.name,
-                    Some(&result.package),
-                    result.ok,
-                    if result.ok {
-                        "updated".to_owned()
-                    } else {
-                        result
-                            .error
-                            .clone()
-                            .unwrap_or_else(|| "update failed".to_owned())
-                    },
-                );
-                let _ = chipacabra_core::state::append_history(&entry);
-                if result.ok {
-                    forget_cached_update(app, &result.key);
-                }
-                let _ = app.emit("install-result", result);
-            }
-        },
-    );
-    InstallSummary {
-        succeeded: summary.succeeded,
-        failed: summary.failed,
-        log_path: log.as_ref().map(|log| log.path().display().to_string()),
-    }
-}
-
-/// Drops an updated package from the cache and refreshes the tray counter.
-fn forget_cached_update(app: &AppHandle, key: &str) {
-    let state = app.state::<AppState>();
-    let count = state.updates.lock().map(|mut cached| {
-        cached.retain(|update| update_key(update) != key);
-        cached.len()
-    });
-    if let Ok(count) = count {
-        tray::set_count(app, count);
-    }
-}
-
-/// Runs each installation, logging and notifying the caller around every item.
-///
-/// A failed installation is recorded and the next item still runs.
-fn install_with<F, N>(
-    profile: &Profile,
-    updates: &[AppUpdate],
-    mut log: Option<&mut OperationLog>,
-    mut install: F,
-    mut notify: N,
-) -> InstallSummary
-where
-    F: FnMut(&Profile, &AppUpdate) -> Result<(), ProviderError>,
-    N: FnMut(InstallEvent),
-{
-    let total = updates.len();
-    if let Some(log) = log.as_mut() {
-        log.record(&format!("start installing {total} update(s)"));
-    }
-    let mut succeeded = 0usize;
-    let mut failed = 0usize;
-    for (index, update) in updates.iter().enumerate() {
-        let label = format!("{} ({})", update.app.name, update.package);
-        notify(InstallEvent::Progress(InstallProgress {
-            done: index,
-            total,
-            name: update.app.name.clone(),
-            package: update.package.clone(),
-            key: update_key(update),
-        }));
-        if let Some(log) = log.as_mut() {
-            log.record(&format!("{}/{total} installing {label}", index + 1));
-        }
-        match install(profile, update) {
-            Ok(()) => {
-                succeeded += 1;
-                if let Some(log) = log.as_mut() {
-                    log.record(&format!("ok {label}"));
-                }
-                notify(InstallEvent::Result(result_for(update, Ok(()))));
-            }
-            Err(error) => {
-                failed += 1;
-                let message = error.to_string();
-                if let Some(log) = log.as_mut() {
-                    log.record(&format!("failed {label}: {message}"));
-                }
-                notify(InstallEvent::Result(result_for(update, Err(message))));
-            }
-        }
-    }
-    if let Some(log) = log.as_mut() {
-        log.record(&format!("finished: {succeeded} succeeded, {failed} failed"));
-    }
-    InstallSummary {
-        succeeded,
-        failed,
-        log_path: None,
-    }
-}
-
-/// Builds the result payload for one update.
-fn result_for(update: &AppUpdate, result: Result<(), String>) -> InstallResult {
-    let (ok, error, blockers) = match result {
-        Ok(()) => (true, None, Vec::new()),
-        Err(message) => (
-            false,
-            Some(message),
-            chipacabra_core::blockers::detect(update),
-        ),
-    };
-    InstallResult {
-        package: update.package.clone(),
-        name: update.app.name.clone(),
-        key: update_key(update),
-        ok,
-        error,
-        blockers,
-    }
 }
 
 /// Entry point of the GUI binary.
@@ -468,13 +257,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .invoke_handler(tauri::generate_handler![
             check_updates,
             commands::skip_update,
+            commands::search_sources,
+            commands::preview_source,
             commands::learn_app,
             commands::close_blockers,
             commands::operation_history,
             commands::quarantine_list,
             commands::undo_quarantine,
             commands::doctor_checks,
-            install_updates,
+            install::install_updates,
             removal::plan_uninstall,
             removal::uninstall_app,
             removal::clean_leftover

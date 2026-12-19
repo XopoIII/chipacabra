@@ -55,18 +55,34 @@ pub(crate) fn learn(
             Ok(())
         }
         Err(ops::LearnError::Ambiguous(matches)) => {
-            println!("ambiguous match for \"{name}\"; pass owner/repo explicitly:");
-            for matched in matches.iter().take(5) {
-                println!("  {:>3}  {}", matched.score, matched.candidate.full_name);
-                if let Some(description) = &matched.candidate.description {
+            println!("ambiguous match for \"{name}\"; pass a GitHub URL or owner/repo explicitly:");
+            for (index, matched) in matches.iter().take(5).enumerate() {
+                let candidate = &matched.candidate;
+                println!(
+                    "  {}. {:>3}  {}  ★ {}  {}",
+                    index + 1,
+                    matched.score,
+                    candidate.full_name,
+                    candidate.stars,
+                    candidate.language.as_deref().unwrap_or("unknown")
+                );
+                if let Some(description) = &candidate.description {
                     println!("       {description}");
+                }
+                if let Some(pushed) = &candidate.pushed_at {
+                    println!("       updated {pushed}");
                 }
             }
             bail!("cannot pick a repository for \"{name}\" automatically")
         }
         Err(ops::LearnError::NoMatch) => {
-            bail!("no GitHub repository looks like \"{name}\"; pass owner/repo explicitly")
+            bail!(
+                "no GitHub repository looks like \"{name}\"; pass https://github.com/owner/repo or owner/repo"
+            )
         }
         Err(ops::LearnError::Provider(error)) => Err(error.into()),
+        Err(ops::LearnError::InvalidRepo(raw)) => {
+            bail!("invalid GitHub repository {raw:?}; use owner/repo or a GitHub URL")
+        }
     }
 }

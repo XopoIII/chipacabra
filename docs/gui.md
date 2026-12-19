@@ -55,10 +55,17 @@ npm run test:coverage
   list. Rows whose provider publishes notes (GitHub, Sparkle, App Store) also show an
   **i** button opening release notes, date and link. When an install fails because a
   process is running, a notice names the blocker and offers **Close & retry**.
-- A **No update source** section lists installed apps no provider can update, each with
-  a **Find source** button that searches GitHub and writes a rule via `learn`.
-- On start the Activity list is seeded from `history.json` (`cpc history`), and a small
-  footer badge summarizes `cpc doctor` results (hover for details).
+- A **No update source** section lists installed apps no provider can update, with a
+  `?` button explaining why there is no source and a **Find source** button. Find source
+  opens a GitHub picker with ranked candidates (description, stars, language, last push,
+  archived/fork badges) and a field for a GitHub URL or `owner/repo`. Choosing a
+  repository previews the latest release and the installer for the current platform;
+  **Add source** writes the rule via `learn` only after the repository and release are
+  validated.
+- On start the Activity list is seeded from `history.json` (`cpc history`), and the
+  footer diagnostics badge summarizes `cpc doctor` results. Click it to open a panel with
+  every check, its status and details, plus **Check again**; provider check errors are
+  listed with their details too.
 - Leftover rows show the detection reason, approximate size and risk badge (review
   items), and the footer gets an **Undo** button while the quarantine has entries,
   restoring the latest cleanup (`cpc undo`).

@@ -46,6 +46,34 @@ pub struct Asset {
     pub digest: Option<String>,
 }
 
+/// Repository metadata returned by the GitHub API.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RepoInfo {
+    /// Canonical `owner/name`.
+    pub full_name: String,
+    /// Repository description.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Star count.
+    #[serde(default, rename = "stargazers_count")]
+    pub stars: u64,
+    /// HTML URL.
+    #[serde(default, rename = "html_url")]
+    pub html_url: Option<String>,
+    /// Primary language.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Last push timestamp.
+    #[serde(default, rename = "pushed_at")]
+    pub pushed_at: Option<String>,
+    /// Whether the repository is archived.
+    #[serde(default)]
+    pub archived: bool,
+    /// Whether the repository is a fork.
+    #[serde(default)]
+    pub fork: bool,
+}
+
 /// Blocking GitHub API client with an `ETag` cache.
 #[derive(Debug)]
 pub struct GithubClient {
@@ -65,6 +93,15 @@ impl GithubClient {
             token,
             cache_dir,
         }
+    }
+
+    /// Fetches repository metadata for `owner/repo`.
+    pub fn repo(&self, package: &str) -> Result<RepoInfo, ProviderError> {
+        let url = format!("https://api.github.com/repos/{package}");
+        let body = self.get_json(package, &url, "repo")?;
+        serde_json::from_str(&body).map_err(|error| {
+            ProviderError::Unavailable(format!("github {package} repository: {error}"))
+        })
     }
 
     /// Fetches the latest release of `owner/repo`, honoring the `ETag` cache.

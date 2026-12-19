@@ -57,11 +57,63 @@ type LeftoverSummary = {
   logPath?: string | null;
 };
 
+type UnmanagedView = {
+  name: string;
+  reason: string;
+};
+
+type SourceCandidate = {
+  fullName: string;
+  description?: string | null;
+  stars: number;
+  language?: string | null;
+  pushedAt?: string | null;
+  archived: boolean;
+  fork: boolean;
+  htmlUrl?: string | null;
+};
+
+type RepoPreview = {
+  fullName: string;
+  description?: string | null;
+  stars: number;
+  htmlUrl?: string | null;
+  language?: string | null;
+  pushedAt?: string | null;
+  archived: boolean;
+  fork: boolean;
+  latestTag?: string | null;
+  latestReleased?: string | null;
+  compatibleAssets: string[];
+  selectedAsset?: string | null;
+  warning?: string | null;
+};
+
+type SourceDialogState = {
+  open: boolean;
+  name: string;
+  candidates: SourceCandidate[];
+  selected: string | null;
+  manualUrl: string;
+  preview: RepoPreview | null;
+  error: string | null;
+};
+
+const CLOSED_SOURCE_DIALOG: SourceDialogState = {
+  open: false,
+  name: "",
+  candidates: [],
+  selected: null,
+  manualUrl: "",
+  preview: null,
+  error: null,
+};
+
 type CheckView = {
   updates: UpdateView[];
   errors: string[];
   leftovers?: LeftoverView[];
-  unmanaged?: string[];
+  unmanaged?: UnmanagedView[];
 };
 
 type CheckProgress = {
@@ -338,10 +390,15 @@ function App() {
   const [uninstalling, setUninstalling] = createSignal<Uninstalling | null>(null);
   const [notesFor, setNotesFor] = createSignal<UpdateView | null>(null);
   const [blocked, setBlocked] = createSignal<BlockedUpdate[]>([]);
-  const [unmanaged, setUnmanaged] = createSignal<string[]>([]);
+  const [unmanaged, setUnmanaged] = createSignal<UnmanagedView[]>([]);
+  const [unmanagedHelp, setUnmanagedHelp] = createSignal<string | null>(null);
   const [learning, setLearning] = createSignal<string | null>(null);
   const [doctorChecks, setDoctorChecks] = createSignal<DoctorCheck[]>([]);
+  const [doctorOpen, setDoctorOpen] = createSignal(false);
   const [quarantine, setQuarantine] = createSignal<QuarantineEntry[]>([]);
+  const [sourceDialog, setSourceDialog] = createSignal<SourceDialogState>(CLOSED_SOURCE_DIALOG);
+  const [sourcePreviewLoading, setSourcePreviewLoading] = createSignal(false);
+  const [sourceAdding, setSourceAdding] = createSignal(false);
 
   let searchInput: HTMLInputElement | undefined;
   let nextActivityId = 1;
@@ -600,23 +657,96 @@ function App() {
     }
   }
 
-  async function learnApp(name: string) {
+  function closeSourceDialog() {
+    setSourceDialog((previous) => ({ ...previous, open: false }));
+  }
+
+  async function openSourceDialog(name: string) {
     if (learning() !== null) return;
     setLearning(name);
     try {
-      const repo = await invoke<string>("learn_app", { profilePath: null, name });
-      pushActivity({
+      const candidates = await invoke<SourceCandidate[]>("search_sources", { name });
+      const selected = candidates[0]?.fullName ?? null;
+      setSourceDialog({
+        open: true,
         name,
-        ok: true,
-        detail: `Found source ${repo}`,
-        tooltip: `${name} now updates from GitHub ${repo}`,
+        candidates,
+        selected,
+        manualUrl: "",
+        preview: null,
+        error: null,
       });
-      setLearning(null);
-      await runCheck(true);
+      if (selected) void previewSource(selected);
     } catch (error) {
       const message = String(error);
       pushActivity({ name, ok: false, detail: message, tooltip: message });
+    } finally {
       setLearning(null);
+    }
+  }
+
+  async function previewSource(repo: string) {
+    const input = repo.trim();
+    if (!input) {
+      setSourceDialog((previous) => ({
+        ...previous,
+        preview: null,
+        error: "Enter a GitHub repository URL or owner/repo",
+      }));
+      return;
+    }
+    setSourcePreviewLoading(true);
+    setSourceDialog((previous) => ({ ...previous, error: null, preview: null }));
+    try {
+      const preview = await invoke<RepoPreview>("preview_source", { repo: input });
+      setSourceDialog((previous) => ({
+        ...previous,
+        preview,
+        selected: preview.fullName,
+        error: null,
+      }));
+    } catch (error) {
+      const message = String(error);
+      setSourceDialog((previous) => ({ ...previous, preview: null, error: message }));
+    } finally {
+      setSourcePreviewLoading(false);
+    }
+  }
+
+  function selectSourceCandidate(candidate: SourceCandidate) {
+    setSourceDialog((previous) => ({
+      ...previous,
+      selected: candidate.fullName,
+      manualUrl: "",
+    }));
+    void previewSource(candidate.fullName);
+  }
+
+  async function addSource() {
+    const dialog = sourceDialog();
+    const preview = dialog.preview!;
+    setSourceAdding(true);
+    try {
+      const repo = await invoke<string>("learn_app", {
+        profilePath: null,
+        name: dialog.name,
+        repo: preview.fullName,
+        asset: null,
+      });
+      closeSourceDialog();
+      pushActivity({
+        name: dialog.name,
+        ok: true,
+        detail: `Found source ${repo}`,
+        tooltip: `${dialog.name} now updates from GitHub ${repo}`,
+      });
+      await runCheck(true);
+    } catch (error) {
+      const message = String(error);
+      setSourceDialog((previous) => ({ ...previous, error: message }));
+      pushActivity({ name: dialog.name, ok: false, detail: message, tooltip: message });
+    } finally {
+      setSourceAdding(false);
     }
   }
 
@@ -1394,17 +1524,35 @@ function App() {
               </div>
               <div class="unmanaged-list">
                 <For each={unmanaged()}>
-                  {(name) => (
+                  {(item) => (
                     <div class="unmanaged-row">
-                      <span class="unmanaged-name">{name}</span>
+                      <span class="unmanaged-main">
+                        <span class="unmanaged-name">{item.name}</span>
+                        <Show when={unmanagedHelp() === item.name}>
+                          <span class="unmanaged-reason">{item.reason}</span>
+                        </Show>
+                      </span>
+                      <button
+                        class="unmanaged-help"
+                        type="button"
+                        aria-label={`Why ${item.name} has no update source`}
+                        title={item.reason}
+                        onClick={() =>
+                          setUnmanagedHelp((previous) =>
+                            previous === item.name ? null : item.name,
+                          )
+                        }
+                      >
+                        ?
+                      </button>
                       <button
                         class="pill"
                         type="button"
                         disabled={learning() !== null || busy()}
-                        title={`Search GitHub for ${name}`}
-                        onClick={() => void learnApp(name)}
+                        title={`Search GitHub for ${item.name}`}
+                        onClick={() => void openSourceDialog(item.name)}
                       >
-                        {learning() === name ? "Searching…" : "Find source"}
+                        {learning() === item.name ? "Searching…" : "Find source"}
                       </button>
                     </div>
                   )}
@@ -1537,7 +1685,7 @@ function App() {
           </button>
         </Show>
         <Show when={doctorChecks().length > 0}>
-          <span
+          <button
             class={`doctor-badge${
               doctorChecks().some((check) => check.status === "fail")
                 ? " bad"
@@ -1545,17 +1693,21 @@ function App() {
                   ? " warn"
                   : ""
             }`}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={doctorOpen() ? "true" : "false"}
             title={doctorChecks()
               .map((check) => `${check.status.toUpperCase()}: ${check.label}: ${check.detail}`)
               .join("\n")}
             aria-label="Environment diagnostics"
+            onClick={() => setDoctorOpen(true)}
           >
             {doctorChecks().some((check) => check.status === "fail")
               ? "!"
               : doctorChecks().some((check) => check.status === "warn")
                 ? "?"
                 : "✓"}
-          </span>
+          </button>
         </Show>
         <button
           class="ghost-button"
@@ -1578,6 +1730,187 @@ function App() {
             : `Update${selectedCount() > 0 ? ` ${selectedCount()}` : ""}`}
         </button>
       </footer>
+
+      <Show when={doctorOpen()}>
+        <div
+          class="uninstall-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Environment diagnostics"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setDoctorOpen(false);
+          }}
+        >
+          <div class="uninstall-dialog doctor-dialog">
+            <div class="uninstall-head">
+              <div class="uninstall-title">Environment diagnostics</div>
+              <div class="uninstall-subtitle">Checks from cpc doctor</div>
+            </div>
+            <div class="uninstall-body doctor-list">
+              <For each={doctorChecks()}>
+                {(check) => (
+                  <div class={`doctor-row ${check.status}`}>
+                    <span class="doctor-status">
+                      {check.status === "fail" ? "!" : check.status === "warn" ? "?" : "✓"}
+                    </span>
+                    <span class="doctor-text">
+                      <span class="doctor-label">{check.label}</span>
+                      <span class="doctor-detail">{check.detail}</span>
+                    </span>
+                  </div>
+                )}
+              </For>
+            </div>
+            <div class="uninstall-actions">
+              <button class="pill" type="button" onClick={() => void loadDoctor()}>
+                Check again
+              </button>
+              <button
+                class="confirm-cancel"
+                type="button"
+                onClick={() => setDoctorOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
+
+      <Show when={sourceDialog().open}>
+        <div
+          class="uninstall-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Choose GitHub source for ${sourceDialog().name}`}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeSourceDialog();
+          }}
+        >
+          <div class="uninstall-dialog source-dialog">
+            <div class="uninstall-head">
+              <div class="uninstall-title">
+                Choose GitHub source for {sourceDialog().name}
+              </div>
+              <div class="uninstall-subtitle">
+                Pick a repository candidate or paste a GitHub link.
+              </div>
+            </div>
+            <div class="uninstall-body source-body">
+              <div class="source-manual">
+                <input
+                  class="source-url"
+                  type="text"
+                  placeholder="https://github.com/owner/repo or owner/repo"
+                  value={sourceDialog().manualUrl}
+                  onInput={(event) =>
+                    setSourceDialog((previous) => ({
+                      ...previous,
+                      manualUrl: event.currentTarget.value,
+                    }))
+                  }
+                />
+                <button
+                  class="pill"
+                  type="button"
+                  disabled={sourcePreviewLoading()}
+                  onClick={() => void previewSource(sourceDialog().manualUrl)}
+                >
+                  Check link
+                </button>
+              </div>
+              <Show
+                when={sourceDialog().candidates.length > 0}
+                fallback={
+                  <p class="uninstall-empty">
+                    No likely GitHub repositories found. Paste a repository link above.
+                  </p>
+                }
+              >
+                <div class="source-candidates">
+                  <For each={sourceDialog().candidates}>
+                    {(candidate) => (
+                      <button
+                        class={`source-candidate${
+                          sourceDialog().selected === candidate.fullName ? " selected" : ""
+                        }`}
+                        type="button"
+                        disabled={sourcePreviewLoading()}
+                        onClick={() => selectSourceCandidate(candidate)}
+                      >
+                        <span class="source-candidate-head">
+                          <span class="source-candidate-name">{candidate.fullName}</span>
+                          <span class="source-candidate-stars">★ {candidate.stars}</span>
+                        </span>
+                        <Show when={candidate.description}>
+                          <span class="source-candidate-desc">{candidate.description}</span>
+                        </Show>
+                        <span class="source-candidate-meta">
+                          {[candidate.language, candidate.pushedAt?.slice(0, 10)]
+                            .filter(Boolean)
+                            .join(" · ") || "No metadata"}
+                          {candidate.archived ? " · archived" : ""}
+                          {candidate.fork ? " · fork" : ""}
+                        </span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              <Show when={sourcePreviewLoading()}>
+                <p class="uninstall-empty">Checking repository…</p>
+              </Show>
+              <Show when={sourceDialog().error}>
+                <p class="source-error">{sourceDialog().error}</p>
+              </Show>
+              <Show when={sourceDialog().preview}>
+                {(preview) => (
+                  <div class="source-preview">
+                    <div class="source-preview-title">{preview().fullName}</div>
+                    <Show when={preview().description}>
+                      <p class="source-preview-desc">{preview().description}</p>
+                    </Show>
+                    <div class="source-preview-meta">
+                      {preview().latestTag
+                        ? `Latest release: ${preview().latestTag}${preview().latestReleased ? ` (${preview().latestReleased})` : ""}`
+                        : "No published release"}
+                    </div>
+                    <div class="source-preview-asset">
+                      {preview().selectedAsset
+                        ? `Installer for this platform: ${preview().selectedAsset}`
+                        : "No compatible installer asset for this platform"}
+                    </div>
+                    <Show when={preview().warning}>
+                      <p class="source-warning">{preview().warning}</p>
+                    </Show>
+                  </div>
+                )}
+              </Show>
+            </div>
+            <div class="uninstall-actions">
+              <button
+                class="confirm-cancel"
+                type="button"
+                onClick={() => closeSourceDialog()}
+              >
+                Cancel
+              </button>
+              <button
+                class="confirm-remove"
+                type="button"
+                disabled={
+                  sourceAdding() ||
+                  sourcePreviewLoading() ||
+                  !sourceDialog().preview?.selectedAsset
+                }
+                onClick={() => void addSource()}
+              >
+                {sourceAdding() ? "Adding…" : "Add source"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
 
       <Show when={notesFor()}>
         {(update) => (

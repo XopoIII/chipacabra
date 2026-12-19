@@ -92,9 +92,9 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 
 ## `learn`
 
-`cpc learn "Krita"` 在 GitHub 上搜索（`in:name,description`，按星标数优先），按规范化名称、可执行文件元数据、发布者和描述打分，只有分数至少为 55 且领先第二名至少 20 时才自动选择匹配。否则列出最多五个候选并要求提供 `owner/repo`。
+`cpc learn "Krita"` 在 GitHub 上搜索（`in:name,description`，按星标数优先）。对于 `AmneziaVPN` 这类驼峰名称，还会尝试拆分单词的查询和仅名称查询；评分考虑规范化名称、驼峰分词、仓库所有者与发布者的匹配、可执行文件元数据和描述。只有分数至少为 55 且领先第二名至少 20 时才自动选择匹配；否则列出最多五个候选（含星标、语言、描述和最后推送日期），并要求提供 GitHub 链接或 `owner/repo`。
 
-`cpc learn "Krita" KDE/krita --asset=-setup.exe` 直接写入规则。对已有规则执行 learn 时会合并：未提供的 `--asset` 或 `--silent-args` 保留旧值，而 `pin` 和 `sha256` 始终保留。配置文件保存到 `--profile` 指定的路径（默认 `apps.toml`）。
+`cpc learn "Krita" KDE/krita --asset=-setup.exe` 和 `cpc learn "AmneziaVPN" https://github.com/amnezia-vpn/amnezia-client/` 会直接写入规则；支持末尾斜杠、`.git`、发布页面链接和 `github.com/...` 链接。对已有规则执行 learn 时会合并：未提供的 `--asset` 或 `--silent-args` 保留旧值，而 `pin` 和 `sha256` 始终保留。配置文件保存到 `--profile` 指定的路径（默认 `apps.toml`）。
 
 ## 缓存和日志
 

@@ -2189,85 +2189,373 @@ describe("v0.4 features", () => {
     ).toBe("denied");
   });
 
-  it("finds a source for unmanaged apps and handles errors", async () => {
-    let checks = 0;
-    let learnCalls = 0;
-    const gate = deferred<string>();
+  it("opens diagnostics from the footer badge and explains unmanaged apps", async () => {
+    let doctorCalls = 0;
     mocks.invoke.mockImplementation((command: string) => {
       if (command === "check_updates") {
-        checks += 1;
         return Promise.resolve({
-          updates: checks === 1 ? [] : UPDATES,
+          updates: [],
           errors: [],
-          unmanaged: checks === 1 ? ["Loose One", "Loose Two"] : [],
+          unmanaged: [{ name: "Loose One", reason: "No provider covers this app." }],
         });
       }
-      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
-        return Promise.resolve([]);
+      if (command === "doctor_checks") {
+        doctorCalls += 1;
+        return Promise.resolve([
+          { id: "cache", label: "Cache", status: "ok", detail: "writable" },
+          { id: "token", label: "Token", status: "warn", detail: "missing" },
+          { id: "brew", label: "Homebrew", status: "fail", detail: "not found" },
+        ]);
       }
-      if (command === "learn_app") {
-        learnCalls += 1;
-        return gate.promise;
+      if (command === "operation_history" || command === "quarantine_list") {
+        return Promise.resolve([]);
       }
       return Promise.reject(new Error(`unexpected command ${command}`));
     });
     const { container } = mount();
     await settle();
     await settle();
-    expect(container.querySelector(".unmanaged-section .section-title")?.textContent).toBe(
-      "No update source",
+    const help = must(
+      container.querySelector<HTMLButtonElement>(".unmanaged-help"),
+      "unmanaged help",
     );
-    expect(container.querySelector(".unmanaged-section .section-count")?.textContent).toBe("2");
-    const buttons = () =>
-      Array.from(container.querySelectorAll<HTMLButtonElement>(".unmanaged-row .pill"));
-    expect(buttons()[0]?.textContent).toBe("Find source");
-    await click(must(buttons()[0] ?? null, "find source"));
-    expect(buttons()[0]?.textContent).toBe("Searching…");
-    expect(buttons()[0]?.disabled).toBe(true);
-    must(buttons()[1] ?? null, "second find source").dispatchEvent(
-      new MouseEvent("click", { bubbles: true }),
+    await click(help);
+    expect(container.querySelector(".unmanaged-reason")?.textContent).toBe(
+      "No provider covers this app.",
     );
+    await click(help);
+    expect(container.querySelector(".unmanaged-reason")).toBeNull();
+    const badge = must(
+      container.querySelector<HTMLButtonElement>(".doctor-badge"),
+      "doctor badge",
+    );
+    expect(badge.type).toBe("button");
+    await click(badge);
+    expect(container.querySelector(".doctor-dialog")).not.toBeNull();
+    expect(container.querySelectorAll(".doctor-row")).toHaveLength(3);
+    expect(container.querySelector(".doctor-row.fail .doctor-status")?.textContent).toBe("!");
+    expect(container.querySelector(".doctor-row.warn .doctor-status")?.textContent).toBe("?");
+    expect(container.querySelector(".doctor-row.ok .doctor-status")?.textContent).toBe("✓");
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".doctor-dialog .pill"), "check again"),
+    );
+    expect(doctorCalls).toBe(2);
+    await click(
+      must(
+        container.querySelector<HTMLButtonElement>(".doctor-dialog .confirm-cancel"),
+        "close diagnostics",
+      ),
+    );
+    expect(container.querySelector(".doctor-dialog")).toBeNull();
+    await click(badge);
+    const overlay = must(
+      container.querySelector<HTMLElement>(
+        '.uninstall-overlay[aria-label="Environment diagnostics"]',
+      ),
+      "diagnostics overlay",
+    );
+    overlay.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
-    expect(learnCalls).toBe(1);
+    expect(container.querySelector(".doctor-dialog")).toBeNull();
+  });
+
+  it("searches sources, previews repositories, accepts a GitHub link and adds the rule", async () => {
+    let checks = 0;
+    let previewCalls = 0;
+    const firstPreview = deferred<{
+      fullName: string;
+      description: string | null;
+      stars: number;
+      htmlUrl: string | null;
+      language: string | null;
+      pushedAt: string | null;
+      archived: boolean;
+      fork: boolean;
+      latestTag: string | null;
+      latestReleased: string | null;
+      compatibleAssets: string[];
+      selectedAsset: string | null;
+      warning: string | null;
+    }>();
+    const candidates = [
+      {
+        fullName: "amnezia-vpn/amnezia-client",
+        description: "Amnezia VPN desktop client",
+        stars: 5000,
+        language: "C++",
+        pushedAt: "2026-12-01T10:00:00Z",
+        archived: false,
+        fork: false,
+        htmlUrl: "https://github.com/amnezia-vpn/amnezia-client",
+      },
+      {
+        fullName: "other/tool",
+        description: null,
+        stars: 5,
+        language: null,
+        pushedAt: null,
+        archived: true,
+        fork: true,
+        htmlUrl: null,
+      },
+    ];
+    const goodPreview = {
+      fullName: "amnezia-vpn/amnezia-client",
+      description: "Amnezia VPN desktop client",
+      stars: 5000,
+      htmlUrl: "https://github.com/amnezia-vpn/amnezia-client",
+      language: "C++",
+      pushedAt: "2026-12-01T10:00:00Z",
+      archived: false,
+      fork: false,
+      latestTag: "5.1.1.10",
+      latestReleased: "2026-12-01",
+      compatibleAssets: ["AmneziaVPN_5.1.1.10_windows_x64.exe"],
+      selectedAsset: "AmneziaVPN_5.1.1.10_windows_x64.exe",
+      warning: null,
+    };
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") {
+        checks += 1;
+        if (checks === 1) {
+          return Promise.resolve({
+            updates: [],
+            errors: [],
+            unmanaged: [{ name: "AmneziaVPN", reason: "No provider covers this app." }],
+          });
+        }
+        return Promise.resolve({ updates: UPDATES, errors: [], unmanaged: [] });
+      }
+      if (command === "search_sources") {
+        expect(args).toEqual({ name: "AmneziaVPN" });
+        return Promise.resolve(candidates);
+      }
+      if (command === "preview_source") {
+        previewCalls += 1;
+        if (previewCalls === 1) return firstPreview.promise;
+        const repo = (args as { repo?: string }).repo;
+        if (repo === "other/tool") {
+          return Promise.resolve({
+            fullName: "other/tool",
+            description: null,
+            stars: 5,
+            htmlUrl: null,
+            language: null,
+            pushedAt: null,
+            archived: true,
+            fork: true,
+            latestTag: null,
+            latestReleased: null,
+            compatibleAssets: [],
+            selectedAsset: null,
+            warning: "the latest release has no installer asset for this platform",
+          });
+        }
+        return Promise.resolve(goodPreview);
+      }
+      if (command === "learn_app") return Promise.resolve("amnezia-vpn/amnezia-client");
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    const findButton = must(
+      container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"),
+      "find source",
+    );
+    await click(findButton);
+    await settle();
+    await settle();
+    expect(container.querySelector(".source-dialog")).not.toBeNull();
+    expect(container.querySelectorAll(".source-candidate")).toHaveLength(2);
+    expect(container.querySelector(".source-candidate.selected")?.textContent).toContain(
+      "amnezia-vpn/amnezia-client",
+    );
+    expect(container.querySelector(".source-candidate-desc")?.textContent).toBe(
+      "Amnezia VPN desktop client",
+    );
+    expect(container.querySelector(".source-candidate-meta")?.textContent).toContain("C++");
+    expect(container.querySelector(".source-preview")).toBeNull();
+    expect(container.querySelector(".source-candidate:disabled")).not.toBeNull();
+    firstPreview.resolve(goodPreview);
+    await settle();
+    expect(container.querySelector(".source-preview-title")?.textContent).toBe(
+      "amnezia-vpn/amnezia-client",
+    );
+    expect(container.querySelector(".source-preview-meta")?.textContent).toBe(
+      "Latest release: 5.1.1.10 (2026-12-01)",
+    );
+    expect(container.querySelector(".source-preview-asset")?.textContent).toContain(
+      "AmneziaVPN_5.1.1.10_windows_x64.exe",
+    );
+    const candidateButtons = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".source-candidate"));
+    await click(candidateButtons()[1]!);
+    await settle();
+    expect(container.querySelector(".source-warning")?.textContent).toContain("no installer asset");
+    expect(
+      must(container.querySelector<HTMLButtonElement>(".source-dialog .confirm-remove"), "add")
+        .disabled,
+    ).toBe(true);
+    const input = must(container.querySelector<HTMLInputElement>(".source-url"), "source url");
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".source-manual .pill"), "check link"));
+    expect(container.querySelector(".source-error")?.textContent).toBe(
+      "Enter a GitHub repository URL or owner/repo",
+    );
+    expect(previewCalls).toBe(2);
+    input.value = "https://github.com/amnezia-vpn/amnezia-client/";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".source-manual .pill"), "check link"));
+    await settle();
+    expect(previewCalls).toBe(3);
+    const addButton = must(
+      container.querySelector<HTMLButtonElement>(".source-dialog .confirm-remove"),
+      "add source",
+    );
+    expect(addButton.disabled).toBe(false);
+    await click(addButton);
     expect(mocks.invoke).toHaveBeenCalledWith("learn_app", {
       profilePath: null,
-      name: "Loose One",
+      name: "AmneziaVPN",
+      repo: "amnezia-vpn/amnezia-client",
+      asset: null,
     });
-    gate.resolve("Owner/Loose");
     await settle();
     await settle();
+    expect(container.querySelector(".source-dialog")).toBeNull();
     expect(checks).toBe(2);
     expect(
       must(container.querySelector<HTMLElement>(".activity-item"), "activity")
         .querySelector(".activity-detail")?.textContent,
-    ).toBe("Found source Owner/Loose");
+    ).toBe("Found source amnezia-vpn/amnezia-client");
     expect(container.querySelector(".unmanaged-section")).toBeNull();
+  });
 
-    mocks.invoke.mockImplementation((command: string) => {
+  it("handles empty source search, invalid links and failed adds", async () => {
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
       if (command === "check_updates") {
-        return Promise.resolve({ updates: [], errors: [], unmanaged: ["Bad App"] });
+        return Promise.resolve({
+          updates: [],
+          errors: [],
+          unmanaged: [{ name: "Mystery", reason: "No provider covers this app." }],
+        });
       }
+      if (command === "search_sources") return Promise.resolve([]);
+      if (command === "preview_source") {
+        if ((args as { repo?: string }).repo === "owner/bad") {
+          return Promise.reject("repository not found");
+        }
+        return Promise.resolve({
+          fullName: "owner/good",
+          description: null,
+          stars: 7,
+          htmlUrl: null,
+          language: null,
+          pushedAt: null,
+          archived: false,
+          fork: false,
+          latestTag: "1.0.0",
+          latestReleased: null,
+          compatibleAssets: ["app-1.0.0.exe"],
+          selectedAsset: "app-1.0.0.exe",
+          warning: null,
+        });
+      }
+      if (command === "learn_app") return Promise.reject("cannot save rule");
       if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
         return Promise.resolve([]);
       }
-      if (command === "learn_app") return Promise.reject("not found");
       return Promise.reject(new Error(`unexpected command ${command}`));
     });
-    const second = mount();
+    const { container } = mount();
     await settle();
     await settle();
-    const badButton = must(
-      second.container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"),
-      "bad app find source",
+    await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "find"));
+    await settle();
+    await settle();
+    expect(container.querySelector(".source-dialog .uninstall-empty")?.textContent).toContain(
+      "No likely GitHub repositories found",
     );
-    await click(badButton);
+    const input = must(container.querySelector<HTMLInputElement>(".source-url"), "source url");
+    input.value = "owner/bad";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
     await settle();
-    expect(badButton.textContent).toBe("Find source");
-    expect(
-      must(second.container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute(
-        "title",
+    const checkLink = must(
+      container.querySelector<HTMLButtonElement>(".source-manual .pill"),
+      "check link",
+    );
+    await click(checkLink);
+    await settle();
+    expect(container.querySelector(".source-error")?.textContent).toBe("repository not found");
+    input.value = "owner/good";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await click(checkLink);
+    await settle();
+    const addButton = must(
+      container.querySelector<HTMLButtonElement>(".source-dialog .confirm-remove"),
+      "add source",
+    );
+    await click(addButton);
+    await settle();
+    expect(container.querySelector(".source-error")?.textContent).toBe("cannot save rule");
+    expect(container.querySelector(".source-dialog")).not.toBeNull();
+    const activity = must(container.querySelector<HTMLElement>(".activity-item"), "activity");
+    expect(activity.getAttribute("title")).toBe("cannot save rule");
+    await click(
+      must(
+        container.querySelector<HTMLButtonElement>(".source-dialog .confirm-cancel"),
+        "cancel source",
       ),
-    ).toBe("not found");
+    );
+    expect(container.querySelector(".source-dialog")).toBeNull();
+    await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "reopen"));
+    await settle();
+    const overlay = must(
+      container.querySelector<HTMLElement>('.uninstall-overlay[aria-label^="Choose GitHub source"]'),
+      "source overlay",
+    );
+    overlay.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    expect(container.querySelector(".source-dialog")).toBeNull();
+  });
+
+  it("reports source search failures without opening the dialog", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          updates: [],
+          errors: [],
+          unmanaged: [{ name: "Bad App", reason: "No provider covers this app." }],
+        });
+      }
+      if (command === "search_sources") return Promise.reject("search failed");
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    const button = must(
+      container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"),
+      "find source",
+    );
+    await click(button);
+    await settle();
+    expect(container.querySelector(".source-dialog")).toBeNull();
+    expect(button.textContent).toBe("Find source");
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity").getAttribute("title"),
+    ).toBe("search failed");
   });
 
   it("closes blocking processes, retries and reports close errors", async () => {

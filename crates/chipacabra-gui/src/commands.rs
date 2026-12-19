@@ -2,9 +2,80 @@
 
 use chipacabra_core::config::Profile;
 use chipacabra_core::ops;
+use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::{AppState, resolve_profile, update_key};
+
+/// One GitHub repository candidate shown in the Find source dialog.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SourceCandidateView {
+    /// Canonical `owner/name`.
+    full_name: String,
+    /// Repository description.
+    description: Option<String>,
+    /// Star count.
+    stars: u64,
+    /// Primary language.
+    language: Option<String>,
+    /// Last push timestamp.
+    pushed_at: Option<String>,
+    /// Whether the repository is archived.
+    archived: bool,
+    /// Whether the repository is a fork.
+    fork: bool,
+    /// HTML URL of the repository.
+    html_url: String,
+}
+
+impl SourceCandidateView {
+    fn from_match(matched: &chipacabra_core::matching::RepoMatch) -> Self {
+        let candidate = &matched.candidate;
+        Self {
+            full_name: candidate.full_name.clone(),
+            description: candidate.description.clone(),
+            stars: candidate.stars,
+            language: candidate.language.clone(),
+            pushed_at: candidate.pushed_at.clone(),
+            archived: candidate.archived,
+            fork: candidate.fork,
+            html_url: candidate
+                .html_url
+                .clone()
+                .unwrap_or_else(|| format!("https://github.com/{}", candidate.full_name)),
+        }
+    }
+}
+
+/// Searches GitHub for repositories that could host an application.
+#[tauri::command]
+pub(crate) async fn search_sources(name: String) -> Result<Vec<SourceCandidateView>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let apps = chipacabra_core::scan::installed_apps();
+        let matches = ops::search_github(&Profile::default(), &apps, &name)
+            .map_err(|error| error.to_string())?;
+        Ok::<_, String>(
+            matches
+                .iter()
+                .map(SourceCandidateView::from_match)
+                .collect(),
+        )
+    })
+    .await
+    .map_err(|error| format!("source search task failed: {error}"))?
+}
+
+/// Validates a repository URL or `owner/repo` and previews its latest release.
+#[tauri::command]
+pub(crate) async fn preview_source(
+    repo: String,
+) -> Result<chipacabra_core::providers::github::RepoPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || ops::preview_github(&repo))
+        .await
+        .map_err(|error| format!("source preview task failed: {error}"))?
+        .map_err(|error| error.to_string())
+}
 
 /// Skips one offered version in the profile and forgets it in the cache.
 #[tauri::command]
@@ -78,28 +149,33 @@ pub(crate) async fn doctor_checks() -> Result<Vec<chipacabra_core::doctor::Check
 pub(crate) async fn learn_app(
     profile_path: Option<String>,
     name: String,
+    repo: Option<String>,
+    asset: Option<String>,
 ) -> Result<String, String> {
     let path = resolve_profile(profile_path);
     tauri::async_runtime::spawn_blocking(move || {
         let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
         let apps = chipacabra_core::scan::installed_apps();
-        let result =
-            ops::learn_github(&mut profile, &apps, &name, None, None, None).map_err(|error| {
-                match error {
-                    ops::LearnError::Ambiguous(matches) => {
-                        let names = matches
-                            .iter()
-                            .take(3)
-                            .map(|matched| matched.candidate.full_name.clone())
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        format!(
-                            "ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo"
-                        )
-                    }
-                    other => other.to_string(),
-                }
-            })?;
+        let result = ops::learn_github(
+            &mut profile,
+            &apps,
+            &name,
+            repo.as_deref(),
+            asset.as_deref(),
+            None,
+        )
+        .map_err(|error| match error {
+            ops::LearnError::Ambiguous(matches) => {
+                let names = matches
+                    .iter()
+                    .take(3)
+                    .map(|matched| matched.candidate.full_name.clone())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo")
+            }
+            other => other.to_string(),
+        })?;
         profile.save(&path).map_err(|error| error.to_string())?;
         Ok::<_, String>(result.repo)
     })

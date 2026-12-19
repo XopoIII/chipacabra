@@ -33,8 +33,8 @@ npm run test:coverage
 - 更新是固定网格的水平列表：原生/字母图标、名称、来源、已安装版本及发布日期、箭头、可用版本及发布日期和卸载按钮。`+` 之后的构建元数据在行中隐藏但仍保留在提示中。来源知道日期时显示日期（`YYYY-MM-DD`）。
 - 两列的 Activity 列表记录安装、卸载和残留清理；底部显示状态和一个强调样式的 **Update N** 按钮。失败的更新留在列表中并可重试。
 - 每行有一个 **Skip** 操作，将提供的版本加入规则的 `skip` 列表。来源提供发布说明（GitHub、Sparkle、App Store）时还会显示 **i** 按钮，打开发布说明、日期和链接。若安装因进程运行而失败，通知会指出阻塞进程并提供 **Close & retry**。
-- **No update source** 区域列出没有任何来源可更新的已安装应用，每项有 **Find source** 按钮，通过 `learn` 搜索 GitHub 并写入规则。
-- 启动时 Activity 列表从 `history.json`（`cpc history`）加载，底部的小徽标汇总 `cpc doctor` 结果（悬停查看详情）。
+- **No update source** 区域列出没有任何来源可更新的已安装应用；`?` 按钮解释为什么没有来源，**Find source** 打开 GitHub 仓库选择器。对话框显示按匹配度排序的候选（描述、星标、语言、最后推送时间、archived/fork 标记）以及 GitHub 链接或 `owner/repo` 输入框。选择仓库后会预览最新发布版和当前平台的安装包；只有验证通过后，**Add source** 才通过 `learn` 写入规则。
+- 启动时 Activity 列表从 `history.json`（`cpc history`）加载；底部诊断徽标汇总 `cpc doctor` 结果，点击后打开面板显示每项检查的状态、详情和 **Check again** 按钮，提供方检查错误也会列出详情。
 - 残留行显示检测原因、大致大小和风险标记（review 项）；隔离区有记录时底部会出现 **Undo** 按钮，用于恢复最近一次清理（`cpc undo`）。
 - 应用驻留在系统托盘/菜单栏中并显示实时更新计数：macOS/Linux 面板在图标标题中显示数字，Windows 在工具提示中显示，所有平台的菜单项为 **Check for updates (N)**。左键单击图标会打开并聚焦窗口；菜单包含 **Open chipacabra**、**Check for updates** 和 **Quit chipacabra**。关闭窗口会将其隐藏到托盘而不是退出；请使用托盘菜单中的 **Quit chipacabra** 退出。
 - 配置文件首先读取本地 `apps.toml`，否则在 macOS 上读取 `~/Library/Application Support/dev.chipacabra.gui/apps.toml`。

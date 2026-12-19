@@ -8,6 +8,44 @@ use crate::matching::{self, RepoMatch};
 use crate::model::InstalledApp;
 use crate::providers::ProviderError;
 use crate::scan::normalize;
+use serde::Serialize;
+
+/// One installed application without an update source and why it is listed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnmanagedApp {
+    /// Display name as printed by `scan`.
+    pub name: String,
+    /// Human-readable explanation of why no source covers the app.
+    pub reason: String,
+}
+
+/// Explains why an installed application has no update source.
+pub fn unmanaged_reason(_app: &InstalledApp) -> &'static str {
+    #[cfg(windows)]
+    {
+        "Not listed by winget and no GitHub rule matches this application."
+    }
+    #[cfg(target_os = "macos")]
+    {
+        "No Homebrew, Mac App Store or Sparkle source metadata and no GitHub rule matches this application."
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        "No provider covers this application and no GitHub rule matches it."
+    }
+}
+
+/// Installed applications without an update source, with explanations.
+pub fn unmanaged_details(profile: &Profile, apps: &[InstalledApp]) -> Vec<UnmanagedApp> {
+    unmanaged_apps(profile, apps)
+        .into_iter()
+        .map(|app| UnmanagedApp {
+            reason: unmanaged_reason(&app).to_owned(),
+            name: app.name,
+        })
+        .collect()
+}
 
 /// Installed applications that no provider or profile rule can update.
 ///
@@ -61,6 +99,8 @@ pub enum LearnError {
     Ambiguous(Vec<RepoMatch>),
     /// The GitHub request itself failed.
     Provider(ProviderError),
+    /// The supplied repository reference is not `owner/repo` or a GitHub URL.
+    InvalidRepo(String),
 }
 
 impl std::fmt::Display for LearnError {
@@ -69,6 +109,12 @@ impl std::fmt::Display for LearnError {
             Self::NoMatch => f.write_str("no GitHub repository looks like this application"),
             Self::Ambiguous(_) => f.write_str("ambiguous GitHub repository match"),
             Self::Provider(error) => write!(f, "{error}"),
+            Self::InvalidRepo(raw) => {
+                write!(
+                    f,
+                    "invalid GitHub repository: {raw:?}; use owner/repo or a GitHub URL"
+                )
+            }
         }
     }
 }
@@ -101,17 +147,11 @@ pub fn learn_github(
     silent_args: Option<&str>,
 ) -> Result<LearnResult, LearnError> {
     let (repo, matched) = if let Some(repo) = repo {
-        (repo.to_owned(), false)
+        let parsed =
+            parse_repo_ref(repo).ok_or_else(|| LearnError::InvalidRepo(repo.to_owned()))?;
+        (parsed, false)
     } else {
-        let normalized = normalize::name(name);
-        let app = apps
-            .iter()
-            .find(|app| normalize::name(&app.name) == normalized)
-            .cloned()
-            .unwrap_or_else(|| synthetic_app(name));
-        let matches = github_provider(profile)
-            .suggest(&app)
-            .map_err(LearnError::Provider)?;
+        let matches = search_github(profile, apps, name)?;
         if let Some(best) = matching::pick(&matches) {
             (best.candidate.full_name.clone(), true)
         } else if matches.is_empty() {
@@ -142,6 +182,68 @@ pub fn learn_github(
     Ok(LearnResult { repo, matched })
 }
 
+/// Searches GitHub repositories for an installed application by display name.
+///
+/// # Errors
+/// Returns [`LearnError::Provider`] when the GitHub search request fails.
+pub fn search_github(
+    profile: &Profile,
+    apps: &[InstalledApp],
+    name: &str,
+) -> Result<Vec<RepoMatch>, LearnError> {
+    let normalized = normalize::name(name);
+    let app = apps
+        .iter()
+        .find(|app| normalize::name(&app.name) == normalized)
+        .cloned()
+        .unwrap_or_else(|| synthetic_app(name));
+    github_provider(profile)
+        .suggest(&app)
+        .map_err(LearnError::Provider)
+}
+
+/// Validates a repository reference and previews its latest release.
+///
+/// # Errors
+/// Returns [`LearnError::InvalidRepo`] for malformed references and
+/// [`LearnError::Provider`] when the GitHub request fails.
+pub fn preview_github(input: &str) -> Result<crate::providers::github::RepoPreview, LearnError> {
+    let repo = parse_repo_ref(input).ok_or_else(|| LearnError::InvalidRepo(input.to_owned()))?;
+    github_provider(&Profile::default())
+        .preview_repo(&repo)
+        .map_err(LearnError::Provider)
+}
+
+/// Parses `owner/repo` or a GitHub URL into a canonical `owner/repo` reference.
+pub fn parse_repo_ref(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let path = lower
+        .find("github.com/")
+        .map_or(trimmed, |index| &trimmed[index + "github.com/".len()..]);
+    let path = path.split(['?', '#']).next().unwrap_or(path);
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    if parts.len() < 2 {
+        return None;
+    }
+    let owner = parts[0];
+    let repo = parts[1].strip_suffix(".git").unwrap_or(parts[1]);
+    let valid_owner = !owner.is_empty()
+        && owner
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-');
+    let valid_repo = !repo.is_empty()
+        && repo != "."
+        && repo != ".."
+        && repo.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+        });
+    (valid_owner && valid_repo).then(|| format!("{owner}/{repo}"))
+}
+
 /// An entry standing in for an application that is not installed here.
 fn synthetic_app(name: &str) -> InstalledApp {
     InstalledApp {
@@ -154,5 +256,50 @@ fn synthetic_app(name: &str) -> InstalledApp {
         install: crate::model::InstallInfo::default(),
         uninstall: None,
         meta: crate::model::AppMeta::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_repo_ref, unmanaged_details};
+    use crate::config::Profile;
+    use crate::model::{EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions};
+
+    #[test]
+    fn parses_github_references_and_urls() {
+        assert_eq!(
+            parse_repo_ref("https://github.com/amnezia-vpn/amnezia-client/"),
+            Some("amnezia-vpn/amnezia-client".to_owned())
+        );
+        assert_eq!(
+            parse_repo_ref("github.com/amnezia-vpn/amnezia-client.git"),
+            Some("amnezia-vpn/amnezia-client".to_owned())
+        );
+        assert_eq!(
+            parse_repo_ref("https://github.com/owner/repo/releases/latest?x=1"),
+            Some("owner/repo".to_owned())
+        );
+        assert_eq!(parse_repo_ref("owner/repo"), Some("owner/repo".to_owned()));
+        assert_eq!(parse_repo_ref("not a repository"), None);
+        assert_eq!(parse_repo_ref("https://example.com/owner/repo"), None);
+    }
+
+    #[test]
+    fn unmanaged_details_include_a_reason() {
+        let app = InstalledApp {
+            entry_id: EntryId::new("test:loose"),
+            name: "Loose App".to_owned(),
+            publisher: None,
+            version: None,
+            reported_versions: ReportedVersions::default(),
+            source: InstallSource::WindowsRegistry,
+            install: InstallInfo::default(),
+            uninstall: None,
+            meta: crate::model::AppMeta::default(),
+        };
+        let details = unmanaged_details(&Profile::default(), &[app]);
+        assert_eq!(details.len(), 1);
+        assert_eq!(details[0].name, "Loose App");
+        assert_ne!(details[0].reason, "");
     }
 }

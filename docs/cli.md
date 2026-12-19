@@ -128,15 +128,20 @@ elapsed-seconds prefixes; the path is printed in the TUI on exit.
 
 ## `learn`
 
-`cpc learn "Krita"` searches GitHub (`in:name,description`, most stars first), scores
-candidates by normalized name, executable metadata, publisher and description, and picks
-an automatic match only when the score is at least 55 and leads the runner-up by at least
-20. Otherwise it prints up to five candidates and asks for `owner/repo`.
+`cpc learn "Krita"` searches GitHub (`in:name,description`, most stars first). For
+CamelCase names such as `AmneziaVPN` it also tries split-word and name-only queries, and
+scores candidates by normalized name, CamelCase tokens, repository owner against the
+publisher, executable metadata and description. It picks an automatic match only when the
+score is at least 55 and leads the runner-up by at least 20. Otherwise it prints up to
+five candidates with stars, language, description and last push date, and asks for a
+GitHub URL or `owner/repo`.
 
-`cpc learn "Krita" KDE/krita --asset=-setup.exe` writes the rule directly. Learning an
-existing rule merges into it: an omitted `--asset` or `--silent-args` keeps the old
-value, while `pin` and `sha256` are always preserved. The profile is saved to the path
-given by `--profile` (default `apps.toml`).
+`cpc learn "Krita" KDE/krita --asset=-setup.exe` and
+`cpc learn "AmneziaVPN" https://github.com/amnezia-vpn/amnezia-client/` write the rule
+directly; trailing slashes, `.git`, release URLs and `github.com/...` links are accepted.
+Learning an existing rule merges into it: an omitted `--asset` or `--silent-args` keeps
+the old value, while `pin` and `sha256` are always preserved. The profile is saved to the
+path given by `--profile` (default `apps.toml`).
 
 ## Cache and logs
 

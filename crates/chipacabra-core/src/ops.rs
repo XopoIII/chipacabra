@@ -34,7 +34,10 @@ use crate::wsl::Wsl;
 
 mod learn;
 
-pub use learn::{LearnError, LearnResult, learn_github, unmanaged_apps};
+pub use learn::{
+    LearnError, LearnResult, UnmanagedApp, learn_github, parse_repo_ref, preview_github,
+    search_github, unmanaged_apps, unmanaged_details, unmanaged_reason,
+};
 
 /// Outcome of checking every configured provider.
 #[derive(Debug, Default)]

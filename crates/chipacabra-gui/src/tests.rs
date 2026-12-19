@@ -1,7 +1,5 @@
-use super::{
-    CheckView, InstallEvent, InstallProgress, InstallResult, UpdateView, install_with,
-    resolve_profile, resolve_profile_with, update_key,
-};
+use super::{CheckView, UpdateView, resolve_profile, resolve_profile_with, update_key};
+use crate::install::{InstallEvent, InstallProgress, InstallResult, install_with};
 use crate::removal::UninstallSummary;
 use chipacabra_core::config::Profile;
 use chipacabra_core::model::{
@@ -113,7 +111,10 @@ fn maps_updates_to_camel_case_views() {
             size_bytes: 12,
             risk: chipacabra_core::leftovers::LeftoverRisk::Safe,
         }],
-        unmanaged: vec!["Loose App".to_owned()],
+        unmanaged: vec![crate::UnmanagedView {
+            name: "Loose App".to_owned(),
+            reason: "no source".to_owned(),
+        }],
     };
     let json = serde_json::to_value(&check).expect("check serializes");
     assert_eq!(json["updates"][0]["name"], "7-Zip");

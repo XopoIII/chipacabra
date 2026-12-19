@@ -47,6 +47,15 @@ pub struct RepoCandidate {
     /// Whether the repository is a fork.
     #[serde(default)]
     pub fork: bool,
+    /// Primary programming language reported by GitHub.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Last push timestamp, ISO 8601.
+    #[serde(default, rename = "pushed_at")]
+    pub pushed_at: Option<String>,
+    /// HTML URL of the repository.
+    #[serde(default, rename = "html_url")]
+    pub html_url: Option<String>,
 }
 
 /// A repository candidate with its heuristic score.
@@ -58,22 +67,76 @@ pub struct RepoMatch {
     pub score: i32,
 }
 
-/// Builds a GitHub repository search query for an installed application.
+/// Builds the primary GitHub repository search query for an application.
 pub fn search_query(app: &InstalledApp) -> String {
+    search_queries(app).into_iter().next().unwrap_or_default()
+}
+
+/// Builds one or more search queries, adding CamelCase word-split fallbacks.
+///
+/// GitHub search matches repository text literally; names such as `AmneziaVPN`
+/// are expanded into `amnezia vpn` and a shorter name-only query when the raw
+/// name has CamelCase boundaries.
+pub fn search_queries(app: &InstalledApp) -> Vec<String> {
+    let raw = raw_primary_name(app);
+    let base = search_base_name(app, raw);
+    let mut queries = vec![format!("{base} in:name,description")];
+    if raw.is_some_and(has_camel_case) {
+        let words = raw.map_or_else(Vec::new, split_words);
+        if words.len() > 1 {
+            let joined = words.join(" ");
+            let split = format!("{joined} in:name,description");
+            if !queries.contains(&split) {
+                queries.push(split);
+            }
+            if let Some(longest) = words.iter().max_by_key(|word| word.chars().count())
+                && longest.chars().count() >= 4
+                && *longest != base
+            {
+                let short = format!("{longest} in:name");
+                if !queries.contains(&short) {
+                    queries.push(short);
+                }
+            }
+        }
+    }
+    queries
+}
+
+/// Raw application name used for word splitting, if non-empty.
+fn raw_primary_name(app: &InstalledApp) -> Option<&str> {
     let product = app
         .install
         .exe
         .as_ref()
         .and_then(|exe| exe.product_name.as_deref())
+        .filter(|name| !name.trim().is_empty());
+    Some(product.unwrap_or(app.name.as_str())).filter(|name| !name.trim().is_empty())
+}
+
+/// Normalized base name for the literal GitHub query.
+fn search_base_name(app: &InstalledApp, raw: Option<&str>) -> String {
+    let normalized = raw
         .map(normalize::name)
-        .filter(|name| !name.is_empty());
-    let name = product.unwrap_or_else(|| normalize::name(&app.name));
-    let name = if name.is_empty() {
-        app.name.clone()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| normalize::name(&app.name));
+    if normalized.is_empty() {
+        raw.unwrap_or(&app.name).to_owned()
     } else {
-        name
-    };
-    format!("{name} in:name,description")
+        normalized
+    }
+}
+
+/// Whether the raw name contains a lower-to-upper CamelCase boundary.
+fn has_camel_case(raw: &str) -> bool {
+    let mut previous_lower = false;
+    for character in raw.chars() {
+        if character.is_uppercase() && previous_lower {
+            return true;
+        }
+        previous_lower = character.is_lowercase() || character.is_ascii_digit();
+    }
+    false
 }
 
 /// Scores one candidate against an installed application.
@@ -85,7 +148,15 @@ pub fn score(app: &InstalledApp, candidate: &RepoCandidate) -> i32 {
     };
     let names = identity_names(app);
     let publishers = publisher_names(app);
-    let mut score = score_name(&names, repo_name) + score_owner(&publishers, owner);
+    let name_score = score_name(&names, repo_name);
+    let mut score = name_score + score_owner(&publishers, owner);
+    if name_score < 60 {
+        let app_tokens = raw_name_tokens(app);
+        let repo_overlap = overlap_len(&app_tokens, &tokens(repo_name));
+        let owner_overlap = overlap_len(&app_tokens, &tokens(owner));
+        score += (repo_overlap as i32 * 10).min(20);
+        score += (owner_overlap as i32 * 20).min(40);
+    }
     if let Some(description) = &candidate.description {
         let description = compact(description);
         let mentioned = names.iter().any(|name| {
@@ -294,120 +365,93 @@ fn compact(value: &str) -> String {
         .collect()
 }
 
-/// Lowercase alphanumeric tokens of at least one character.
+/// Lowercase alphanumeric words, splitting CamelCase and separators.
 fn tokens(value: &str) -> BTreeSet<String> {
-    value
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|token| !token.is_empty())
-        .map(str::to_lowercase)
-        .collect()
+    split_words(value).into_iter().collect()
+}
+
+/// Splits a raw name into lowercase words at separators and CamelCase edges.
+fn split_words(value: &str) -> Vec<String> {
+    let characters: Vec<char> = value.chars().collect();
+    let mut words = Vec::new();
+    let mut current = String::new();
+    for (index, character) in characters.iter().copied().enumerate() {
+        if !character.is_alphanumeric() {
+            flush_word(&mut words, &mut current);
+            continue;
+        }
+        let previous = index
+            .checked_sub(1)
+            .and_then(|i| characters.get(i))
+            .copied();
+        let next = characters.get(index + 1).copied();
+        let boundary = !current.is_empty()
+            && character.is_uppercase()
+            && (previous.is_some_and(|c| c.is_lowercase() || c.is_ascii_digit())
+                || (previous.is_some_and(char::is_uppercase)
+                    && next.is_some_and(char::is_lowercase)));
+        if boundary {
+            flush_word(&mut words, &mut current);
+        }
+        current.extend(character.to_lowercase());
+    }
+    flush_word(&mut words, &mut current);
+    words
+}
+
+/// Pushes the current word and clears the builder.
+fn flush_word(words: &mut Vec<String>, current: &mut String) {
+    if !current.is_empty() {
+        words.push(std::mem::take(current));
+    }
+}
+
+/// Meaningful raw tokens from the application name and executable metadata.
+fn raw_name_tokens(app: &InstalledApp) -> BTreeSet<String> {
+    let mut tokens_set = BTreeSet::new();
+    let mut collect = |raw: &str| {
+        for word in split_words(raw) {
+            if word.chars().count() >= 3 {
+                tokens_set.insert(word);
+            }
+        }
+    };
+    collect(&app.name);
+    if let Some(exe) = &app.install.exe {
+        if let Some(product) = &exe.product_name {
+            collect(product);
+        }
+        if let Some(description) = &exe.file_description {
+            collect(description);
+        }
+    }
+    if let Some(stem) = app
+        .install
+        .executable
+        .as_ref()
+        .and_then(|path| path.file_stem())
+        .and_then(|stem| stem.to_str())
+    {
+        collect(stem);
+    }
+    if let Some(dir) = app
+        .install
+        .location
+        .as_ref()
+        .and_then(|path| path.file_name())
+        .and_then(|name| name.to_str())
+    {
+        collect(dir);
+    }
+    tokens_set
+}
+
+/// Counts shared meaningful tokens.
+fn overlap_len(left: &BTreeSet<String>, right: &BTreeSet<String>) -> usize {
+    left.intersection(right)
+        .filter(|token| token.chars().count() >= 3)
+        .count()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{RepoCandidate, pick, rank, score, search_query};
-    use crate::model::{
-        EntryId, ExeMeta, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
-    };
-
-    fn app(name: &str, publisher: Option<&str>, exe: Option<&str>) -> InstalledApp {
-        InstalledApp {
-            entry_id: EntryId::new("test"),
-            name: name.to_owned(),
-            publisher: publisher.map(str::to_owned),
-            version: None,
-            reported_versions: ReportedVersions::default(),
-            source: InstallSource::WindowsRegistry,
-            install: InstallInfo {
-                location: None,
-                executable: exe.map(std::path::PathBuf::from),
-                exe: None,
-            },
-            uninstall: None,
-
-            meta: crate::model::AppMeta::default(),
-        }
-    }
-
-    fn candidate(repo: &str, stars: u64) -> RepoCandidate {
-        RepoCandidate {
-            full_name: repo.to_owned(),
-            description: None,
-            stars,
-            archived: false,
-            fork: false,
-        }
-    }
-
-    #[test]
-    fn exact_name_wins_automatically() {
-        let krita = app(
-            "Krita",
-            Some("KDE e.V."),
-            Some(r"C:\Program Files\Krita (x64)\bin\krita.exe"),
-        );
-        let ranked = rank(
-            &krita,
-            &[
-                candidate("KDE/krita", 100),
-                candidate("someone/critique", 9000),
-                candidate("other/krita-plugins", 50),
-            ],
-        );
-        let best = pick(&ranked).expect("a confident match exists");
-        assert_eq!(best.candidate.full_name, "KDE/krita");
-        assert!(best.score >= 60);
-    }
-
-    #[test]
-    fn archived_and_forked_repositories_are_penalized() {
-        let app = app("Example", None, None);
-        let mut archived = candidate("owner/example", 10);
-        archived.archived = true;
-        let mut fork = candidate("owner/example", 10);
-        fork.fork = true;
-        assert_eq!(score(&app, &archived), 0);
-        assert_eq!(score(&app, &fork), 45);
-    }
-
-    #[test]
-    fn ambiguous_candidates_are_not_picked() {
-        let app = app("Tool", None, None);
-        let ranked = rank(&app, &[candidate("a/tool", 5), candidate("b/tool", 5)]);
-        assert_eq!(ranked.len(), 2);
-        assert!(pick(&ranked).is_none());
-    }
-
-    #[test]
-    fn uses_publisher_and_description_signals() {
-        let app = app(
-            "Visual Studio Code",
-            Some("Microsoft Corporation"),
-            Some(r"C:\Program Files\Microsoft VS Code\Code.exe"),
-        );
-        let mut repo = candidate("microsoft/vscode", 1000);
-        repo.description = Some("Visual Studio Code".to_owned());
-        assert!(score(&app, &repo) >= 55);
-    }
-
-    #[test]
-    fn executable_metadata_expands_the_name_set() {
-        let mut krita = app("Krita", None, None);
-        krita.install.exe = Some(ExeMeta {
-            product_name: Some("Krita (x64)".to_owned()),
-            company_name: Some("KDE e.V.".to_owned()),
-            ..ExeMeta::default()
-        });
-        let ranked = rank(&krita, &[candidate("KDE/krita", 10)]);
-        assert_eq!(
-            pick(&ranked).map(|m| m.candidate.full_name.as_str()),
-            Some("KDE/krita")
-        );
-    }
-
-    #[test]
-    fn builds_a_search_query_from_the_normalized_name() {
-        let app = app("7-Zip (x64)", None, None);
-        assert_eq!(search_query(&app), "7-zip in:name,description");
-    }
-}
+mod tests;
