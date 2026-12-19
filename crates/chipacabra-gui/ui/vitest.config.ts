@@ -1,8 +1,14 @@
 import solid from "@solidjs/vite-plugin";
 import { defineConfig } from "vitest/config";
+import { lucideSolidCompat } from "./lucide-compat.ts";
 
 export default defineConfig({
-  plugins: [solid()],
+  plugins: [lucideSolidCompat(), solid()],
+  resolve: {
+    alias: {
+      "solid-js/web": "@solidjs/web",
+    },
+  },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],

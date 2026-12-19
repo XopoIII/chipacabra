@@ -501,7 +501,7 @@ describe("App", () => {
       const main = mainButton(row);
       expect(main.title).toContain("→");
       expect(main.getAttribute("aria-pressed")).toBe("false");
-      expect(row.querySelector(".version-arrow")?.textContent).toBe("→");
+      expect(row.querySelector(".version-arrow .icon-svg")).not.toBeNull();
       expect(actionButton(row).getAttribute("aria-label")).toContain("Uninstall ");
     }
     expect(mainButton(list[1]!).title).toContain("5.2.0 → 5.2.2");
@@ -2122,7 +2122,8 @@ describe("v0.4 features", () => {
     expect(activityRows()[0]?.getAttribute("title")).toBe("uninstall Krita: denied");
 
     const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "doctor badge");
-    expect(badge.textContent).toBe("✓");
+    expect(badge.querySelector(".icon-svg")).not.toBeNull();
+    expect(badge.textContent).toBe("");
     expect(badge.className).toBe("doctor-badge");
     expect(badge.title).toBe("OK: Cache: writable");
 
@@ -2311,7 +2312,12 @@ describe("v0.4 features", () => {
     const skippedRow = must(container.querySelector<HTMLElement>(".skipped-row"), "skipped row");
     expect(skippedRow.querySelector(".row-name")?.textContent).toBe("Krita");
     expect(skippedRow.querySelector(".row-provider")?.textContent).toBe("github");
-    expect(skippedRow.querySelector(".skipped-version")?.textContent).toContain("5.2.0 → 5.2.2");
+    expect(
+      skippedRow.querySelector(".skipped-version")?.getAttribute("title"),
+    ).toBe("5.2.0 → 5.2.2");
+    expect(skippedRow.querySelector(".skipped-version")?.textContent).toContain("5.2.0");
+    expect(skippedRow.querySelector(".skipped-version")?.textContent).toContain("5.2.2");
+    expect(skippedRow.querySelector(".skipped-arrow")).not.toBeNull();
     const restoreButton = must(
       skippedRow.querySelector<HTMLButtonElement>(".skipped-restore"),
       "restore",
@@ -2468,10 +2474,12 @@ describe("v0.4 features", () => {
     expect(badge.type).toBe("button");
     await click(badge);
     expect(container.querySelector(".doctor-dialog")).not.toBeNull();
-    expect(container.querySelectorAll(".doctor-row")).toHaveLength(3);
-    expect(container.querySelector(".doctor-row.fail .doctor-status")?.textContent).toBe("!");
-    expect(container.querySelector(".doctor-row.warn .doctor-status")?.textContent).toBe("?");
-    expect(container.querySelector(".doctor-row.ok .doctor-status")?.textContent).toBe("✓");
+    const doctorRows = Array.from(container.querySelectorAll<HTMLElement>(".doctor-row"));
+    expect(doctorRows).toHaveLength(3);
+    for (const row of doctorRows) {
+      expect(row.querySelector(".doctor-status .icon-svg")).not.toBeNull();
+      expect(row.querySelector(".doctor-status")?.textContent).toBe("");
+    }
     await click(
       must(container.querySelector<HTMLButtonElement>(".doctor-dialog .pill"), "check again"),
     );
@@ -2777,9 +2785,12 @@ describe("v0.4 features", () => {
     expect(container.querySelector(".skipped-row:last-child .row-provider")?.textContent).toBe(
       "github",
     );
-    expect(container.querySelector(".skipped-row:last-child .skipped-version")?.textContent).toContain(
-      "1.0 → 2.0",
-    );
+    expect(
+      container.querySelector(".skipped-row:last-child .skipped-version")?.getAttribute("title"),
+    ).toBe("1.0 → 2.0");
+    expect(
+      container.querySelector(".skipped-row:last-child .skipped-version")?.textContent,
+    ).toContain("1.0");
     const items = Array.from(container.querySelectorAll<HTMLElement>(".activity-item"));
     expect(items).toHaveLength(2);
     expect(items[0]?.querySelector(".activity-detail")?.textContent).toBe(
@@ -3107,7 +3118,8 @@ describe("v0.4 features", () => {
     await settle();
     await settle();
     const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "badge");
-    expect(badge.textContent).toBe("?");
+    expect(badge.querySelector(".icon-svg")).not.toBeNull();
+    expect(badge.textContent).toBe("");
     expect(badge.className).toBe("doctor-badge warn");
     expect(badge.title).toBe("WARN: GitHub token: not set");
   });
@@ -3130,7 +3142,8 @@ describe("v0.4 features", () => {
     await settle();
     await settle();
     const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "badge");
-    expect(badge.textContent).toBe("!");
+    expect(badge.querySelector(".icon-svg")).not.toBeNull();
+    expect(badge.textContent).toBe("");
     expect(badge.className).toBe("doctor-badge bad");
   });
 

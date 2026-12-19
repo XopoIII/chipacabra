@@ -187,6 +187,11 @@ button:disabled {
   background: var(--card-hover);
 }
 
+.search-clear .icon-svg {
+  width: 12px;
+  height: 12px;
+}
+
 .search-toggle {
   width: 24px;
   height: 24px;
@@ -568,8 +573,15 @@ button:disabled {
 }
 
 .version-arrow {
+  display: grid;
+  place-items: center;
   color: var(--text-tertiary);
   text-align: center;
+}
+
+.version-arrow .icon-svg {
+  width: 13px;
+  height: 13px;
 }
 
 .version-new {
@@ -641,6 +653,11 @@ button:disabled {
   background: var(--card-hover);
 }
 
+.confirm-cancel .icon-svg {
+  width: 13px;
+  height: 13px;
+}
+
 .confirm-remove:disabled,
 .confirm-cancel:disabled {
   opacity: 0.45;
@@ -699,11 +716,17 @@ button:disabled {
 }
 
 .collapsible-caret {
-  width: 10px;
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
-  font-size: 11px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
   color: var(--text-tertiary);
+}
+
+.collapsible-caret .icon-svg {
+  width: 12px;
+  height: 12px;
 }
 
 .collapsible-badge {
@@ -1077,18 +1100,12 @@ button:disabled {
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  background: currentColor;
   color: var(--danger);
-  position: relative;
 }
 
-.notice-icon::after {
-  content: "!";
-  color: var(--surface);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
+.notice-icon .icon-svg {
+  width: 16px;
+  height: 16px;
 }
 
 .notice.warning .notice-icon {
@@ -1483,11 +1500,7 @@ button:focus-visible {
 }
 
 .row-notes {
-  font-size: 13px;
-  font-weight: 700;
-  font-family: Georgia, "Times New Roman", serif;
-  line-height: 1;
-  padding: 0;
+  padding: 5px;
 }
 
 .row-notes:hover:not(:disabled) {
@@ -1537,19 +1550,23 @@ button:focus-visible {
 }
 
 .spinner {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
-  display: inline-block;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   animation: spin 700ms linear infinite;
 }
 
+.spinner .icon-svg {
+  width: 100%;
+  height: 100%;
+}
+
 .row-skip .spinner {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
 }
 
 @keyframes spin {
@@ -1582,12 +1599,25 @@ button:focus-visible {
 
 .skipped-version {
   max-width: 180px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+.skipped-version > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skipped-arrow {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
 }
 
 .skipped-restore {
@@ -1601,8 +1631,8 @@ button:focus-visible {
 }
 
 .skipped-restore .spinner {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
 }
 
 /* Managed applications with no newer version available */
@@ -1713,6 +1743,11 @@ button:focus-visible {
   background: color-mix(in srgb, var(--danger) 15%, transparent);
 }
 
+.doctor-badge .icon-svg {
+  width: 14px;
+  height: 14px;
+}
+
 .leftover-size,
 .leftover-risk {
   font-size: 11px;
@@ -1729,7 +1764,15 @@ button:focus-visible {
 .undo-button {
   width: auto;
   padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
+}
+
+.undo-button .icon-svg {
+  width: 14px;
+  height: 14px;
 }
 
 .unmanaged-main {
@@ -1748,15 +1791,20 @@ button:focus-visible {
 .unmanaged-help {
   width: 22px;
   height: 22px;
+  padding: 0;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text-secondary);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
   cursor: pointer;
   flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.unmanaged-help .icon-svg {
+  width: 13px;
+  height: 13px;
 }
 
 .unmanaged-help:hover {
@@ -1810,6 +1858,11 @@ button:focus-visible {
 .doctor-row.fail .doctor-status {
   background: rgba(179, 38, 30, 0.16);
   color: var(--danger);
+}
+
+.doctor-status .icon-svg {
+  width: 15px;
+  height: 15px;
 }
 
 .doctor-text {
@@ -1915,6 +1968,18 @@ button:focus-visible {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 400;
+}
+
+.source-candidate-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.source-candidate-stars .icon-svg {
+  width: 12px;
+  height: 12px;
 }
 
 .source-candidate-desc {

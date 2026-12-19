@@ -1,6 +1,22 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import ArrowRight from "lucide-solid/icons/arrow-right";
+import Check from "lucide-solid/icons/check";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import ChevronRight from "lucide-solid/icons/chevron-right";
+import CircleHelp from "lucide-solid/icons/circle-question-mark";
+import Funnel from "lucide-solid/icons/funnel";
+import Info from "lucide-solid/icons/info";
+import LoaderCircle from "lucide-solid/icons/loader-circle";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Search from "lucide-solid/icons/search";
+import Settings from "lucide-solid/icons/settings";
+import Star from "lucide-solid/icons/star";
+import Trash from "lucide-solid/icons/trash";
+import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import Undo2 from "lucide-solid/icons/undo-2";
+import X from "lucide-solid/icons/x";
 
 type UpdateView = {
   package: string;
@@ -351,69 +367,16 @@ function tileColor(name: string): string {
   return TILE_COLORS[Math.abs(hash) % TILE_COLORS.length]!;
 }
 
-function SearchIcon() {
+function Caret(props: { open: boolean }) {
   return (
-    <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M7 2.5a4.5 4.5 0 1 0 2.8 8.02l3.09 3.09a.75.75 0 0 0 1.06-1.06l-3.09-3.09A4.5 4.5 0 0 0 7 2.5Zm-3 4.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-function RefreshIcon() {
-  return (
-    <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9v-1.8a.75.75 0 0 1 1.5 0v3.2a.75.75 0 0 1-.75.75H9.4a.75.75 0 0 1 0-1.5h1.55A4 4 0 1 0 12 8a.75.75 0 0 1 1.5 0Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M13.28 4.22a.75.75 0 0 1 0 1.06l-6.5 6.5a.75.75 0 0 1-1.06 0l-3-3a.75.75 0 1 1 1.06-1.06l2.47 2.47 5.97-5.97a.75.75 0 0 1 1.06 0Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-function FilterIcon() {
-  return (
-    <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M2.5 3.25h11a.75.75 0 0 1 .58 1.23L9.75 9.5v3.25a.75.75 0 0 1-.44.68l-2 .9a.75.75 0 0 1-1.06-.68V9.5L2.02 4.48a.75.75 0 0 1 .48-1.23Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-function TrashIcon() {
-  return (
-    <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M6.5 2.25h3a.75.75 0 0 1 .75.75v.5h2.25a.75.75 0 0 1 0 1.5h-.5l-.52 8.02a1.5 1.5 0 0 1-1.49 1.38H6.01a1.5 1.5 0 0 1-1.49-1.38L4 5h-.5a.75.75 0 0 1 0-1.5h2.25V3c0-.41.34-.75.75-.75Zm-1 2.75.47 7.35c.02.21.2.38.42.38h3.98c.22 0 .4-.17.42-.38L11.5 5h-6Zm2 1.75a.75.75 0 0 1 .75.75v2.5a.75.75 0 0 1-1.5 0V7.5a.75.75 0 0 1 .75-.75Zm2.25.75a.75.75 0 0 1 1.5 0v2.5a.75.75 0 0 1-1.5 0V7.5Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-function SettingsIcon() {
-  return (
-    <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M6.7 1.5h2.6l.4 1.5 1.3.8 1.5-.4.9 2.2-1.1 1.1v1.5l1.1 1.1-.9 2.2-1.5-.4-1.3.8-.4 1.5H6.7l-.4-1.5-1.3-.8-1.5.4-.9-2.2 1.1-1.1V5.6L2.6 4.5l.9-2.2 1.5.4 1.3-.8.4-1.5ZM8 5.4A2.6 2.6 0 1 0 8 10.6 2.6 2.6 0 0 0 8 5.4Z"
-        fill="currentColor"
-      />
-    </svg>
+    <span class="collapsible-caret">
+      <Show
+        when={props.open}
+        fallback={<ChevronRight class="icon-svg" aria-hidden="true" />}
+      >
+        <ChevronDown class="icon-svg" aria-hidden="true" />
+      </Show>
+    </span>
   );
 }
 
@@ -1352,7 +1315,7 @@ function App() {
                   disabled={busy()}
                   onClick={toggleSearch}
                 >
-                  <SearchIcon />
+                  <Search class="icon-svg" aria-hidden="true" />
                 </button>
                 <div class="filter-menu">
                   <button
@@ -1366,7 +1329,7 @@ function App() {
                       setFilterOpen((open) => !open);
                     }}
                   >
-                    <FilterIcon />
+                    <Funnel class="icon-svg" aria-hidden="true" />
                   </button>
                   <Show when={filterOpen()}>
                     <div class="filter-popover" role="menu">
@@ -1409,7 +1372,7 @@ function App() {
               <div class="search-panel">
                 <div class="search-field">
                   <span class="search-icon">
-                    <SearchIcon />
+                    <Search class="icon-svg" aria-hidden="true" />
                   </span>
                   <input
                     ref={searchInput}
@@ -1432,7 +1395,7 @@ function App() {
                         searchInput?.focus();
                       }}
                     >
-                      ×
+                      <X class="icon-svg" aria-hidden="true" />
                     </button>
                   </Show>
                 </div>
@@ -1466,7 +1429,7 @@ function App() {
                           </Show>
                           <Show when={isSelected()}>
                             <span class="tile-check">
-                              <CheckIcon />
+                              <Check class="icon-svg" aria-hidden="true" />
                             </span>
                           </Show>
                         </span>
@@ -1480,7 +1443,9 @@ function App() {
                             {(date) => <span class="version-date">{date()}</span>}
                           </Show>
                         </span>
-                        <span class="version-arrow">→</span>
+                        <span class="version-arrow">
+                          <ArrowRight class="icon-svg" aria-hidden="true" />
+                        </span>
                         <span class="version-group version-new-group">
                           <span class="version-new">{displayVersion(update.available)}</span>
                           <Show when={update.availableReleased}>
@@ -1496,7 +1461,7 @@ function App() {
                         disabled={busy()}
                         onClick={() => void openUninstallPlan(update)}
                       >
-                        <TrashIcon />
+                        <Trash class="icon-svg" aria-hidden="true" />
                       </button>
                       <button
                         class="row-action row-skip"
@@ -1519,7 +1484,9 @@ function App() {
                           when={skippingKey() === key}
                           fallback="Skip"
                         >
-                          <span class="spinner" aria-hidden="true" />
+                          <span class="spinner" aria-hidden="true">
+                            <LoaderCircle class="icon-svg" />
+                          </span>
                         </Show>
                       </button>
                       <Show when={update.releaseNotes || update.releaseUrl}>
@@ -1530,7 +1497,7 @@ function App() {
                           title={`What's new in ${update.name} ${displayVersion(update.available)}`}
                           onClick={() => setNotesFor(update)}
                         >
-                          i
+                          <Info class="icon-svg" aria-hidden="true" />
                         </button>
                       </Show>
                     </div>
@@ -1556,7 +1523,7 @@ function App() {
                             aria-expanded={expanded() ? "true" : "false"}
                             onClick={() => toggleDistro(group.distro)}
                           >
-                            <span class="collapsible-caret">{expanded() ? "▾" : "▸"}</span>
+                            <Caret open={expanded()} />
                             <span class="collapsible-badge">WSL</span>
                             <span class="wsl-name collapsible-name">{group.distro}</span>
                             <span class="collapsible-meta">{group.updates[0]!.manager}</span>
@@ -1600,7 +1567,7 @@ function App() {
                                         {initials(update.name)}
                                         <Show when={isSelected()}>
                                           <span class="tile-check">
-                                            <CheckIcon />
+                                            <Check class="icon-svg" aria-hidden="true" />
                                           </span>
                                         </Show>
                                       </span>
@@ -1618,7 +1585,9 @@ function App() {
                                           )}
                                         </Show>
                                       </span>
-                                      <span class="version-arrow">→</span>
+                                      <span class="version-arrow">
+                          <ArrowRight class="icon-svg" aria-hidden="true" />
+                        </span>
                                       <span class="version-group version-new-group">
                                         <span class="version-new">
                                           {displayVersion(update.available)}
@@ -1638,7 +1607,7 @@ function App() {
                                       disabled={busy()}
                                       onClick={() => void openUninstallPlan(update)}
                                     >
-                                      <TrashIcon />
+                                      <Trash class="icon-svg" aria-hidden="true" />
                                     </button>
                                   </div>
                                 );
@@ -1664,7 +1633,7 @@ function App() {
                     aria-expanded={upToDateOpen() ? "true" : "false"}
                     onClick={() => setUpToDateOpen((open) => !open)}
                   >
-                    <span class="collapsible-caret">{upToDateOpen() ? "▾" : "▸"}</span>
+                    <Caret open={upToDateOpen()} />
                     <span class="collapsible-name">Up to date</span>
                     <span class="collapsible-count">{upToDate().length}</span>
                   </button>
@@ -1714,7 +1683,7 @@ function App() {
                     aria-expanded={skippedOpen() ? "true" : "false"}
                     onClick={() => setSkippedOpen((open) => !open)}
                   >
-                    <span class="collapsible-caret">{skippedOpen() ? "▾" : "▸"}</span>
+                    <Caret open={skippedOpen()} />
                     <span class="collapsible-name">Skipped</span>
                     <span class="collapsible-count">{skipped().length}</span>
                   </button>
@@ -1751,8 +1720,12 @@ function App() {
                                 class="skipped-version"
                                 title={`${displayVersion(update.version)} → ${displayVersion(update.available)}`}
                               >
-                                {displayVersion(update.version)} →{" "}
-                                {displayVersion(update.available)}
+                                <span>{displayVersion(update.version)}</span>
+                                <ArrowRight
+                                  class="skipped-arrow icon-svg"
+                                  aria-hidden="true"
+                                />
+                                <span>{displayVersion(update.available)}</span>
                               </span>
                             </span>
                             <button
@@ -1768,7 +1741,9 @@ function App() {
                                 when={restoring()}
                                 fallback="Restore"
                               >
-                                <span class="spinner" aria-hidden="true" />
+                                <span class="spinner" aria-hidden="true">
+                            <LoaderCircle class="icon-svg" />
+                          </span>
                                 Restoring…
                               </Show>
                             </button>
@@ -1792,7 +1767,7 @@ function App() {
                     aria-expanded={leftoversOpen() ? "true" : "false"}
                     onClick={toggleLeftovers}
                   >
-                    <span class="collapsible-caret">{leftoversOpen() ? "▾" : "▸"}</span>
+                    <Caret open={leftoversOpen()} />
                     <span class="collapsible-name">Leftovers</span>
                     <span class="collapsible-count">{leftovers().length}</span>
                   </button>
@@ -1841,7 +1816,7 @@ function App() {
                           disabled={busy()}
                           onClick={() => setConfirmLeftover(item.id)}
                         >
-                          <TrashIcon />
+                          <Trash class="icon-svg" aria-hidden="true" />
                         </button>
                       }
                     >
@@ -1860,7 +1835,7 @@ function App() {
                           disabled={busy()}
                           onClick={() => setConfirmLeftover(null)}
                         >
-                          ×
+                          <X class="icon-svg" aria-hidden="true" />
                         </button>
                       </span>
                     </Show>
@@ -1885,7 +1860,7 @@ function App() {
           >
             <div class="empty">
               <span class="empty-icon">
-                <CheckIcon />
+                <Check class="icon-svg" aria-hidden="true" />
               </span>
               <span class="empty-title">You're up to date</span>
               <span class="empty-text">No updates were found for your installed apps.</span>
@@ -1909,7 +1884,7 @@ function App() {
                     aria-expanded={activityOpen() ? "true" : "false"}
                     onClick={() => setActivityOpen((open) => !open)}
                   >
-                    <span class="collapsible-caret">{activityOpen() ? "▾" : "▸"}</span>
+                    <Caret open={activityOpen()} />
                     <span class="collapsible-name">Activity</span>
                     <span class="collapsible-count">{activity().length}</span>
                   </button>
@@ -1965,7 +1940,7 @@ function App() {
                           )
                         }
                       >
-                        ?
+                        <CircleHelp class="icon-svg" aria-hidden="true" />
                       </button>
                       <button
                         class="pill"
@@ -1985,7 +1960,9 @@ function App() {
 
           <Show when={blocked().length > 0}>
             <div class="notice warning">
-              <span class="notice-icon">!</span>
+              <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
               <span class="notice-body">
                 <span class="notice-title">A running app is blocking an update</span>
                 <For each={blocked()}>
@@ -2016,7 +1993,9 @@ function App() {
           <Show when={checkError()}>
             {(message) => (
               <div class="notice error">
-                <span class="notice-icon">!</span>
+                <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
                 <span class="notice-body">
                   <span class="notice-title">Could not check for updates</span>
                   <span class="notice-text">{message()}</span>
@@ -2028,7 +2007,9 @@ function App() {
           <Show when={installError()}>
             {(message) => (
               <div class="notice error">
-                <span class="notice-icon">!</span>
+                <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
                 <span class="notice-body">
                   <span class="notice-title">Could not install updates</span>
                   <span class="notice-text">{message()}</span>
@@ -2040,7 +2021,9 @@ function App() {
           <Show when={uninstallError()}>
             {(message) => (
               <div class="notice error">
-                <span class="notice-icon">!</span>
+                <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
                 <span class="notice-body">
                   <span class="notice-title">Could not uninstall application</span>
                   <span class="notice-text">{message()}</span>
@@ -2052,7 +2035,9 @@ function App() {
           <Show when={leftoverError()}>
             {(message) => (
               <div class="notice error">
-                <span class="notice-icon">!</span>
+                <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
                 <span class="notice-body">
                   <span class="notice-title">Could not clean leftover</span>
                   <span class="notice-text">{message()}</span>
@@ -2064,7 +2049,9 @@ function App() {
           <Show when={errors().length > 0}>
             <details class="notice warning">
               <summary>
-                <span class="notice-icon">!</span>
+                <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
                 <span class="notice-title">
                   {errors().length === 1
                     ? "One provider reported an error"
@@ -2079,7 +2066,9 @@ function App() {
           </Show>
           <Show when={syncError()}>
             <div class="notice warning">
-              <span class="notice-icon">!</span>
+              <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
               <span class="notice-body">
                 <span class="notice-title">Profile sync failed</span>
                 <span class="notice-text">{syncError()}</span>
@@ -2112,6 +2101,7 @@ function App() {
             disabled={busy()}
             onClick={() => void undoLast()}
           >
+            <Undo2 class="icon-svg" aria-hidden="true" />
             Undo
           </button>
         </Show>
@@ -2133,11 +2123,13 @@ function App() {
             aria-label="Environment diagnostics"
             onClick={() => setDoctorOpen(true)}
           >
-            {doctorChecks().some((check) => check.status === "fail")
-              ? "!"
-              : doctorChecks().some((check) => check.status === "warn")
-                ? "?"
-                : "✓"}
+            {doctorChecks().some((check) => check.status === "fail") ? (
+              <TriangleAlert class="icon-svg" aria-hidden="true" />
+            ) : doctorChecks().some((check) => check.status === "warn") ? (
+              <CircleHelp class="icon-svg" aria-hidden="true" />
+            ) : (
+              <Check class="icon-svg" aria-hidden="true" />
+            )}
           </button>
         </Show>
         <button
@@ -2148,7 +2140,7 @@ function App() {
           disabled={busy()}
           onClick={() => void runCheck(true)}
         >
-          <RefreshIcon />
+          <RefreshCw class="icon-svg" aria-hidden="true" />
         </button>
         <button
           class="ghost-button settings-button"
@@ -2157,7 +2149,7 @@ function App() {
           title="Settings"
           onClick={openSettings}
         >
-          <SettingsIcon />
+          <Settings class="icon-svg" aria-hidden="true" />
         </button>
         <button
           class="primary"
@@ -2420,7 +2412,13 @@ function App() {
                 {(check) => (
                   <div class={`doctor-row ${check.status}`}>
                     <span class="doctor-status">
-                      {check.status === "fail" ? "!" : check.status === "warn" ? "?" : "✓"}
+                      {check.status === "fail" ? (
+                        <TriangleAlert class="icon-svg" aria-hidden="true" />
+                      ) : check.status === "warn" ? (
+                        <CircleHelp class="icon-svg" aria-hidden="true" />
+                      ) : (
+                        <Check class="icon-svg" aria-hidden="true" />
+                      )}
                     </span>
                     <span class="doctor-text">
                       <span class="doctor-label">{check.label}</span>
@@ -2509,7 +2507,9 @@ function App() {
                       >
                         <span class="source-candidate-head">
                           <span class="source-candidate-name">{candidate.fullName}</span>
-                          <span class="source-candidate-stars">★ {candidate.stars}</span>
+                          <span class="source-candidate-stars">
+                            <Star class="icon-svg" aria-hidden="true" /> {candidate.stars}
+                          </span>
                         </span>
                         <Show when={candidate.description}>
                           <span class="source-candidate-desc">{candidate.description}</span>
