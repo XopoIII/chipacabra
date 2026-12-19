@@ -49,7 +49,8 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
         removed_paths: vec![path],
         removed_registry_keys: Vec::new(),
         removed_packages: Vec::new(),
-        warnings: vec!["Review item removed; undo restores it from quarantine".to_owned()],
+        notes: vec!["Review item removed; undo restores it from quarantine".to_owned()],
+        warnings: Vec::new(),
     })
 }
 

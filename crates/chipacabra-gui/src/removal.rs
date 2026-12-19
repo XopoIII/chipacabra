@@ -123,6 +123,8 @@ pub(crate) struct LeftoverSummary {
     name: String,
     /// Files, directories and registry keys that were removed.
     removed: Vec<String>,
+    /// Informational follow-up for successful cleanup (for example undo hint).
+    notes: Vec<String>,
     /// Best-effort cleanup warnings.
     warnings: Vec<String>,
     /// Path of the operation log, when one was created.
@@ -180,6 +182,7 @@ pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String
                 Ok(LeftoverSummary {
                     name: outcome.name,
                     removed,
+                    notes: outcome.notes,
                     warnings: outcome.warnings,
                     log_path: log.as_ref().map(|log| log.path().display().to_string()),
                 })

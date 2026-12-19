@@ -80,6 +80,7 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
         removed_paths: Vec::new(),
         removed_registry_keys: Vec::new(),
         removed_packages: vec![format!("wsl:{distro}:{package}")],
+        notes: Vec::new(),
         warnings: Vec::new(),
     })
 }

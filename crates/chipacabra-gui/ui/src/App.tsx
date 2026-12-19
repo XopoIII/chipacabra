@@ -53,6 +53,7 @@ type UndoReport = {
 type LeftoverSummary = {
   name: string;
   removed: string[];
+  notes?: string[];
   warnings: string[];
   logPath?: string | null;
 };
@@ -601,20 +602,29 @@ function App() {
         summary.warnings.length > 0
           ? `Cleaned up · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`
           : "Cleaned up";
-      const lines = [...summary.removed, ...summary.warnings];
+      const lines = [...summary.removed, ...(summary.notes ?? []), ...summary.warnings];
       pushActivity({
         name: summary.name,
         ok: true,
         detail,
         tooltip: lines.length > 0 ? lines.join("\n") : "Cleaned up",
       });
-      if (summary.warnings.length === 0) {
-        setLeftovers((previous) => previous.filter((entry) => entry.id !== item.id));
-      }
+      setLeftovers((previous) => previous.filter((entry) => entry.id !== item.id));
       void loadQuarantine();
       setConfirmLeftover(null);
     } catch (error) {
       const message = String(error);
+      if (message.includes("leftover was not found")) {
+        setLeftovers((previous) => previous.filter((entry) => entry.id !== item.id));
+        setConfirmLeftover(null);
+        pushActivity({
+          name: item.name,
+          ok: true,
+          detail: "Already removed",
+          tooltip: message,
+        });
+        return;
+      }
       setLeftoverError(message);
       pushActivity({ name: item.name, ok: false, detail: message, tooltip: message });
     } finally {

@@ -34,6 +34,7 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
             removed_paths: vec![path],
             removed_registry_keys: Vec::new(),
             removed_packages: Vec::new(),
+            notes: Vec::new(),
             warnings: Vec::new(),
         }),
         Err(error) => Err(format!("cannot remove {}: {error}", path.display())),

@@ -50,6 +50,7 @@ type LeftoverView = {
 type LeftoverSummary = {
   name: string;
   removed: string[];
+  notes?: string[];
   warnings: string[];
   logPath?: string | null;
 };
@@ -1751,11 +1752,67 @@ describe("App", () => {
     await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".row-action"), "delete"));
     await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
     expect(cleanCalls[1]).toEqual({ id: LEFTOVERS[1]!.id });
-    expect(listRows()).toHaveLength(1);
-    expect(statusText(container)).toBe("1 leftover can be cleaned");
+    expect(listRows()).toHaveLength(0);
+    expect(statusText(container)).toBe("Everything is up to date");
     expect(container.querySelector(".activity-detail")?.textContent).toBe(
       "Cleaned up · 1 warning",
     );
+  });
+
+  it("removes reviewed leftovers and drops entries that are already gone", async () => {
+    let cleanCalls = 0;
+    const items: LeftoverView[] = [
+      {
+        id: "orphandata:ru.mawo.desktop",
+        kind: "orphanedData",
+        name: "ru.mawo.desktop",
+        detail: "No installed application owns ~/Library/Caches/ru.mawo.desktop",
+        path: "/Users/x/Library/Caches/ru.mawo.desktop",
+        risk: "review",
+        sizeBytes: 16,
+      },
+      {
+        id: "shortcut:gone",
+        kind: "brokenShortcut",
+        name: "Gone",
+        detail: "C:\\Gone.lnk -> C:\\Gone.exe (target missing)",
+      },
+    ];
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult([], [], items));
+      if (command === "clean_leftover") {
+        cleanCalls += 1;
+        if (cleanCalls === 1) {
+          return Promise.resolve({
+            name: "ru.mawo.desktop",
+            removed: ["/Users/x/Library/Caches/ru.mawo.desktop"],
+            notes: ["Review item removed; undo restores it from quarantine"],
+            warnings: [],
+          } satisfies LeftoverSummary);
+        }
+        return Promise.reject("leftover was not found; refresh the list");
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".leftover-toggle"), "toggle"));
+    const listRows = () => Array.from(container.querySelectorAll<HTMLElement>(".leftover-row"));
+    expect(listRows()).toHaveLength(2);
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".row-action"), "delete"));
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    expect(listRows()).toHaveLength(1);
+    const firstActivity = must(container.querySelector<HTMLElement>(".activity-item"), "activity");
+    expect(firstActivity.querySelector(".activity-detail")?.textContent).toBe("Cleaned up");
+    expect(firstActivity.getAttribute("title")).toContain("undo restores it from quarantine");
+
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".row-action"), "delete"));
+    await click(must(listRows()[0]!.querySelector<HTMLButtonElement>(".confirm-remove"), "remove"));
+    expect(listRows()).toHaveLength(0);
+    expect(container.querySelector(".leftover-list")).toBeNull();
+    expect(container.querySelector(".notice-title")).toBeNull();
+    expect(container.querySelector(".activity-detail")?.textContent).toBe("Already removed");
+    expect(statusText(container)).toBe("Everything is up to date");
   });
 
   it("puts collapsed WSL and Leftovers lists at the bottom in the same style", async () => {

@@ -86,6 +86,8 @@ pub struct LeftoverOutcome {
     pub removed_registry_keys: Vec<String>,
     /// Packages removed by a package manager (for example inside WSL).
     pub removed_packages: Vec<String>,
+    /// Informational follow-up for successful cleanup (for example undo hint).
+    pub notes: Vec<String>,
     /// Best-effort cleanup warnings.
     pub warnings: Vec<String>,
 }
@@ -148,6 +150,7 @@ pub fn clean(id: &str) -> Result<LeftoverOutcome, String> {
             removed_paths: outcome.removed_paths,
             removed_registry_keys: outcome.removed_registry_keys,
             removed_packages: Vec::new(),
+            notes: Vec::new(),
             warnings: outcome.warnings,
         });
     }
