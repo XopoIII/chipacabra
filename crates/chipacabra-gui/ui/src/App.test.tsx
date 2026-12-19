@@ -2246,6 +2246,174 @@ describe("v0.4 features", () => {
     ).toBe("denied");
   });
 
+  it("shows skip and restore loaders, lists skipped updates and restores them", async () => {
+    const skipGate = deferred<void>();
+    const restoreGate = deferred<UpdateView>();
+    const krita = UPDATES[1]!;
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "skip_update") return skipGate.promise;
+      if (command === "unskip_update") {
+        expect(args).toEqual({
+          profilePath: null,
+          key: "github:KDE.krita",
+          version: "5.2.2",
+        });
+        return restoreGate.promise;
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    const skipButton = must(
+      rowByName(container, "Krita").querySelector<HTMLButtonElement>(".row-skip"),
+      "skip",
+    );
+    skipButton.click();
+    await settle();
+    expect(skipButton.disabled).toBe(true);
+    expect(skipButton.getAttribute("aria-busy")).toBe("true");
+    expect(skipButton.getAttribute("aria-label")).toBe("Skipping Krita 5.2.2");
+    expect(skipButton.querySelector(".spinner")).not.toBeNull();
+    expect(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh").disabled).toBe(
+      true,
+    );
+    skipGate.resolve();
+    await settle();
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "7-Zip",
+      "Google Chrome",
+    ]);
+    expect(statusText(container)).toBe("2 updates available · 1 skipped");
+    const skippedToggle = must(
+      container.querySelector<HTMLButtonElement>(".skipped-toggle"),
+      "skipped toggle",
+    );
+    expect(skippedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector(".skipped-section .collapsible-count")?.textContent).toBe("1");
+    await click(skippedToggle);
+    expect(skippedToggle.getAttribute("aria-expanded")).toBe("true");
+    const skippedRow = must(container.querySelector<HTMLElement>(".skipped-row"), "skipped row");
+    expect(skippedRow.querySelector(".row-name")?.textContent).toBe("Krita");
+    expect(skippedRow.querySelector(".row-provider")?.textContent).toBe("github");
+    expect(skippedRow.querySelector(".skipped-version")?.textContent).toContain("5.2.0 → 5.2.2");
+    const restoreButton = must(
+      skippedRow.querySelector<HTMLButtonElement>(".skipped-restore"),
+      "restore",
+    );
+    restoreButton.click();
+    await settle();
+    expect(restoreButton.disabled).toBe(true);
+    expect(restoreButton.getAttribute("aria-busy")).toBe("true");
+    expect(restoreButton.textContent).toContain("Restoring…");
+    expect(restoreButton.querySelector(".spinner")).not.toBeNull();
+    restoreGate.resolve(krita);
+    await settle();
+    expect(container.querySelector(".skipped-section")).toBeNull();
+    expect(container.querySelector(".skipped-row")).toBeNull();
+    expect(rows(container).map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "7-Zip",
+      "Google Chrome",
+      "Krita",
+    ]);
+    expect(statusText(container)).toBe("3 updates available");
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity")
+        .querySelector(".activity-detail")?.textContent,
+    ).toBe("Restored 5.2.2");
+  });
+
+  it("keeps skipped updates when restoring fails and does not show the up-to-date empty state", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          updates: [],
+          skipped: [{ ...UPDATES[1]!, icon: "data:image/png;base64,abc" }],
+          errors: [],
+        });
+      }
+      if (command === "unskip_update") return Promise.reject("denied");
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    expect(container.querySelector(".empty")).toBeNull();
+    expect(statusText(container)).toBe("1 skipped update");
+    const skippedToggle = must(
+      container.querySelector<HTMLButtonElement>(".skipped-toggle"),
+      "skipped toggle",
+    );
+    await click(skippedToggle);
+    await click(skippedToggle);
+    expect(container.querySelector(".skipped-row")).toBeNull();
+    await click(skippedToggle);
+    expect(container.querySelector(".skipped-row .app-icon")).not.toBeNull();
+    const restoreButton = must(
+      container.querySelector<HTMLButtonElement>(".skipped-restore"),
+      "restore",
+    );
+    await click(restoreButton);
+    expect(container.querySelector(".skipped-row")).not.toBeNull();
+    expect(restoreButton.getAttribute("aria-busy")).toBe("false");
+    expect(restoreButton.querySelector(".spinner")).toBeNull();
+    expect(statusText(container)).toBe("1 skipped update");
+    const activity = must(container.querySelector<HTMLElement>(".activity-item"), "activity");
+    expect(activity.querySelector(".activity-detail")?.textContent).toBe("denied");
+    expect(activity.getAttribute("title")).toBe("denied");
+  });
+
+  it("appends newly skipped updates to the existing skipped list", async () => {
+    const prior = {
+      package: "Old.App",
+      provider: "winget",
+      name: "Old App",
+      version: "1.0",
+      available: "2.0",
+      currentReleased: null,
+      availableReleased: null,
+      releaseNotes: null,
+      releaseUrl: null,
+      icon: null,
+    };
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          updates: UPDATES,
+          skipped: [prior],
+          errors: [],
+        });
+      }
+      if (command === "skip_update") return Promise.resolve();
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    expect(statusText(container)).toBe("3 updates available · 1 skipped");
+    await click(
+      must(rowByName(container, "7-Zip").querySelector<HTMLButtonElement>(".row-skip"), "skip"),
+    );
+    expect(statusText(container)).toBe("2 updates available · 2 skipped");
+    expect(container.querySelector(".skipped-section .collapsible-count")?.textContent).toBe("2");
+    await click(must(container.querySelector<HTMLButtonElement>(".skipped-toggle"), "skipped"));
+    expect(
+      Array.from(container.querySelectorAll(".skipped-row .row-name")).map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["Old App", "7-Zip"]);
+  });
+
   it("opens diagnostics from the footer badge and explains unmanaged apps", async () => {
     let doctorCalls = 0;
     mocks.invoke.mockImplementation((command: string) => {
@@ -2519,6 +2687,7 @@ describe("v0.4 features", () => {
         checks += 1;
         return Promise.resolve({
           updates: [],
+          skipped: [UPDATES[0]!],
           errors: [],
           unmanaged: [{ name: "Mystery", reason: "No provider covers this app." }],
         });
@@ -2546,6 +2715,18 @@ describe("v0.4 features", () => {
         return Promise.resolve({
           repo: "owner/up-to-date",
           update: null,
+          skipped: {
+            package: "owner/up-to-date",
+            provider: "github",
+            name: "Mystery",
+            version: "1.0",
+            available: "2.0",
+            currentReleased: null,
+            availableReleased: null,
+            releaseNotes: null,
+            releaseUrl: null,
+            icon: null,
+          },
           checkError: "GitHub rate limit exceeded",
         });
       }
@@ -2574,6 +2755,20 @@ describe("v0.4 features", () => {
     expect(container.querySelector(".source-dialog")).toBeNull();
     expect(container.querySelector(".unmanaged-section")).toBeNull();
     expect(rows(container)).toHaveLength(0);
+    expect(container.querySelector(".empty")).toBeNull();
+    expect(container.querySelector(".skipped-section .collapsible-count")?.textContent).toBe("2");
+    expect(statusText(container)).toBe("2 skipped updates");
+    await click(must(container.querySelector<HTMLButtonElement>(".skipped-toggle"), "skipped"));
+    const skippedNames = Array.from(container.querySelectorAll(".skipped-row .row-name")).map(
+      (row) => row.textContent,
+    );
+    expect(skippedNames).toEqual(["7-Zip", "Mystery"]);
+    expect(container.querySelector(".skipped-row:last-child .row-provider")?.textContent).toBe(
+      "github",
+    );
+    expect(container.querySelector(".skipped-row:last-child .skipped-version")?.textContent).toContain(
+      "1.0 → 2.0",
+    );
     const items = Array.from(container.querySelectorAll<HTMLElement>(".activity-item"));
     expect(items).toHaveLength(2);
     expect(items[0]?.querySelector(".activity-detail")?.textContent).toBe(
@@ -2582,6 +2777,72 @@ describe("v0.4 features", () => {
     expect(items[0]?.getAttribute("title")).toBe("GitHub rate limit exceeded");
     expect(items[1]?.querySelector(".activity-detail")?.textContent).toBe(
       "Found source owner/up-to-date",
+    );
+  });
+
+  it("adds a source that is already up to date without creating update rows", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          updates: [],
+          errors: [],
+          unmanaged: [{ name: "Current", reason: "No provider covers this app." }],
+        });
+      }
+      if (command === "search_sources") return Promise.resolve([]);
+      if (command === "preview_source") {
+        return Promise.resolve({
+          fullName: "owner/current",
+          description: null,
+          stars: 1,
+          htmlUrl: null,
+          language: null,
+          pushedAt: null,
+          archived: false,
+          fork: false,
+          latestTag: "1.0.0",
+          latestReleased: null,
+          compatibleAssets: ["app-1.0.0.exe"],
+          selectedAsset: "app-1.0.0.exe",
+          warning: null,
+        });
+      }
+      if (command === "learn_app") {
+        return Promise.resolve({
+          repo: "owner/current",
+          update: null,
+          skipped: null,
+          checkError: null,
+        });
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "find"));
+    await settle();
+    const input = must(container.querySelector<HTMLInputElement>(".source-url"), "source url");
+    input.value = "owner/current";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".source-manual .pill"), "check"));
+    await settle();
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".source-dialog .confirm-remove"), "add"),
+    );
+    await settle();
+    await settle();
+    expect(container.querySelector(".unmanaged-section")).toBeNull();
+    expect(container.querySelector(".skipped-section")).toBeNull();
+    expect(rows(container)).toHaveLength(0);
+    expect(container.querySelector(".empty-title")?.textContent).toBe("You're up to date");
+    const activity = must(container.querySelector<HTMLElement>(".activity-item"), "activity");
+    expect(activity.getAttribute("title")).toBe(
+      "Current now updates from GitHub owner/current; no newer version is available",
     );
   });
 

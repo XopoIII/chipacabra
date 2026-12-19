@@ -225,6 +225,26 @@ impl Profile {
         self.upsert(rule);
     }
 
+    /// Removes one offered version from the skip lists of matching rules.
+    ///
+    /// Returns whether any rule changed.
+    pub fn unskip_update(&mut self, update: &AppUpdate) -> bool {
+        let offered = AppVersion::parse(&update.available);
+        let mut changed = false;
+        for rule in &mut self.apps {
+            if rule.provider == update.provider
+                && (normalize::name(&rule.name) == normalize::name(&update.app.name)
+                    || rule.id.eq_ignore_ascii_case(&update.package))
+            {
+                let before = rule.skip.len();
+                rule.skip
+                    .retain(|skipped| AppVersion::parse(skipped) != offered);
+                changed |= rule.skip.len() != before;
+            }
+        }
+        changed
+    }
+
     /// Clears skip lists for rules matching `package` by id (case-insensitive).
     ///
     /// Returns the number of rules changed.
@@ -368,6 +388,20 @@ mod tests {
 
         assert_eq!(profile.unskip_package("kde.krita"), 1);
         assert!(!profile.skips_update(&first));
+    }
+
+    #[test]
+    fn unskip_update_removes_only_the_restored_version() {
+        let mut profile = Profile::default();
+        let first = update("Krita", "github", "owner/repo", "6.0");
+        let second = update("Krita", "github", "owner/repo", "6.1");
+        profile.skip_update(&first);
+        profile.skip_update(&second);
+        assert!(profile.unskip_update(&first));
+        assert!(!profile.skips_update(&first));
+        assert!(profile.skips_update(&second));
+        assert_eq!(profile.apps[0].skip, vec!["6.1".to_owned()]);
+        assert!(!profile.unskip_update(&first));
     }
 
     #[test]

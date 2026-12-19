@@ -31,6 +31,7 @@ use tauri::{AppHandle, Emitter, State};
 #[derive(Debug, Default)]
 pub(crate) struct AppState {
     updates: Mutex<Vec<AppUpdate>>,
+    skipped: Mutex<Vec<AppUpdate>>,
 }
 
 /// One update as sent to the webview.
@@ -114,6 +115,8 @@ struct UnmanagedView {
 struct CheckView {
     /// Updates offered by the providers.
     updates: Vec<UpdateView>,
+    /// Updates withheld because the offered version was skipped.
+    skipped: Vec<UpdateView>,
     /// Provider errors that did not stop the check.
     errors: Vec<String>,
     /// Orphaned uninstall entries and broken shortcuts available for cleanup.
@@ -195,7 +198,7 @@ async fn check_updates(
 ) -> Result<CheckView, String> {
     let path = resolve_profile(profile_path);
     let tray_app = app.clone();
-    let (updates, view) = tauri::async_runtime::spawn_blocking(move || {
+    let (updates, skipped_updates, view) = tauri::async_runtime::spawn_blocking(move || {
         let sync_error = match chipacabra_core::gist_sync::auto_sync(&path) {
             Ok(_) => None,
             Err(error) => Some(error.to_string()),
@@ -213,6 +216,7 @@ async fn check_updates(
         let _ = chipacabra_core::state::CheckSnapshot::from_report(&report).save();
         let view = CheckView {
             updates: report.updates.iter().map(UpdateView::from).collect(),
+            skipped: report.skipped.iter().map(UpdateView::from).collect(),
             errors: report.errors.iter().map(ToString::to_string).collect(),
             unmanaged: report
                 .unmanaged
@@ -225,7 +229,7 @@ async fn check_updates(
             leftovers: report.leftovers,
             sync_error,
         };
-        Ok::<_, String>((report.updates, view))
+        Ok::<_, String>((report.updates, report.skipped, view))
     })
     .await
     .map_err(|error| format!("check task failed: {error}"))??;
@@ -234,7 +238,12 @@ async fn check_updates(
             .updates
             .lock()
             .map_err(|_| "update cache is poisoned".to_owned())?;
+        let mut skipped = state
+            .skipped
+            .lock()
+            .map_err(|_| "skipped update cache is poisoned".to_owned())?;
         *cached = updates;
+        *skipped = skipped_updates;
         cached.len()
     };
     tray::set_count(&tray_app, count);
@@ -267,6 +276,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .invoke_handler(tauri::generate_handler![
             check_updates,
             commands::skip_update,
+            commands::unskip_update,
             commands::search_sources,
             commands::preview_source,
             commands::learn_app,

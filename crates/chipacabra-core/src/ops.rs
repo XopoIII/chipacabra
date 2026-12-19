@@ -44,6 +44,8 @@ pub use learn::{
 pub struct CheckReport {
     /// Updates offered, sorted deterministically by name and package.
     pub updates: Vec<AppUpdate>,
+    /// Updates withheld because their offered version is skipped in the profile.
+    pub skipped: Vec<AppUpdate>,
     /// Providers that failed while checking.
     pub errors: Vec<ProviderError>,
     /// Orphaned uninstall entries and broken shortcuts that can be cleaned up.
@@ -177,12 +179,20 @@ where
     report
         .updates
         .dedup_by(|later, earlier| later.app.entry_id == earlier.app.entry_id);
-    // Skipped versions are withheld until a different version is released.
-    report
-        .updates
-        .retain(|update| !profile.skips_update(update));
+    // Skipped versions are withheld until a different version is released,
+    // but reported separately so the UI can list and restore them.
+    let (skipped, active) = split_skipped(profile, report.updates);
+    report.updates = active;
+    report.skipped = skipped;
     progress("Finishing up", 100);
     report
+}
+
+/// Partitions offered updates into skipped and active lists, preserving order.
+fn split_skipped(profile: &Profile, updates: Vec<AppUpdate>) -> (Vec<AppUpdate>, Vec<AppUpdate>) {
+    updates
+        .into_iter()
+        .partition(|update| profile.skips_update(update))
 }
 
 /// Runs one provider check, recording both its updates and its partial errors.
@@ -278,6 +288,7 @@ mod tests {
     use super::collect;
     use super::learn_github;
     use super::split_inventory;
+    use super::split_skipped;
     use super::unmanaged_apps;
     use crate::config::{AppRule, Profile};
     use crate::model::{
@@ -329,6 +340,22 @@ mod tests {
         collect(&Partial, &[], &mut report);
         assert_eq!(report.updates.len(), 1);
         assert_eq!(report.errors.len(), 1);
+    }
+
+    #[test]
+    fn separates_skipped_updates_from_active_ones() {
+        let skipped_update = Partial.check(&[]).updates.remove(0);
+        let active_update = AppUpdate {
+            available: "3.0".to_owned(),
+            ..skipped_update.clone()
+        };
+        let mut profile = Profile::default();
+        profile.skip_update(&skipped_update);
+        let (skipped, active) = split_skipped(&profile, vec![skipped_update, active_update]);
+        assert_eq!(skipped.len(), 1);
+        assert_eq!(skipped[0].available, "2.0");
+        assert_eq!(active.len(), 1);
+        assert_eq!(active[0].available, "3.0");
     }
 
     #[test]

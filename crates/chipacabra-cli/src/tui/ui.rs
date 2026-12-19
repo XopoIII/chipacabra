@@ -350,6 +350,7 @@ mod tests {
         let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
         app.apply_event(WorkerEvent::Checked(CheckReport {
             updates: vec![update("Krita", "KDE.krita")],
+            skipped: Vec::new(),
             errors: Vec::new(),
             leftovers: Vec::new(),
             unmanaged: Vec::new(),

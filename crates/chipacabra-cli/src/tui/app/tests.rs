@@ -48,6 +48,7 @@ fn ready_app() -> App {
             update("7-Zip", "7zip.7zip"),
             update("Git", "Git.Git"),
         ],
+        skipped: Vec::new(),
         errors: Vec::new(),
         leftovers: Vec::new(),
         unmanaged: Vec::new(),

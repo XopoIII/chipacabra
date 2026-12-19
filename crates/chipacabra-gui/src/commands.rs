@@ -77,7 +77,7 @@ pub(crate) async fn preview_source(
         .map_err(|error| error.to_string())
 }
 
-/// Skips one offered version in the profile and forgets it in the cache.
+/// Skips one offered version in the profile and moves it to the skipped cache.
 #[tauri::command]
 pub(crate) async fn skip_update(
     profile_path: Option<String>,
@@ -106,11 +106,63 @@ pub(crate) async fn skip_update(
             .updates
             .lock()
             .map_err(|_| "update cache is poisoned".to_owned())?;
+        let mut skipped = state
+            .skipped
+            .lock()
+            .map_err(|_| "skipped update cache is poisoned".to_owned())?;
         cached.retain(|cached| update_key(cached) != key);
+        skipped.retain(|cached| update_key(cached) != key);
+        skipped.push(update);
         cached.len()
     };
     crate::tray::set_count(&app, remaining);
     Ok(())
+}
+
+/// Restores one skipped offered version and returns it to the active cache.
+#[tauri::command]
+pub(crate) async fn unskip_update(
+    profile_path: Option<String>,
+    key: String,
+    version: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<UpdateView, String> {
+    let path = resolve_profile(profile_path);
+    let update = {
+        let skipped = state
+            .skipped
+            .lock()
+            .map_err(|_| "skipped update cache is poisoned".to_owned())?;
+        skipped
+            .iter()
+            .find(|update| update_key(update) == key && update.available == version)
+            .cloned()
+            .ok_or_else(|| "skipped update is no longer available; run a check again".to_owned())?
+    };
+    let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
+    if !profile.unskip_update(&update) {
+        return Err("skipped version was not found in the profile".to_owned());
+    }
+    profile.save(&path).map_err(|error| error.to_string())?;
+    let _ = chipacabra_core::gist_sync::auto_sync(&path);
+    let remaining = {
+        let mut cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        let mut skipped = state
+            .skipped
+            .lock()
+            .map_err(|_| "skipped update cache is poisoned".to_owned())?;
+        skipped
+            .retain(|cached| !(update_key(cached) == key && cached.available == update.available));
+        cached.retain(|cached| update_key(cached) != key);
+        cached.push(update.clone());
+        cached.len()
+    };
+    crate::tray::set_count(&app, remaining);
+    Ok(UpdateView::from(&update))
 }
 
 /// Lists quarantined cleanup operations, oldest first.
@@ -153,6 +205,8 @@ pub(crate) struct LearnAppResult {
     repo: String,
     /// Update offered by the new source, when a newer version exists.
     update: Option<UpdateView>,
+    /// Update withheld because its offered version is skipped.
+    skipped: Option<UpdateView>,
     /// Failure of the targeted check after the source was saved.
     check_error: Option<String>,
 }
@@ -172,52 +226,65 @@ pub(crate) async fn learn_app(
 ) -> Result<LearnAppResult, String> {
     let path = resolve_profile(profile_path);
     let app_name = name.clone();
-    let (repo, update, check_error) = tauri::async_runtime::spawn_blocking(move || {
-        let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
-        let apps = chipacabra_core::scan::installed_apps();
-        let result = ops::learn_github(
-            &mut profile,
-            &apps,
-            &name,
-            repo.as_deref(),
-            asset.as_deref(),
-            None,
-        )
-        .map_err(|error| match error {
-            ops::LearnError::Ambiguous(matches) => {
-                let names = matches
-                    .iter()
-                    .take(3)
-                    .map(|matched| matched.candidate.full_name.clone())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!("ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo")
-            }
-            other => other.to_string(),
-        })?;
-        profile.save(&path).map_err(|error| error.to_string())?;
-        let _ = chipacabra_core::gist_sync::auto_sync(&path);
-        let checked = ops::check_github_app(&profile, &apps, &name);
-        let check_error = checked.errors.first().map(ToString::to_string);
-        let update = checked.updates.into_iter().next();
-        Ok::<_, String>((result.repo, update, check_error))
-    })
-    .await
-    .map_err(|error| format!("learn task failed: {error}"))??;
+    let (repo, update, skipped_update, check_error) =
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
+            let apps = chipacabra_core::scan::installed_apps();
+            let result = ops::learn_github(
+                &mut profile,
+                &apps,
+                &name,
+                repo.as_deref(),
+                asset.as_deref(),
+                None,
+            )
+            .map_err(|error| match error {
+                ops::LearnError::Ambiguous(matches) => {
+                    let names = matches
+                        .iter()
+                        .take(3)
+                        .map(|matched| matched.candidate.full_name.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("ambiguous GitHub match: {names}; use cpc learn \"{name}\" owner/repo")
+                }
+                other => other.to_string(),
+            })?;
+            profile.save(&path).map_err(|error| error.to_string())?;
+            let _ = chipacabra_core::gist_sync::auto_sync(&path);
+            let checked = ops::check_github_app(&profile, &apps, &name);
+            let check_error = checked.errors.first().map(ToString::to_string);
+            let (skipped_updates, active_updates): (Vec<_>, Vec<_>) = checked
+                .updates
+                .into_iter()
+                .partition(|update| profile.skips_update(update));
+            let update = active_updates.into_iter().next();
+            let skipped_update = skipped_updates.into_iter().next();
+            Ok::<_, String>((result.repo, update, skipped_update, check_error))
+        })
+        .await
+        .map_err(|error| format!("learn task failed: {error}"))??;
     let update_view = update.as_ref().map(UpdateView::from);
+    let skipped_view = skipped_update.as_ref().map(UpdateView::from);
     let remaining = {
         let mut cached = state
             .updates
             .lock()
             .map_err(|_| "update cache is poisoned".to_owned())?;
-        cached.retain(|cached| {
-            !(cached.provider == "github" && cached.app.name == app_name)
-                && update
-                    .as_ref()
-                    .is_none_or(|fresh| update_key(cached) != update_key(fresh))
-        });
+        let mut skipped = state
+            .skipped
+            .lock()
+            .map_err(|_| "skipped update cache is poisoned".to_owned())?;
+        let stale = |cached: &chipacabra_core::model::AppUpdate| {
+            cached.provider == "github" && cached.app.name == app_name
+        };
+        cached.retain(|cached| !stale(cached));
+        skipped.retain(|cached| !stale(cached));
         if let Some(update) = update {
             cached.push(update);
+        }
+        if let Some(skipped_update) = skipped_update {
+            skipped.push(skipped_update);
         }
         cached.len()
     };
@@ -225,6 +292,7 @@ pub(crate) async fn learn_app(
     Ok(LearnAppResult {
         repo,
         update: update_view,
+        skipped: skipped_view,
         check_error,
     })
 }

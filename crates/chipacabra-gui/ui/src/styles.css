@@ -648,7 +648,8 @@ button:disabled {
 
 /* Secondary WSL section: collapsed by default, visually quieter than host updates */
 
-.collapsible-section {
+.collapsible-section,
+.skipped-section {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -670,7 +671,8 @@ button:disabled {
 
 .collapsible-toggle,
 .wsl-toggle,
-.leftover-toggle {
+.leftover-toggle,
+.skipped-toggle {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -686,7 +688,8 @@ button:disabled {
 
 .collapsible-toggle:hover,
 .wsl-toggle:hover,
-.leftover-toggle:hover {
+.leftover-toggle:hover,
+.skipped-toggle:hover {
   color: var(--text);
 }
 
@@ -1513,7 +1516,12 @@ button:focus-visible {
 
 .row-skip {
   width: auto;
+  min-width: 48px;
   padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 600;
 }
@@ -1521,6 +1529,75 @@ button:focus-visible {
 .row-skip:hover:not(:disabled) {
   background: var(--card-hover);
   color: var(--text);
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  display: inline-block;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+.row-skip .spinner {
+  width: 11px;
+  height: 11px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Skipped updates can be restored without a full rescan */
+
+.skipped-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -4px;
+}
+
+.skipped-row {
+  min-height: 46px;
+}
+
+.skipped-row:hover {
+  background: var(--card);
+}
+
+.skipped-main {
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  padding: 4px 8px;
+}
+
+.skipped-version {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.skipped-restore {
+  height: 28px;
+  margin-left: 0;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.skipped-restore .spinner {
+  width: 11px;
+  height: 11px;
 }
 
 .blocker-row {

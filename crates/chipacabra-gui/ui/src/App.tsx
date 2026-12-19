@@ -93,6 +93,7 @@ type RepoPreview = {
 type LearnAppResult = {
   repo: string;
   update: UpdateView | null;
+  skipped?: UpdateView | null;
   checkError?: string | null;
 };
 
@@ -118,6 +119,7 @@ const CLOSED_SOURCE_DIALOG: SourceDialogState = {
 
 type CheckView = {
   updates: UpdateView[];
+  skipped?: UpdateView[];
   errors: string[];
   leftovers?: LeftoverView[];
   unmanaged?: UnmanagedView[];
@@ -407,6 +409,9 @@ function SettingsIcon() {
 
 function App() {
   const [updates, setUpdates] = createSignal<UpdateView[]>([]);
+  const [skipped, setSkipped] = createSignal<UpdateView[]>([]);
+  const [skippingKey, setSkippingKey] = createSignal<string | null>(null);
+  const [restoringKey, setRestoringKey] = createSignal<string | null>(null);
   const [errors, setErrors] = createSignal<string[]>([]);
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
   const [query, setQuery] = createSignal("");
@@ -431,6 +436,7 @@ function App() {
   const [activityOpen, setActivityOpen] = createSignal(true);
   const [expandedDistros, setExpandedDistros] = createSignal<Set<string>>(new Set());
   const [leftoversOpen, setLeftoversOpen] = createSignal(false);
+  const [skippedOpen, setSkippedOpen] = createSignal(false);
   const [pendingPlan, setPendingPlan] = createSignal<{ key: string; plan: UninstallPlan } | null>(
     null,
   );
@@ -469,7 +475,9 @@ function App() {
       phase() !== "ready" ||
       uninstalling() !== null ||
       planLoading() ||
-      cleaningLeftover() !== null,
+      cleaningLeftover() !== null ||
+      skippingKey() !== null ||
+      restoringKey() !== null,
   );
 
   const providers = createMemo(() => {
@@ -540,18 +548,24 @@ function App() {
       return "Something went wrong";
     }
     const count = updates().length;
+    const skippedCount = skipped().length;
+    const skippedSuffix = skippedCount > 0 ? ` · ${skippedCount} skipped` : "";
     if (count === 0) {
       const stale = leftovers().length;
-      return stale > 0
-        ? `${stale} leftover${stale === 1 ? "" : "s"} can be cleaned`
-        : "Everything is up to date";
+      if (stale > 0) {
+        return `${stale} leftover${stale === 1 ? "" : "s"} can be cleaned${skippedSuffix}`;
+      }
+      if (skippedCount > 0) {
+        return `${skippedCount} skipped update${skippedCount === 1 ? "" : "s"}`;
+      }
+      return "Everything is up to date";
     }
     const wslCount = updates().filter((update) => update.wslDistro).length;
     const suffix = wslCount > 0 ? ` · ${wslCount} in WSL` : "";
     if (errors().length > 0) {
-      return `${count} update${count === 1 ? "" : "s"} · ${errors().length} check error${errors().length === 1 ? "" : "s"}${suffix}`;
+      return `${count} update${count === 1 ? "" : "s"} · ${errors().length} check error${errors().length === 1 ? "" : "s"}${suffix}${skippedSuffix}`;
     }
-    return `${count} update${count === 1 ? "" : "s"} available${suffix}`;
+    return `${count} update${count === 1 ? "" : "s"} available${suffix}${skippedSuffix}`;
   });
 
   async function runCheck(clearActionErrors = false) {
@@ -571,6 +585,7 @@ function App() {
     try {
       const result = await invoke<CheckView>("check_updates", { profilePath: null });
       setUpdates(result.updates);
+      setSkipped(result.skipped ?? []);
       setErrors(result.errors);
       setLeftovers(result.leftovers ?? []);
       setUnmanaged(result.unmanaged ?? []);
@@ -582,6 +597,7 @@ function App() {
       setSelected((previous) => new Set([...previous].filter((key) => available.has(key))));
     } catch (error) {
       setUpdates([]);
+      setSkipped([]);
       setErrors([]);
       setLeftovers([]);
       setUnmanaged([]);
@@ -648,9 +664,14 @@ function App() {
 
   async function skipUpdate(update: UpdateView) {
     const key = keyOf(update);
+    setSkippingKey(key);
     try {
       await invoke("skip_update", { profilePath: null, key });
       removeUpdates((candidate) => keyOf(candidate) === key);
+      setSkipped((previous) => [
+        ...previous.filter((candidate) => keyOf(candidate) !== key),
+        update,
+      ]);
       setSelected((previous) => {
         const next = new Set(previous);
         next.delete(key);
@@ -666,6 +687,41 @@ function App() {
     } catch (error) {
       const message = String(error);
       pushActivity({ name: update.name, ok: false, detail: message, tooltip: message });
+    } finally {
+      setSkippingKey(null);
+    }
+  }
+
+  async function restoreSkipped(update: UpdateView) {
+    const key = keyOf(update);
+    setRestoringKey(key);
+    try {
+      const restored = await invoke<UpdateView>("unskip_update", {
+        profilePath: null,
+        key,
+        version: update.available,
+      });
+      setSkipped((previous) =>
+        previous.filter(
+          (candidate) =>
+            !(keyOf(candidate) === key && candidate.available === update.available),
+        ),
+      );
+      setUpdates((previous) => [
+        ...previous.filter((candidate) => keyOf(candidate) !== key),
+        restored,
+      ]);
+      pushActivity({
+        name: update.name,
+        ok: true,
+        detail: `Restored ${displayVersion(restored.available)}`,
+        tooltip: `${update.name}: ${restored.available} will be offered again`,
+      });
+    } catch (error) {
+      const message = String(error);
+      pushActivity({ name: update.name, ok: false, detail: message, tooltip: message });
+    } finally {
+      setRestoringKey(null);
     }
   }
 
@@ -913,6 +969,12 @@ function App() {
           ...previous.filter((update) => keyOf(update) !== keyOf(incoming)),
           incoming,
         ]);
+      } else if (result.skipped) {
+        const incoming = result.skipped;
+        setSkipped((previous) => [
+          ...previous.filter((update) => keyOf(update) !== keyOf(incoming)),
+          incoming,
+        ]);
       }
       pushActivity({
         name: dialog.name,
@@ -920,7 +982,9 @@ function App() {
         detail: `Found source ${result.repo}`,
         tooltip: result.update
           ? `${dialog.name} now updates from GitHub ${result.repo}: ${displayVersion(result.update.version)} → ${displayVersion(result.update.available)}`
-          : `${dialog.name} now updates from GitHub ${result.repo}; no newer version is available`,
+          : result.skipped
+            ? `${dialog.name} now updates from GitHub ${result.repo}; ${result.skipped.available} is skipped`
+            : `${dialog.name} now updates from GitHub ${result.repo}; no newer version is available`,
       });
       if (result.checkError) {
         pushActivity({
@@ -1416,12 +1480,26 @@ function App() {
                       <button
                         class="row-action row-skip"
                         type="button"
-                        aria-label={`Skip ${update.name} ${displayVersion(update.available)}`}
-                        title={`Skip this version of ${update.name}`}
+                        aria-label={
+                          skippingKey() === key
+                            ? `Skipping ${update.name} ${displayVersion(update.available)}`
+                            : `Skip ${update.name} ${displayVersion(update.available)}`
+                        }
+                        title={
+                          skippingKey() === key
+                            ? `Skipping ${update.name}…`
+                            : `Skip this version of ${update.name}`
+                        }
+                        aria-busy={skippingKey() === key ? "true" : "false"}
                         disabled={busy()}
                         onClick={() => void skipUpdate(update)}
                       >
-                        Skip
+                        <Show
+                          when={skippingKey() === key}
+                          fallback="Skip"
+                        >
+                          <span class="spinner" aria-hidden="true" />
+                        </Show>
                       </button>
                       <Show when={update.releaseNotes || update.releaseUrl}>
                         <button
@@ -1555,6 +1633,84 @@ function App() {
             </Show>
           </Show>
 
+          <Show when={skipped().length > 0}>
+            <div class="collapsible-section skipped-section">
+              <div class="collapsible-item">
+                <div class="collapsible-head">
+                  <button
+                    class="skipped-toggle collapsible-toggle"
+                    type="button"
+                    aria-expanded={skippedOpen() ? "true" : "false"}
+                    onClick={() => setSkippedOpen((open) => !open)}
+                  >
+                    <span class="collapsible-caret">{skippedOpen() ? "▾" : "▸"}</span>
+                    <span class="collapsible-name">Skipped</span>
+                    <span class="collapsible-count">{skipped().length}</span>
+                  </button>
+                </div>
+                <Show when={skippedOpen()}>
+                  <div class="skipped-list collapsible-body">
+                    <For each={skipped()}>
+                      {(update) => {
+                        const key = keyOf(update);
+                        const restoring = () => restoringKey() === key;
+                        return (
+                          <div class="update-row skipped-row">
+                            <span class="row-main skipped-main">
+                              <span
+                                class={`tile-icon${update.icon ? " has-icon" : ""}`}
+                                style={{ "--tile-color": tileColor(update.name) }}
+                              >
+                                <Show when={update.icon} fallback={initials(update.name)}>
+                                  {(icon) => (
+                                    <img
+                                      class="app-icon"
+                                      src={icon()}
+                                      alt=""
+                                      draggable={false}
+                                    />
+                                  )}
+                                </Show>
+                              </span>
+                              <span class="row-text">
+                                <span class="row-name">{update.name}</span>
+                                <span class="row-provider">{update.provider}</span>
+                              </span>
+                              <span
+                                class="skipped-version"
+                                title={`${displayVersion(update.version)} → ${displayVersion(update.available)}`}
+                              >
+                                {displayVersion(update.version)} →{" "}
+                                {displayVersion(update.available)}
+                              </span>
+                            </span>
+                            <button
+                              class="pill skipped-restore"
+                              type="button"
+                              disabled={busy()}
+                              aria-busy={restoring() ? "true" : "false"}
+                              aria-label={`Restore ${update.name} ${displayVersion(update.available)}`}
+                              title={`Restore ${update.name} ${displayVersion(update.available)}`}
+                              onClick={() => void restoreSkipped(update)}
+                            >
+                              <Show
+                                when={restoring()}
+                                fallback="Restore"
+                              >
+                                <span class="spinner" aria-hidden="true" />
+                                Restoring…
+                              </Show>
+                            </button>
+                          </div>
+                        );
+                      }}
+                    </For>
+                  </div>
+                </Show>
+              </div>
+            </div>
+          </Show>
+
           <Show when={leftovers().length > 0}>
             <div class="collapsible-section">
               <div class="collapsible-item">
@@ -1650,6 +1806,7 @@ function App() {
             when={
               phase() === "ready" &&
               updates().length === 0 &&
+              skipped().length === 0 &&
               leftovers().length === 0 &&
               !checkError()
             }
