@@ -444,7 +444,7 @@ function App() {
   const [confirmLeftover, setConfirmLeftover] = createSignal<string | null>(null);
   const [cleaningLeftover, setCleaningLeftover] = createSignal<string | null>(null);
   const [logPath, setLogPath] = createSignal<string | null>(null);
-  const [activityOpen, setActivityOpen] = createSignal(true);
+  const [activityOpen, setActivityOpen] = createSignal(false);
   const [expandedDistros, setExpandedDistros] = createSignal<Set<string>>(new Set());
   const [leftoversOpen, setLeftoversOpen] = createSignal(false);
   const [skippedOpen, setSkippedOpen] = createSignal(false);
@@ -1900,38 +1900,42 @@ function App() {
           </Show>
 
           <Show when={activity().length > 0}>
-            <div class="section-head activity-head">
-              <span class="section-title">Activity</span>
-              <button
-                class="pill"
-                type="button"
-                onClick={() => setActivityOpen((open) => !open)}
-              >
-                {activityOpen() ? "Hide" : "Show"}
-              </button>
-            </div>
-            <Show when={activityOpen()}>
-              <div class="activity-grid">
-                <For each={activity()}>
-                  {(item) => (
-                    <div class="activity-item" title={item.tooltip}>
-                      <span
-                        class="activity-icon"
-                        style={{ "--tile-color": tileColor(item.name) }}
-                      >
-                        {initials(item.name)}
-                      </span>
-                      <span class="activity-text">
-                        <span class="activity-name">{item.name}</span>
-                        <span class={item.ok ? "activity-detail" : "activity-detail failed"}>
-                          {item.detail}
+            <div class="collapsible-section">
+              <div class="collapsible-item">
+                <div class="collapsible-head">
+                  <button
+                    class="activity-toggle collapsible-toggle"
+                    type="button"
+                    aria-expanded={activityOpen() ? "true" : "false"}
+                    onClick={() => setActivityOpen((open) => !open)}
+                  >
+                    <span class="collapsible-caret">{activityOpen() ? "▾" : "▸"}</span>
+                    <span class="collapsible-name">Activity</span>
+                    <span class="collapsible-count">{activity().length}</span>
+                  </button>
+                </div>
+                <div class="activity-grid collapsible-body" hidden={!activityOpen()}>
+                  <For each={activity()}>
+                    {(item) => (
+                      <div class="activity-item" title={item.tooltip}>
+                        <span
+                          class="activity-icon"
+                          style={{ "--tile-color": tileColor(item.name) }}
+                        >
+                          {initials(item.name)}
                         </span>
-                      </span>
-                    </div>
-                  )}
-                </For>
+                        <span class="activity-text">
+                          <span class="activity-name">{item.name}</span>
+                          <span class={item.ok ? "activity-detail" : "activity-detail failed"}>
+                            {item.detail}
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                  </For>
+                </div>
               </div>
-            </Show>
+            </div>
           </Show>
 
           <Show when={unmanaged().length > 0}>

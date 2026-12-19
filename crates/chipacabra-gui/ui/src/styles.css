@@ -674,7 +674,8 @@ button:disabled {
 .wsl-toggle,
 .leftover-toggle,
 .skipped-toggle,
-.up-to-date-toggle {
+.up-to-date-toggle,
+.activity-toggle {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -692,7 +693,8 @@ button:disabled {
 .wsl-toggle:hover,
 .leftover-toggle:hover,
 .skipped-toggle:hover,
-.up-to-date-toggle:hover {
+.up-to-date-toggle:hover,
+.activity-toggle:hover {
   color: var(--text);
 }
 
@@ -966,14 +968,14 @@ button:disabled {
 
 /* Activity list, like the Start menu recommended items */
 
-.activity-head {
-  margin-top: 10px;
-}
-
 .activity-grid {
   display: grid;
   grid-template-columns: 1fr;
   gap: 2px;
+}
+
+.activity-grid[hidden] {
+  display: none;
 }
 
 .activity-item {

@@ -961,7 +961,9 @@ describe("App", () => {
       error: null,
     });
     await settle();
-    expect(container.querySelector(".activity-head .section-title")?.textContent).toBe("Activity");
+    expect(container.querySelector(".activity-toggle .collapsible-name")?.textContent).toBe(
+      "Activity",
+    );
     expect(container.querySelector(".activity-name")?.textContent).toBe("7-Zip");
     expect(container.querySelector(".activity-detail")?.textContent).toBe("Updated");
 
@@ -980,16 +982,25 @@ describe("App", () => {
     expect(activityRows[0]?.querySelector(".activity-detail")?.className).toContain("failed");
     expect(activityRows[0]?.getAttribute("title")).toBe("denied");
 
-    const activityPill = must(
-      container.querySelector<HTMLButtonElement>(".activity-head .pill"),
-      "activity pill",
+    const activityToggle = must(
+      container.querySelector<HTMLButtonElement>(".activity-toggle"),
+      "activity toggle",
     );
-    await click(activityPill);
-    expect(container.querySelector(".activity-grid")).toBeNull();
-    expect(activityPill.textContent).toBe("Show");
-    await click(activityPill);
-    expect(container.querySelector(".activity-grid")).not.toBeNull();
-    expect(activityPill.textContent).toBe("Hide");
+    expect(activityToggle.querySelector(".collapsible-count")?.textContent).toBe("2");
+    expect(activityToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(must(container.querySelector<HTMLElement>(".activity-grid"), "activity grid").hidden).toBe(
+      true,
+    );
+    await click(activityToggle);
+    expect(activityToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(must(container.querySelector<HTMLElement>(".activity-grid"), "activity grid").hidden).toBe(
+      false,
+    );
+    await click(activityToggle);
+    expect(activityToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(must(container.querySelector<HTMLElement>(".activity-grid"), "activity grid").hidden).toBe(
+      true,
+    );
 
     emit("install-result", {
       package: "KDE.krita",
