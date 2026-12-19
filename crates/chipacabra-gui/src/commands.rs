@@ -100,6 +100,7 @@ pub(crate) async fn skip_update(
     let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
     profile.skip_update(&update);
     profile.save(&path).map_err(|error| error.to_string())?;
+    let _ = chipacabra_core::gist_sync::auto_sync(&path);
     let remaining = {
         let mut cached = state
             .updates
@@ -177,6 +178,7 @@ pub(crate) async fn learn_app(
             other => other.to_string(),
         })?;
         profile.save(&path).map_err(|error| error.to_string())?;
+        let _ = chipacabra_core::gist_sync::auto_sync(&path);
         Ok::<_, String>(result.repo)
     })
     .await

@@ -347,7 +347,11 @@ impl GithubClient {
 }
 
 /// Maps a non-success GitHub HTTP status to a user-facing error.
-fn status_error(status: u16, headers: &ureq::http::HeaderMap, context: &str) -> ProviderError {
+pub(crate) fn status_error(
+    status: u16,
+    headers: &ureq::http::HeaderMap,
+    context: &str,
+) -> ProviderError {
     if status == 401 {
         return ProviderError::Unauthorized(format!(
             "{context}: GitHub token is missing, invalid or expired"

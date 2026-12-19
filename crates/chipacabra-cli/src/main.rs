@@ -116,11 +116,17 @@ enum Command {
     },
     /// Opens the interactive terminal UI.
     Tui,
-    /// Synchronises the profile with a shared copy in a synced folder.
+    /// Synchronises the profile with a shared folder or private GitHub Gist.
     Sync {
         /// Path to the shared `apps.toml`. Defaults to `CHIPACABRA_SYNC_PATH`.
         #[arg(long)]
         remote: Option<std::path::PathBuf>,
+        /// Use the private GitHub Gist configured in settings (or find/create one).
+        #[arg(long)]
+        gist: bool,
+        /// Link a specific GitHub Gist id or URL.
+        #[arg(long)]
+        id: Option<String>,
     },
     /// Remembers how to update one application.
     Learn {
@@ -196,8 +202,13 @@ fn main() -> Result<()> {
         Some(Command::Undo { id }) => tools::run_undo(id)?,
         Some(Command::History { json }) => tools::run_history(json)?,
         Some(Command::Schedule { action }) => tools::schedule(&cli.profile, action)?,
-        Some(Command::Tui) => tui::run(&cli.profile, Profile::load_or_default(&cli.profile)?)?,
-        Some(Command::Sync { remote }) => profile_cmds::sync_profile(&cli.profile, remote)?,
+        Some(Command::Tui) => {
+            profile_cmds::auto_sync(&cli.profile);
+            tui::run(&cli.profile, Profile::load_or_default(&cli.profile)?)?;
+        }
+        Some(Command::Sync { remote, gist, id }) => {
+            profile_cmds::sync_profile(&cli.profile, remote, gist, id)?;
+        }
         Some(Command::Learn {
             name,
             repo,

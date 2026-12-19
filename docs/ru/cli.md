@@ -35,6 +35,7 @@ cpc [--profile <путь>] <команда>
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Устанавливает ежедневный запуск от текущего пользователя (macOS LaunchAgent или Windows Task Scheduler). |
 | `cpc schedule disable` / `cpc schedule status` | Удаляет расписание / показывает, установлено ли оно. |
 | `cpc tui` | Открывает интерактивный терминальный интерфейс. |
+| `cpc sync [--remote <path>] [--gist] [--id <id-или-URL>] | Трёхсторонний merge с папкой или приватным GitHub Gist (без флагов используется настроенный Gist). |
 | `cpc learn <имя> [owner/repo]` | Добавляет или обновляет правило GitHub в профиле. Без репозитория ищет на GitHub и выбирает уверенное совпадение. |
 
 ### Флаги

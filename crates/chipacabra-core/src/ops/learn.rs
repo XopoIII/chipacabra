@@ -177,6 +177,9 @@ pub fn learn_github(
             .as_ref()
             .map_or_else(Vec::new, |rule| rule.skip.clone()),
         auto: existing.as_ref().is_some_and(|rule| rule.auto),
+        assets: existing
+            .as_ref()
+            .map_or_else(std::collections::BTreeMap::new, |rule| rule.assets.clone()),
     };
     profile.upsert(rule);
     Ok(LearnResult { repo, matched })

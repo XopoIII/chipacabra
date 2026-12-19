@@ -4,17 +4,20 @@
 //! asks the API for the latest release, compares versions and can download,
 //! verify and run the installer asset.
 
+mod assets;
 pub mod client;
+pub mod gist;
+
+use assets::{is_installer, select_asset, verify_sha256};
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 #[cfg(not(target_os = "macos"))]
 use std::process::Command;
 #[cfg(not(target_os = "macos"))]
 use std::time::Duration;
 
 use serde::Serialize;
-use sha2::{Digest as _, Sha256};
 
 use crate::config::AppRule;
 use crate::matching::{self, RepoMatch};
@@ -24,7 +27,7 @@ use crate::providers::process::{run, split_args};
 use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
-use client::{Asset, GithubClient, Release};
+use client::{GithubClient, Release};
 
 /// Timeout for one installer, matching the winget provider.
 #[cfg(not(target_os = "macos"))]
@@ -259,7 +262,7 @@ impl Provider for Github {
                 ProviderError::Unavailable(format!("no github rule for {}", update.package))
             })?;
         let release = self.client.latest_release(&rule.id)?;
-        let asset = select_asset(&release, rule.asset.as_deref()).ok_or_else(|| {
+        let asset = select_asset(&release, rule.asset_pattern()).ok_or_else(|| {
             ProviderError::Unavailable(format!("github {}: no installer asset", rule.id))
         })?;
 
@@ -285,114 +288,6 @@ impl Provider for Github {
             crate::verify::verify_installer(installer.path())?;
             run_installer(installer.path(), rule.silent_args.as_deref())
         }
-    }
-}
-
-/// Picks the installer asset: the rule's substring, or the most preferred one.
-fn select_asset<'a>(release: &'a Release, pattern: Option<&str>) -> Option<&'a Asset> {
-    match pattern {
-        Some(pattern) => release
-            .assets
-            .iter()
-            .filter(|asset| is_installer(&asset.name))
-            .find(|asset| asset.name.contains(pattern)),
-        None => release
-            .assets
-            .iter()
-            .filter(|asset| is_installer(&asset.name))
-            .min_by_key(|asset| preference(&asset.name)),
-    }
-}
-
-/// Whether an asset name is something we can install on this platform.
-#[cfg(target_os = "macos")]
-fn is_installer(name: &str) -> bool {
-    is_dmg(name) || is_zip(name) || is_pkg(name)
-}
-
-/// Whether an asset name is something we can install on this platform.
-#[cfg(not(target_os = "macos"))]
-fn is_installer(name: &str) -> bool {
-    is_exe(name) || is_msi(name)
-}
-
-/// Whether the asset is a Windows executable.
-#[cfg(not(target_os = "macos"))]
-fn is_exe(name: &str) -> bool {
-    has_extension(name, "exe")
-}
-
-/// Whether the asset is an MSI package.
-#[cfg(not(target_os = "macos"))]
-fn is_msi(name: &str) -> bool {
-    has_extension(name, "msi")
-}
-
-/// Whether the asset is a macOS disk image.
-#[cfg(target_os = "macos")]
-fn is_dmg(name: &str) -> bool {
-    has_extension(name, "dmg")
-}
-
-/// Whether the asset is a ZIP archive.
-#[cfg(target_os = "macos")]
-fn is_zip(name: &str) -> bool {
-    has_extension(name, "zip")
-}
-
-/// Whether the asset is a macOS installer package.
-#[cfg(target_os = "macos")]
-fn is_pkg(name: &str) -> bool {
-    has_extension(name, "pkg")
-}
-
-/// Case-insensitive extension check.
-fn has_extension(name: &str, expected: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
-}
-
-/// Lower is better.
-#[cfg(target_os = "macos")]
-fn preference(name: &str) -> u8 {
-    if is_dmg(name) {
-        0
-    } else if is_zip(name) {
-        1
-    } else if is_pkg(name) {
-        2
-    } else {
-        9
-    }
-}
-
-/// Lower is better: an MSI needs no bundled silent flags.
-#[cfg(not(target_os = "macos"))]
-fn preference(name: &str) -> u8 {
-    u8::from(!is_msi(name))
-}
-
-/// Checks a SHA-256 hash when one is known; `sha256:` prefixes are accepted.
-fn verify_sha256(bytes: &[u8], expected: Option<&str>) -> Result<(), ProviderError> {
-    let Some(expected) = expected else {
-        return Ok(());
-    };
-    let expected = expected
-        .strip_prefix("sha256:")
-        .unwrap_or(expected)
-        .to_lowercase();
-    let actual = Sha256::digest(bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        });
-    if actual == expected {
-        Ok(())
-    } else {
-        Err(ProviderError::ChecksumMismatch { expected, actual })
     }
 }
 

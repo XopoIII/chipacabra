@@ -46,6 +46,7 @@ auto = true
 | `id` | yes | Provider-specific identifier: the winget package id, or `owner/repo` for GitHub. |
 | `pin` | no | Pinned version. While set, updates for this rule are skipped. |
 | `asset` | no | Substring of the GitHub release asset name to install, for example `-setup.exe`. |
+| `assets` | no | Per-platform overrides, for example `assets = { "macos-aarch64" = "macos-arm64", "windows-x86_64" = "win-x64.exe" }`. The lookup tries `os-arch`, then `os`, then legacy `asset`. |
 | `silent_args` | no | Arguments passed to the installer for a silent install; split with Windows quoting rules. |
 | `sha256` | no | Expected SHA-256 of the downloaded asset, hex or prefixed with `sha256:`. |
 | `skip` | no | Offered versions to skip until a different version is released; compared as versions (`v1.0` equals `1.0`). |
@@ -78,8 +79,12 @@ An example profile with comments is in [`configs/apps.example.toml`](../configs/
 ## Asset choice and verification
 
 For a GitHub release, the provider keeps only installer assets for the current platform
-(`.exe`/`.msi` on Windows; `.dmg`/`.pkg`/`.zip` on macOS). If `asset` is set, the first
-matching asset is used; otherwise an MSI (or the preferred macOS archive) is chosen.
+(`.exe`/`.msi` on Windows; `.dmg`/`.pkg`/`.zip` on macOS). If `assets` has an entry for
+the current `os-arch` or `os`, its substring selects the asset; otherwise legacy `asset`
+applies. Without a pattern the provider prefers the current CPU architecture
+(`arm64`/`aarch64` or `x64`/`x86_64`, with universal builds accepted) and then the usual
+MSI/preferred macOS archive order. A synced rule can therefore carry both macOS and
+Windows assets without breaking either machine.
 The SHA-256 comes from `sha256` in the rule or the asset digest GitHub publishes; the
 installer runs only when it matches. Then the file must pass platform signature
 verification before execution — see [Security and trust](security.md).
@@ -89,6 +94,11 @@ verification before execution — see [Security and trust](security.md).
 `cpc sync --remote <path>` merges the local profile with a shared copy stored in a folder
 that already syncs between machines (iCloud Drive, OneDrive, Dropbox, Syncthing or a git
 checkout). `CHIPACABRA_SYNC_PATH` can set the shared path instead of passing `--remote`.
+`cpc sync --gist` (or `--id <gist-id-or-url>`) uses a private GitHub Gist instead; the
+first run finds an existing private Gist with `chipacabra-apps.toml` and the
+`chipacabra profile` description or creates one. The GUI Settings panel can enable,
+link, sync now, or disconnect the same Gist, and the GUI/CLI/TUI pull before checks and
+push after learned rules when sync is enabled. The Gist needs the `gist` token scope.
 
 The merge is a three-way merge against the last merged snapshot remembered per machine
 under `<cache>/chipacabra/profile-sync/`. Rules are identified by `name` + `provider`;

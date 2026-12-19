@@ -167,6 +167,7 @@ impl App {
             Ok(result) => match profile.save(&self.profile_path) {
                 Ok(()) => {
                     self.profile = profile;
+                    let _ = chipacabra_core::gist_sync::auto_sync(&self.profile_path);
                     self.unmanaged_open = false;
                     self.phase = Phase::Checking;
                     self.status = format!(

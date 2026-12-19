@@ -15,6 +15,7 @@ mod commands;
 mod github;
 mod install;
 mod removal;
+mod sync_cmd;
 mod tray;
 
 use std::path::{Path, PathBuf};
@@ -119,6 +120,8 @@ struct CheckView {
     leftovers: Vec<chipacabra_core::leftovers::Leftover>,
     /// Installed applications no provider or rule can update, with reasons.
     unmanaged: Vec<UnmanagedView>,
+    /// Failure of the automatic profile sync, when Gist sync is configured.
+    sync_error: Option<String>,
 }
 
 /// Key used by the webview to identify one offered update.
@@ -193,6 +196,10 @@ async fn check_updates(
     let path = resolve_profile(profile_path);
     let tray_app = app.clone();
     let (updates, view) = tauri::async_runtime::spawn_blocking(move || {
+        let sync_error = match chipacabra_core::gist_sync::auto_sync(&path) {
+            Ok(_) => None,
+            Err(error) => Some(error.to_string()),
+        };
         let profile = load_profile(&path)?;
         let report = ops::check_with_progress(&profile, |label, percent| {
             let _ = app.emit(
@@ -216,6 +223,7 @@ async fn check_updates(
                 })
                 .collect(),
             leftovers: report.leftovers,
+            sync_error,
         };
         Ok::<_, String>((report.updates, view))
     })
@@ -270,6 +278,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             github::github_save_token,
             github::github_logout,
             github::github_open_browser,
+            sync_cmd::github_sync_info,
+            sync_cmd::github_sync_enable,
+            sync_cmd::github_sync_link,
+            sync_cmd::github_sync_now,
+            sync_cmd::github_sync_disconnect,
             commands::operation_history,
             commands::quarantine_list,
             commands::undo_quarantine,

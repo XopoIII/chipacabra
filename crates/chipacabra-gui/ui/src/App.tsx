@@ -114,6 +114,7 @@ type CheckView = {
   errors: string[];
   leftovers?: LeftoverView[];
   unmanaged?: UnmanagedView[];
+  syncError?: string | null;
 };
 
 type CheckProgress = {
@@ -250,6 +251,19 @@ type DeviceLogin = {
   verificationUri: string;
   expiresIn: number;
   interval: number;
+};
+
+type SyncInfo = {
+  gistId?: string | null;
+};
+
+type GistSyncReport = {
+  gistId: string;
+  created: boolean;
+  added: number;
+  updated: number;
+  removed: number;
+  rules: number;
 };
 
 type Phase = "checking" | "ready" | "installing";
@@ -430,6 +444,11 @@ function App() {
   const [githubLogin, setGithubLogin] = createSignal<DeviceLogin | null>(null);
   const [githubTokenInput, setGithubTokenInput] = createSignal("");
   const [githubTokenOpen, setGithubTokenOpen] = createSignal(false);
+  const [syncInfo, setSyncInfo] = createSignal<SyncInfo | null>(null);
+  const [syncBusy, setSyncBusy] = createSignal(false);
+  const [syncMessage, setSyncMessage] = createSignal<string | null>(null);
+  const [gistInput, setGistInput] = createSignal("");
+  const [syncError, setSyncError] = createSignal<string | null>(null);
   const [quarantine, setQuarantine] = createSignal<QuarantineEntry[]>([]);
   const [sourceDialog, setSourceDialog] = createSignal<SourceDialogState>(CLOSED_SOURCE_DIALOG);
   const [sourcePreviewLoading, setSourcePreviewLoading] = createSignal(false);
@@ -548,6 +567,7 @@ function App() {
       setErrors(result.errors);
       setLeftovers(result.leftovers ?? []);
       setUnmanaged(result.unmanaged ?? []);
+      setSyncError(result.syncError ?? null);
       if (providerFilter() !== null && !result.updates.some((update) => update.provider === providerFilter())) {
         setProviderFilter(null);
       }
@@ -558,6 +578,7 @@ function App() {
       setErrors([]);
       setLeftovers([]);
       setUnmanaged([]);
+      setSyncError(null);
       setCheckError(String(error));
     } finally {
       setPhase("ready");
@@ -714,6 +735,9 @@ function App() {
     void invokeGithub<GithubStatus>("github_status").then((status) => {
       if (status) setGithubStatus(status);
     });
+    void invokeGithub<SyncInfo>("github_sync_info").then((info) => {
+      if (info) setSyncInfo(info);
+    });
   }
 
   async function startGithubLogin() {
@@ -762,6 +786,34 @@ function App() {
     const status = await invokeGithub<GithubStatus>("github_logout");
     if (status) setGithubStatus(status);
     setGithubBusy(false);
+  }
+
+  function formatSyncReport(report: GistSyncReport): string {
+    return `${report.added} added, ${report.updated} updated, ${report.removed} removed, ${report.rules} rules`;
+  }
+
+  async function syncWithGist(command: string, args: Record<string, unknown>) {
+    setSyncBusy(true);
+    setGithubError(null);
+    setSyncMessage(null);
+    const report = await invokeGithub<GistSyncReport>(command, args);
+    if (report) {
+      setSyncInfo({ gistId: report.gistId });
+      setSyncMessage(formatSyncReport(report));
+    }
+    setSyncBusy(false);
+  }
+
+  async function disconnectSync() {
+    setSyncBusy(true);
+    setGithubError(null);
+    setSyncMessage(null);
+    const info = await invokeGithub<SyncInfo>("github_sync_disconnect");
+    if (info) {
+      setSyncInfo(info);
+      setSyncMessage(null);
+    }
+    setSyncBusy(false);
   }
 
   async function openSourceDialog(name: string) {
@@ -1758,6 +1810,15 @@ function App() {
               </ul>
             </details>
           </Show>
+          <Show when={syncError()}>
+            <div class="notice warning">
+              <span class="notice-icon">!</span>
+              <span class="notice-body">
+                <span class="notice-title">Profile sync failed</span>
+                <span class="notice-text">{syncError()}</span>
+              </span>
+            </div>
+          </Show>
         </Show>
       </main>
 
@@ -1975,6 +2036,87 @@ function App() {
                 </Show>
                 <p class="settings-hint">
                   Tokens are stored in the system keychain and never sync with your profile.
+                </p>
+              </section>
+              <section class="settings-section">
+                <div class="settings-section-title">Sync across machines</div>
+                <Show
+                  when={syncInfo()?.gistId}
+                  fallback={
+                    <div class="settings-section">
+                      <p class="settings-line muted">
+                        Not enabled. Create or find a private Gist with your profile rules.
+                      </p>
+                      <div class="settings-actions">
+                        <button
+                          class="pill"
+                          type="button"
+                          disabled={syncBusy()}
+                          onClick={() =>
+                            void syncWithGist("github_sync_enable", { profilePath: null })
+                          }
+                        >
+                          {syncBusy() ? "Syncing…" : "Enable GitHub sync"}
+                        </button>
+                      </div>
+                      <div class="settings-actions">
+                        <input
+                          class="source-url"
+                          type="text"
+                          placeholder="Existing Gist ID or URL"
+                          value={gistInput()}
+                          onInput={(event) => setGistInput(event.currentTarget.value)}
+                        />
+                        <button
+                          class="pill"
+                          type="button"
+                          disabled={syncBusy() || gistInput().trim() === ""}
+                          onClick={() =>
+                            void syncWithGist("github_sync_link", {
+                              profilePath: null,
+                              gistId: gistInput(),
+                            })
+                          }
+                        >
+                          Link existing Gist
+                        </button>
+                      </div>
+                    </div>
+                  }
+                >
+                  {(gistId) => (
+                    <div class="settings-section">
+                      <p class="settings-line">
+                        Connected Gist: <strong>{gistId()}</strong>
+                      </p>
+                      <div class="settings-actions">
+                        <button
+                          class="pill"
+                          type="button"
+                          disabled={syncBusy()}
+                          onClick={() =>
+                            void syncWithGist("github_sync_now", { profilePath: null })
+                          }
+                        >
+                          {syncBusy() ? "Syncing…" : "Sync now"}
+                        </button>
+                        <button
+                          class="pill"
+                          type="button"
+                          disabled={syncBusy()}
+                          onClick={() => void disconnectSync()}
+                        >
+                          Disconnect
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </Show>
+                <Show when={syncMessage()}>
+                  <p class="settings-line muted">{syncMessage()}</p>
+                </Show>
+                <p class="settings-hint">
+                  Uses a private GitHub Gist and needs the gist scope in your token.
                 </p>
               </section>
             </div>

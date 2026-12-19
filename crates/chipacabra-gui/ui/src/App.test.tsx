@@ -2921,7 +2921,7 @@ describe("v0.4 features", () => {
     const auth = {
       authenticated: true,
       login: "octocat",
-      source: "Keychain",
+      source: null,
       rateLimit: 5000,
       remaining: 4999,
       resetAt: 1700000000,
@@ -2931,6 +2931,7 @@ describe("v0.4 features", () => {
     mocks.invoke.mockImplementation((command: string, args: unknown) => {
       if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
       if (command === "github_status") return Promise.resolve(unauth);
+      if (command === "github_sync_info") return Promise.resolve({ gistId: null });
       if (command === "github_save_token") {
         return (args as { token?: string }).token === "bad"
           ? Promise.reject("invalid token")
@@ -3031,6 +3032,7 @@ describe("v0.4 features", () => {
           error: null,
         });
       }
+      if (command === "github_sync_info") return Promise.resolve({ gistId: null });
       if (command === "github_start_login") {
         return Promise.resolve({
           userCode: "ABCD-1234",
@@ -3116,9 +3118,11 @@ describe("v0.4 features", () => {
           error: "token rejected",
         });
       }
+      if (command === "github_sync_info") return Promise.resolve({ gistId: null });
       if (command === "github_start_login") {
         return Promise.reject("Device Flow is not configured");
       }
+      if (command === "github_sync_enable") return Promise.reject("sync failed");
       if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
         return Promise.resolve([]);
       }
@@ -3152,6 +3156,149 @@ describe("v0.4 features", () => {
     expect(container.querySelector(".source-error")?.textContent).toBe(
       "Device Flow is not configured",
     );
+    const enable = must(
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(".settings-dialog button"),
+      ).find((item) => item.textContent?.includes("Enable GitHub sync")) ?? null,
+      "enable sync",
+    );
+    await click(enable);
+    await settle();
+    expect(container.querySelector(".source-error")?.textContent).toBe("sync failed");
+  });
+
+
+
+  it("enables, syncs, disconnects and links a GitHub Gist", async () => {
+    const report = (gistId: string, added: number, updated: number, rules: number) => ({
+      gistId,
+      created: false,
+      added,
+      updated,
+      removed: 0,
+      rules,
+    });
+    let disconnectCalls = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "github_status") {
+        return Promise.resolve({
+          authenticated: false,
+          login: null,
+          source: null,
+          rateLimit: null,
+          remaining: null,
+          resetAt: null,
+          error: null,
+        });
+      }
+      if (command === "github_sync_info") return Promise.resolve({ gistId: null });
+      if (command === "github_sync_enable") return Promise.resolve(report("gist123", 1, 0, 2));
+      if (command === "github_sync_now") return Promise.resolve(report("gist123", 0, 1, 2));
+      if (command === "github_sync_link") {
+        return Promise.resolve(report("linked456", 0, 2, 3));
+      }
+      if (command === "github_sync_disconnect") {
+        disconnectCalls += 1;
+        return disconnectCalls === 1
+          ? Promise.reject("disconnect failed")
+          : Promise.resolve({ gistId: null });
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".settings-button"), "settings"));
+    await settle();
+    const settingsButtons = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".settings-dialog button"));
+    const button = (label: string) =>
+      must(
+        settingsButtons().find((item) => item.textContent?.includes(label)) ?? null,
+        `settings button ${label}`,
+      );
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain("Not enabled");
+    await click(button("Enable GitHub sync"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("github_sync_enable", { profilePath: null });
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Connected Gist: gist123",
+    );
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "1 added, 0 updated, 0 removed, 2 rules",
+    );
+    await click(button("Sync now"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("github_sync_now", { profilePath: null });
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "0 added, 1 updated, 0 removed, 2 rules",
+    );
+    await click(button("Disconnect"));
+    await settle();
+    expect(container.querySelector(".source-error")?.textContent).toBe("disconnect failed");
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Connected Gist: gist123",
+    );
+    await click(button("Disconnect"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("github_sync_disconnect");
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain("Not enabled");
+    const gistInput = must(
+      container.querySelector<HTMLInputElement>(
+        '.settings-dialog input[placeholder="Existing Gist ID or URL"]',
+      ),
+      "gist input",
+    );
+    expect(button("Link existing Gist").disabled).toBe(true);
+    gistInput.value = "https://gist.github.com/octo/linked456";
+    gistInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(button("Link existing Gist").disabled).toBe(false);
+    await click(button("Link existing Gist"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("github_sync_link", {
+      profilePath: null,
+      gistId: "https://gist.github.com/octo/linked456",
+    });
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Connected Gist: linked456",
+    );
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "0 added, 2 updated, 0 removed, 3 rules",
+    );
+  });
+
+  it("shows profile sync failures from checks until the next check succeeds", async () => {
+    let checks = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        checks += 1;
+        if (checks === 1) {
+          return Promise.resolve({
+            ...checkResult(UPDATES),
+            syncError: "profile sync conflicts: Krita asset differs",
+          });
+        }
+        return Promise.resolve(checkResult(UPDATES));
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    const titles = () => Array.from(container.querySelectorAll(".notice-title"));
+    expect(titles().some((title) => title.textContent === "Profile sync failed")).toBe(true);
+    expect(container.querySelector(".notice.warning .notice-text")?.textContent).toBe(
+      "profile sync conflicts: Krita asset differs",
+    );
+    await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
+    await settle();
+    expect(titles().some((title) => title.textContent === "Profile sync failed")).toBe(false);
   });
 
 });

@@ -36,7 +36,7 @@ profile file is treated as an empty profile.
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Installs a per-user daily scheduled run (macOS LaunchAgent or Windows Task Scheduler). |
 | `cpc schedule disable` / `cpc schedule status` | Removes the schedule / shows whether it is installed. |
 | `cpc tui` | Opens the interactive terminal UI. |
-| `cpc sync --remote <path>` | Three-way merges the local profile with a shared copy in a synced folder (or `CHIPACABRA_SYNC_PATH`). |
+| `cpc sync [--remote <path>] [--gist] [--id <gist-id-or-url>] | Three-way merges the local profile with a synced folder or a private GitHub Gist (configured in settings when no flag is given). |
 | `cpc learn <name> [owner/repo]` | Adds or updates a GitHub rule in the profile. Without a repository, searches GitHub and picks a confident match. |
 
 ### Options

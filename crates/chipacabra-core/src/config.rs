@@ -4,6 +4,7 @@
 //! track, how to match them and which versions to pin. It is never committed
 //! to the project repository.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -47,6 +48,9 @@ pub struct AppRule {
     /// Whether unattended `--auto` runs may install updates for this rule.
     #[serde(default, skip_serializing_if = "is_false")]
     pub auto: bool,
+    /// Per-platform asset substrings keyed by `os-arch`, `os` or similar.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub assets: BTreeMap<String, String>,
 }
 
 /// Serde helper that omits `false` flags.
@@ -58,7 +62,33 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+/// Current operating system name used in asset keys.
+pub fn platform_os() -> &'static str {
+    std::env::consts::OS
+}
+
+/// Current CPU architecture name used in asset keys.
+pub fn platform_arch() -> &'static str {
+    std::env::consts::ARCH
+}
+
+/// Current `os-arch` asset key, for example `macos-aarch64`.
+pub fn platform_key() -> String {
+    format!("{}-{}", platform_os(), platform_arch())
+}
+
 impl AppRule {
+    /// Asset substring for the current platform: exact `os-arch`, then `os`,
+    /// then the legacy `asset` field.
+    pub fn asset_pattern(&self) -> Option<&str> {
+        let key = platform_key();
+        self.assets
+            .get(&key)
+            .or_else(|| self.assets.get(platform_os()))
+            .map(String::as_str)
+            .or(self.asset.as_deref())
+    }
+
     /// Whether `version` is skipped by this rule.
     pub fn skips(&self, version: &str) -> bool {
         let offered = AppVersion::parse(version);
@@ -184,6 +214,7 @@ impl Profile {
                 sha256: None,
                 skip: Vec::new(),
                 auto: false,
+                assets: BTreeMap::new(),
             });
         if rule.id.is_empty() {
             rule.id.clone_from(&update.package);
@@ -224,6 +255,8 @@ impl Profile {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::{AppRule, Profile};
     use crate::model::AppUpdate;
 
@@ -238,6 +271,7 @@ mod tests {
             sha256: None,
             skip: Vec::new(),
             auto: false,
+            assets: BTreeMap::new(),
         }
     }
 
@@ -360,5 +394,24 @@ mod tests {
         assert_eq!(profile.apps[0].id, "owner/repo");
         assert_eq!(profile.apps[0].asset.as_deref(), Some("-setup.exe"));
         assert_eq!(profile.apps[0].skip, vec!["6.0".to_owned()]);
+    }
+
+    #[test]
+    fn selects_assets_by_platform_and_round_trips_map() {
+        use super::{platform_key, platform_os};
+        let mut rule = rule("Krita");
+        rule.asset = Some("legacy-asset".to_owned());
+        assert_eq!(rule.asset_pattern(), Some("legacy-asset"));
+        rule.assets
+            .insert(platform_os().to_owned(), "os-asset".to_owned());
+        assert_eq!(rule.asset_pattern(), Some("os-asset"));
+        rule.assets
+            .insert(platform_key(), "exact-arch-asset".to_owned());
+        assert_eq!(rule.asset_pattern(), Some("exact-arch-asset"));
+
+        let profile = Profile { apps: vec![rule] };
+        let text = toml::to_string_pretty(&profile).expect("serializes");
+        let parsed: Profile = toml::from_str(&text).expect("parses");
+        assert_eq!(parsed.apps[0].asset_pattern(), Some("exact-arch-asset"));
     }
 }

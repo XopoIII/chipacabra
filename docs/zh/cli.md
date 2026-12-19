@@ -33,6 +33,7 @@ cpc [--profile <路径>] <命令>
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent 或 Windows 任务计划程序）。 |
 | `cpc schedule disable` / `cpc schedule status` | 删除定时任务 / 查看是否已安装。 |
 | `cpc tui` | 打开交互式终端界面。 |
+| `cpc sync [--remote <path>] [--gist] [--id <gist-id-or-url>] | 与同步文件夹或私有 GitHub Gist 进行三方合并（不带参数时使用设置中配置的 Gist）。 |
 | `cpc learn <名称> [owner/repo]` | 在配置文件中添加或更新 GitHub 规则。不指定仓库时搜索 GitHub 并选择有把握的匹配。 |
 
 ### 选项

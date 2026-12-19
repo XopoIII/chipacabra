@@ -6,7 +6,7 @@
 //! merge, so rules added on either side are combined and conflicting edits are
 //! reported instead of being silently overwritten.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
@@ -95,7 +95,7 @@ fn base_path(cache_root: &Path, remote_path: &Path) -> PathBuf {
 }
 
 /// Counts changes between the previous local profile and the merged one.
-fn report_for(local: &Profile, merged: &Profile, remote_created: bool) -> SyncReport {
+pub(crate) fn report_for(local: &Profile, merged: &Profile, remote_created: bool) -> SyncReport {
     let local_map = index(local);
     let merged_map = index(merged);
     let mut report = SyncReport {
@@ -241,6 +241,7 @@ fn merge_rule(
     );
     let skip = union_skip(base_rule, Some(local_rule), Some(remote_rule));
     let auto = merge_auto(base_rule, local_rule, remote_rule, &label, conflicts);
+    let assets = merge_assets(base_rule, local_rule, remote_rule, &label, conflicts);
     Some(AppRule {
         name: key.0.clone(),
         provider: key.1.clone(),
@@ -251,7 +252,46 @@ fn merge_rule(
         sha256,
         skip,
         auto,
+        assets,
     })
+}
+
+/// Three-way merge of per-platform asset overrides, key by key.
+fn merge_assets(
+    base: Option<&AppRule>,
+    local: &AppRule,
+    remote: &AppRule,
+    label: &str,
+    conflicts: &mut Vec<String>,
+) -> BTreeMap<String, String> {
+    let mut keys = BTreeSet::new();
+    for rule in [base, Some(local), Some(remote)].into_iter().flatten() {
+        keys.extend(rule.assets.keys().cloned());
+    }
+    let mut merged = BTreeMap::new();
+    for key in keys {
+        let base_value = base
+            .and_then(|rule| rule.assets.get(&key))
+            .map(String::as_str);
+        let local_value = local.assets.get(&key).map(String::as_str);
+        let remote_value = remote.assets.get(&key).map(String::as_str);
+        let value = if local_value == remote_value {
+            local_value
+        } else if local_value == base_value {
+            remote_value
+        } else if remote_value == base_value {
+            local_value
+        } else {
+            conflicts.push(format!(
+                "{label}: assets.{key} differs (local {local_value:?}, remote {remote_value:?})"
+            ));
+            local_value
+        };
+        if let Some(value) = value {
+            merged.insert(key, value.to_owned());
+        }
+    }
+    merged
 }
 
 /// Three-way merge of the `auto` flag; a real conflict is reported.
@@ -308,7 +348,7 @@ fn index(profile: &Profile) -> BTreeMap<(String, String), AppRule> {
 }
 
 /// Writes a profile through a temporary file to avoid partial writes.
-fn write_profile(path: &Path, profile: &Profile) -> Result<(), SyncError> {
+pub(crate) fn write_profile(path: &Path, profile: &Profile) -> Result<(), SyncError> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -333,156 +373,4 @@ fn write_profile(path: &Path, profile: &Profile) -> Result<(), SyncError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{merge_profiles, sync_profiles_in};
-    use crate::config::{AppRule, Profile};
-
-    fn rule(name: &str, provider: &str, id: &str) -> AppRule {
-        AppRule {
-            name: name.to_owned(),
-            provider: provider.to_owned(),
-            id: id.to_owned(),
-            pin: None,
-            asset: None,
-            silent_args: None,
-            sha256: None,
-            skip: Vec::new(),
-            auto: false,
-        }
-    }
-
-    fn profile(rules: Vec<AppRule>) -> Profile {
-        Profile { apps: rules }
-    }
-
-    #[test]
-    fn merges_additions_and_non_overlapping_fields() {
-        let base = profile(vec![rule("Krita", "github", "KDE/krita")]);
-        let mut local_rule = rule("Krita", "github", "KDE/krita");
-        local_rule.pin = Some("1.0".to_owned());
-        let mut remote_rule = rule("Krita", "github", "KDE/krita");
-        remote_rule.asset = Some("-setup.exe".to_owned());
-        let local = profile(vec![local_rule, rule("App", "winget", "Vendor.App")]);
-        let remote = profile(vec![remote_rule, rule("Other", "winget", "Vendor.Other")]);
-
-        let merged = merge_profiles(&base, &local, &remote).expect("no conflicts");
-        assert_eq!(merged.apps.len(), 3);
-        let krita = merged
-            .apps
-            .iter()
-            .find(|rule| rule.name == "Krita")
-            .expect("krita merged");
-        assert_eq!(krita.pin.as_deref(), Some("1.0"));
-        assert_eq!(krita.asset.as_deref(), Some("-setup.exe"));
-        assert!(merged.apps.iter().any(|rule| rule.name == "App"));
-        assert!(merged.apps.iter().any(|rule| rule.name == "Other"));
-    }
-
-    #[test]
-    fn applies_deletions_when_the_other_side_is_unchanged() {
-        let base = profile(vec![
-            rule("Keep", "github", "Owner/keep"),
-            rule("Drop", "github", "Owner/drop"),
-        ]);
-        let local = profile(vec![rule("Keep", "github", "Owner/keep")]);
-        let remote = base.clone();
-        let merged = merge_profiles(&base, &local, &remote).expect("merge succeeds");
-        assert_eq!(merged.apps.len(), 1);
-        assert_eq!(merged.apps[0].name, "Keep");
-    }
-
-    #[test]
-    fn reports_conflicting_edits_and_delete_edit_conflicts() {
-        let base = profile(vec![rule("Krita", "github", "KDE/krita")]);
-        let mut local_rule = rule("Krita", "github", "KDE/krita");
-        local_rule.pin = Some("1.0".to_owned());
-        let mut remote_rule = rule("Krita", "github", "KDE/krita");
-        remote_rule.pin = Some("2.0".to_owned());
-        let conflicts = merge_profiles(
-            &base,
-            &profile(vec![local_rule]),
-            &profile(vec![remote_rule]),
-        )
-        .expect_err("pin conflict");
-        assert!(conflicts.iter().any(|line| line.contains("pin differs")));
-
-        let mut changed = rule("Krita", "github", "KDE/krita");
-        changed.asset = Some("-setup.exe".to_owned());
-        let conflicts = merge_profiles(&base, &profile(vec![]), &profile(vec![changed]))
-            .expect_err("delete/edit conflict");
-        assert!(
-            conflicts
-                .iter()
-                .any(|line| line.contains("edited on the other"))
-        );
-    }
-
-    #[test]
-    fn unions_skipped_versions_without_duplicates() {
-        let mut local = rule("Krita", "github", "KDE/krita");
-        local.skip = vec!["1.0".to_owned()];
-        let mut remote = rule("Krita", "github", "KDE/krita");
-        remote.skip = vec!["v1.0".to_owned(), "2.0".to_owned()];
-        let merged = merge_profiles(
-            &profile(vec![]),
-            &profile(vec![local]),
-            &profile(vec![remote]),
-        )
-        .expect("no conflicts");
-        assert_eq!(
-            merged.apps[0].skip,
-            vec!["1.0".to_owned(), "2.0".to_owned()]
-        );
-    }
-
-    #[test]
-    fn merges_auto_flag() {
-        let base = profile(vec![rule("Krita", "github", "KDE/krita")]);
-        let mut local = rule("Krita", "github", "KDE/krita");
-        local.auto = true;
-        let remote = rule("Krita", "github", "KDE/krita");
-        let merged = merge_profiles(&base, &profile(vec![local.clone()]), &profile(vec![remote]))
-            .expect("one-sided change wins");
-        assert!(merged.apps[0].auto);
-
-        let remote_also = local.clone();
-        let merged = merge_profiles(&base, &profile(vec![local]), &profile(vec![remote_also]))
-            .expect("same change on both sides agrees");
-        assert!(merged.apps[0].auto);
-    }
-
-    #[test]
-    fn syncs_files_and_remembers_the_merged_base() {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos());
-        let root =
-            std::env::temp_dir().join(format!("chipacabra-sync-{}-{stamp}", std::process::id()));
-        let cache = root.join("cache");
-        let local_path = root.join("local/apps.toml");
-        let remote_path = root.join("shared/apps.toml");
-        std::fs::create_dir_all(local_path.parent().expect("parent")).expect("dirs create");
-        let mut local = Profile::default();
-        local.upsert(rule("Local App", "winget", "Vendor.Local"));
-        local.save(&local_path).expect("local saves");
-
-        assert!(!remote_path.exists(), "remote path must start missing");
-        let report = sync_profiles_in(&local_path, &remote_path, &cache).expect("first sync");
-        assert!(report.remote_created);
-        assert_eq!(report.rules, 1);
-        assert_eq!(report.added, 0);
-        assert!(remote_path.exists());
-        let remote = Profile::load(&remote_path).expect("remote loads");
-        assert_eq!(remote.apps.len(), 1);
-
-        let mut remote_edit = remote.clone();
-        remote_edit.upsert(rule("Remote App", "github", "Owner/Remote"));
-        remote_edit.save(&remote_path).expect("remote saves");
-        let report = sync_profiles_in(&local_path, &remote_path, &cache).expect("second sync");
-        assert!(!report.remote_created);
-        assert_eq!(report.added, 1);
-        let merged = Profile::load(&local_path).expect("local loads");
-        assert_eq!(merged.apps.len(), 2);
-        std::fs::remove_dir_all(root).expect("temp cleans up");
-    }
-}
+mod tests;

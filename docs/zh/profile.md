@@ -36,6 +36,7 @@ skip = ["6.0.0"]
 | `id` | 是 | 来源特定的标识：winget 包 id，或 GitHub 的 `owner/repo`。 |
 | `pin` | 否 | 固定的版本。设置后该规则的更新会被跳过。 |
 | `asset` | 否 | GitHub 发布包名称的子串，例如 `-setup.exe`。 |
+| `assets` | 否 | 按平台覆盖的映射，例如 `assets = { "macos-aarch64" = "macos-arm64", "windows-x86_64" = "win-x64.exe" }`。查找顺序为 `os-arch`、`os`，最后是旧的 `asset`。 |
 | `silent_args` | 否 | 传给安装程序的静默安装参数；按 Windows 引号规则拆分。 |
 | `sha256` | 否 | 下载文件的预期 SHA-256，十六进制或带 `sha256:` 前缀。 |
 | `skip` | 否 | 要跳过的已提供版本，直到出现其他版本；按版本比较（`v1.0` 等于 `1.0`）。 |
@@ -53,7 +54,11 @@ skip = ["6.0.0"]
 
 ## 安装包选择与验证
 
-对于 GitHub 发布，来源只保留当前平台的安装包（Windows 上 `.exe`/`.msi`；macOS 上 `.dmg`/`.pkg`/`.zip`）。如果设置了 `asset`，使用第一个匹配的包；否则选择 MSI（或首选的 macOS 归档）。SHA-256 来自规则中的 `sha256` 或 GitHub 发布的包摘要；只有匹配时才会运行安装程序。之后文件必须通过平台签名验证才能执行——见 [安全与信任](security.md)。
+对于 GitHub 发布，来源只保留当前平台的安装包（Windows 上 `.exe`/`.msi`；macOS 上 `.dmg`/`.pkg`/`.zip`）。如果 `assets` 中有当前 `os-arch` 或 `os` 的条目，就用它的子串选择安装包；否则使用旧的 `asset`。没有模式时优先当前 CPU 架构（`arm64`/`aarch64` 或 `x64`/`x86_64`，接受 universal 构建），然后按通常的 MSI/macOS 归档顺序选择。因此同步的规则可以同时包含 macOS 和 Windows 的安装包。SHA-256 来自规则中的 `sha256` 或 GitHub 发布的包摘要；只有匹配时才会运行安装程序。之后文件必须通过平台签名验证才能执行——见 [安全与信任](security.md)。
+
+## 多机同步
+
+`cpc sync --remote <路径>` 将本地配置与同步文件夹中的副本合并（iCloud Drive、OneDrive、Dropbox、Syncthing 或 git checkout）。`cpc sync --gist`（或 `--id <id或URL>`）改用私有 GitHub Gist：首次运行会查找包含 `chipacabra-apps.toml` 文件且描述为 `chipacabra profile` 的现有 Gist，没有则创建。GUI 设置面板可以启用、关联、立即同步或断开同一个 Gist；启用同步后，GUI/CLI/TUI 会在检查前拉取，并在 `learn` 后推送。需要令牌具有 `gist` scope。
 
 ## `learn` 与合并
 

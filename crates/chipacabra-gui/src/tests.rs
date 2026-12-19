@@ -115,6 +115,7 @@ fn maps_updates_to_camel_case_views() {
             name: "Loose App".to_owned(),
             reason: "no source".to_owned(),
         }],
+        sync_error: None,
     };
     let json = serde_json::to_value(&check).expect("check serializes");
     assert_eq!(json["updates"][0]["name"], "7-Zip");

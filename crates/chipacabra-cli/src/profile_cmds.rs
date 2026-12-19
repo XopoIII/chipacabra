@@ -6,24 +6,58 @@ use anyhow::{Result, bail};
 use chipacabra_core::config::Profile;
 use chipacabra_core::ops;
 
-/// Merges the local profile with a shared copy and writes both back.
-pub(crate) fn sync_profile(profile_path: &Path, remote: Option<std::path::PathBuf>) -> Result<()> {
-    let remote = remote
-        .or_else(|| std::env::var_os("CHIPACABRA_SYNC_PATH").map(std::path::PathBuf::from))
-        .ok_or_else(|| anyhow::anyhow!("pass --remote <path> or set CHIPACABRA_SYNC_PATH"))?;
-    let report = chipacabra_core::sync::sync_profiles(profile_path, &remote)?;
+/// Pulls a configured Gist before a check, reporting non-fatal sync errors.
+pub(crate) fn auto_sync(profile_path: &Path) {
+    if let Err(error) = chipacabra_core::gist_sync::auto_sync(profile_path) {
+        eprintln!("warning: profile sync failed: {error}");
+    }
+}
+
+/// Merges the local profile with a shared folder or private GitHub Gist.
+pub(crate) fn sync_profile(
+    profile_path: &Path,
+    remote: Option<std::path::PathBuf>,
+    gist: bool,
+    id: Option<String>,
+) -> Result<()> {
+    if let Some(remote) =
+        remote.or_else(|| std::env::var_os("CHIPACABRA_SYNC_PATH").map(std::path::PathBuf::from))
+    {
+        let report = chipacabra_core::sync::sync_profiles(profile_path, &remote)?;
+        println!(
+            "synced {} ({} added, {} updated, {} removed, {} rules){}",
+            remote.display(),
+            report.added,
+            report.updated,
+            report.removed,
+            report.rules,
+            if report.remote_created {
+                " [created shared profile]"
+            } else {
+                ""
+            }
+        );
+        return Ok(());
+    }
+    let configured = chipacabra_core::gui_settings::load().gist_id;
+    if !gist && id.is_none() && configured.is_none() {
+        bail!("pass --remote <path>, --gist, or --id <gist-id> (or set CHIPACABRA_SYNC_PATH)");
+    }
+    let normalized = id
+        .as_deref()
+        .map(chipacabra_core::gist_sync::normalize_gist_id);
+    let gist_id = normalized.as_deref().or(configured.as_deref());
+    let report = chipacabra_core::gist_sync::sync_with_gist(profile_path, gist_id)?;
+    chipacabra_core::gist_sync::set_gist_id(Some(report.gist_id.clone()))
+        .map_err(anyhow::Error::msg)?;
     println!(
-        "synced {} ({} added, {} updated, {} removed, {} rules){}",
-        remote.display(),
+        "synced Gist {} ({} added, {} updated, {} removed, {} rules){}",
+        report.gist_id,
         report.added,
         report.updated,
         report.removed,
         report.rules,
-        if report.remote_created {
-            " [created shared profile]"
-        } else {
-            ""
-        }
+        if report.created { " [created]" } else { "" }
     );
     Ok(())
 }
@@ -48,6 +82,7 @@ pub(crate) fn learn(
     ) {
         Ok(result) => {
             profile.save(profile_path)?;
+            auto_sync(profile_path);
             if result.matched {
                 println!("matched {} -> {}", name, result.repo);
             }

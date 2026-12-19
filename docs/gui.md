@@ -70,6 +70,10 @@ npm run test:coverage
   OAuth Device Flow (shows the one-time code and opens GitHub) or accepts a personal
   access token, shows the signed-in login and API quota, and signs out. Tokens are kept
   in the OS keychain, never in the profile or sync file.
+  The **Sync across machines** section below it enables a private GitHub Gist, links an
+  existing Gist id or URL, runs **Sync now**, or disconnects locally. When enabled, the
+  app pulls before checks and pushes after learned rules; a failed pull appears as a
+  **Profile sync failed** notice without blocking the update list.
 - Leftover rows show the detection reason, approximate size and risk badge (review
   items), and the footer gets an **Undo** button while the quarantine has entries,
   restoring the latest cleanup (`cpc undo`).

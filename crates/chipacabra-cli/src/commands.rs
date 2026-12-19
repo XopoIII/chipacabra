@@ -67,6 +67,7 @@ pub(crate) fn source_label(app: &InstalledApp) -> &'static str {
 
 /// Checks every configured provider against the scanned inventory.
 pub(crate) fn check(profile_path: &Path, json: bool) -> Result<()> {
+    crate::profile_cmds::auto_sync(profile_path);
     let profile = Profile::load_or_default(profile_path)?;
     let report = ops::check(&profile);
     let snapshot = state::CheckSnapshot::from_report(&report);
@@ -294,6 +295,7 @@ pub(crate) fn auto_mode(profile_path: &Path, mode: &str) -> Result<()> {
     use std::fmt::Write as _;
 
     let mode = ScheduleMode::parse(mode).ok_or_else(|| anyhow!("mode must be notify or auto"))?;
+    crate::profile_cmds::auto_sync(profile_path);
     let profile = Profile::load_or_default(profile_path)?;
     let report = ops::check(&profile);
     let _ = state::CheckSnapshot::from_report(&report).save();

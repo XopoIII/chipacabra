@@ -365,6 +365,7 @@ mod tests {
                 sha256: None,
                 skip: Vec::new(),
                 auto: false,
+                assets: std::collections::BTreeMap::new(),
             }],
         };
         let apps = vec![
@@ -389,6 +390,7 @@ mod tests {
                 sha256: Some("abc".to_owned()),
                 skip: vec!["2.0".to_owned()],
                 auto: false,
+                assets: std::collections::BTreeMap::new(),
             }],
         };
         let result = learn_github(&mut profile, &[], "Krita", Some("KDE/krita"), None, None)
