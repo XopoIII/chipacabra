@@ -11,6 +11,8 @@ pub mod gist;
 use assets::{is_installer, select_asset, verify_sha256};
 
 use std::collections::BTreeMap;
+#[cfg(not(target_os = "macos"))]
+use std::path::Path;
 use std::path::PathBuf;
 #[cfg(not(target_os = "macos"))]
 use std::process::Command;

@@ -4,8 +4,10 @@
 //! Manager) or a private file on other systems. Environment variables remain
 //! supported as a fallback; secrets never enter the profile or sync files.
 
+#[cfg(any(target_os = "macos", windows))]
 use std::time::Duration;
 
+#[cfg(any(target_os = "macos", windows))]
 use crate::providers::process::run_command;
 
 /// GitHub OAuth application client id override.
@@ -22,6 +24,7 @@ const SERVICE: &str = "dev.chipacabra.github";
 #[cfg(any(target_os = "macos", windows))]
 const ACCOUNT: &str = "chipacabra";
 /// Timeout for credential helper commands.
+#[cfg(any(target_os = "macos", windows))]
 const STORE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Human-readable name of the platform secret store.
