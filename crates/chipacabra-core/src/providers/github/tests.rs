@@ -1,6 +1,7 @@
 use super::assets::arch_preference;
 use super::client::{Asset, Release};
-use super::{release_date, select_asset, verify_sha256};
+use super::{installed_version_for_release, release_date, select_asset, verify_sha256};
+use crate::version::AppVersion;
 
 fn release() -> Release {
     Release {
@@ -84,6 +85,61 @@ fn verifies_sha256_when_known() {
     assert!(verify_sha256(bytes, Some(digest)).is_ok());
     assert!(verify_sha256(bytes, Some(&format!("sha256:{digest}"))).is_ok());
     assert!(verify_sha256(bytes, Some("00")).is_err());
+}
+
+#[test]
+fn compares_bundle_short_version_with_numeric_build_suffix() {
+    let installed = AppVersion::parse("5.1.1");
+    let current = installed_version_for_release(
+        Some(&installed),
+        Some("10"),
+        &AppVersion::parse("v5.1.1.10"),
+    )
+    .expect("installed version");
+    assert_eq!(current.as_str(), "5.1.1.10");
+    assert_eq!(current, AppVersion::parse("5.1.1.10"));
+    assert!(current >= AppVersion::parse("5.1.1.10"));
+
+    let older_release =
+        installed_version_for_release(Some(&installed), Some("10"), &AppVersion::parse("5.1.1.9"))
+            .expect("installed version");
+    assert!(older_release >= AppVersion::parse("5.1.1.9"));
+
+    let next = installed_version_for_release(
+        Some(&installed),
+        Some("10"),
+        &AppVersion::parse("v5.1.1.11"),
+    )
+    .expect("installed version");
+    assert!(next < AppVersion::parse("v5.1.1.11"));
+}
+
+#[test]
+fn keeps_short_version_for_unrelated_or_non_numeric_releases() {
+    let installed = AppVersion::parse("5.1.1");
+    let major =
+        installed_version_for_release(Some(&installed), Some("10"), &AppVersion::parse("5.2.0"))
+            .expect("installed version");
+    assert_eq!(major.as_str(), "5.1.1");
+    assert!(major < AppVersion::parse("5.2.0"));
+
+    let non_numeric = installed_version_for_release(
+        Some(&installed),
+        Some("10a"),
+        &AppVersion::parse("5.1.1.10"),
+    )
+    .expect("installed version");
+    assert_eq!(non_numeric.as_str(), "5.1.1");
+    assert!(non_numeric < AppVersion::parse("5.1.1.10"));
+
+    let composite = AppVersion::parse("5.1.1.10");
+    let already_composite =
+        installed_version_for_release(Some(&composite), Some("10"), &AppVersion::parse("5.1.1.11"))
+            .expect("installed version");
+    assert_eq!(already_composite.as_str(), "5.1.1.10");
+    assert!(already_composite < AppVersion::parse("5.1.1.11"));
+
+    assert!(installed_version_for_release(None, Some("10"), &AppVersion::parse("1.0")).is_none());
 }
 
 #[test]

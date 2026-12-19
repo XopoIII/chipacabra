@@ -183,6 +183,55 @@ impl Github {
     }
 }
 
+/// Compares the installed version to a GitHub release tag.
+///
+/// macOS bundles often report a short marketing version and a numeric build
+/// separately (`5.1.1` + `10`) while the release tag concatenates them
+/// (`5.1.1.10`). When the tag extends the short version with a numeric suffix
+/// matching that build convention, compare against the composite version too.
+fn installed_version_for_release(
+    version: Option<&AppVersion>,
+    bundle_version: Option<&str>,
+    available: &AppVersion,
+) -> Option<AppVersion> {
+    let installed = version?;
+    let Some(build) = bundle_version.map(str::trim).filter(|build| {
+        !build.is_empty()
+            && build
+                .split('.')
+                .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+    }) else {
+        return Some(installed.clone());
+    };
+    let base = installed
+        .as_str()
+        .trim()
+        .strip_prefix(['v', 'V'])
+        .unwrap_or(installed.as_str().trim());
+    if base == build || base.ends_with(&format!(".{build}")) {
+        return Some(installed.clone());
+    }
+    let available_text = available
+        .as_str()
+        .trim()
+        .strip_prefix(['v', 'V'])
+        .unwrap_or(available.as_str().trim());
+    let uses_build_suffix = available_text
+        .strip_prefix(base)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .is_some_and(|suffix| {
+            !suffix.is_empty()
+                && suffix
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+        });
+    if uses_build_suffix {
+        Some(AppVersion::parse(&format!("{base}.{build}")))
+    } else {
+        Some(installed.clone())
+    }
+}
+
 /// Publication date (`YYYY-MM-DD`) of a release, when GitHub reported one.
 fn release_date(release: &Release) -> Option<String> {
     let stamp = release.published_at.as_deref()?;
@@ -224,17 +273,23 @@ impl Provider for Github {
                 }
             };
             let available = AppVersion::parse(&release.tag_name);
-            let newer = app
-                .version
+            let installed = installed_version_for_release(
+                app.version.as_ref(),
+                app.meta.bundle_version.as_deref(),
+                &available,
+            );
+            let newer = installed
                 .as_ref()
                 .is_none_or(|installed| installed < &available);
             if newer {
-                let current_released = app.version.as_ref().and_then(|installed| {
+                let current_released = installed.as_ref().and_then(|installed| {
                     self.installed_release_date(&rule.id, installed.as_str())
                 });
                 let available_released = release_date(&release);
+                let mut updated_app = (*app).clone();
+                updated_app.version = installed;
                 found.updates.push(AppUpdate {
-                    app: (*app).clone(),
+                    app: updated_app,
                     package: rule.id.clone(),
                     available: release.tag_name,
                     provider: "github".to_owned(),
