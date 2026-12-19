@@ -2,62 +2,36 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
-## chipacabra v0.5.0
+## chipacabra v0.5.1
 
-Diagnostics, GitHub source discovery, browser sign-in, and profile sync between machines.
+Bug fixes and desktop GUI polish for update sources, skipped versions and cleanup.
 
-### Diagnostics and source discovery
+### Desktop GUI
 
-- The footer **doctor** badge is now interactive: click to open a panel with every
-  environment check, its details and **Check again**. Provider errors are shown
-  individually.
-- **No update source** rows explain why an app has no source via a `?` help button.
-- Smarter GitHub search splits CamelCase names into words, tries multiple queries and
-  scores repository owners against publishers; `AmneziaVPN` now finds
-  `amnezia-vpn/amnezia-client`.
-- **Find source** opens a repository picker with candidate details (description, stars,
-  language, last push, archived/fork), a manual GitHub URL or `owner/repo` input, and a
-  preview of the latest release and compatible installer before saving.
-- `cpc learn` accepts GitHub URLs, including `.git` and release page links; ambiguous
-  matches print richer candidates.
+- The **Up to date** section shows managed applications with no newer version, their
+  installed version and source (for example `github · owner/repo`); apps no longer
+  disappear after adding a GitHub source.
+- The **Skipped** section lists updates withheld by the profile and restores them one
+  version at a time. **Skip** and **Restore** show inline progress and block duplicate
+  clicks.
+- Adding a source checks only that application and the new rule instead of rescanning
+  every provider; the update list, unmanaged list and tray count update locally.
+- Cleaned leftovers disappear immediately, including review-only orphaned data with an
+  informational note; already removed entries are pruned instead of showing an error.
+- Action buttons match the height of adjacent inputs. **Activity** starts collapsed and
+  all collapsible sections share one header style.
+- Icons use per-icon `lucide-solid` imports so unused icons are tree-shaken from the
+  bundle.
 
-### GitHub sign-in and API limits
+### Update checks
 
-- **Sign in with GitHub** uses OAuth Device Flow with the built-in chipacabra OAuth App:
-  the browser opens automatically with a one-time code. A personal access token remains
-  available as a fallback.
-- Tokens are stored in macOS Keychain or Windows Credential Manager; `GITHUB_TOKEN` and
-  `GH_TOKEN` stay as environment fallbacks. Secrets never enter profiles, logs,
-  diagnostics or sync files.
-- New **Settings** dialog with GitHub account status, API quota, sign-in/out and token
-  entry.
-- Unified GitHub client reports authentication and rate-limit errors with reset times;
-  `cpc auth login|status|logout` and `cpc doctor` use the same account.
-
-### Profile sync and platform assets
-
-- Private **GitHub Gist** sync: **Sync across machines** in Settings can enable, link,
-  run **Sync now** and disconnect. GUI, CLI and TUI pull before checks and push after
-  `learn`/skip; conflicts are reported without overwriting either profile.
-- New `assets` profile field stores per-platform/per-architecture asset patterns
-  (`macos-aarch64`, `windows-x86_64`, ...); legacy `asset` stays compatible. GitHub
-  releases prefer the current CPU architecture.
-- `cpc sync` supports `--gist` and `--id <gist-id-or-url>` alongside `--remote`.
-- Settings layout polished: aligned controls, structured sections and compact error
-  boxes.
-
-### Documentation and release process
-
-- New trilingual `CHANGELOG.md` / `CHANGELOG.ru.md` / `CHANGELOG.zh.md` from the first
-  public version, and trilingual release notes.
-- Pre-commit hooks now run the same checks as CI; local documentation and tooling
-  updates included.
+- macOS bundles reporting a short version and numeric build separately (for example
+  AmneziaVPN `5.1.1` + build `10`) are compared against release tags that concatenate
+  them (`5.1.1.10`), avoiding false update offers.
+- Profiles and the GUI keep skipped versions separately and support restoring one
+  offered version.
 
 ### Important
 
 - Binary builds are not attached to the release; build from source with `cargo build`
   and `tauri build`.
-- OAuth sign-in uses the public chipacabra GitHub OAuth App; no client secret is stored
-  or required for Device Flow.
-
-See the full history in [CHANGELOG.md](CHANGELOG.md).

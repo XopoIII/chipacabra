@@ -6,6 +6,30 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.5.1 - 2026-12-20
+
+### Fixes
+
+- Version checks handle macOS bundles that report a short version and numeric build
+  separately (`5.1.1` + `10` matches release `5.1.1.10`) and no longer offer a false
+  update for AmneziaVPN.
+- Adding a GitHub source checks only the new rule instead of rescanning every provider
+  and application; the result updates the list, unmanaged apps and tray count directly.
+- Managed apps with no updates appear in **Up to date** with their source, so adding a
+  source no longer makes the app disappear from the window.
+- Skipped updates are listed in **Skipped** and can be restored individually;
+  **Skip** and **Restore** show inline loaders and ignore repeated clicks.
+- Cleaned leftovers are removed from the list immediately, review-only notes are
+  informational instead of warnings, and already removed entries are pruned cleanly.
+
+### Desktop GUI
+
+- Action buttons now match the height of adjacent inputs.
+- **Activity** starts collapsed and shares the same collapsible header style as WSL,
+  **Up to date**, **Skipped** and **Leftovers**.
+- Custom SVG and glyph icons were replaced with per-icon `lucide-solid` imports with
+  tree-shaking; a small Solid 2 compatibility shim covers `splitProps`.
+
 ## v0.5.0 - 2026-12-19
 
 ### Diagnostics and source discovery

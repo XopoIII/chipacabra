@@ -10,7 +10,7 @@
 > applications with their leftovers and cleans orphaned uninstall entries and broken
 > shortcuts.
 
-Version: 0.5.0. Last verified: 2026-12-19.
+Version: 0.5.1. Last verified: 2026-12-20.
 
 Key facts:
 

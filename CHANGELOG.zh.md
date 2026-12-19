@@ -4,6 +4,22 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.5.1 - 2026-12-20
+
+### 修复
+
+- 版本比较支持分别报告短版本和数字 build 的 macOS 应用（`5.1.1` + `10` 对应发布标签 `5.1.1.10`），不再为 AmneziaVPN 错误提示更新。
+- 添加 GitHub 来源时只检查新规则，不重新扫描所有提供程序和应用；结果直接更新列表、unmanaged 应用和托盘计数。
+- 没有更新的受管理应用显示在 **Up to date** 区域及来源，添加来源后应用不再从窗口中消失。
+- 跳过的更新列在 **Skipped** 区域并可逐个恢复；**Skip** 和 **Restore** 显示内联加载状态并阻止重复点击。
+- 清理后的 leftovers 立即从列表移除，review 说明改为信息提示，已删除条目会被正确清理。
+
+### 桌面 GUI
+
+- 操作按钮高度现在与相邻输入框一致。
+- **Activity** 默认折叠，并与 WSL、**Up to date**、**Skipped** 和 **Leftovers** 使用相同的可折叠标题样式。
+- 自定义 SVG 和字符图标已替换为支持 tree-shaking 的 `lucide-solid` 按图标导入；小型兼容层为 Solid 2 提供 `splitProps`。
+
 ## v0.5.0 - 2026-12-19
 
 ### 诊断与来源查找
