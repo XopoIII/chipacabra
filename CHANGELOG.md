@@ -6,7 +6,7 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
-## Unreleased
+## v0.5.0 - 2026-12-19
 
 ### Diagnostics and source discovery
 

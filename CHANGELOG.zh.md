@@ -4,7 +4,7 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
-## 未发布
+## v0.5.0 - 2026-12-19
 
 ### 诊断与来源查找
 

@@ -7,7 +7,7 @@
 [English](RELEASE_NOTES.md), [Русский](RELEASE_NOTES.ru.md) и
 [简体中文](RELEASE_NOTES.zh.md).
 
-## Не выпущено
+## v0.5.0 - 2026-12-19
 
 ### Диагностика и поиск источников
 

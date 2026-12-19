@@ -2,68 +2,62 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
-## chipacabra v0.4.0
+## chipacabra v0.5.0
 
-Large release: daily UX, background checks, safer cleanup with undo and new providers.
+Diagnostics, GitHub source discovery, browser sign-in, and profile sync between machines.
 
-### Updates and applications
+### Diagnostics and source discovery
 
-- **Release notes** from GitHub Releases, Sparkle and the Mac App Store are exposed as
-  `release_notes` and `release_url`: the GUI **i** button, TUI `n` and
-  `cpc show <package> [--json]` display notes, date and link.
-- **Version skipping** via `skip` in the profile: `cpc skip <package>`,
-  `cpc unskip <package>`, GUI **Skip** and TUI `i`. A skipped version is withheld until a
-  different version is released.
-- **Blocking processes** are detected after a failed install on Windows and macOS;
-  `--close-blockers`, the TUI `c` key and GUI **Close & retry** close them and retry.
-- **Unmanaged applications** appear in `cpc scan --unmanaged` and the GUI
-  **No update source** section with **Find source**.
-- **Tray / menu bar counter**: the icon title and tooltip show the number of updates,
-  the menu has **Open chipacabra**, **Check for updates (N)** and **Quit chipacabra**;
-  closing the window hides it to the tray.
+- The footer **doctor** badge is now interactive: click to open a panel with every
+  environment check, its details and **Check again**. Provider errors are shown
+  individually.
+- **No update source** rows explain why an app has no source via a `?` help button.
+- Smarter GitHub search splits CamelCase names into words, tries multiple queries and
+  scores repository owners against publishers; `AmneziaVPN` now finds
+  `amnezia-vpn/amnezia-client`.
+- **Find source** opens a repository picker with candidate details (description, stars,
+  language, last push, archived/fork), a manual GitHub URL or `owner/repo` input, and a
+  preview of the latest release and compatible installer before saving.
+- `cpc learn` accepts GitHub URLs, including `.git` and release page links; ambiguous
+  matches print richer candidates.
 
-### Automation and diagnostics
+### GitHub sign-in and API limits
 
-- **`cpc doctor [--json]`** checks provider tools, GitHub credential, cache, last
-  snapshot and scheduler; the GUI shows a footer indicator.
-- **`cpc check --json`** saves a snapshot with updates, leftovers, errors and unmanaged
-  apps; exit codes are `0` (up to date), `10` (updates available), `1` (provider error).
-- **History** in `history.json` and `cpc history [--json]`; the GUI seeds Activity from
-  it on start.
-- **Scheduler**: `cpc schedule enable --at HH:MM [--mode notify|auto]`, `disable`,
-  `status`; macOS LaunchAgent or Windows Task Scheduler, run as the current user.
-- **Notifications** through macOS `osascript` and Windows toast via PowerShell.
-- **`cpc auto --mode notify|auto`** and **`cpc upgrade --auto`**: unattended runs install
-  only rules with `auto = true` after the usual signature and SHA checks.
+- **Sign in with GitHub** uses OAuth Device Flow with the built-in chipacabra OAuth App:
+  the browser opens automatically with a one-time code. A personal access token remains
+  available as a fallback.
+- Tokens are stored in macOS Keychain or Windows Credential Manager; `GITHUB_TOKEN` and
+  `GH_TOKEN` stay as environment fallbacks. Secrets never enter profiles, logs,
+  diagnostics or sync files.
+- New **Settings** dialog with GitHub account status, API quota, sign-in/out and token
+  entry.
+- Unified GitHub client reports authentication and rate-limit errors with reset times;
+  `cpc auth login|status|logout` and `cpc doctor` use the same account.
 
-### Safety and rollback
+### Profile sync and platform assets
 
-- **Quarantine and undo**: removed files and `.reg` exports of deleted registry keys go
-  to `<cache>/chipacabra/quarantine/<op-id>/` with `manifest.json`; `cpc undo [op-id]`
-  and GUI **Undo** restore the latest (or named) cleanup. Pruned after 7 days or 512 MB.
-- **Leftover explanations**: every leftover has a reason, approximate size and risk
-  (`safe`, `review`, `risky`); `cpc leftovers [--json]` and the GUI show them.
-- **Orphaned data**: LaunchAgents/LaunchDaemons and Windows Run entries pointing at
-  missing programs are detected, plus macOS `~/Library` folders named like bundle ids
-  without an installed app (review only).
-- Cleanup and uninstall on macOS and Windows use quarantine where possible.
+- Private **GitHub Gist** sync: **Sync across machines** in Settings can enable, link,
+  run **Sync now** and disconnect. GUI, CLI and TUI pull before checks and push after
+  `learn`/skip; conflicts are reported without overwriting either profile.
+- New `assets` profile field stores per-platform/per-architecture asset patterns
+  (`macos-aarch64`, `windows-x86_64`, ...); legacy `asset` stays compatible. GitHub
+  releases prefer the current CPU architecture.
+- `cpc sync` supports `--gist` and `--id <gist-id-or-url>` alongside `--remote`.
+- Settings layout polished: aligned controls, structured sections and compact error
+  boxes.
 
-### Providers
+### Documentation and release process
 
-- **Scoop** (Windows): `scoop status`, update with `scoop update`.
-- **Chocolatey** (Windows): `choco outdated -r`, update with `choco upgrade`.
-- **Microsoft Store** (Windows): `winget --source msstore` without UI automation.
-- **MacPorts** (macOS): `port -q outdated`, update with `port upgrade` with
-  administrator rights.
-- Merge priorities: `brew`/`winget` -> `scoop`/`chocolatey`/`macports`/`msstore`/
-  `appstore` -> `sparkle` -> `github` -> `wsl` -> `drivers`.
+- New trilingual `CHANGELOG.md` / `CHANGELOG.ru.md` / `CHANGELOG.zh.md` from the first
+  public version, and trilingual release notes.
+- Pre-commit hooks now run the same checks as CI; local documentation and tooling
+  updates included.
 
 ### Important
 
-- Binary builds are not attached to the release; build them from source with
-  `cargo build` and `tauri build`.
-- Documentation is available in English, Russian and Chinese.
-- `cpc check` now exits with code `10` when updates are available; scripts expecting
-  `0` in that case need updating.
+- Binary builds are not attached to the release; build from source with `cargo build`
+  and `tauri build`.
+- OAuth sign-in uses the public chipacabra GitHub OAuth App; no client secret is stored
+  or required for Device Flow.
 
 See the full history in [CHANGELOG.md](CHANGELOG.md).
