@@ -13,11 +13,14 @@ cd "$ROOT"
 
 status=0
 
-for readme in README.md README.ru.md README.zh.md; do
-    if [ ! -f "$readme" ]; then
-        echo "check-docs: missing $readme" >&2
-        status=1
-    fi
+for group in README CHANGELOG RELEASE_NOTES; do
+    for suffix in md ru.md zh.md; do
+        file="$group.$suffix"
+        if [ ! -f "$file" ]; then
+            echo "check-docs: missing $file" >&2
+            status=1
+        fi
+    done
 done
 
 for lang in ru zh; do

@@ -10,6 +10,21 @@
 - Платформенные инструменты: WebView2 на Windows, Xcode command line tools на macOS для
   GUI.
 
+## Pre-commit и заметки к релизам
+
+Один раз установите git-хук командой `lefthook install`. Pre-commit запускает те же
+проверки, что и CI: форматирование (core и GUI), статические проверки, `taplo`,
+`actionlint`, `shellcheck`, сборку сайта документации, `cargo deny` (core и GUI),
+`cargo machete`, сборку/clippy/nextest core, а также сборку GUI, покрытие фронтенда,
+clippy, тесты и сборку GUI. Нужные локальные инструменты: `lefthook`, `taplo`,
+`actionlint`, `shellcheck`, `cargo-deny`, `cargo-machete`, `cargo-nextest`, Node.js/npm
+и платформенные предпосылки Tauri.
+
+Заметки к релизам и история изменений ведутся на английском, русском и китайском, как
+README: `RELEASE_NOTES.md` / `RELEASE_NOTES.ru.md` / `RELEASE_NOTES.zh.md` и
+`CHANGELOG.md` / `CHANGELOG.ru.md` / `CHANGELOG.zh.md`. Для каждого релиза обновляйте
+все три версии.
+
 ## Основной workspace
 
 ```sh

@@ -1891,3 +1891,102 @@ button:focus-visible {
   flex-direction: column;
   gap: 4px;
 }
+
+/* Settings dialog alignment and spacing */
+
+.uninstall-dialog .pill {
+  margin-left: 0;
+}
+
+.settings-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.settings-dialog .uninstall-head {
+  padding: 16px 18px 8px;
+}
+
+.settings-dialog .uninstall-body {
+  padding: 4px 18px 10px;
+}
+
+.settings-body {
+  gap: 0;
+}
+
+.settings-section {
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.settings-section + .settings-section {
+  border-top: 1px solid var(--divider);
+}
+
+.settings-section .settings-section {
+  padding: 0;
+  border-top: 0;
+}
+
+.settings-section-title {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.settings-line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.settings-actions .pill {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  margin-left: 0;
+}
+
+.settings-actions .source-url {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+
+.github-status {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--card);
+  gap: 3px;
+}
+
+.github-login {
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+.settings-dialog .source-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.settings-hint {
+  margin: 0;
+  line-height: 1.45;
+}

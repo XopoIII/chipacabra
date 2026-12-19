@@ -747,6 +747,7 @@ function App() {
     const login = await invokeGithub<DeviceLogin>("github_start_login");
     if (login) {
       setGithubLogin(login);
+      void openGithubBrowser(login.verificationUri);
       const status = await invokeGithub<GithubStatus>("github_wait_login");
       if (status) {
         setGithubStatus(status);

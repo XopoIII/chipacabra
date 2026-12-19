@@ -8,6 +8,12 @@
 - GUI 和文档站点需要 Node.js 22.12 或更高版本；CI 对 GUI 使用 Node 24，对站点使用当前 LTS。
 - 平台工具：Windows 上的 WebView2，macOS 上用于 GUI 的 Xcode 命令行工具。
 
+## Pre-commit 与发布说明
+
+运行一次 `lefthook install` 安装 git hook。pre-commit 会运行与 CI 相同的检查：格式化（core 和 GUI）、静态检查、`taplo`、`actionlint`、`shellcheck`、文档站点构建、`cargo deny`（core 和 GUI）、`cargo machete`、core 的构建/clippy/nextest，以及 GUI 构建、前端覆盖率、clippy、测试和构建。需要本地工具：`lefthook`、`taplo`、`actionlint`、`shellcheck`、`cargo-deny`、`cargo-machete`、`cargo-nextest`、Node.js/npm 以及平台 Tauri 前置条件。
+
+发布说明和更新日志与 README 一样使用英语、俄语和中文：`RELEASE_NOTES.md` / `RELEASE_NOTES.ru.md` / `RELEASE_NOTES.zh.md` 和 `CHANGELOG.md` / `CHANGELOG.ru.md` / `CHANGELOG.zh.md`。每次发布都要同步维护三个版本。
+
 ## 核心 workspace
 
 ```sh

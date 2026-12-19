@@ -38,8 +38,8 @@ for file in "$@"; do
         site/src/content/docs/* | site/src/sidebar.generated.mjs) continue ;;
         # Lock files and binaries are not prose.
         *.lock | */package-lock.json | *.png | *.ico | *.icns) continue ;;
-        # Translated top-level READMEs mirror README.md.
-        README.*.md) continue ;;
+        # Translated top-level READMEs, changelog and release notes mirror English files.
+        README.*.md | CHANGELOG.ru.md | CHANGELOG.zh.md | RELEASE_NOTES.ru.md | RELEASE_NOTES.zh.md) continue ;;
         # Translated documentation mirrors docs/<name>.md.
         docs/ru/*.md | docs/zh/*.md) continue ;;
         # Translated interface strings mirror site/i18n/en.mjs; translated landing pages

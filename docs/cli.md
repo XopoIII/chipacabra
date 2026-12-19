@@ -129,9 +129,9 @@ elapsed-seconds prefixes; the path is printed in the TUI on exit.
 
 ## GitHub authentication
 
-`cpc auth login` starts GitHub Device Flow (requires a build with
-`CHIPACABRA_GITHUB_CLIENT_ID` or the same environment variable set), prints the
-one-time code and waits for approval. `printf %s "$TOKEN" | cpc auth login
+`cpc auth login` starts GitHub Device Flow with the built-in chipacabra OAuth App
+(`CHIPACABRA_GITHUB_CLIENT_ID` can override the public client id for development),
+prints the one-time code, opens the browser and waits for approval. `printf %s "$TOKEN" | cpc auth login
 --token-stdin` validates a classic or fine-grained personal access token instead.
 Tokens are stored in the macOS Keychain or Windows Credential Manager; on other
 systems they are written to a private file. `GITHUB_TOKEN` and `GH_TOKEN` still

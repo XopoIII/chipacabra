@@ -118,6 +118,8 @@ chipacabra 会运行安装程序，因此其能力等同于下载器。每个下
 - [安全与信任](docs/zh/security.md)
 - [构建与开发](docs/zh/development.md)
 - [FAQ](docs/zh/faq.md)
+- [更新日志](CHANGELOG.zh.md)
+- [发布说明](RELEASE_NOTES.zh.md)
 
 ## 构建
 

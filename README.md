@@ -172,6 +172,8 @@ Full documentation is available in English, Russian and Simplified Chinese at
 - [Security and trust](docs/security.md)
 - [Building and development](docs/development.md)
 - [FAQ](docs/faq.md)
+- [Changelog](CHANGELOG.md)
+- [Release notes](RELEASE_NOTES.md)
 
 ## Building
 

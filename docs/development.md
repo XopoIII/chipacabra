@@ -9,6 +9,20 @@ English · [Russian](ru/development.md) · [Chinese](zh/development.md)
   GUI and the current LTS for the site.
 - Platform tools: WebView2 on Windows, Xcode command line tools on macOS for the GUI.
 
+## Pre-commit and release notes
+
+Install the git hook once with `lefthook install`. The pre-commit hook runs the same
+gates as CI: formatting (core and GUI), static checks, `taplo`, `actionlint`,
+`shellcheck`, the documentation site build, `cargo deny` (core and GUI), `cargo machete`,
+the core build/clippy/nextest run, and the GUI build/frontend coverage/clippy/test/build.
+Required local tools: `lefthook`, `taplo`, `actionlint`, `shellcheck`, `cargo-deny`,
+`cargo-machete`, `cargo-nextest`, Node.js/npm and the platform Tauri prerequisites.
+
+Release notes and the changelog are maintained in English, Russian and Chinese like the
+README: `RELEASE_NOTES.md` / `RELEASE_NOTES.ru.md` / `RELEASE_NOTES.zh.md` and
+`CHANGELOG.md` / `CHANGELOG.ru.md` / `CHANGELOG.zh.md`. Keep all three versions in sync
+for every release.
+
 ## Core workspace
 
 ```sh

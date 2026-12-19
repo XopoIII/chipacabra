@@ -15,7 +15,7 @@ failures=0
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 
-for file in README.md README.*.md docs/*.md docs/*/*.md; do
+for file in README.md README.*.md CHANGELOG.md CHANGELOG.*.md RELEASE_NOTES.md RELEASE_NOTES.*.md docs/*.md docs/*/*.md; do
     [ -f "$file" ] || continue
     dir=$(dirname "$file")
     grep -o '](\([^)]*\))' "$file" 2>/dev/null | sed 's/^](//; s/)$//' > "$tmp" || true

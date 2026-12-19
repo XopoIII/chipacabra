@@ -1,0 +1,134 @@
+# Changelog
+
+English · [Russian](CHANGELOG.ru.md) · [Chinese](CHANGELOG.zh.md)
+
+All notable changes to chipacabra, from the first public release. Releases are tagged in
+git; the latest published release notes are also in [English](RELEASE_NOTES.md),
+[Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
+
+## Unreleased
+
+### Diagnostics and source discovery
+
+- The footer `doctor` badge is now a button: it opens a panel with every environment
+  check, details and **Check again**; provider check errors are listed individually.
+- **No update source** rows explain why an app has no known source and offer a `?` help
+  button.
+- Smarter GitHub lookup: CamelCase names are split into words, extra search queries are
+  tried, repository owners are scored against publishers and `AmneziaVPN` finds
+  `amnezia-vpn/amnezia-client`.
+- **Find source** opens a repository picker with candidates (description, stars,
+  language, last push, archived/fork badges), a manual GitHub URL or `owner/repo` field,
+  and a preview of the latest release and compatible installer before saving.
+- `cpc learn` accepts GitHub URLs and URLs with `.git`/release paths; ambiguous matches
+  print richer candidates.
+
+### GitHub authentication and API limits
+
+- GitHub OAuth Device Flow with the built-in chipacabra OAuth App, plus personal access
+  token fallback; the browser opens automatically with the one-time code.
+- Tokens are stored in macOS Keychain or Windows Credential Manager; `GITHUB_TOKEN` and
+  `GH_TOKEN` remain environment fallbacks. Secrets never enter the profile, logs,
+  diagnostics or sync files.
+- New **Settings** dialog: GitHub sign-in, token entry, account login, API quota and sign
+  out.
+- Unified GitHub client reports authentication and rate-limit errors with reset times;
+  `cpc auth login|status|logout` and `cpc doctor` use the same account.
+
+### Profile sync and platform assets
+
+- Private GitHub Gist sync: **Sync across machines** in Settings can enable, link,
+  sync now and disconnect; automatic pull before checks and push after `learn`/skip work
+  in the GUI, CLI and TUI. Conflicts are listed without overwriting either profile.
+- `assets` map in profile rules stores per-platform/per-architecture asset patterns
+  (`macos-aarch64`, `windows-x86_64`, ...); legacy `asset` remains compatible. GitHub
+  releases prefer the current CPU architecture.
+- `cpc sync` understands `--gist` and `--id <gist-id-or-url>` alongside `--remote`.
+- Documentation and READMEs updated in English, Russian and Chinese.
+
+## v0.4.0 - 2026-12-18
+
+Large release: daily UX, background checks, safer cleanup with undo and new providers.
+
+- **Release notes** from GitHub Releases, Sparkle and the Mac App Store (`cpc show`,
+  TUI `n`, GUI **i**).
+- **Version skipping** per rule (`cpc skip`/`unskip`, GUI **Skip**, TUI `i`).
+- **Blocking processes** detected on failed installs; CLI `--close-blockers`, TUI `c`,
+  GUI **Close & retry**.
+- **Unmanaged apps** (`cpc scan --unmanaged`, **No update source** section with
+  **Find source**).
+- **Tray / menu bar counter**: icon title and tooltip show the update count, menu has
+  **Open chipacabra**, **Check for updates (N)** and **Quit chipacabra**; closing the
+  window hides it to the tray.
+- **`cpc doctor [--json]`**, `cpc check --json` with exit codes 0/10/1, `last-check.json`,
+  `history.json` and `cpc history`, daily scheduler (LaunchAgent / Task Scheduler),
+  native notifications, `cpc auto --mode notify|auto`, `auto = true` allowlist and
+  `cpc upgrade --auto`.
+- **Quarantine and undo**: removed files and `.reg` exports go to
+  `<cache>/chipacabra/quarantine/<op-id>/`; `cpc undo [op-id]` and GUI **Undo** restore
+  the latest cleanup. Auto-prune after 7 days or 512 MB.
+- **Leftover explanations**: reason, approximate size and risk (`safe`, `review`,
+  `risky`); `cpc leftovers [--json]`; orphaned autostart entries and macOS Library data
+  (review-only) are detected.
+- **New providers**: Scoop, Chocolatey, Microsoft Store (`winget --source msstore`) and
+  MacPorts; provider merge priorities updated.
+- Windows and macOS uninstall/cleanup paths now use quarantine where possible; docs
+  updated in three languages.
+
+## v0.3.1 - 2026-12-18
+
+- Driver and update rows without a Windows Update version show `latest` and the release
+  date instead of overflowing titles.
+- Driver uninstall is back: third-party driver packages use
+  `pnputil /delete-driver <oemNN.inf> /uninstall /force` through one UAC prompt; offers
+  without an installed package are hidden in Windows Update.
+- Uninstall previews show only meaningful notes; hardened cleanup and docs in three
+  languages.
+
+## v0.3.0 - 2026-12-18
+
+- **WSL2 uninstall and leftovers**: per-package uninstall previews and cleanup of
+  residual config and orphaned packages.
+- **Windows drivers provider** through Windows Update Agent with installed driver
+  comparison and one UAC prompt.
+- **Profile sync** (`cpc sync --remote <path>` / `CHIPACABRA_SYNC_PATH`) with three-way
+  merge and conflict reporting.
+- **Reliable Windows uninstall**: machine-wide apps run through one elevation helper;
+  MSI error 1605 falls back to direct cleanup; install directory inferred from the
+  uninstaller path; operation logs recorded.
+- **GUI refresh**: full-width progress loader with real stages, flat monolith layout,
+  search moved next to the provider filter, collapsed WSL/Leftovers sections and no
+  duplicate custom close button.
+
+## v0.2.0 - 2026-12-18
+
+- **WSL2 package updates** through `apt`, `dnf`, `pacman` and `zypper`; one distro
+  failing does not stop the others.
+- **WSL GUI section** with counter, package manager and per-distro update button; main
+  Update and Select all only touch host apps.
+- **Leftovers cleanup** for orphaned uninstall entries and broken shortcuts, with trash
+  action and confirmation; stale entries no longer appear as updates.
+- **Windows uninstall preview and execution** in the GUI; CLI/TUI show `wsl:<distro>`
+  updates and leftover lines.
+
+## v0.1.1 - 2026-12-18
+
+- **Mac App Store reliability**: when `mas` hangs after downloading a package, install
+  the saved `.pkg` with `/usr/sbin/installer`, restore the receipt and verify the
+  installed version; stop stale `mas` processes.
+- Automatic **`mas` installation** via Homebrew when missing; fixed elevated `mas`
+  environment.
+- Failed updates stay retryable and successful rows disappear without a full rescan;
+  Sparkle retries and cached fallback; GUI provider filter, full-width errors, long and
+  comma-separated version handling and larger trash icon.
+
+## v0.1.0 - 2026-12-17
+
+- First public release: Windows scanner (registry, Program Files, AppX/MSIX), `winget`
+  provider, GitHub Releases provider and `cpc learn` profile rules, installer
+  verification, CLI and TUI; binary renamed to `cpc`.
+- macOS support: `.app`/Spotlight/`system_profiler` inventory, Homebrew casks and
+  formulae, Mac App Store, Sparkle appcasts, native application icons, macOS uninstall
+  preview with selective leftovers and one administrator prompt.
+- Desktop GUI (Tauri v2 + SolidJS) for Windows and macOS with opaque window and native
+  macOS overlay title bar; `apps.toml` profile and sync-ready layout.

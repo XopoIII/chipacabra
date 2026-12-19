@@ -1,0 +1,77 @@
+# 更新日志
+
+[English](CHANGELOG.md) · [Русский](CHANGELOG.ru.md) · 简体中文
+
+chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
+
+## 未发布
+
+### 诊断与来源查找
+
+- 底部的 `doctor` 徽标现在是按钮：打开面板显示所有环境检查、详情和 **Check again**；来源检查错误会逐条列出。
+- **No update source** 区域新增 `?` 按钮，解释应用为什么没有可用来源。
+- 更智能的 GitHub 搜索：拆分 CamelCase 单词、尝试多组查询、按发布者给仓库所有者评分；`AmneziaVPN` 可以找到 `amnezia-vpn/amnezia-client`。
+- **Find source** 打开仓库选择器：显示候选的描述、星标、语言、最后推送时间和 archived/fork 标记，支持手动输入 GitHub 链接或 `owner/repo`，并在保存前预览最新发布版和兼容安装包。
+- `cpc learn` 接受 GitHub 链接（含 `.git` 或发布页面路径）；存在歧义时显示更详细的候选。
+
+### GitHub 认证与 API 限额
+
+- GitHub OAuth Device Flow（使用内置的 chipacabra OAuth 应用）以及个人访问令牌后备方案；点击登录会自动在浏览器打开并显示一次性代码。
+- 令牌保存在 macOS Keychain 或 Windows 凭据管理器中；`GITHUB_TOKEN` 和 `GH_TOKEN` 仍作为环境变量后备。密钥不会进入配置文件、日志、诊断或同步文件。
+- 新的 **Settings** 对话框：GitHub 登录、输入令牌、显示账号登录名和 API 剩余配额、退出登录。
+- 统一的 GitHub 客户端报告认证与限流错误及重置时间；`cpc auth login|status|logout` 和 `cpc doctor` 使用同一账号。
+
+### 配置同步与平台安装包
+
+- 私有 GitHub Gist 同步：设置中的 **Sync across machines** 可启用、关联、立即同步或断开；GUI、CLI、TUI 会在检查前自动拉取，并在 `learn`/skip 后推送。冲突会列出且不会覆盖任一方配置。
+- 规则中的 `assets` 映射保存按平台/架构区分的安装包模式（`macos-aarch64`、`windows-x86_64` 等）；旧的 `asset` 仍兼容。GitHub 发布优先选择当前 CPU 架构。
+- `cpc sync` 除 `--remote` 外还支持 `--gist` 和 `--id <gist-id-or-url>`。
+- 文档和 README 已更新为英语、俄语和中文。
+
+## v0.4.0 - 2026-12-18
+
+重要版本：日常使用体验、后台检查、可撤销的安全清理以及新的来源。
+
+- **发布说明**来自 GitHub Releases、Sparkle 和 Mac App Store（`cpc show`、TUI `n`、GUI **i**）。
+- 按规则跳过版本（`cpc skip`/`unskip`、GUI **Skip**、TUI `i`）。
+- 安装失败时检测**阻塞进程**；CLI `--close-blockers`、TUI `c`、GUI **Close & retry**。
+- **没有更新来源的应用**（`cpc scan --unmanaged`，GUI 的 **No update source** 区域和 **Find source**）。
+- **托盘/菜单栏计数器**：图标标题和提示显示更新数量，菜单包含 **Open chipacabra**、**Check for updates (N)** 和 **Quit chipacabra**；关闭窗口会隐藏到托盘。
+- **`cpc doctor [--json]`**、带退出码 0/10/1 的 `cpc check --json`、`last-check.json`、`history.json` 和 `cpc history`、每日定时任务（LaunchAgent / Task Scheduler）、系统通知、`cpc auto --mode notify|auto`、`auto = true` 白名单和 `cpc upgrade --auto`。
+- **隔离区与撤销**：删除的文件和 `.reg` 导出保存在 `<cache>/chipacabra/quarantine/<op-id>/`；`cpc undo [op-id]` 和 GUI **Undo** 可恢复最近一次清理。7 天或 512 MB 后自动清理。
+- **残留说明**：原因、大致大小和风险（`safe`、`review`、`risky`）；`cpc leftovers [--json]`；可发现孤立自启动项和 macOS `~/Library` 数据（仅 review）。
+- **新来源**：Scoop、Chocolatey、Microsoft Store（`winget --source msstore`）和 MacPorts；更新了来源合并优先级。
+- Windows 和 macOS 的卸载/清理在可行时使用隔离区；文档更新为三种语言。
+
+## v0.3.1 - 2026-12-18
+
+- 没有 Windows Update 版本的驱动和更新行现在显示 `latest` 和发布日期，而不是溢出标题。
+- 恢复驱动卸载：第三方驱动包通过一次 UAC 提示运行 `pnputil /delete-driver <oemNN.inf> /uninstall /force`；没有已安装包的更新提议会在 Windows Update 中隐藏。
+- 卸载预览只显示有意义的说明；加强清理并更新三种语言文档。
+
+## v0.3.0 - 2026-12-18
+
+- **WSL2 卸载与残留**：按包显示卸载预览，清理残留配置和孤立包。
+- 通过 Windows Update Agent 的 **Windows 驱动来源**，比较已安装驱动并且只需一次 UAC 提示。
+- **配置同步**（`cpc sync --remote <path>` / `CHIPACABRA_SYNC_PATH`），支持三方合并与冲突报告。
+- **可靠的 Windows 卸载**：机器级应用通过一个提权助手卸载；MSI 1605 错误回退为直接清理；根据卸载程序路径推断安装目录；记录操作日志。
+- **GUI 刷新**：带真实阶段的全宽进度条、扁平单块布局、搜索移到来源过滤旁、默认折叠的 WSL/Leftovers 区域、不再显示重复关闭按钮。
+
+## v0.2.0 - 2026-12-18
+
+- 通过 `apt`、`dnf`、`pacman` 和 `zypper` 的 **WSL2 包更新**；一个发行版失败不会影响其他发行版。
+- **GUI 中的 WSL 区域**：计数、包管理器和每个发行版的更新按钮；主 Update 和 Select all 只作用于主机应用。
+- 孤立卸载条目和损坏快捷方式的 **Leftovers 清理**，带删除和确认；过时条目不再出现在更新列表。
+- Windows GUI 中的**卸载预览和执行**；CLI/TUI 显示 `wsl:<distro>` 更新和 leftover 行。
+
+## v0.1.1 - 2026-12-18
+
+- **Mac App Store 可靠性**：如果 `mas` 在下载后卡住，用 `/usr/sbin/installer` 安装保存的 `.pkg`，恢复 receipt 并验证安装版本；停止残留的 `mas` 进程。
+- 缺少 `mas` 时通过 Homebrew 自动安装；修复管理员权限下 `mas` 的运行环境。
+- 失败的更新保留可重试，成功的行立即从列表移除；Sparkle 重试并使用缓存后备；GUI 增加来源过滤、全宽错误、长版本和逗号分隔版本处理以及更大的垃圾桶图标。
+
+## v0.1.0 - 2026-12-17
+
+- 首个公开版本：Windows 扫描器（注册表、Program Files、AppX/MSIX）、`winget` 来源、GitHub Releases 来源和 `cpc learn` 规则、安装程序验证、CLI 和 TUI；二进制重命名为 `cpc`。
+- macOS 支持：`.app`/Spotlight/`system_profiler` 清单、Homebrew cask 和 formula、Mac App Store、Sparkle appcast、原生应用图标、带可选残留和一次管理员提示的 macOS 卸载预览。
+- Windows 和 macOS 的桌面 GUI（Tauri v2 + SolidJS），使用不透明窗口和 macOS 原生 overlay 标题栏；`apps.toml` 配置文件和为同步准备好的结构。

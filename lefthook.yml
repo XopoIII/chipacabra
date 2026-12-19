@@ -1,46 +1,52 @@
 # Git hooks. Install once with `lefthook install`.
 #
-# These are the same gates CI runs; running them here means a red build is found before the
-# push rather than after it. The tree is at zero: keep it there.
-#
-# Optional tools are skipped with an explicit message when they are not installed locally;
-# CI always installs and runs them.
+# The pre-commit hook runs the same gates as CI locally, so red builds are found before
+# the push rather than after it. Tools required by CI must be installed locally:
+# lefthook, taplo, actionlint, shellcheck, cargo-deny, cargo-machete, cargo-nextest,
+# Node.js/npm and the platform Tauri prerequisites.
 pre-commit:
-  parallel: true
+  parallel: false
   commands:
     rustfmt:
-      glob: "*.rs"
-      run: cargo fmt --all -- --check
+      run: sh -c 'cargo fmt --all -- --check && cargo fmt --manifest-path crates/chipacabra-gui/Cargo.toml -- --check'
 
-    clippy:
-      glob: "*.{rs,toml}"
-      run: cargo clippy --all-targets --locked -- -D warnings
-
-    file-size:
-      glob: "*.rs"
-      run: sh scripts/check-file-size.sh {staged_files}
+    static-checks:
+      run: sh -c 'sh scripts/check-file-size.sh && sh scripts/check-english.sh && sh scripts/check-docs.sh && sh scripts/check-links.sh'
 
     taplo:
-      glob: "*.toml"
-      run: sh -c 'command -v taplo >/dev/null 2>&1 && taplo fmt --check || echo "taplo not installed, skipped"'
+      run: taplo fmt --check
 
     actionlint:
-      glob: ".github/workflows/*.{yml,yaml}"
-      run: sh -c 'command -v actionlint >/dev/null 2>&1 && actionlint || echo "actionlint not installed, skipped"'
+      run: actionlint
 
     shellcheck:
-      glob: "*.sh"
-      run: sh -c 'command -v shellcheck >/dev/null 2>&1 && shellcheck "$@" || echo "shellcheck not installed, skipped"' _ {staged_files}
+      run: shellcheck scripts/*.sh
 
-    cargo-deny:
-      glob: "{Cargo.lock,deny.toml,*Cargo.toml}"
-      run: sh -c 'command -v cargo-deny >/dev/null 2>&1 && cargo deny check || echo "cargo-deny not installed, skipped"'
+    docs-site:
+      run: sh -c 'cd site && npm ci --no-audit --no-fund && npm run build'
 
-    cargo-machete:
-      glob: "{Cargo.lock,*Cargo.toml}"
-      run: sh -c 'command -v cargo-machete >/dev/null 2>&1 && cargo machete || echo "cargo-machete not installed, skipped"'
+    deny:
+      run: sh -c 'cargo deny check && (cd crates/chipacabra-gui && cargo deny check)'
+
+    machete:
+      run: cargo machete
+
+    core-build:
+      run: sh -c 'RUSTFLAGS="-D warnings" cargo build --locked'
+
+    core-clippy:
+      run: sh -c 'RUSTFLAGS="-D warnings" cargo clippy --all-targets --locked -- -D warnings'
+
+    core-test:
+      run: sh -c 'RUSTFLAGS="-D warnings" cargo nextest run --locked'
+
+    gui-frontend:
+      run: sh -c 'cd crates/chipacabra-gui/ui && npm ci --no-audit --no-fund && npm run build && npm run test:coverage'
+
+    gui-rust:
+      run: sh -c 'RUSTFLAGS="-D warnings" cargo clippy --manifest-path crates/chipacabra-gui/Cargo.toml --all-targets --locked -- -D warnings && RUSTFLAGS="-D warnings" cargo test --manifest-path crates/chipacabra-gui/Cargo.toml --locked && RUSTFLAGS="-D warnings" cargo build --manifest-path crates/chipacabra-gui/Cargo.toml --locked'
 
 pre-push:
   commands:
     tests:
-      run: sh -c 'command -v cargo-nextest >/dev/null 2>&1 && cargo nextest run --locked || cargo test --locked'
+      run: sh -c 'RUSTFLAGS="-D warnings" cargo nextest run --locked'

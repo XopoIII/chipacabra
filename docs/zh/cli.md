@@ -94,8 +94,8 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 
 ## GitHub 认证
 
-`cpc auth login` 启动 GitHub Device Flow（需要构建时或环境中设置
-`CHIPACABRA_GITHUB_CLIENT_ID`），打印一次性代码并等待确认。
+`cpc auth login` 通过内置的 chipacabra OAuth 应用启动 GitHub Device Flow（开发时可用
+`CHIPACABRA_GITHUB_CLIENT_ID` 覆盖公开 client id），打印一次性代码、打开浏览器并等待确认。
 `printf %s "$TOKEN" | cpc auth login --token-stdin` 改为验证 personal access
 token。令牌保存在 macOS Keychain 或 Windows 凭据管理器中；其他系统保存到私有文件。
 `GITHUB_TOKEN` 和 `GH_TOKEN` 仍可作为环境变量后备。令牌用于搜索、发布和后续 Gist

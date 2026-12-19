@@ -1,0 +1,9 @@
+# Keep formatter checks on repository inputs, not on build output.
+exclude = [
+  "target/**",
+  "crates/chipacabra-gui/target/**",
+  "site/node_modules/**",
+  "site/dist/**",
+  "crates/chipacabra-gui/ui/node_modules/**",
+  "crates/chipacabra-gui/ui/dist/**",
+]

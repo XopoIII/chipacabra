@@ -169,6 +169,8 @@ Mac App Store, Sparkle и GitHub Releases, TUI и GUI на Tauri/Solid. Сбор
 - [Безопасность и доверие](docs/ru/security.md)
 - [Сборка и разработка](docs/ru/development.md)
 - [FAQ](docs/ru/faq.md)
+- [История изменений](CHANGELOG.ru.md)
+- [Заметки к релизу](RELEASE_NOTES.ru.md)
 
 ## Сборка
 

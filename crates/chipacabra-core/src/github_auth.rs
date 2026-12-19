@@ -12,11 +12,8 @@ use crate::providers::process::run_command;
 
 /// GitHub OAuth application client id override.
 const CLIENT_ID_ENV: &str = "CHIPACABRA_GITHUB_CLIENT_ID";
-/// Optional compile-time client id baked in at build time.
-const DEFAULT_CLIENT_ID: &str = match option_env!("CHIPACABRA_GITHUB_CLIENT_ID") {
-    Some(value) => value,
-    None => "",
-};
+/// Public client id of the chipacabra GitHub OAuth App (Device Flow enabled).
+const BUILTIN_CLIENT_ID: &str = "Ov23liCqg5Ms22ymQbLg";
 /// Keychain service / credential target name.
 #[cfg(any(target_os = "macos", windows))]
 const SERVICE: &str = "dev.chipacabra.github";
@@ -48,9 +45,7 @@ pub fn client_id() -> Option<String> {
     std::env::var(CLIENT_ID_ENV)
         .ok()
         .filter(|value| !value.trim().is_empty())
-        .or_else(|| {
-            (!DEFAULT_CLIENT_ID.trim().is_empty()).then(|| DEFAULT_CLIENT_ID.trim().to_owned())
-        })
+        .or_else(|| Some(BUILTIN_CLIENT_ID.to_owned()))
 }
 
 /// Resolves the token for API requests with the name of its source.

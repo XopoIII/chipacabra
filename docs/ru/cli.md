@@ -128,8 +128,9 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 
 ## Авторизация GitHub
 
-`cpc auth login` запускает GitHub Device Flow (нужен `CHIPACABRA_GITHUB_CLIENT_ID`
-при сборке или в окружении), печатает одноразовый код и ждёт подтверждения.
+`cpc auth login` запускает GitHub Device Flow через встроенное OAuth-приложение
+chipacabra (`CHIPACABRA_GITHUB_CLIENT_ID` может переопределить публичный client id
+для разработки), печатает одноразовый код, открывает браузер и ждёт подтверждения.
 `printf %s "$TOKEN" | cpc auth login --token-stdin` проверяет и сохраняет
 classic/fine-grained персональный токен. Токен хранится в Keychain macOS или
 Credential Manager Windows; на остальных системах — в приватном файле.
