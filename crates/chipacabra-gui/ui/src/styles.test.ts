@@ -115,6 +115,25 @@ describe("visual theme contract", () => {
     }
   });
 
+  it("keeps inputs and adjacent buttons at the same control height", () => {
+    const heightOf = (selector: string): string | undefined => {
+      const start = css.indexOf(`${selector} {`);
+      expect(start, selector).toBeGreaterThanOrEqual(0);
+      const block = css.slice(start, css.indexOf("}", start));
+      return block.match(/(?:^|\s)height:\s*([^;]+);/)?.[1]?.trim();
+    };
+
+    expect(rootBlock(css)).toContain("--control-height: 32px");
+    expect(rootBlock(css)).toContain("--control-height-compact: 30px");
+    expect(heightOf(".source-url")).toBe("var(--control-height)");
+    expect(heightOf(".source-manual .pill")).toBe("var(--control-height)");
+    expect(heightOf(".settings-actions .source-url")).toBe("var(--control-height-compact)");
+    expect(heightOf(".settings-actions .pill")).toBe("var(--control-height-compact)");
+    expect(heightOf(".uninstall-actions .confirm-cancel")).toBe(
+      heightOf(".uninstall-actions .confirm-remove"),
+    );
+  });
+
   it("defines every CSS variable it uses", () => {
     const defined = definedVariables(rootBlock(css));
     const referenced = new Set<string>();

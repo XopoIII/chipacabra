@@ -28,6 +28,8 @@
   --warning-border: rgba(157, 93, 0, 0.22);
   --skeleton: rgba(0, 0, 0, 0.07);
   --skeleton-shine: rgba(255, 255, 255, 0.5);
+  --control-height: 32px;
+  --control-height-compact: 30px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1725,18 +1727,29 @@ button:focus-visible {
 
 .source-manual {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
 .source-url {
   flex: 1;
   min-width: 0;
-  padding: 7px 10px;
+  height: var(--control-height);
+  padding: 0 10px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--search-bg);
   color: var(--text);
   font: inherit;
+}
+
+.source-manual .pill {
+  flex-shrink: 0;
+  height: var(--control-height);
+  padding: 0 12px;
+  margin-left: 0;
+  border-radius: 6px;
+  white-space: nowrap;
 }
 
 .source-candidates {
@@ -1948,16 +1961,17 @@ button:focus-visible {
 }
 
 .settings-actions .pill {
-  height: 30px;
+  height: var(--control-height-compact);
   padding: 0 12px;
   border-radius: 6px;
   margin-left: 0;
+  white-space: nowrap;
 }
 
 .settings-actions .source-url {
   flex: 1 1 200px;
   min-width: 0;
-  height: 30px;
+  height: var(--control-height-compact);
   padding: 0 10px;
   border-radius: 6px;
 }
