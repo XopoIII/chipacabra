@@ -80,6 +80,11 @@ fn maps_updates_to_camel_case_views() {
     let zip = update("7-Zip", "7zip.7zip", Some("26.02"), "26.06");
     let view = UpdateView::from(&zip);
     let skipped = UpdateView::from(&update("Old", "Old.App", Some("1.0"), "2.0"));
+    let up_to_date = crate::UpToDateView::from_parts(
+        &zip.app,
+        "winget".to_owned(),
+        Some("7zip.7zip".to_owned()),
+    );
     let json = serde_json::to_value(&view).expect("view serializes");
     assert_eq!(
         json,
@@ -102,6 +107,7 @@ fn maps_updates_to_camel_case_views() {
     let check = CheckView {
         updates: vec![view],
         skipped: vec![skipped],
+        up_to_date: vec![up_to_date],
         errors: vec!["one rule failed".to_owned()],
         leftovers: vec![chipacabra_core::leftovers::Leftover {
             id: "shortcut:c:\\gone.lnk".to_owned(),
@@ -122,6 +128,8 @@ fn maps_updates_to_camel_case_views() {
     let json = serde_json::to_value(&check).expect("check serializes");
     assert_eq!(json["updates"][0]["name"], "7-Zip");
     assert_eq!(json["skipped"][0]["name"], "Old");
+    assert_eq!(json["upToDate"][0]["name"], "7-Zip");
+    assert_eq!(json["upToDate"][0]["source"], "7zip.7zip");
     assert_eq!(json["errors"][0], "one rule failed");
     assert_eq!(json["leftovers"][0]["kind"], "brokenShortcut");
     assert_eq!(json["leftovers"][0]["name"], "Gone");

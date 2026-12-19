@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chipacabra_core::config::Profile;
-use chipacabra_core::model::{AppUpdate, Scope};
+use chipacabra_core::model::{AppUpdate, InstalledApp, Scope};
 use chipacabra_core::ops;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -89,6 +89,40 @@ impl From<&AppUpdate> for UpdateView {
     }
 }
 
+/// Managed application with no available update, sent to the webview.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UpToDateView {
+    /// Display name of the installed application.
+    name: String,
+    /// Installed version, when known.
+    version: Option<String>,
+    /// Provider covering the application.
+    provider: String,
+    /// Provider-specific package id or repository, when known.
+    source: Option<String>,
+    /// PNG application icon as a data URL, when one could be extracted.
+    icon: Option<String>,
+}
+
+impl UpToDateView {
+    pub(crate) fn from_parts(app: &InstalledApp, provider: String, source: Option<String>) -> Self {
+        Self {
+            name: app.name.clone(),
+            version: app.version.as_ref().map(ToString::to_string),
+            provider,
+            source,
+            icon: chipacabra_core::icon::icon_data_url(app),
+        }
+    }
+}
+
+impl From<&ops::UpToDateApp> for UpToDateView {
+    fn from(item: &ops::UpToDateApp) -> Self {
+        Self::from_parts(&item.app, item.provider.clone(), item.source.clone())
+    }
+}
+
 /// Progress event emitted while a check is running.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,6 +151,8 @@ struct CheckView {
     updates: Vec<UpdateView>,
     /// Updates withheld because the offered version was skipped.
     skipped: Vec<UpdateView>,
+    /// Managed applications with no active or skipped update.
+    up_to_date: Vec<UpToDateView>,
     /// Provider errors that did not stop the check.
     errors: Vec<String>,
     /// Orphaned uninstall entries and broken shortcuts available for cleanup.
@@ -217,6 +253,7 @@ async fn check_updates(
         let view = CheckView {
             updates: report.updates.iter().map(UpdateView::from).collect(),
             skipped: report.skipped.iter().map(UpdateView::from).collect(),
+            up_to_date: report.up_to_date.iter().map(UpToDateView::from).collect(),
             errors: report.errors.iter().map(ToString::to_string).collect(),
             unmanaged: report
                 .unmanaged

@@ -649,7 +649,8 @@ button:disabled {
 /* Secondary WSL section: collapsed by default, visually quieter than host updates */
 
 .collapsible-section,
-.skipped-section {
+.skipped-section,
+.up-to-date-section {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -672,7 +673,8 @@ button:disabled {
 .collapsible-toggle,
 .wsl-toggle,
 .leftover-toggle,
-.skipped-toggle {
+.skipped-toggle,
+.up-to-date-toggle {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -689,7 +691,8 @@ button:disabled {
 .collapsible-toggle:hover,
 .wsl-toggle:hover,
 .leftover-toggle:hover,
-.skipped-toggle:hover {
+.skipped-toggle:hover,
+.up-to-date-toggle:hover {
   color: var(--text);
 }
 
@@ -1598,6 +1601,38 @@ button:focus-visible {
 .skipped-restore .spinner {
   width: 11px;
   height: 11px;
+}
+
+/* Managed applications with no newer version available */
+
+.up-to-date-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -4px;
+}
+
+.up-to-date-row {
+  min-height: 46px;
+}
+
+.up-to-date-row:hover {
+  background: var(--card);
+}
+
+.up-to-date-main {
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  padding: 4px 8px;
+}
+
+.up-to-date-version {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .blocker-row {

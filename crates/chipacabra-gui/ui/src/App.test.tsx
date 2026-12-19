@@ -2787,6 +2787,15 @@ describe("v0.4 features", () => {
           updates: [],
           errors: [],
           unmanaged: [{ name: "Current", reason: "No provider covers this app." }],
+          upToDate: [
+            {
+              name: "Existing",
+              version: "1.0",
+              provider: "sparkle",
+              source: null,
+              icon: null,
+            },
+          ],
         });
       }
       if (command === "search_sources") return Promise.resolve([]);
@@ -2812,6 +2821,13 @@ describe("v0.4 features", () => {
           repo: "owner/current",
           update: null,
           skipped: null,
+          upToDate: {
+            name: "Current",
+            version: "5.1.1.10",
+            provider: "github",
+            source: "owner/current",
+            icon: "data:image/png;base64,abc",
+          },
           checkError: null,
         });
       }
@@ -2839,7 +2855,30 @@ describe("v0.4 features", () => {
     expect(container.querySelector(".unmanaged-section")).toBeNull();
     expect(container.querySelector(".skipped-section")).toBeNull();
     expect(rows(container)).toHaveLength(0);
-    expect(container.querySelector(".empty-title")?.textContent).toBe("You're up to date");
+    expect(container.querySelector(".empty")).toBeNull();
+    expect(statusText(container)).toBe("Everything is up to date");
+    const upToDateToggle = must(
+      container.querySelector<HTMLButtonElement>(".up-to-date-toggle"),
+      "up to date toggle",
+    );
+    expect(container.querySelector(".up-to-date-section .collapsible-count")?.textContent).toBe(
+      "2",
+    );
+    expect(upToDateToggle.getAttribute("aria-expanded")).toBe("false");
+    await click(upToDateToggle);
+    expect(upToDateToggle.getAttribute("aria-expanded")).toBe("true");
+    const upToDateRows = Array.from(container.querySelectorAll<HTMLElement>(".up-to-date-row"));
+    expect(upToDateRows.map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "Existing",
+      "Current",
+    ]);
+    expect(upToDateRows[0]?.querySelector(".row-provider")?.textContent).toBe("sparkle");
+    expect(upToDateRows[0]?.querySelector(".app-icon")).toBeNull();
+    expect(upToDateRows[1]?.querySelector(".row-provider")?.textContent).toBe(
+      "github · owner/current",
+    );
+    expect(upToDateRows[1]?.querySelector(".up-to-date-version")?.textContent).toBe("5.1.1.10");
+    expect(upToDateRows[1]?.querySelector(".app-icon")).not.toBeNull();
     const activity = must(container.querySelector<HTMLElement>(".activity-item"), "activity");
     expect(activity.getAttribute("title")).toBe(
       "Current now updates from GitHub owner/current; no newer version is available",

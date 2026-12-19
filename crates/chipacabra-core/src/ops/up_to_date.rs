@@ -1,0 +1,105 @@
+//! Managed applications that have no offered update.
+
+use std::collections::BTreeSet;
+
+use crate::config::Profile;
+use crate::model::{AppUpdate, InstalledApp};
+use crate::scan::normalize;
+
+/// Installed application covered by a source, with no newer version offered.
+#[derive(Debug, Clone)]
+pub struct UpToDateApp {
+    /// Installed application as discovered.
+    pub app: InstalledApp,
+    /// Provider or source family covering the application.
+    pub provider: String,
+    /// Provider-specific package id or repository, when known.
+    pub source: Option<String>,
+}
+
+/// Builds the up-to-date list from managed applications without offered updates.
+pub(super) fn up_to_date_apps(
+    profile: &Profile,
+    apps: &[InstalledApp],
+    updates: &[AppUpdate],
+    skipped: &[AppUpdate],
+    unmanaged: &[InstalledApp],
+) -> Vec<UpToDateApp> {
+    let unmanaged_names: BTreeSet<String> = unmanaged
+        .iter()
+        .map(|app| normalize::name(&app.name))
+        .collect();
+    let mut with_updates: BTreeSet<&str> = BTreeSet::new();
+    for update in updates.iter().chain(skipped) {
+        with_updates.insert(update.app.entry_id.as_str());
+    }
+    let mut result: Vec<UpToDateApp> = apps
+        .iter()
+        .filter(|app| {
+            !unmanaged_names.contains(&normalize::name(&app.name))
+                && !with_updates.contains(app.entry_id.as_str())
+        })
+        .map(|app| {
+            let (provider, source) = managed_app_source(profile, app);
+            UpToDateApp {
+                app: app.clone(),
+                provider,
+                source,
+            }
+        })
+        .collect();
+    result.sort_by(|left, right| {
+        normalize::name(&left.app.name)
+            .cmp(&normalize::name(&right.app.name))
+            .then_with(|| left.app.entry_id.cmp(&right.app.entry_id))
+    });
+    result
+}
+
+/// Provider and source identifier covering an installed application.
+///
+/// An explicit GitHub rule wins over platform provenance so a source the user
+/// added is visible even when the app also came from a package manager.
+pub fn managed_app_source(profile: &Profile, app: &InstalledApp) -> (String, Option<String>) {
+    let normalized = normalize::name(&app.name);
+    if let Some(rule) = profile
+        .apps
+        .iter()
+        .find(|rule| rule.provider == "github" && normalize::name(&rule.name) == normalized)
+    {
+        return ("github".to_owned(), Some(rule.id.clone()));
+    }
+    platform_app_source(app)
+}
+
+/// Platform provenance label for a managed application without a GitHub rule.
+#[cfg(target_os = "macos")]
+fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
+    use crate::model::InstallSource;
+
+    if let Some(formula) = &app.meta.formula {
+        return ("brew".to_owned(), Some(formula.clone()));
+    }
+    if let Some(cask) = &app.meta.cask_token {
+        return ("brew".to_owned(), Some(cask.clone()));
+    }
+    if app.source == InstallSource::MacAppStore || app.meta.adam_id.is_some() {
+        return ("appstore".to_owned(), app.meta.bundle_id.clone());
+    }
+    if app.meta.sparkle_feed.is_some() {
+        return ("sparkle".to_owned(), app.meta.bundle_id.clone());
+    }
+    ("managed".to_owned(), None)
+}
+
+/// Windows packages without a GitHub rule are tracked through winget.
+#[cfg(windows)]
+fn platform_app_source(_app: &InstalledApp) -> (String, Option<String>) {
+    ("winget".to_owned(), None)
+}
+
+/// Generic fallback for platforms without dedicated provenance metadata.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn platform_app_source(_app: &InstalledApp) -> (String, Option<String>) {
+    ("managed".to_owned(), None)
+}

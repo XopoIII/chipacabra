@@ -17,6 +17,14 @@ type UpdateView = {
   manager?: string | null;
 };
 
+type UpToDateView = {
+  name: string;
+  version: string | null;
+  provider: string;
+  source?: string | null;
+  icon?: string | null;
+};
+
 type LeftoverKind =
   | "orphanedApp"
   | "brokenShortcut"
@@ -94,6 +102,7 @@ type LearnAppResult = {
   repo: string;
   update: UpdateView | null;
   skipped?: UpdateView | null;
+  upToDate?: UpToDateView | null;
   checkError?: string | null;
 };
 
@@ -120,6 +129,7 @@ const CLOSED_SOURCE_DIALOG: SourceDialogState = {
 type CheckView = {
   updates: UpdateView[];
   skipped?: UpdateView[];
+  upToDate?: UpToDateView[];
   errors: string[];
   leftovers?: LeftoverView[];
   unmanaged?: UnmanagedView[];
@@ -410,6 +420,7 @@ function SettingsIcon() {
 function App() {
   const [updates, setUpdates] = createSignal<UpdateView[]>([]);
   const [skipped, setSkipped] = createSignal<UpdateView[]>([]);
+  const [upToDate, setUpToDate] = createSignal<UpToDateView[]>([]);
   const [skippingKey, setSkippingKey] = createSignal<string | null>(null);
   const [restoringKey, setRestoringKey] = createSignal<string | null>(null);
   const [errors, setErrors] = createSignal<string[]>([]);
@@ -437,6 +448,7 @@ function App() {
   const [expandedDistros, setExpandedDistros] = createSignal<Set<string>>(new Set());
   const [leftoversOpen, setLeftoversOpen] = createSignal(false);
   const [skippedOpen, setSkippedOpen] = createSignal(false);
+  const [upToDateOpen, setUpToDateOpen] = createSignal(false);
   const [pendingPlan, setPendingPlan] = createSignal<{ key: string; plan: UninstallPlan } | null>(
     null,
   );
@@ -586,6 +598,7 @@ function App() {
       const result = await invoke<CheckView>("check_updates", { profilePath: null });
       setUpdates(result.updates);
       setSkipped(result.skipped ?? []);
+      setUpToDate(result.upToDate ?? []);
       setErrors(result.errors);
       setLeftovers(result.leftovers ?? []);
       setUnmanaged(result.unmanaged ?? []);
@@ -598,6 +611,7 @@ function App() {
     } catch (error) {
       setUpdates([]);
       setSkipped([]);
+      setUpToDate([]);
       setErrors([]);
       setLeftovers([]);
       setUnmanaged([]);
@@ -963,6 +977,7 @@ function App() {
       });
       closeSourceDialog();
       setUnmanaged((previous) => previous.filter((item) => item.name !== dialog.name));
+      setUpToDate((previous) => previous.filter((item) => item.name !== dialog.name));
       if (result.update) {
         const incoming = result.update;
         setUpdates((previous) => [
@@ -973,6 +988,12 @@ function App() {
         const incoming = result.skipped;
         setSkipped((previous) => [
           ...previous.filter((update) => keyOf(update) !== keyOf(incoming)),
+          incoming,
+        ]);
+      } else if (result.upToDate) {
+        const incoming = result.upToDate;
+        setUpToDate((previous) => [
+          ...previous.filter((app) => app.name !== incoming.name),
           incoming,
         ]);
       }
@@ -1633,6 +1654,56 @@ function App() {
             </Show>
           </Show>
 
+          <Show when={upToDate().length > 0}>
+            <div class="collapsible-section up-to-date-section">
+              <div class="collapsible-item">
+                <div class="collapsible-head">
+                  <button
+                    class="up-to-date-toggle collapsible-toggle"
+                    type="button"
+                    aria-expanded={upToDateOpen() ? "true" : "false"}
+                    onClick={() => setUpToDateOpen((open) => !open)}
+                  >
+                    <span class="collapsible-caret">{upToDateOpen() ? "▾" : "▸"}</span>
+                    <span class="collapsible-name">Up to date</span>
+                    <span class="collapsible-count">{upToDate().length}</span>
+                  </button>
+                </div>
+                <Show when={upToDateOpen()}>
+                  <div class="up-to-date-list collapsible-body">
+                    <For each={upToDate()}>
+                      {(app) => (
+                        <div class="update-row up-to-date-row">
+                          <span class="row-main up-to-date-main">
+                            <span
+                              class={`tile-icon${app.icon ? " has-icon" : ""}`}
+                              style={{ "--tile-color": tileColor(app.name) }}
+                            >
+                              <Show when={app.icon} fallback={initials(app.name)}>
+                                {(icon) => (
+                                  <img class="app-icon" src={icon()} alt="" draggable={false} />
+                                )}
+                              </Show>
+                            </span>
+                            <span class="row-text">
+                              <span class="row-name">{app.name}</span>
+                              <span class="row-provider">
+                                {app.source ? `${app.provider} · ${app.source}` : app.provider}
+                              </span>
+                            </span>
+                            <span class="up-to-date-version">
+                              {displayVersion(app.version)}
+                            </span>
+                          </span>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </div>
+            </div>
+          </Show>
+
           <Show when={skipped().length > 0}>
             <div class="collapsible-section skipped-section">
               <div class="collapsible-item">
@@ -1807,6 +1878,7 @@ function App() {
               phase() === "ready" &&
               updates().length === 0 &&
               skipped().length === 0 &&
+              upToDate().length === 0 &&
               leftovers().length === 0 &&
               !checkError()
             }

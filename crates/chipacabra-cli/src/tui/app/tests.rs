@@ -49,6 +49,7 @@ fn ready_app() -> App {
             update("Git", "Git.Git"),
         ],
         skipped: Vec::new(),
+        up_to_date: Vec::new(),
         errors: Vec::new(),
         leftovers: Vec::new(),
         unmanaged: Vec::new(),

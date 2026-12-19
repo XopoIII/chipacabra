@@ -33,11 +33,14 @@ use crate::scan::normalize;
 use crate::wsl::Wsl;
 
 mod learn;
+mod up_to_date;
 
 pub use learn::{
     LearnError, LearnResult, UnmanagedApp, learn_github, parse_repo_ref, preview_github,
     search_github, unmanaged_apps, unmanaged_details, unmanaged_reason,
 };
+use up_to_date::up_to_date_apps;
+pub use up_to_date::{UpToDateApp, managed_app_source};
 
 /// Outcome of checking every configured provider.
 #[derive(Debug, Default)]
@@ -46,6 +49,8 @@ pub struct CheckReport {
     pub updates: Vec<AppUpdate>,
     /// Updates withheld because their offered version is skipped in the profile.
     pub skipped: Vec<AppUpdate>,
+    /// Managed applications with no active or skipped update.
+    pub up_to_date: Vec<UpToDateApp>,
     /// Providers that failed while checking.
     pub errors: Vec<ProviderError>,
     /// Orphaned uninstall entries and broken shortcuts that can be cleaned up.
@@ -179,13 +184,23 @@ where
     report
         .updates
         .dedup_by(|later, earlier| later.app.entry_id == earlier.app.entry_id);
-    // Skipped versions are withheld until a different version is released,
-    // but reported separately so the UI can list and restore them.
-    let (skipped, active) = split_skipped(profile, report.updates);
-    report.updates = active;
-    report.skipped = skipped;
+    finish_skipped(profile, &apps, &mut report);
     progress("Finishing up", 100);
     report
+}
+
+/// Splits skipped versions from offered updates and records up-to-date apps.
+fn finish_skipped(profile: &Profile, apps: &[InstalledApp], report: &mut CheckReport) {
+    let (skipped, active) = split_skipped(profile, std::mem::take(&mut report.updates));
+    report.updates = active;
+    report.skipped = skipped;
+    report.up_to_date = up_to_date_apps(
+        profile,
+        apps,
+        &report.updates,
+        &report.skipped,
+        &report.unmanaged,
+    );
 }
 
 /// Partitions offered updates into skipped and active lists, preserving order.
@@ -290,6 +305,7 @@ mod tests {
     use super::split_inventory;
     use super::split_skipped;
     use super::unmanaged_apps;
+    use super::up_to_date_apps;
     use crate::config::{AppRule, Profile};
     use crate::model::{
         AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
@@ -397,6 +413,37 @@ mod tests {
             uninstall: None,
             meta: crate::model::AppMeta::default(),
         }
+    }
+
+    #[test]
+    fn lists_managed_apps_without_updates_as_up_to_date() {
+        let profile = Profile {
+            apps: vec![AppRule {
+                name: "Tracked".to_owned(),
+                provider: "github".to_owned(),
+                id: "owner/repo".to_owned(),
+                pin: None,
+                asset: None,
+                silent_args: None,
+                sha256: None,
+                skip: Vec::new(),
+                auto: false,
+                assets: std::collections::BTreeMap::new(),
+            }],
+        };
+        let tracked = scanned(InstallSource::WindowsRegistry, "Tracked");
+        let loose = scanned(InstallSource::WindowsRegistry, "Loose");
+        let up_to_date = up_to_date_apps(
+            &profile,
+            &[loose.clone(), tracked],
+            &[],
+            &[],
+            std::slice::from_ref(&loose),
+        );
+        assert_eq!(up_to_date.len(), 1);
+        assert_eq!(up_to_date[0].app.name, "Tracked");
+        assert_eq!(up_to_date[0].provider, "github");
+        assert_eq!(up_to_date[0].source.as_deref(), Some("owner/repo"));
     }
 
     #[test]

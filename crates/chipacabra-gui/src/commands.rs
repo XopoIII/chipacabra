@@ -5,7 +5,7 @@ use chipacabra_core::ops;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::{AppState, UpdateView, resolve_profile, update_key};
+use crate::{AppState, UpToDateView, UpdateView, resolve_profile, update_key};
 
 /// One GitHub repository candidate shown in the Find source dialog.
 #[derive(Debug, Serialize)]
@@ -207,6 +207,8 @@ pub(crate) struct LearnAppResult {
     update: Option<UpdateView>,
     /// Update withheld because its offered version is skipped.
     skipped: Option<UpdateView>,
+    /// Application covered by the new source with no newer version.
+    up_to_date: Option<UpToDateView>,
     /// Failure of the targeted check after the source was saved.
     check_error: Option<String>,
 }
@@ -226,7 +228,7 @@ pub(crate) async fn learn_app(
 ) -> Result<LearnAppResult, String> {
     let path = resolve_profile(profile_path);
     let app_name = name.clone();
-    let (repo, update, skipped_update, check_error) =
+    let (repo, update, skipped_update, up_to_date, check_error) =
         tauri::async_runtime::spawn_blocking(move || {
             let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
             let apps = chipacabra_core::scan::installed_apps();
@@ -260,7 +262,16 @@ pub(crate) async fn learn_app(
                 .partition(|update| profile.skips_update(update));
             let update = active_updates.into_iter().next();
             let skipped_update = skipped_updates.into_iter().next();
-            Ok::<_, String>((result.repo, update, skipped_update, check_error))
+            let up_to_date =
+                if check_error.is_none() && update.is_none() && skipped_update.is_none() {
+                    apps.iter().find(|app| app.name == name).map(|app| {
+                        let (provider, source) = ops::managed_app_source(&profile, app);
+                        UpToDateView::from_parts(app, provider, source)
+                    })
+                } else {
+                    None
+                };
+            Ok::<_, String>((result.repo, update, skipped_update, up_to_date, check_error))
         })
         .await
         .map_err(|error| format!("learn task failed: {error}"))??;
@@ -293,6 +304,7 @@ pub(crate) async fn learn_app(
         repo,
         update: update_view,
         skipped: skipped_view,
+        up_to_date,
         check_error,
     })
 }

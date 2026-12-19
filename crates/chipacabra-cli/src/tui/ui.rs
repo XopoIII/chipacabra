@@ -351,6 +351,7 @@ mod tests {
         app.apply_event(WorkerEvent::Checked(CheckReport {
             updates: vec![update("Krita", "KDE.krita")],
             skipped: Vec::new(),
+            up_to_date: Vec::new(),
             errors: Vec::new(),
             leftovers: Vec::new(),
             unmanaged: Vec::new(),
