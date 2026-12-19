@@ -248,9 +248,7 @@ pub fn github_provider(profile: &Profile) -> Github {
         .filter(|rule| rule.provider == "github")
         .cloned()
         .collect();
-    let token = std::env::var("GITHUB_TOKEN")
-        .ok()
-        .or_else(|| std::env::var("GH_TOKEN").ok());
+    let token = crate::github_auth::resolve_token().map(|(token, _source)| token);
     Github::new(rules, cache::cache_dir(), token)
 }
 

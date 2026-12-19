@@ -11,6 +11,8 @@ pub mod config;
 pub mod doctor;
 #[cfg(windows)]
 pub(crate) mod elevate;
+pub mod github_auth;
+pub mod github_device;
 pub mod icon;
 pub mod leftovers;
 pub mod matching;

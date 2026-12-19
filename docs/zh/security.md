@@ -25,11 +25,13 @@ chipacabra 会运行安装程序，因此其能力等同于下载器。它的核
 
 ## 配置文件是可执行输入
 
-`apps.toml` 是本机状态并被 git 忽略。从别人仓库拿到的配置文件可以指向任意 GitHub 仓库、安装包、静默参数和哈希，因此请像对待代码一样对待它：使用前先审阅。配置文件从不包含凭据。`GITHUB_TOKEN` / `GH_TOKEN` 从环境变量读取。
+`apps.toml` 是本机状态并被 git 忽略。从别人仓库拿到的配置文件可以指向任意 GitHub 仓库、安装包、静默参数和哈希，因此请像对待代码一样对待它：使用前先审阅。配置文件从不包含凭据。
 
 ## 秘密与网络
 
-- 唯一使用的外部凭据是用于 GitHub API 的 `GITHUB_TOKEN` 和 `GH_TOKEN`。
+- GitHub 凭据通过 `cpc auth login` / GUI 设置面板保存在 macOS Keychain 或 Windows 凭据管理器中；`GITHUB_TOKEN` 和 `GH_TOKEN` 仍作为环境变量后备。令牌绝不会写入 `apps.toml`、日志、诊断或同步文件。
+- OAuth Device Flow 请求 `gist read:user` scope，使同一次登录可以通过私有 Gist 同步配置并读取账号登录名。也可以改用 PAT（Gist 同步需要 `gist` scope）。
+- 所有 GitHub API 请求都经过同一个客户端，令牌只发送给 GitHub，认证和限流错误不会回显密钥。
 - HTTP 响应缓存在 `<cache>/chipacabra/` 中用于 ETag 重新验证；缓存未命中或写入失败只会多发一次请求。
 - 来源命令带超时运行且没有交互提示。不收集遥测，也不会上传任何内容。
 

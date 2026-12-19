@@ -1,6 +1,5 @@
 //! Environment diagnostics shown by `cpc doctor` and the GUI.
 
-#[cfg(any(windows, target_os = "macos"))]
 use std::time::Duration;
 
 use serde::Serialize;
@@ -64,24 +63,41 @@ fn check_cache() -> Check {
     }
 }
 
-/// Whether a GitHub token is configured for higher API limits.
+/// Whether a GitHub account or token is configured and accepted.
 fn check_github_token() -> Check {
-    let variable = ["GITHUB_TOKEN", "GH_TOKEN"]
-        .into_iter()
-        .find(|name| std::env::var_os(name).is_some());
-    match variable {
-        Some(name) => Check::new(
+    if crate::github_auth::resolve_token().is_none() {
+        return Check::new(
             "github-token",
-            "GitHub token",
-            "ok",
-            format!("{name} is set"),
-        ),
-        None => Check::new(
-            "github-token",
-            "GitHub token",
+            "GitHub account",
             "warn",
-            "GITHUB_TOKEN / GH_TOKEN is not set; anonymous GitHub API limits apply",
-        ),
+            "not signed in; run cpc auth login or set GITHUB_TOKEN / GH_TOKEN for higher API limits",
+        );
+    }
+    let status = crate::github_device::status_with_timeout(Duration::from_secs(5));
+    if status.authenticated {
+        let login = status.login.as_deref().unwrap_or("unknown");
+        let source = status.source.as_deref().unwrap_or("token");
+        let quota = match (status.remaining, status.rate_limit) {
+            (Some(remaining), Some(limit)) => format!("; {remaining}/{limit} API requests left"),
+            _ => String::new(),
+        };
+        Check::new(
+            "github-token",
+            "GitHub account",
+            "ok",
+            format!("signed in as @{login} ({source}){quota}"),
+        )
+    } else {
+        Check::new(
+            "github-token",
+            "GitHub account",
+            "fail",
+            format!(
+                "token from {} rejected: {}",
+                status.source.as_deref().unwrap_or("environment"),
+                status.error.as_deref().unwrap_or("unknown error")
+            ),
+        )
     }
 }
 

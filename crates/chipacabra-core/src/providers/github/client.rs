@@ -74,6 +74,35 @@ pub struct RepoInfo {
     pub fork: bool,
 }
 
+/// Authenticated GitHub user returned by `GET /user`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct UserInfo {
+    /// GitHub login name.
+    pub login: String,
+}
+
+/// One GitHub API quota bucket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct RateLimitInfo {
+    /// Hourly request limit.
+    pub limit: u64,
+    /// Requests remaining in the current window.
+    pub remaining: u64,
+    /// Unix timestamp when the window resets.
+    pub reset: u64,
+}
+
+/// Response of `GET /rate_limit`.
+#[derive(Debug, Deserialize)]
+struct RateResponse {
+    resources: RateResources,
+}
+
+#[derive(Debug, Deserialize)]
+struct RateResources {
+    core: RateLimitInfo,
+}
+
 /// Blocking GitHub API client with an `ETag` cache.
 #[derive(Debug)]
 pub struct GithubClient {
@@ -85,14 +114,81 @@ pub struct GithubClient {
 impl GithubClient {
     /// Creates a client caching responses under `cache_dir`.
     pub fn new(cache_dir: PathBuf, token: Option<String>) -> Self {
+        Self::new_with_timeout(cache_dir, token, TIMEOUT)
+    }
+
+    /// Creates a client with an explicit timeout for one request.
+    pub fn new_with_timeout(cache_dir: PathBuf, token: Option<String>, timeout: Duration) -> Self {
         let config = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
+            .timeout_global(Some(timeout))
+            .http_status_as_error(false)
             .build();
         Self {
             agent: ureq::Agent::new_with_config(config),
             token,
             cache_dir,
         }
+    }
+
+    /// Returns the authenticated GitHub user, validating the token.
+    pub fn user(&self) -> Result<UserInfo, ProviderError> {
+        let mut request = self
+            .agent
+            .get("https://api.github.com/user")
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/vnd.github+json");
+        if let Some(token) = &self.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        let mut response = request
+            .call()
+            .map_err(|error| ProviderError::Unavailable(format!("github user: {error}")))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(status_error(
+                status.as_u16(),
+                response.headers(),
+                "github user",
+            ));
+        }
+        let body = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|error| ProviderError::Unavailable(format!("github user: {error}")))?;
+        serde_json::from_str(&body).map_err(|error| {
+            ProviderError::Unavailable(format!("github user: invalid response: {error}"))
+        })
+    }
+
+    /// Returns the current core API quota.
+    pub fn rate_limit(&self) -> Result<RateLimitInfo, ProviderError> {
+        let mut request = self
+            .agent
+            .get("https://api.github.com/rate_limit")
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/vnd.github+json");
+        if let Some(token) = &self.token {
+            request = request.header("Authorization", format!("Bearer {token}"));
+        }
+        let mut response = request
+            .call()
+            .map_err(|error| ProviderError::Unavailable(format!("github rate limit: {error}")))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(status_error(
+                status.as_u16(),
+                response.headers(),
+                "github rate limit",
+            ));
+        }
+        let body = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|error| ProviderError::Unavailable(format!("github rate limit: {error}")))?;
+        let parsed: RateResponse = serde_json::from_str(&body).map_err(|error| {
+            ProviderError::Unavailable(format!("github rate limit: invalid response: {error}"))
+        })?;
+        Ok(parsed.resources.core)
     }
 
     /// Fetches repository metadata for `owner/repo`.
@@ -141,6 +237,14 @@ impl GithubClient {
         let mut response = request.call().map_err(|error| {
             ProviderError::Unavailable(format!("github search {query:?}: {error}"))
         })?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(status_error(
+                status.as_u16(),
+                response.headers(),
+                &format!("github search {query:?}"),
+            ));
+        }
         let body = response.body_mut().read_to_string().map_err(|error| {
             ProviderError::Unavailable(format!("github search {query:?}: {error}"))
         })?;
@@ -162,6 +266,14 @@ impl GithubClient {
             .map_err(|error| {
                 ProviderError::Unavailable(format!("github asset {}: {error}", asset.name))
             })?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(status_error(
+                status.as_u16(),
+                response.headers(),
+                &format!("github asset {}", asset.name),
+            ));
+        }
         response.body_mut().read_to_vec().map_err(|error| {
             ProviderError::Unavailable(format!("github asset {}: {error}", asset.name))
         })
@@ -185,17 +297,22 @@ impl GithubClient {
         }
 
         match request.call() {
-            Ok(response) => {
-                // ureq only treats 4xx/5xx as errors, so a revalidated
-                // response arrives here as a bodiless 304.
-                if response.status() == ureq::http::StatusCode::NOT_MODIFIED {
+            Ok(mut response) => {
+                let status = response.status();
+                if status == ureq::http::StatusCode::NOT_MODIFIED {
                     return cached.map(|entry| entry.body).ok_or_else(|| {
                         ProviderError::Unavailable(format!(
                             "github {package}: 304 without a cached body"
                         ))
                     });
                 }
-                let mut response = response;
+                if !status.is_success() {
+                    return Err(status_error(
+                        status.as_u16(),
+                        response.headers(),
+                        &format!("github {package}"),
+                    ));
+                }
                 let etag = response
                     .headers()
                     .get("etag")
@@ -229,6 +346,39 @@ impl GithubClient {
     }
 }
 
+/// Maps a non-success GitHub HTTP status to a user-facing error.
+fn status_error(status: u16, headers: &ureq::http::HeaderMap, context: &str) -> ProviderError {
+    if status == 401 {
+        return ProviderError::Unauthorized(format!(
+            "{context}: GitHub token is missing, invalid or expired"
+        ));
+    }
+    let remaining = header_number(headers, "x-ratelimit-remaining");
+    let reset = header_number(headers, "x-ratelimit-reset");
+    let retry_after = header_number(headers, "retry-after");
+    if status == 429 || (status == 403 && (remaining == Some(0) || retry_after.is_some())) {
+        let suffix = reset.map_or_else(String::new, |epoch| {
+            format!("; resets at {}", format_reset(epoch))
+        });
+        return ProviderError::RateLimited(format!("{context}{suffix}"));
+    }
+    ProviderError::Unavailable(format!("{context}: HTTP {status}"))
+}
+
+/// Reads a numeric response header.
+fn header_number(headers: &ureq::http::HeaderMap, name: &str) -> Option<u64> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse().ok())
+}
+
+/// Formats a Unix timestamp as UTC `HH:MM`.
+fn format_reset(epoch: u64) -> String {
+    let seconds = epoch % 86_400;
+    format!("{:02}:{:02} UTC", seconds / 3600, (seconds % 3600) / 60)
+}
+
 /// Parses a release response, naming the package in errors.
 fn parse_release(package: &str, body: &str) -> Result<Release, ProviderError> {
     serde_json::from_str(body).map_err(|error| {
@@ -250,4 +400,29 @@ fn cache_variant(tag: &str) -> String {
         })
         .collect();
     format!("tag-{cleaned}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_reset, status_error};
+    use crate::providers::ProviderError;
+
+    #[test]
+    fn maps_auth_and_rate_limit_statuses() {
+        let headers = ureq::http::HeaderMap::new();
+        assert!(matches!(
+            status_error(401, &headers, "github test"),
+            ProviderError::Unauthorized(_)
+        ));
+        assert!(matches!(
+            status_error(429, &headers, "github test"),
+            ProviderError::RateLimited(_)
+        ));
+        assert!(matches!(
+            status_error(404, &headers, "github test"),
+            ProviderError::Unavailable(_)
+        ));
+        assert_eq!(format_reset(0), "00:00 UTC");
+        assert_eq!(format_reset(3_600), "01:00 UTC");
+    }
 }

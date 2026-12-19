@@ -23,3 +23,8 @@ installer it downloads must be verified before execution:
 
 Profiles (`apps.toml`) are machine-local state and are never committed to this repository.
 A profile pulled from someone else's repository is executable input: treat it like code.
+
+GitHub credentials are stored in the macOS Keychain or Windows Credential Manager via
+`cpc auth login` or the GUI Settings panel; `GITHUB_TOKEN`/`GH_TOKEN` remain environment
+fallbacks. Tokens and other secrets are never written to the profile, logs, diagnostics
+or synchronized files.

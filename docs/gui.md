@@ -66,6 +66,10 @@ npm run test:coverage
   footer diagnostics badge summarizes `cpc doctor` results. Click it to open a panel with
   every check, its status and details, plus **Check again**; provider check errors are
   listed with their details too.
+- The footer gear button opens **Settings**. Its **GitHub** section signs in through
+  OAuth Device Flow (shows the one-time code and opens GitHub) or accepts a personal
+  access token, shows the signed-in login and API quota, and signs out. Tokens are kept
+  in the OS keychain, never in the profile or sync file.
 - Leftover rows show the detection reason, approximate size and risk badge (review
   items), and the footer gets an **Undo** button while the quarantine has entries,
   restoring the latest cleanup (`cpc undo`).

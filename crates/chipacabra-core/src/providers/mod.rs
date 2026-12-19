@@ -166,6 +166,12 @@ pub enum ProviderError {
     /// The provider does not know how to install updates.
     #[error("the provider cannot install updates")]
     Unsupported,
+    /// The remote service rejected the configured credentials.
+    #[error("authentication failed: {0}")]
+    Unauthorized(String),
+    /// The remote service rate limit was exhausted.
+    #[error("rate limit exceeded: {0}")]
+    RateLimited(String),
 }
 
 /// Version of the running macOS, used to filter updates by minimum OS.

@@ -1,5 +1,6 @@
 //! `chipacabra` command line interface.
 
+mod auth_cmds;
 mod commands;
 mod profile_cmds;
 mod tools;
@@ -78,6 +79,12 @@ enum Command {
         #[arg(long, default_value = "notify")]
         mode: String,
     },
+    /// Signs in to GitHub or shows the current GitHub account.
+    Auth {
+        /// Action to perform.
+        #[command(subcommand)]
+        action: AuthAction,
+    },
     /// Diagnoses provider tools, tokens, cache, last check and scheduler.
     Doctor {
         /// Print the diagnostics as JSON.
@@ -130,6 +137,21 @@ enum Command {
     },
 }
 
+/// Subcommands of `cpc auth`.
+#[derive(Debug, Subcommand)]
+enum AuthAction {
+    /// Starts GitHub Device Flow or reads a personal access token from stdin.
+    Login {
+        /// Read a personal access token from standard input instead of Device Flow.
+        #[arg(long)]
+        token_stdin: bool,
+    },
+    /// Shows the signed-in GitHub account and API quota.
+    Status,
+    /// Removes the stored GitHub token.
+    Logout,
+}
+
 /// Subcommands of `cpc schedule`.
 #[derive(Debug, Subcommand)]
 enum ScheduleAction {
@@ -164,6 +186,11 @@ fn main() -> Result<()> {
             close_blockers,
         }) => commands::upgrade(&cli.profile, id.as_deref(), all, auto, close_blockers)?,
         Some(Command::Auto { mode }) => commands::auto_mode(&cli.profile, &mode)?,
+        Some(Command::Auth { action }) => match action {
+            AuthAction::Login { token_stdin } => auth_cmds::login(token_stdin)?,
+            AuthAction::Status => auth_cmds::status()?,
+            AuthAction::Logout => auth_cmds::logout()?,
+        },
         Some(Command::Doctor { json }) => tools::run_doctor(json)?,
         Some(Command::Leftovers { json }) => tools::list_leftovers(json)?,
         Some(Command::Undo { id }) => tools::run_undo(id)?,

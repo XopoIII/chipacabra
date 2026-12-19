@@ -28,7 +28,8 @@ profile file is treated as an empty profile.
 | `cpc upgrade --all` | Runs `check`, then installs every offered update one by one. |
 | `cpc upgrade --auto` | Installs only updates allowed by a matching rule with `auto = true`. |
 | `cpc auto [--mode notify\|auto]` | Unattended scheduled entry point: saves the snapshot, then notifies about available updates (`notify`, default) or installs allowlisted ones and notifies the result (`auto`). |
-| `cpc doctor [--json]` | Checks provider tools, GitHub token, cache, last snapshot and scheduler. Exits 1 when a check fails. |
+| `cpc auth login [--token-stdin]` / `status` / `logout` | Signs in with GitHub Device Flow or a personal access token from stdin, shows the account and API quota, or removes the stored token. |
+| `cpc doctor [--json]` | Checks provider tools, GitHub account, cache, last snapshot and scheduler. Exits 1 when a check fails. |
 | `cpc leftovers [--json]` | Scans and prints cleanup leftovers without provider checks: name, kind, risk, size, reason and id. `--json` prints the full JSON array. |
 | `cpc undo [op-id]` | Restores the newest (or named) quarantined cleanup operation: puts files back and imports registry exports. |
 | `cpc history [--json]` | Prints recorded install/uninstall/cleanup history (newest last). |
@@ -125,6 +126,19 @@ elapsed-seconds prefixes; the path is printed in the TUI on exit.
   and sends a native notification when updates exist. `--mode auto` additionally
   installs updates whose profile rule has `auto = true`, verifying signatures/SHA as
   usual; failed items are recorded in history and the log, and the rest continue.
+
+## GitHub authentication
+
+`cpc auth login` starts GitHub Device Flow (requires a build with
+`CHIPACABRA_GITHUB_CLIENT_ID` or the same environment variable set), prints the
+one-time code and waits for approval. `printf %s "$TOKEN" | cpc auth login
+--token-stdin` validates a classic or fine-grained personal access token instead.
+Tokens are stored in the macOS Keychain or Windows Credential Manager; on other
+systems they are written to a private file. `GITHUB_TOKEN` and `GH_TOKEN` still
+work as environment fallbacks. The token is used for search, releases and later
+Gist sync, and is never written to `apps.toml`, logs or diagnostics.
+`cpc auth status` shows the login, token source and remaining API quota;
+`cpc auth logout` removes the stored token.
 
 ## `learn`
 

@@ -235,6 +235,23 @@ type DoctorCheck = {
   detail: string;
 };
 
+type GithubStatus = {
+  authenticated: boolean;
+  login?: string | null;
+  source?: string | null;
+  rateLimit?: number | null;
+  remaining?: number | null;
+  resetAt?: number | null;
+  error?: string | null;
+};
+
+type DeviceLogin = {
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+  interval: number;
+};
+
 type Phase = "checking" | "ready" | "installing";
 
 type Uninstalling = { key: string; name: string };
@@ -356,6 +373,17 @@ function TrashIcon() {
   );
 }
 
+function SettingsIcon() {
+  return (
+    <svg class="icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M6.7 1.5h2.6l.4 1.5 1.3.8 1.5-.4.9 2.2-1.1 1.1v1.5l1.1 1.1-.9 2.2-1.5-.4-1.3.8-.4 1.5H6.7l-.4-1.5-1.3-.8-1.5.4-.9-2.2 1.1-1.1V5.6L2.6 4.5l.9-2.2 1.5.4 1.3-.8.4-1.5ZM8 5.4A2.6 2.6 0 1 0 8 10.6 2.6 2.6 0 0 0 8 5.4Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
 function App() {
   const [updates, setUpdates] = createSignal<UpdateView[]>([]);
   const [errors, setErrors] = createSignal<string[]>([]);
@@ -395,6 +423,13 @@ function App() {
   const [learning, setLearning] = createSignal<string | null>(null);
   const [doctorChecks, setDoctorChecks] = createSignal<DoctorCheck[]>([]);
   const [doctorOpen, setDoctorOpen] = createSignal(false);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [githubStatus, setGithubStatus] = createSignal<GithubStatus | null>(null);
+  const [githubError, setGithubError] = createSignal<string | null>(null);
+  const [githubBusy, setGithubBusy] = createSignal(false);
+  const [githubLogin, setGithubLogin] = createSignal<DeviceLogin | null>(null);
+  const [githubTokenInput, setGithubTokenInput] = createSignal("");
+  const [githubTokenOpen, setGithubTokenOpen] = createSignal(false);
   const [quarantine, setQuarantine] = createSignal<QuarantineEntry[]>([]);
   const [sourceDialog, setSourceDialog] = createSignal<SourceDialogState>(CLOSED_SOURCE_DIALOG);
   const [sourcePreviewLoading, setSourcePreviewLoading] = createSignal(false);
@@ -659,6 +694,74 @@ function App() {
 
   function closeSourceDialog() {
     setSourceDialog((previous) => ({ ...previous, open: false }));
+  }
+
+  async function invokeGithub<T>(
+    command: string,
+    args?: Record<string, unknown>,
+  ): Promise<T | undefined> {
+    try {
+      return await (args === undefined ? invoke<T>(command) : invoke<T>(command, args));
+    } catch (error) {
+      setGithubError(String(error));
+      return undefined;
+    }
+  }
+
+  function openSettings() {
+    setSettingsOpen(true);
+    setGithubError(null);
+    void invokeGithub<GithubStatus>("github_status").then((status) => {
+      if (status) setGithubStatus(status);
+    });
+  }
+
+  async function startGithubLogin() {
+    setGithubBusy(true);
+    setGithubError(null);
+    setGithubLogin(null);
+    const login = await invokeGithub<DeviceLogin>("github_start_login");
+    if (login) {
+      setGithubLogin(login);
+      const status = await invokeGithub<GithubStatus>("github_wait_login");
+      if (status) {
+        setGithubStatus(status);
+        setGithubError(null);
+      }
+    }
+    setGithubLogin(null);
+    setGithubBusy(false);
+  }
+
+  async function cancelGithubLogin() {
+    setGithubError(null);
+    await invokeGithub("github_cancel_login");
+  }
+
+  async function openGithubBrowser(url: string) {
+    await invokeGithub("github_open_browser", { url });
+  }
+
+  async function saveGithubToken() {
+    setGithubBusy(true);
+    setGithubError(null);
+    const status = await invokeGithub<GithubStatus>("github_save_token", {
+      token: githubTokenInput(),
+    });
+    if (status) {
+      setGithubStatus(status);
+      setGithubTokenInput("");
+      setGithubTokenOpen(false);
+    }
+    setGithubBusy(false);
+  }
+
+  async function logoutGithub() {
+    setGithubBusy(true);
+    setGithubError(null);
+    const status = await invokeGithub<GithubStatus>("github_logout");
+    if (status) setGithubStatus(status);
+    setGithubBusy(false);
   }
 
   async function openSourceDialog(name: string) {
@@ -1720,6 +1823,15 @@ function App() {
           <RefreshIcon />
         </button>
         <button
+          class="ghost-button settings-button"
+          type="button"
+          aria-label="Settings"
+          title="Settings"
+          onClick={openSettings}
+        >
+          <SettingsIcon />
+        </button>
+        <button
           class="primary"
           type="button"
           disabled={busy() || selectedCount() === 0}
@@ -1730,6 +1842,154 @@ function App() {
             : `Update${selectedCount() > 0 ? ` ${selectedCount()}` : ""}`}
         </button>
       </footer>
+
+      <Show when={settingsOpen()}>
+        <div
+          class="uninstall-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Settings"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSettingsOpen(false);
+          }}
+        >
+          <div class="uninstall-dialog settings-dialog">
+            <div class="uninstall-head">
+              <div class="uninstall-title">Settings</div>
+              <div class="uninstall-subtitle">Local preferences for this machine</div>
+            </div>
+            <div class="uninstall-body settings-body">
+              <section class="settings-section">
+                <div class="settings-section-title">GitHub</div>
+                <Show
+                  when={githubStatus()}
+                  fallback={
+                    <p class="settings-line muted">
+                      {githubError() ?? "Loading GitHub status…"}
+                    </p>
+                  }
+                >
+                  {(status) => (
+                    <div class="github-status">
+                      <Show
+                        when={status().authenticated}
+                        fallback={
+                          <p class="settings-line">
+                            {status().error
+                              ? `Token could not be used: ${status().error}`
+                              : "Not signed in to GitHub."}
+                          </p>
+                        }
+                      >
+                        <p class="settings-line">
+                          Signed in as <strong>@{status().login}</strong> (
+                          {status().source ?? "token"})
+                        </p>
+                        <Show when={status().remaining != null && status().rateLimit != null}>
+                          <p class="settings-line muted">
+                            GitHub API: {status().remaining}/{status().rateLimit} requests left
+                          </p>
+                        </Show>
+                      </Show>
+                    </div>
+                  )}
+                </Show>
+                <Show when={githubError()}>
+                  <p class="source-error">{githubError()}</p>
+                </Show>
+                <Show when={githubLogin()}>
+                  {(login) => (
+                    <div class="github-login">
+                      <p class="settings-line">
+                        Enter code <strong class="github-code">{login().userCode}</strong> on
+                        GitHub
+                      </p>
+                      <div class="settings-actions">
+                        <button
+                          class="pill"
+                          type="button"
+                          onClick={() => void openGithubBrowser(login().verificationUri)}
+                        >
+                          Open GitHub
+                        </button>
+                        <span class="settings-url">{login().verificationUri}</span>
+                      </div>
+                    </div>
+                  )}
+                </Show>
+                <div class="settings-actions">
+                  <button
+                    class="pill"
+                    type="button"
+                    disabled={githubBusy()}
+                    onClick={() => void startGithubLogin()}
+                  >
+                    {githubBusy() ? "Waiting…" : "Sign in with GitHub"}
+                  </button>
+                  <button
+                    class="pill"
+                    type="button"
+                    disabled={githubBusy()}
+                    onClick={() => setGithubTokenOpen((open) => !open)}
+                  >
+                    Use personal access token
+                  </button>
+                  <Show when={githubStatus()?.authenticated}>
+                    <button
+                      class="pill"
+                      type="button"
+                      disabled={githubBusy()}
+                      onClick={() => void logoutGithub()}
+                    >
+                      Sign out
+                    </button>
+                  </Show>
+                  <Show when={githubLogin() && githubBusy()}>
+                    <button
+                      class="pill"
+                      type="button"
+                      onClick={() => void cancelGithubLogin()}
+                    >
+                      Cancel login
+                    </button>
+                  </Show>
+                </div>
+                <Show when={githubTokenOpen()}>
+                  <div class="settings-actions">
+                    <input
+                      class="source-url"
+                      type="password"
+                      placeholder="GitHub personal access token"
+                      value={githubTokenInput()}
+                      onInput={(event) => setGithubTokenInput(event.currentTarget.value)}
+                    />
+                    <button
+                      class="pill"
+                      type="button"
+                      disabled={githubBusy() || githubTokenInput().trim() === ""}
+                      onClick={() => void saveGithubToken()}
+                    >
+                      Save token
+                    </button>
+                  </div>
+                </Show>
+                <p class="settings-hint">
+                  Tokens are stored in the system keychain and never sync with your profile.
+                </p>
+              </section>
+            </div>
+            <div class="uninstall-actions">
+              <button
+                class="confirm-cancel"
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
 
       <Show when={doctorOpen()}>
         <div

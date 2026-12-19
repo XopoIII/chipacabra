@@ -25,7 +25,8 @@ cpc [--profile <路径>] <命令>
 | `cpc upgrade --all` | 先运行 `check`，然后逐个安装所有可用更新。 |
 | `cpc upgrade --auto` | 只安装匹配规则中 `auto = true` 的更新。 |
 | `cpc auto [--mode notify\|auto]` | 定时运行入口：保存快照，然后通知可用更新（`notify`，默认），或安装允许的更新并通知结果（`auto`）。 |
-| `cpc doctor [--json]` | 检查来源工具、GitHub 令牌、缓存、最近快照和定时任务。有失败项时退出码为 1。 |
+| `cpc auth login [--token-stdin]` / `status` / `logout` | 使用 GitHub Device Flow 或从 stdin 读取个人令牌登录，查看账号和 API 配额，或删除已存储的令牌。 |
+| `cpc doctor [--json]` | 检查来源工具、GitHub 账号、缓存、最近快照和定时任务。有失败项时退出码为 1。 |
 | `cpc leftovers [--json]` | 不运行来源检查，直接扫描并打印清理残留：名称、类型、风险、大小、原因和 id。`--json` 输出完整 JSON 数组。 |
 | `cpc undo [op-id]` | 恢复最近（或指定）的隔离清理操作：放回文件并导入注册表导出。 |
 | `cpc history [--json]` | 打印记录的安装/卸载/清理历史（最新的在最后）。 |
@@ -89,6 +90,16 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 - `<cache>/chipacabra/logs/` —— 每次运行的操作日志。
 - `<cache>/chipacabra/quarantine/<op-id>/` —— 清理/卸载移除的文件、删除注册表值的 `.reg` 导出和 `manifest.json`。超过 7 天或总共超过 512 MB 的条目会自动清理。`cpc undo` 恢复最近一次（或按 id）操作；`cpc leftovers` 显示每个条目的检测原因、大致大小和风险（`safe`、`review`、`risky`）。
 - 定时运行：`cpc schedule enable --at 03:30 --mode notify`（默认）只检查并在有更新时发送系统通知。`--mode auto` 还会安装配置规则中 `auto = true` 的更新，正常验证签名/SHA；失败项记录到历史和日志，其余继续。
+
+## GitHub 认证
+
+`cpc auth login` 启动 GitHub Device Flow（需要构建时或环境中设置
+`CHIPACABRA_GITHUB_CLIENT_ID`），打印一次性代码并等待确认。
+`printf %s "$TOKEN" | cpc auth login --token-stdin` 改为验证 personal access
+token。令牌保存在 macOS Keychain 或 Windows 凭据管理器中；其他系统保存到私有文件。
+`GITHUB_TOKEN` 和 `GH_TOKEN` 仍可作为环境变量后备。令牌用于搜索、发布和后续 Gist
+同步，绝不会写入 `apps.toml`、日志或诊断。`cpc auth status` 显示登录名、令牌来源和
+API 剩余配额；`cpc auth logout` 删除已存储的令牌。
 
 ## `learn`
 

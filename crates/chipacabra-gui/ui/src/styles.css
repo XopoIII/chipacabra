@@ -1826,3 +1826,68 @@ button:focus-visible {
 .source-error {
   color: var(--danger);
 }
+
+.settings-button {
+  padding: 7px;
+}
+
+.settings-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-section-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.settings-line {
+  margin: 0;
+  font-size: 13px;
+}
+
+.settings-line.muted,
+.settings-hint,
+.settings-url {
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.github-login {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.github-code {
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+
+.github-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

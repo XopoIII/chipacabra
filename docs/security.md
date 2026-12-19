@@ -44,11 +44,19 @@ the old bundle until the replacement copy succeeds and restore it on failure.
 `apps.toml` is machine-local state and is git-ignored. A profile pulled from someone
 else's repository can point at arbitrary GitHub repositories, assets, silent arguments
 and hashes, so treat it like code: review it before using it. The profile never contains
-credentials. `GITHUB_TOKEN` / `GH_TOKEN` are read from the environment.
+credentials.
 
 ## Secrets and network
 
-- The only ambient credentials used are `GITHUB_TOKEN` and `GH_TOKEN` for the GitHub API.
+- GitHub credentials are stored in the macOS Keychain or Windows Credential Manager via
+  `cpc auth login` / the GUI Settings panel; `GITHUB_TOKEN` and `GH_TOKEN` remain
+  environment fallbacks. The token is never written to `apps.toml`, logs, diagnostics or
+  sync files.
+- OAuth Device Flow requests the `gist read:user` scopes so the same login can sync
+  profiles through a private Gist and read the account login. A PAT can be used instead
+  (the `gist` scope is required for Gist sync).
+- All GitHub API calls go through one client that sends the token only to GitHub and
+  reports authentication and rate-limit errors without echoing the secret.
 - HTTP responses are cached under `<cache>/chipacabra/` for ETag revalidation; a cache
   miss or a failed write only costs a request.
 - Provider commands run with timeouts and without interactive prompts. No telemetry is

@@ -12,6 +12,7 @@
 )]
 
 mod commands;
+mod github;
 mod install;
 mod removal;
 mod tray;
@@ -244,6 +245,7 @@ fn main() {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     tauri::Builder::default()
         .manage(AppState::default())
+        .manage(github::GithubLoginState::default())
         .setup(|app| {
             tray::setup(app.handle())?;
             Ok(())
@@ -261,6 +263,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::preview_source,
             commands::learn_app,
             commands::close_blockers,
+            github::github_status,
+            github::github_start_login,
+            github::github_wait_login,
+            github::github_cancel_login,
+            github::github_save_token,
+            github::github_logout,
+            github::github_open_browser,
             commands::operation_history,
             commands::quarantine_list,
             commands::undo_quarantine,

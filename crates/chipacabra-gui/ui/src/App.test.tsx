@@ -2906,4 +2906,252 @@ describe("v0.4 features", () => {
     expect(container.querySelector(".activity-detail")?.textContent).toBe("Skipped 26.06");
   });
 
+
+
+  it("manages GitHub settings, personal access token and sign out", async () => {
+    const unauth = {
+      authenticated: false,
+      login: null,
+      source: null,
+      rateLimit: null,
+      remaining: null,
+      resetAt: null,
+      error: null,
+    };
+    const auth = {
+      authenticated: true,
+      login: "octocat",
+      source: "Keychain",
+      rateLimit: 5000,
+      remaining: 4999,
+      resetAt: 1700000000,
+      error: null,
+    };
+    let logoutCalls = 0;
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "github_status") return Promise.resolve(unauth);
+      if (command === "github_save_token") {
+        return (args as { token?: string }).token === "bad"
+          ? Promise.reject("invalid token")
+          : Promise.resolve(auth);
+      }
+      if (command === "github_logout") {
+        logoutCalls += 1;
+        return logoutCalls === 1
+          ? Promise.reject("logout unavailable")
+          : Promise.resolve(unauth);
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".settings-button"), "settings"));
+    await settle();
+    expect(container.querySelector(".settings-dialog")).not.toBeNull();
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Not signed in to GitHub.",
+    );
+    const settingsButtons = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".settings-dialog button"));
+    const button = (label: string) =>
+      must(
+        settingsButtons().find((item) => item.textContent?.includes(label)) ?? null,
+        `settings button ${label}`,
+      );
+    await click(button("Use personal access token"));
+    const tokenInput = must(
+      container.querySelector<HTMLInputElement>(".settings-dialog input[type=password]"),
+      "token input",
+    );
+    expect(button("Save token").disabled).toBe(true);
+    tokenInput.value = "bad";
+    tokenInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await click(button("Save token"));
+    await settle();
+    expect(container.querySelector(".source-error")?.textContent).toBe("invalid token");
+    expect(container.querySelector(".settings-dialog input[type=password]")).not.toBeNull();
+    tokenInput.value = "ghp_test_token";
+    tokenInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(button("Save token").disabled).toBe(false);
+    await click(button("Save token"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("github_save_token", {
+      token: "ghp_test_token",
+    });
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Signed in as @octocat",
+    );
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain("4999/5000");
+    expect(container.querySelector(".settings-dialog input[type=password]")).toBeNull();
+    await click(button("Sign out"));
+    await settle();
+    expect(container.querySelector(".source-error")?.textContent).toBe("logout unavailable");
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Signed in as @octocat",
+    );
+    await click(button("Sign out"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("github_logout");
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Not signed in to GitHub.",
+    );
+    await click(button("Close"));
+    expect(container.querySelector(".settings-dialog")).toBeNull();
+  });
+
+  it("runs GitHub Device Flow with open browser, cancel and completion", async () => {
+    let statusCalls = 0;
+    let waitCalls = 0;
+    const waitGate = deferred<{
+      authenticated: boolean;
+      login: string;
+      source: string;
+      rateLimit: number;
+      remaining: number;
+      resetAt: number;
+      error: null;
+    }>();
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "github_status") {
+        statusCalls += 1;
+        return Promise.resolve({
+          authenticated: false,
+          login: null,
+          source: null,
+          rateLimit: null,
+          remaining: null,
+          resetAt: null,
+          error: null,
+        });
+      }
+      if (command === "github_start_login") {
+        return Promise.resolve({
+          userCode: "ABCD-1234",
+          verificationUri: "https://github.com/login/device",
+          expiresIn: 900,
+          interval: 5,
+        });
+      }
+      if (command === "github_wait_login") {
+        waitCalls += 1;
+        if (waitCalls === 1) return waitGate.promise;
+        return Promise.resolve({
+          authenticated: true,
+          login: "octocat",
+          source: "Keychain",
+          rateLimit: 5000,
+          remaining: 4998,
+          resetAt: 1700000000,
+          error: null,
+        });
+      }
+      if (["github_open_browser", "github_cancel_login"].includes(command)) {
+        return Promise.resolve();
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".settings-button"), "settings"));
+    await settle();
+    expect(statusCalls).toBe(1);
+    const settingsButtons = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".settings-dialog button"));
+    const button = (label: string) =>
+      must(
+        settingsButtons().find((item) => item.textContent?.includes(label)) ?? null,
+        `settings button ${label}`,
+      );
+    await click(button("Sign in with GitHub"));
+    await settle();
+    await settle();
+    expect(container.querySelector(".github-code")?.textContent).toBe("ABCD-1234");
+    expect(button("Waiting…").disabled).toBe(true);
+    await click(button("Open GitHub"));
+    expect(mocks.invoke).toHaveBeenCalledWith("github_open_browser", {
+      url: "https://github.com/login/device",
+    });
+    await click(button("Cancel login"));
+    expect(mocks.invoke).toHaveBeenCalledWith("github_cancel_login");
+    waitGate.reject("GitHub login cancelled");
+    await settle();
+    expect(container.querySelector(".github-code")).toBeNull();
+    expect(container.querySelector(".source-error")?.textContent).toBe(
+      "GitHub login cancelled",
+    );
+    await click(button("Sign in with GitHub"));
+    await settle();
+    await settle();
+    expect(waitCalls).toBe(2);
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Signed in as @octocat",
+    );
+    expect(container.querySelector(".github-code")).toBeNull();
+  });
+
+  it("shows GitHub status and Device Flow configuration errors", async () => {
+    let statusCalls = 0;
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
+      if (command === "github_status") {
+        statusCalls += 1;
+        if (statusCalls === 1) return Promise.reject("status unavailable");
+        return Promise.resolve({
+          authenticated: false,
+          login: null,
+          source: "GITHUB_TOKEN",
+          rateLimit: null,
+          remaining: null,
+          resetAt: null,
+          error: "token rejected",
+        });
+      }
+      if (command === "github_start_login") {
+        return Promise.reject("Device Flow is not configured");
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".settings-button"), "settings"));
+    await settle();
+    expect(container.querySelector(".source-error")?.textContent).toBe("status unavailable");
+    const overlay = must(
+      container.querySelector<HTMLElement>('.uninstall-overlay[aria-label="Settings"]'),
+      "settings overlay",
+    );
+    overlay.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    expect(container.querySelector(".settings-dialog")).toBeNull();
+    await click(must(container.querySelector<HTMLButtonElement>(".settings-button"), "settings"));
+    await settle();
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Token could not be used: token rejected",
+    );
+    const signIn = must(
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(".settings-dialog button"),
+      ).find((item) => item.textContent?.includes("Sign in with GitHub")) ?? null,
+      "sign in",
+    );
+    await click(signIn);
+    await settle();
+    expect(container.querySelector(".source-error")?.textContent).toBe(
+      "Device Flow is not configured",
+    );
+  });
+
 });

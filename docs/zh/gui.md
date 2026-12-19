@@ -35,6 +35,7 @@ npm run test:coverage
 - 每行有一个 **Skip** 操作，将提供的版本加入规则的 `skip` 列表。来源提供发布说明（GitHub、Sparkle、App Store）时还会显示 **i** 按钮，打开发布说明、日期和链接。若安装因进程运行而失败，通知会指出阻塞进程并提供 **Close & retry**。
 - **No update source** 区域列出没有任何来源可更新的已安装应用；`?` 按钮解释为什么没有来源，**Find source** 打开 GitHub 仓库选择器。对话框显示按匹配度排序的候选（描述、星标、语言、最后推送时间、archived/fork 标记）以及 GitHub 链接或 `owner/repo` 输入框。选择仓库后会预览最新发布版和当前平台的安装包；只有验证通过后，**Add source** 才通过 `learn` 写入规则。
 - 启动时 Activity 列表从 `history.json`（`cpc history`）加载；底部诊断徽标汇总 `cpc doctor` 结果，点击后打开面板显示每项检查的状态、详情和 **Check again** 按钮，提供方检查错误也会列出详情。
+- 底部齿轮按钮打开 **Settings**。**GitHub** 区域支持 OAuth Device Flow 登录（显示一次性代码并打开 GitHub）或粘贴个人访问令牌，显示登录名和 API 剩余配额，并可退出。令牌保存在系统钥匙串中，不会进入配置文件或同步文件。
 - 残留行显示检测原因、大致大小和风险标记（review 项）；隔离区有记录时底部会出现 **Undo** 按钮，用于恢复最近一次清理（`cpc undo`）。
 - 应用驻留在系统托盘/菜单栏中并显示实时更新计数：macOS/Linux 面板在图标标题中显示数字，Windows 在工具提示中显示，所有平台的菜单项为 **Check for updates (N)**。左键单击图标会打开并聚焦窗口；菜单包含 **Open chipacabra**、**Check for updates** 和 **Quit chipacabra**。关闭窗口会将其隐藏到托盘而不是退出；请使用托盘菜单中的 **Quit chipacabra** 退出。
 - 配置文件首先读取本地 `apps.toml`，否则在 macOS 上读取 `~/Library/Application Support/dev.chipacabra.gui/apps.toml`。
