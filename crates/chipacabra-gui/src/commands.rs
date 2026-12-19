@@ -5,7 +5,7 @@ use chipacabra_core::ops;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::{AppState, resolve_profile, update_key};
+use crate::{AppState, UpdateView, resolve_profile, update_key};
 
 /// One GitHub repository candidate shown in the Find source dialog.
 #[derive(Debug, Serialize)]
@@ -145,16 +145,34 @@ pub(crate) async fn doctor_checks() -> Result<Vec<chipacabra_core::doctor::Check
         .map_err(|error| format!("doctor task failed: {error}"))
 }
 
+/// Result of saving a GitHub source and checking only that application.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LearnAppResult {
+    /// Canonical repository reference saved in the profile.
+    repo: String,
+    /// Update offered by the new source, when a newer version exists.
+    update: Option<UpdateView>,
+    /// Failure of the targeted check after the source was saved.
+    check_error: Option<String>,
+}
+
 /// Searches GitHub for a repository for an unmanaged app and remembers it.
+///
+/// The newly added rule is checked against the scan already done here, so the
+/// UI does not need to rescan every provider and application afterwards.
 #[tauri::command]
 pub(crate) async fn learn_app(
     profile_path: Option<String>,
     name: String,
     repo: Option<String>,
     asset: Option<String>,
-) -> Result<String, String> {
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<LearnAppResult, String> {
     let path = resolve_profile(profile_path);
-    tauri::async_runtime::spawn_blocking(move || {
+    let app_name = name.clone();
+    let (repo, update, check_error) = tauri::async_runtime::spawn_blocking(move || {
         let mut profile = Profile::load_or_default(&path).map_err(|error| error.to_string())?;
         let apps = chipacabra_core::scan::installed_apps();
         let result = ops::learn_github(
@@ -179,10 +197,36 @@ pub(crate) async fn learn_app(
         })?;
         profile.save(&path).map_err(|error| error.to_string())?;
         let _ = chipacabra_core::gist_sync::auto_sync(&path);
-        Ok::<_, String>(result.repo)
+        let checked = ops::check_github_app(&profile, &apps, &name);
+        let check_error = checked.errors.first().map(ToString::to_string);
+        let update = checked.updates.into_iter().next();
+        Ok::<_, String>((result.repo, update, check_error))
     })
     .await
-    .map_err(|error| format!("learn task failed: {error}"))?
+    .map_err(|error| format!("learn task failed: {error}"))??;
+    let update_view = update.as_ref().map(UpdateView::from);
+    let remaining = {
+        let mut cached = state
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        cached.retain(|cached| {
+            !(cached.provider == "github" && cached.app.name == app_name)
+                && update
+                    .as_ref()
+                    .is_none_or(|fresh| update_key(cached) != update_key(fresh))
+        });
+        if let Some(update) = update {
+            cached.push(update);
+        }
+        cached.len()
+    };
+    crate::tray::set_count(&app, remaining);
+    Ok(LearnAppResult {
+        repo,
+        update: update_view,
+        check_error,
+    })
 }
 
 /// Closes processes blocking a cached update so it can be retried.

@@ -252,6 +252,26 @@ pub fn github_provider(profile: &Profile) -> Github {
     Github::new(rules, cache::cache_dir(), token)
 }
 
+/// Checks only the GitHub rules for one application against an existing scan.
+///
+/// This is used after adding a source or restoring a skipped version so other
+/// providers and applications do not have to be rescanned.
+pub fn check_github_app(
+    profile: &Profile,
+    apps: &[InstalledApp],
+    name: &str,
+) -> crate::providers::ProviderCheck {
+    let normalized = normalize::name(name);
+    let rules = profile
+        .apps
+        .iter()
+        .filter(|rule| rule.provider == "github" && normalize::name(&rule.name) == normalized)
+        .cloned()
+        .collect();
+    let token = crate::github_auth::resolve_token().map(|(token, _source)| token);
+    Github::new(rules, cache::cache_dir(), token).check(apps)
+}
+
 #[cfg(test)]
 mod tests {
     use super::CheckReport;

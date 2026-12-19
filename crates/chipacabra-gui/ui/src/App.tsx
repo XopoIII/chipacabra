@@ -89,6 +89,12 @@ type RepoPreview = {
   warning?: string | null;
 };
 
+type LearnAppResult = {
+  repo: string;
+  update: UpdateView | null;
+  checkError?: string | null;
+};
+
 type SourceDialogState = {
   open: boolean;
   name: string;
@@ -883,20 +889,37 @@ function App() {
     const preview = dialog.preview!;
     setSourceAdding(true);
     try {
-      const repo = await invoke<string>("learn_app", {
+      const result = await invoke<LearnAppResult>("learn_app", {
         profilePath: null,
         name: dialog.name,
         repo: preview.fullName,
         asset: null,
       });
       closeSourceDialog();
+      setUnmanaged((previous) => previous.filter((item) => item.name !== dialog.name));
+      if (result.update) {
+        const incoming = result.update;
+        setUpdates((previous) => [
+          ...previous.filter((update) => keyOf(update) !== keyOf(incoming)),
+          incoming,
+        ]);
+      }
       pushActivity({
         name: dialog.name,
         ok: true,
-        detail: `Found source ${repo}`,
-        tooltip: `${dialog.name} now updates from GitHub ${repo}`,
+        detail: `Found source ${result.repo}`,
+        tooltip: result.update
+          ? `${dialog.name} now updates from GitHub ${result.repo}: ${displayVersion(result.update.version)} → ${displayVersion(result.update.available)}`
+          : `${dialog.name} now updates from GitHub ${result.repo}; no newer version is available`,
       });
-      await runCheck(true);
+      if (result.checkError) {
+        pushActivity({
+          name: dialog.name,
+          ok: false,
+          detail: "Source added, but the update check failed",
+          tooltip: result.checkError,
+        });
+      }
     } catch (error) {
       const message = String(error);
       setSourceDialog((previous) => ({ ...previous, error: message }));

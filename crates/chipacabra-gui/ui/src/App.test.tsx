@@ -2317,14 +2317,11 @@ describe("v0.4 features", () => {
     mocks.invoke.mockImplementation((command: string, args: unknown) => {
       if (command === "check_updates") {
         checks += 1;
-        if (checks === 1) {
-          return Promise.resolve({
-            updates: [],
-            errors: [],
-            unmanaged: [{ name: "AmneziaVPN", reason: "No provider covers this app." }],
-          });
-        }
-        return Promise.resolve({ updates: UPDATES, errors: [], unmanaged: [] });
+        return Promise.resolve({
+          updates: UPDATES,
+          errors: [],
+          unmanaged: [{ name: "AmneziaVPN", reason: "No provider covers this app." }],
+        });
       }
       if (command === "search_sources") {
         expect(args).toEqual({ name: "AmneziaVPN" });
@@ -2353,7 +2350,24 @@ describe("v0.4 features", () => {
         }
         return Promise.resolve(goodPreview);
       }
-      if (command === "learn_app") return Promise.resolve("amnezia-vpn/amnezia-client");
+      if (command === "learn_app") {
+        return Promise.resolve({
+          repo: "amnezia-vpn/amnezia-client",
+          update: {
+            package: "amnezia-vpn/amnezia-client",
+            provider: "github",
+            name: "AmneziaVPN",
+            version: "5.1.1",
+            available: "5.1.2",
+            currentReleased: null,
+            availableReleased: "2026-12-01",
+            releaseNotes: null,
+            releaseUrl: null,
+            icon: null,
+          },
+          checkError: null,
+        });
+      }
       if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
         return Promise.resolve([]);
       }
@@ -2430,12 +2444,88 @@ describe("v0.4 features", () => {
     await settle();
     await settle();
     expect(container.querySelector(".source-dialog")).toBeNull();
-    expect(checks).toBe(2);
+    expect(checks).toBe(1);
     expect(
       must(container.querySelector<HTMLElement>(".activity-item"), "activity")
         .querySelector(".activity-detail")?.textContent,
     ).toBe("Found source amnezia-vpn/amnezia-client");
     expect(container.querySelector(".unmanaged-section")).toBeNull();
+    expect(rowByName(container, "AmneziaVPN").querySelector(".version-new")?.textContent).toBe(
+      "5.1.2",
+    );
+  });
+
+  it("adds a source without rescanning when no update is offered", async () => {
+    let checks = 0;
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") {
+        checks += 1;
+        return Promise.resolve({
+          updates: [],
+          errors: [],
+          unmanaged: [{ name: "Mystery", reason: "No provider covers this app." }],
+        });
+      }
+      if (command === "search_sources") return Promise.resolve([]);
+      if (command === "preview_source") {
+        expect((args as { repo?: string }).repo).toBe("owner/up-to-date");
+        return Promise.resolve({
+          fullName: "owner/up-to-date",
+          description: null,
+          stars: 1,
+          htmlUrl: null,
+          language: null,
+          pushedAt: null,
+          archived: false,
+          fork: false,
+          latestTag: "1.0.0",
+          latestReleased: null,
+          compatibleAssets: ["app-1.0.0.exe"],
+          selectedAsset: "app-1.0.0.exe",
+          warning: null,
+        });
+      }
+      if (command === "learn_app") {
+        return Promise.resolve({
+          repo: "owner/up-to-date",
+          update: null,
+          checkError: "GitHub rate limit exceeded",
+        });
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "find"));
+    await settle();
+    const input = must(container.querySelector<HTMLInputElement>(".source-url"), "source url");
+    input.value = "owner/up-to-date";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".source-manual .pill"), "check"));
+    await settle();
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".source-dialog .confirm-remove"), "add"),
+    );
+    await settle();
+    await settle();
+    expect(checks).toBe(1);
+    expect(container.querySelector(".source-dialog")).toBeNull();
+    expect(container.querySelector(".unmanaged-section")).toBeNull();
+    expect(rows(container)).toHaveLength(0);
+    const items = Array.from(container.querySelectorAll<HTMLElement>(".activity-item"));
+    expect(items).toHaveLength(2);
+    expect(items[0]?.querySelector(".activity-detail")?.textContent).toBe(
+      "Source added, but the update check failed",
+    );
+    expect(items[0]?.getAttribute("title")).toBe("GitHub rate limit exceeded");
+    expect(items[1]?.querySelector(".activity-detail")?.textContent).toBe(
+      "Found source owner/up-to-date",
+    );
   });
 
   it("handles empty source search, invalid links and failed adds", async () => {
