@@ -189,6 +189,18 @@ impl App {
     }
 }
 
+impl App {
+    /// Remembers a failed startup profile sync for the footer.
+    pub(in crate::tui) fn set_sync_error(&mut self, error: String) {
+        self.sync_error = Some(error);
+    }
+
+    /// Failed profile sync shown in the footer.
+    pub(in crate::tui) fn sync_error(&self) -> Option<&str> {
+        self.sync_error.as_deref()
+    }
+}
+
 /// Case-insensitive substring match over the columns the user can see.
 pub(super) fn matches_filter(update: &AppUpdate, needle: &str) -> bool {
     needle.is_empty()

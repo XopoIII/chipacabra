@@ -183,6 +183,7 @@ fn temp_profile(tag: &str) -> std::path::PathBuf {
 
 fn app_with_unmanaged(name: &str, path: &std::path::Path) -> App {
     let mut app = App::new(Profile::default(), path.to_path_buf());
+    app.gist_push = super::learn::GistPush::Disabled;
     let app_item = InstalledApp {
         entry_id: EntryId::new(format!("test:{name}")),
         name: name.to_owned(),

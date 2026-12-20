@@ -7,6 +7,16 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use super::App;
 use crate::tui::model::{Action, Phase};
 
+/// Whether a successful `learn` action pushes the profile to Gist.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GistPush {
+    /// Push after writing the rule.
+    Enabled,
+    /// Do not touch Gist (used by isolated tests).
+    Disabled,
+}
+
 /// Interactive GitHub source selection for an unmanaged application.
 #[derive(Debug)]
 pub(in crate::tui) enum LearnState {
@@ -220,7 +230,12 @@ impl App {
             .save(&self.profile_path)
             .map_err(|error| format!("cannot save profile: {error}"))?;
         self.profile = profile;
+        #[cfg(not(test))]
         let _ = chipacabra_core::gist_sync::auto_sync(&self.profile_path);
+        #[cfg(test)]
+        if self.gist_push == GistPush::Enabled {
+            let _ = chipacabra_core::gist_sync::auto_sync(&self.profile_path);
+        }
         self.unmanaged_open = false;
         self.learn = None;
         self.phase = Phase::Checking;

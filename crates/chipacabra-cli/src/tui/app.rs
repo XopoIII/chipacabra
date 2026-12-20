@@ -48,6 +48,9 @@ pub(super) struct App {
     sync_error: Option<String>,
     /// GitHub source picker opened from the unmanaged-apps overlay.
     learn: Option<LearnState>,
+    /// Whether successful `learn` actions push the profile to Gist.
+    #[cfg(test)]
+    gist_push: learn::GistPush,
     rx: Option<Receiver<WorkerEvent>>,
 }
 
@@ -78,6 +81,8 @@ impl App {
             unmanaged_cursor: 0,
             sync_error: None,
             learn: None,
+            #[cfg(test)]
+            gist_push: learn::GistPush::Enabled,
             rx: None,
         }
     }
@@ -85,16 +90,6 @@ impl App {
     /// Current GitHub source picker state, when open.
     pub(super) fn learn_state(&self) -> Option<&LearnState> {
         self.learn.as_ref()
-    }
-
-    /// Remembers a failed startup profile sync for the footer.
-    pub(super) fn set_sync_error(&mut self, error: String) {
-        self.sync_error = Some(error);
-    }
-
-    /// Failed profile sync shown in the footer.
-    pub(super) fn sync_error(&self) -> Option<&str> {
-        self.sync_error.as_deref()
     }
 
     /// The loaded profile, shared with worker threads.
