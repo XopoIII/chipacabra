@@ -155,6 +155,26 @@ impl GistClient {
         Ok(gist.id)
     }
 
+    /// Deletes a Gist owned by the signed-in user.
+    pub fn delete_gist(&self, id: &str) -> Result<(), ProviderError> {
+        let response = self
+            .headers(self.agent.delete(format!("{API}/gists/{id}")))
+            .call()
+            .map_err(|error| {
+                ProviderError::Unavailable(format!("github gist {id} delete: {error}"))
+            })?;
+        let status = response.status();
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(status_error(
+                status.as_u16(),
+                response.headers(),
+                &format!("github gist {id} delete"),
+            ))
+        }
+    }
+
     /// Updates the profile file in an existing Gist.
     pub fn update_file(&self, id: &str, content: &str) -> Result<(), ProviderError> {
         let files = serde_json::Map::from_iter([(

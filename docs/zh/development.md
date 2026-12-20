@@ -70,6 +70,14 @@ npm run build
 
 生成的内容树（`site/src/content/docs`、`site/src/sidebar.generated.mjs`）、`node_modules`、`dist` 和 `.astro` 都被 git 忽略。英文页面是权威版本；翻译位于 `docs/ru/` 和 `docs/zh/`，应保持相同的文件名。推送到 `main` 且涉及文档或站点的提交会通过 `.github/workflows/docs.yml` 构建并部署到 GitHub Pages。
 
+## GitHub OAuth App
+
+Device Flow 使用公开的 OAuth 应用 client id，而不是密钥。内置 id 位于
+`crates/chipacabra-core/src/github_auth.rs`（`BUILTIN_CLIENT_ID`）；开发或 fork 时可用
+`CHIPACABRA_GITHUB_CLIENT_ID` 覆盖。注册自己的应用：GitHub Settings → Developer
+settings → OAuth Apps → **New OAuth App**，启用 **Device Flow**，并请求 `gist read:user`
+scope。同一个令牌用于仓库搜索、发布、账号状态和私有 Gist 同步。
+
 ## 目录结构
 
 ```

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
-use chipacabra_core::model::AppUpdate;
+use chipacabra_core::model::{AppUpdate, InstalledApp};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::App;
@@ -20,6 +20,7 @@ impl App {
         self.details_scroll = None;
         self.unmanaged_open = false;
         self.blockers.clear();
+        self.learn = None;
         "checking for updates...".clone_into(&mut self.status);
     }
 
@@ -63,7 +64,7 @@ impl App {
     }
 
     /// Applications without a known update source.
-    pub(crate) fn unmanaged(&self) -> &[chipacabra_core::model::InstalledApp] {
+    pub(crate) fn unmanaged(&self) -> &[InstalledApp] {
         &self.unmanaged
     }
 
@@ -115,6 +116,7 @@ impl App {
         match profile.save(&self.profile_path) {
             Ok(()) => {
                 self.profile = profile;
+                let _ = chipacabra_core::gist_sync::auto_sync(&self.profile_path);
                 self.updates.retain(|candidate| {
                     !(candidate.provider == update.provider
                         && candidate.package == update.package
@@ -156,38 +158,6 @@ impl App {
         Action::None
     }
 
-    /// Adds a GitHub rule for the highlighted unmanaged app and refreshes.
-    fn learn_current_unmanaged(&mut self) -> Action {
-        let Some(app) = self.unmanaged.get(self.unmanaged_cursor).cloned() else {
-            return Action::None;
-        };
-        let mut profile = self.profile.clone();
-        let apps = std::slice::from_ref(&app);
-        match chipacabra_core::ops::learn_github(&mut profile, apps, &app.name, None, None, None) {
-            Ok(result) => match profile.save(&self.profile_path) {
-                Ok(()) => {
-                    self.profile = profile;
-                    let _ = chipacabra_core::gist_sync::auto_sync(&self.profile_path);
-                    self.unmanaged_open = false;
-                    self.phase = Phase::Checking;
-                    self.status = format!(
-                        "learned {} -> github {}; refreshing...",
-                        app.name, result.repo
-                    );
-                    Action::Refresh
-                }
-                Err(error) => {
-                    self.set_status(format!("cannot save profile: {error}"));
-                    Action::None
-                }
-            },
-            Err(error) => {
-                self.set_status(format!("{}: {error}", app.name));
-                Action::None
-            }
-        }
-    }
-
     /// Opens the release-notes overlay for the highlighted update.
     pub(super) fn open_details(&mut self) {
         if self.current_update().is_some() {
@@ -217,4 +187,13 @@ impl App {
             _ => {}
         }
     }
+}
+
+/// Case-insensitive substring match over the columns the user can see.
+pub(super) fn matches_filter(update: &AppUpdate, needle: &str) -> bool {
+    needle.is_empty()
+        || update.app.name.to_lowercase().contains(needle)
+        || update.package.to_lowercase().contains(needle)
+        || update.provider.to_lowercase().contains(needle)
+        || update.available.to_lowercase().contains(needle)
 }

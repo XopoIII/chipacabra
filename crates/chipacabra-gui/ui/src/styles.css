@@ -2183,3 +2183,22 @@ button:focus-visible {
   margin: 0;
   line-height: 1.45;
 }
+
+.leftover-total {
+  margin-left: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.source-asset-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.settings-error-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}

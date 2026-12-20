@@ -40,29 +40,31 @@ chipacabra делит работу на две части: сканер стро
 | Провайдер | Платформа | Как проверяет | Как обновляет |
 | --- | --- | --- | --- |
 | `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`, разбор таблицы и сопоставление с инвентарём; зафиксированные id скрыты; даты выхода — из параллельных `winget show`. | `winget upgrade --id <id> --exact [--source <source>] --silent` с флагами согласий и без интерактива. |
-| `scoop` | Windows | Разбирает таблицу `scoop status` для устаревших пакетов. Если Scoop не установлен — пустой результат. | `scoop update <имя>` через `cmd /C scoop`. |
-| `chocolatey` | Windows | `choco outdated -r --no-progress` (`name\|current\|available\|pinned`); закреплённые пакеты пропускаются. | `choco upgrade <имя> -y --no-progress --limit-output`. |
+| `scoop` | Windows | Находит пакеты в `~/scoop/apps/*/current/manifest.json` и `$SCOOP_GLOBAL`; проверяет устаревшие через `scoop status`. Если Scoop не установлен — пустой результат. | `scoop update <имя>` и `scoop uninstall <имя>` через `cmd /C scoop`. |
+| `chocolatey` | Windows | Находит пакеты в каталоге `lib` Chocolatey (`.nuspec`) и запускает `choco outdated -r --no-progress`; закреплённые пакеты пропускаются. | `choco upgrade`/`uninstall` выполняются с повышением прав через один запрос UAC. |
 | `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, оставляя только строки `msstore` (без UI-автоматизации). | `winget upgrade --id <id> --exact --source msstore --silent ...`. |
 | `wsl` | Windows | Каждый WSL2-дистрибутив, каждый найденный менеджер пакетов. См. [Обновления WSL2](wsl.md). | Неинтерактивное обновление от root внутри дистрибутива. |
 | `drivers` | Windows | COM API Windows Update Agent (`Microsoft.Update.Session`) ищет видимые обновления `Type='Driver'` из Microsoft Update; установленные версии берутся из `Win32_PnPSignedDriver` по имени устройства, а обновления не новее установленной версии пропускаются. Версия из заголовка драйвера разбирается, а при её отсутствии показывается `latest` и дата выпуска драйвера. | Скачивает и ставит выбранное обновление через Windows Update Agent одним повышенным PowerShell-помощником (UAC); Windows проверяет подпись драйвера при установке. Удаление строки драйвера убирает привязанный сторонний пакет `oemNN.inf` командой `pnputil /delete-driver ... /uninstall /force` или скрывает предложение в Windows Update, если установленного пакета нет. |
 | `brew` | macOS | `brew outdated --json=v2 --greedy`; зафиксированные пакеты пропускаются; casks сопоставляются с `.app` по компактному имени, несопоставленные casks/формулы становятся синтезированными записями. | `brew upgrade --cask <token>` или `brew upgrade <имя>` с отключёнными автообновлением, подсказками и аналитикой и `NONINTERACTIVE=1`. |
 | `appstore` | macOS | Публичный iTunes Lookup API по bundle id, с ETag-кэшем и учётом минимальной версии macOS. | `mas update <adam-id>` с запросом администратора; если `mas` зависает после скачивания, скачанный пакет сохраняется, ставится от root и версия бандла проверяется. |
-| `macports` | macOS | `port -q outdated` (`имя установленная < доступная`). Если MacPorts нет — пустой результат. | `port upgrade <имя>` от администратора через `osascript` (`with administrator privileges`) после проверки имени порта. |
+| `macports` | macOS | Находит установленные порты через `port -q installed` и проверяет `port -q outdated` (`имя установленная < доступная`). Если MacPorts нет — пустой результат. | `port upgrade <имя>` и `port uninstall <имя>` от администратора через `osascript` (`with administrator privileges`) после проверки имени порта. |
 | `sparkle` | macOS | Читает `SUFeedURL` и `SUPublicEDKey` из `Info.plist`, получает апдкаст (ETag-кэш, повторы и откат к устаревшему кэшу) и выбирает последний элемент, совместимый с версией ОС, каналом и железом этого Mac. | Скачивает enclosure, проверяет EdDSA-подпись и устанавливает архив. |
 | `github` | Обе | Правила профиля сопоставляют приложения с репозиториями; запрос последнего релиза к GitHub API и сравнение версий. | Скачивает выбранный ассет, проверяет SHA-256, верифицирует установщик и запускает его тихо. |
 
 ### Подробности GitHub Releases
 
-- Ответы API кэшируются в `<cache>/chipacabra/github` с перепроверкой по `ETag`.
-  Задайте `GITHUB_TOKEN` или `GH_TOKEN`, чтобы поднять лимит запросов.
+- Метаданные репозиториев, релизы и поиск репозиториев кэшируются в
+  `<cache>/chipacabra/github` с перепроверкой по `ETag`. Войдите через `cpc auth
+  login` или задайте `GITHUB_TOKEN`/`GH_TOKEN`, чтобы поднять лимит запросов.
 - Даты релизов: `available_released` берётся из `published_at`; дата установленного
   релиза ищется по возможности через теги `v<версия>` и `<версия>`.
 - Заметки о релизе (`release_notes`) берутся из `body` релиза; `release_url` — это его
   `html_url`. Sparkle заполняет их из `<description>` и `<link>` элемента appcast,
   App Store — из `releaseNotes` и `trackViewUrl`.
 - Выбор ассета оставляет только установщики текущей платформы: `.exe`/`.msi` на
-  Windows (MSI предпочтительнее), `.dmg`/`.zip`/`.pkg` на macOS в этом порядке
-  предпочтения. Подстрока `asset` в профиле выбирает подходящий ассет вместо этого.
+  Windows (MSI предпочтительнее), `.dmg`/`.pkg`/`.zip` на macOS в этом порядке
+  предпочтения. Запись `assets` для текущих `os-arch` или `os` важнее старого `asset`;
+  `learn --asset` и выбор ассета в GUI сохраняют его в `assets` для текущей платформы.
 - `silent_args` разбиваются по правилам кавычек Windows.
 - Скачанные установщики пишутся в уникальный временный каталог, который удаляется после
   установки или ошибки.

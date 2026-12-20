@@ -12,12 +12,16 @@ use crate::resolve_profile;
 pub(crate) struct SyncInfo {
     /// Linked Gist id, when sync is enabled.
     gist_id: Option<String>,
+    /// Summary of the last successful sync, when one ran.
+    last_sync: Option<gui_settings::LastSync>,
 }
 
 /// Reads the local sync configuration.
 fn info() -> SyncInfo {
+    let settings = gui_settings::load();
     SyncInfo {
-        gist_id: gui_settings::load().gist_id,
+        gist_id: settings.gist_id,
+        last_sync: settings.last_sync,
     }
 }
 
@@ -83,6 +87,17 @@ pub(crate) fn github_sync_disconnect() -> Result<SyncInfo, String> {
     Ok(info())
 }
 
+/// Deletes the linked Gist on GitHub and forgets it locally.
+#[tauri::command]
+pub(crate) async fn github_sync_delete() -> Result<SyncInfo, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        gist_sync::delete_configured_gist().map_err(|error| error.to_string())?;
+        Ok::<_, String>(info())
+    })
+    .await
+    .map_err(|error| format!("sync delete task failed: {error}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::SyncInfo;
@@ -91,8 +106,12 @@ mod tests {
     fn serializes_sync_info_in_camel_case() {
         let json = serde_json::to_value(SyncInfo {
             gist_id: Some("abc".to_owned()),
+            last_sync: None,
         })
         .expect("sync info serializes");
-        assert_eq!(json, serde_json::json!({ "gistId": "abc" }));
+        assert_eq!(
+            json,
+            serde_json::json!({ "gistId": "abc", "lastSync": null })
+        );
     }
 }

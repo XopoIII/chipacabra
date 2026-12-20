@@ -93,6 +93,15 @@ translations live in `docs/ru/` and `docs/zh/` and should keep the same file nam
 Pushes to `main` touching docs or site files build and deploy to GitHub Pages via
 `.github/workflows/docs.yml`.
 
+## GitHub OAuth App
+
+Device Flow uses a public OAuth App client id, not a secret. The built-in id lives in
+`crates/chipacabra-core/src/github_auth.rs` (`BUILTIN_CLIENT_ID`); set
+`CHIPACABRA_GITHUB_CLIENT_ID` to override it for development or a fork. To register your
+own app: GitHub Settings → Developer settings → OAuth Apps → **New OAuth App**, enable
+**Device Flow**, and request the `gist read:user` scopes. The same token is used for
+repository search, releases, account status and private Gist sync.
+
 ## Layout
 
 ```

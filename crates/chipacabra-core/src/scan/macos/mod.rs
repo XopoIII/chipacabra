@@ -77,9 +77,28 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     prefer_application_copies(&mut apps);
 
     apply_brew(&mut apps);
+    apply_macports(&mut apps);
     attach_receipts(&mut apps);
     fill_adam_ids(&mut apps);
     apps
+}
+
+/// Attaches `MacPorts` provenance to scanned apps and adds port-only packages.
+fn apply_macports(apps: &mut Vec<InstalledApp>) {
+    for package in crate::providers::macports::installed_app_packages() {
+        let name = normalize::name(&package.name);
+        if let Some(existing) = apps
+            .iter_mut()
+            .find(|app| normalize::name(&app.name) == name)
+        {
+            existing
+                .meta
+                .macports_port
+                .clone_from(&package.meta.macports_port);
+        } else {
+            apps.push(package);
+        }
+    }
 }
 
 /// Scans the given application directories, in order, without external tools.

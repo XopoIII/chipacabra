@@ -59,9 +59,10 @@ npm run test:coverage
   `?` button explaining why there is no source and a **Find source** button. Find source
   opens a GitHub picker with ranked candidates (description, stars, language, last push,
   archived/fork badges) and a field for a GitHub URL or `owner/repo`. Choosing a
-  repository previews the latest release and the installer for the current platform;
-  **Add source** writes the rule via `learn` only after the repository and release are
-  validated.
+  repository previews the latest release and compatible installers for the current
+  platform; an optional installer dropdown stores an explicit asset in `assets` for the
+  current `os-arch` (automatic stays unpinned). **Add source** writes the rule via
+  `learn` only after the repository and release are validated.
 - On start the Activity list is seeded from `history.json` (`cpc history`), and the
   footer diagnostics badge summarizes `cpc doctor` results. Click it to open a panel with
   every check, its status and details, plus **Check again**; provider check errors are
@@ -71,12 +72,16 @@ npm run test:coverage
   access token, shows the signed-in login and API quota, and signs out. Tokens are kept
   in the OS keychain, never in the profile or sync file.
   The **Sync across machines** section below it enables a private GitHub Gist, links an
-  existing Gist id or URL, runs **Sync now**, or disconnects locally. When enabled, the
-  app pulls before checks and pushes after learned rules; a failed pull appears as a
-  **Profile sync failed** notice without blocking the update list.
+  existing Gist id or URL, runs **Sync now**, or disconnects locally. The linked Gist
+  shows its URL and the time and rule counts of the last sync; **Delete Gist** is a
+  separate confirmed action that removes the Gist on GitHub. Conflicts are listed line
+  by line. When enabled, the app pulls before checks and pushes after learned rules and
+  skip changes; a failed pull appears as a **Profile sync failed** notice without
+  blocking the update list.
 - Leftover rows show the detection reason, approximate size and risk badge (review
-  items), and the footer gets an **Undo** button while the quarantine has entries,
-  restoring the latest cleanup (`cpc undo`).
+  items); the section header shows the total space that will be freed. While the
+  quarantine has entries the footer gets an **Undo** button, restoring the latest
+  cleanup (`cpc undo`).
 - The app lives in the system tray / menu bar with a live update counter: the icon title
   shows the number on macOS/Linux panels, the tooltip on Windows, and the menu item reads
   **Check for updates (N)** everywhere. Left-clicking the icon opens and focuses the
@@ -101,7 +106,9 @@ Choosing uninstall opens a preview and an inline confirmation first.
 - **Windows** (`portable_plan`): shows the uninstaller command derived from
   `QuietUninstallString`, the MSI product code or the adapted `UninstallString`
   (`msiexec`, Inno Setup, NSIS, or an AppX command using `Get-AppxPackage ...
-  Remove-AppxPackage`). After the uninstaller succeeds, chipacabra removes the original
+  Remove-AppxPackage`). Scoop (`scoop uninstall`), Chocolatey (`choco uninstall`,
+  elevated) and MacPorts (`port uninstall`, administrator prompt) packages use their
+  package manager directly. After the uninstaller succeeds, chipacabra removes the original
   uninstall registry key if it remains, the install directory (only strictly inside
   Program Files / LocalAppData Programs or `/Applications` roots), matching top-level
   temp entries and matching `.lnk` shortcuts.
@@ -133,8 +140,10 @@ Choosing uninstall opens a preview and an inline confirmation first.
 ## Leftovers section
 
 Orphaned uninstall entries (whose recorded files are gone), broken `.lnk` shortcuts in
-the Start menu and on the desktop, and WSL residual config or orphaned packages are
-listed in a **Leftovers** section. They are excluded from the update list. Each row has a
+the Start menu and on the desktop, WSL residual config or orphaned packages, orphaned
+autostart entries (LaunchAgents/daemons, Windows Run values and scheduled tasks) and
+review-only application data under `~/Library` or Windows `AppData` are listed in a
+**Leftovers** section. Review-only data is also available separately as `cpc orphans`. They are excluded from the update list. Each row has a
 trash action with inline confirmation; cleaning removes the stale registry key, leftover
 directory inside a safe root, matching temp files and shortcuts, or purges/removes the
 WSL package. A missing permission shows a warning and keeps the row so it can be retried.

@@ -16,7 +16,13 @@ pub(crate) fn status() -> Result<()> {
             status.source.as_deref().unwrap_or("token")
         );
         if let (Some(remaining), Some(limit)) = (status.remaining, status.rate_limit) {
-            println!("GitHub API: {remaining}/{limit} requests left");
+            let reset = status.reset_at.map_or_else(String::new, |epoch| {
+                format!(
+                    ", resets at {}",
+                    chipacabra_core::providers::github::client::format_reset(epoch)
+                )
+            });
+            println!("GitHub API: {remaining}/{limit} requests left{reset}");
         }
         return Ok(());
     }

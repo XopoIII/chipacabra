@@ -234,7 +234,166 @@ fn scan_windows() -> Vec<Leftover> {
             });
         }
     }
+    items.extend(scan_tasks());
     items
+}
+
+/// Extracts the `<Command>` value from a Task Scheduler XML document.
+#[cfg(any(windows, test))]
+fn task_command(xml: &str) -> Option<String> {
+    let open = "<Command>";
+    let close = "</Command>";
+    let start = xml.find(open)? + open.len();
+    let end = xml[start..].find(close)? + start;
+    let value = xml[start..end].trim();
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+/// Extracts the executable path from a task command, expanding `%VAR%`.
+#[cfg(any(windows, test))]
+fn task_executable<F: Fn(&str) -> Option<String>>(
+    command: &str,
+    expand: &F,
+) -> Option<std::path::PathBuf> {
+    let trimmed = command.trim();
+    let raw = if let Some(rest) = trimmed.strip_prefix('"') {
+        rest.split('"').next().unwrap_or("")
+    } else {
+        trimmed.split_whitespace().next().unwrap_or("")
+    };
+    let mut expanded = raw.to_owned();
+    while let Some(start) = expanded.find('%') {
+        let end = expanded[start + 1..].find('%')?;
+        let name = &expanded[start + 1..start + 1 + end];
+        let value = expand(name)?;
+        expanded.replace_range(start..=start + 1 + end, &value);
+    }
+    let path = std::path::PathBuf::from(&expanded);
+    let bytes = expanded.as_bytes();
+    let windows_drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/');
+    (windows_drive || path.is_absolute()).then_some(path)
+}
+
+/// Expands a Windows environment variable by name, case-insensitively.
+#[cfg(windows)]
+fn expand_env(name: &str) -> Option<String> {
+    for (key, value) in std::env::vars() {
+        if key.eq_ignore_ascii_case(name) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// Recursively collects task XML files under a Task Scheduler directory.
+#[cfg(windows)]
+fn task_files(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+    fn visit(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                visit(&path, out);
+            } else if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("xml"))
+            {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    visit(root, &mut files);
+    files
+}
+
+/// Scheduled tasks whose action points at a missing executable.
+#[cfg(windows)]
+fn scan_tasks() -> Vec<Leftover> {
+    let root = std::env::var_os("SystemRoot")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+        .join("System32")
+        .join("Tasks");
+    let mut items = Vec::new();
+    for file in task_files(&root) {
+        let Ok(xml) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let Some(command) = task_command(&xml) else {
+            continue;
+        };
+        let Some(exe) = task_executable(&command, &expand_env) else {
+            continue;
+        };
+        if exe.exists() {
+            continue;
+        }
+        let Ok(relative) = file.strip_prefix(&root) else {
+            continue;
+        };
+        let task_name = relative
+            .with_extension("")
+            .components()
+            .map(|component| component.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("\\");
+        if task_name.to_ascii_lowercase().starts_with("microsoft\\") {
+            continue;
+        }
+        let size = file.metadata().map_or(0, |meta| meta.len());
+        items.push(Leftover {
+            id: format!("autostart:task:{task_name}"),
+            kind: LeftoverKind::OrphanedAutostart,
+            name: task_name.clone(),
+            detail: format!("Scheduled task {task_name} runs missing {}", exe.display()),
+            path: None,
+            reason: format!("Autostart program does not exist: {}", exe.display()),
+            size_bytes: size,
+            risk: LeftoverRisk::Safe,
+        });
+    }
+    items
+}
+
+/// Deletes one scheduled task whose executable is missing.
+#[cfg(windows)]
+fn clean_task(task_name: &str) -> Result<LeftoverOutcome, String> {
+    use std::time::Duration;
+
+    use crate::providers::process::run_command;
+
+    let id = format!("autostart:task:{task_name}");
+    let item = scan()
+        .into_iter()
+        .find(|item| item.id == id)
+        .ok_or_else(|| "leftover was not found; refresh the list".to_owned())?;
+    let output = run_command(
+        "schtasks",
+        &["/Delete", "/TN", task_name, "/F"],
+        Duration::from_secs(10),
+    )
+    .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(LeftoverOutcome {
+            name: item.name,
+            removed_paths: Vec::new(),
+            removed_registry_keys: Vec::new(),
+            removed_packages: Vec::new(),
+            notes: vec![format!("Removed scheduled task {task_name}")],
+            warnings: Vec::new(),
+        })
+    } else {
+        Err(format!(
+            "cannot delete scheduled task {task_name}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
 }
 
 #[cfg(windows)]
@@ -243,6 +402,9 @@ fn clean_windows(id: &str) -> Result<LeftoverOutcome, String> {
 
     use crate::providers::process::run_command;
 
+    if let Some(task_name) = id.strip_prefix("autostart:task:") {
+        return clean_task(task_name);
+    }
     let payload = id
         .strip_prefix("autostart:")
         .ok_or_else(|| "unknown leftover".to_owned())?;
@@ -291,45 +453,4 @@ fn clean_windows(id: &str) -> Result<LeftoverOutcome, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{parse_run_values, plist_program, run_executable};
-
-    #[test]
-    fn reads_launchd_program_arguments() {
-        let xml = br#"<?xml version="1.0" encoding="UTF-8"?>
-        <plist version="1.0"><dict>
-          <key>Label</key><string>com.example.agent</string>
-          <key>ProgramArguments</key>
-          <array><string>/Applications/Gone.app/Contents/MacOS/run</string></array>
-        </dict></plist>"#;
-        let (label, program) = plist_program(xml).expect("plist parses");
-        assert_eq!(label.as_deref(), Some("com.example.agent"));
-        assert_eq!(
-            program,
-            std::path::PathBuf::from("/Applications/Gone.app/Contents/MacOS/run")
-        );
-        assert!(plist_program(b"not a plist").is_none());
-    }
-
-    #[test]
-    fn parses_run_values_and_executables() {
-        let text = "\
-HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run
-    GoneApp    REG_SZ    \"C:\\Program Files\\Gone\\gone.exe\" --minimized
-    EnvApp     REG_EXPAND_SZ    %LOCALAPPDATA%\\App\\app.exe
-    Number     REG_DWORD    0x1
-";
-        let values = parse_run_values(text);
-        assert_eq!(values.len(), 2);
-        assert_eq!(values[0].0, "GoneApp");
-        assert_eq!(
-            run_executable(&values[0].1),
-            Some(std::path::PathBuf::from(
-                "C:\\Program Files\\Gone\\gone.exe"
-            ))
-        );
-        assert!(run_executable("\"C:\\A B\\x.exe\" /x").is_some());
-        assert!(run_executable("%LOCALAPPDATA%\\app.exe").is_none());
-        assert!(run_executable("notepad.exe").is_none());
-    }
-}
+mod tests;

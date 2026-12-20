@@ -24,9 +24,13 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(100);
 ///
 /// # Errors
 /// Returns an error when the terminal cannot be initialized or drawing fails.
-pub(super) fn run(profile_path: &std::path::Path, profile: Profile) -> Result<()> {
+pub(super) fn run(
+    profile_path: &std::path::Path,
+    profile: Profile,
+    sync_error: Option<String>,
+) -> Result<()> {
     let mut terminal = ratatui::try_init()?;
-    let result = event_loop(&mut terminal, profile, profile_path);
+    let result = event_loop(&mut terminal, profile, profile_path, sync_error);
     ratatui::restore();
     result
 }
@@ -36,8 +40,12 @@ fn event_loop(
     terminal: &mut DefaultTerminal,
     profile: Profile,
     profile_path: &std::path::Path,
+    sync_error: Option<String>,
 ) -> Result<()> {
     let mut app = App::new(profile, profile_path.to_path_buf());
+    if let Some(error) = sync_error {
+        app.set_sync_error(error);
+    }
     let mut table_state = TableState::default();
     start_check(&mut app);
     loop {

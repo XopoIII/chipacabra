@@ -29,6 +29,7 @@ fn candidate(repo: &str, stars: u64) -> RepoCandidate {
         fork: false,
         language: None,
         pushed_at: None,
+        updated_at: None,
         html_url: None,
     }
 }

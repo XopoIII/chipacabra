@@ -70,6 +70,18 @@ pub(crate) fn learn(
     asset: Option<String>,
     silent_args: Option<String>,
 ) -> Result<()> {
+    learn_with_sync(profile_path, name, repo, asset, silent_args, true)
+}
+
+/// Implements [`learn`] with optional Gist push for tests.
+fn learn_with_sync(
+    profile_path: &Path,
+    name: String,
+    repo: Option<String>,
+    asset: Option<String>,
+    silent_args: Option<String>,
+    sync_profile: bool,
+) -> Result<()> {
     let mut profile = Profile::load_or_default(profile_path)?;
     let apps = chipacabra_core::scan::installed_apps();
     match ops::learn_github(
@@ -82,7 +94,9 @@ pub(crate) fn learn(
     ) {
         Ok(result) => {
             profile.save(profile_path)?;
-            auto_sync(profile_path);
+            if sync_profile {
+                auto_sync(profile_path);
+            }
             if result.matched {
                 println!("matched {} -> {}", name, result.repo);
             }
@@ -119,5 +133,43 @@ pub(crate) fn learn(
         Err(ops::LearnError::InvalidRepo(raw)) => {
             bail!("invalid GitHub repository {raw:?}; use owner/repo or a GitHub URL")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::learn_with_sync;
+    use chipacabra_core::config::Profile;
+
+    #[test]
+    fn learn_accepts_urls_and_stores_assets_for_the_current_platform() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let path = std::env::temp_dir().join(format!(
+            "chipacabra-cli-learn-{}-{stamp}.toml",
+            std::process::id()
+        ));
+        learn_with_sync(
+            &path,
+            "AmneziaVPN".to_owned(),
+            Some("https://github.com/amnezia-vpn/amnezia-client/".to_owned()),
+            Some("macos-arm64.dmg".to_owned()),
+            None,
+            false,
+        )
+        .expect("learns");
+        let profile = Profile::load(&path).expect("profile loads");
+        assert_eq!(profile.apps.len(), 1);
+        assert_eq!(profile.apps[0].id, "amnezia-vpn/amnezia-client");
+        assert_eq!(profile.apps[0].asset, None);
+        assert_eq!(
+            profile.apps[0]
+                .assets
+                .get(&chipacabra_core::config::platform_key())
+                .map(String::as_str),
+            Some("macos-arm64.dmg")
+        );
+        let _ = std::fs::remove_file(path);
     }
 }

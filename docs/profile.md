@@ -112,7 +112,9 @@ If the shared file does not exist yet, it is created from the local profile.
 
 `cpc learn <name> [owner/repo]` writes a GitHub rule. When a rule with the same name and
 provider already exists, `learn` merges into it: an omitted `--asset` or `--silent-args`
-keeps the previous value, and `pin` and `sha256` are always preserved. Without a
+keeps the previous value, and `pin` and `sha256` are always preserved. An explicit
+`--asset` (or the GUI asset picker) is stored in `assets` under the current `os-arch`
+key without touching other platforms; automatic selection does not pin an asset. Without a
 repository argument, `learn` searches GitHub and accepts only a confident, unambiguous
 match; otherwise it lists candidates and asks for `owner/repo`. See
 [CLI and TUI](cli.md#learn).

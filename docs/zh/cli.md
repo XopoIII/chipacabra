@@ -19,7 +19,7 @@ cpc [--profile <路径>] <命令>
 | `cpc scan [--json]` | 列出已安装的应用。表格以制表符分隔：名称、版本、来源、详情。`--json` 输出完整清单 JSON。`--unmanaged` 只保留没有来源或配置规则可更新的应用。 |
 | `cpc check [--json]` | 运行所有已配置的来源，打印可用更新和待清理残留。`--json` 输出快照（含无更新来源的应用和错误字符串）。写入 `last-check.json`。有可用更新时退出码为 10，有来源失败时为 1，否则为 0。 |
 | `cpc show <包> [--json]` | 打印某个可用更新的发布详情和更新说明：版本、发布日期、链接和说明。`--json` 以 JSON 输出该更新。 |
-| `cpc skip <包>` | 将当前提供的版本加入配置规则的 `skip` 列表；出现更新版本时会再次提示。 |
+| `cpc skip <包>` | 将当前提供的版本加入配置规则的 `skip` 列表，并在启用 Gist 同步时推送；出现更新版本时会再次提示。 |
 | `cpc unskip <包>` | 清空 `id` 与该包匹配的规则的跳过列表。 |
 | `cpc upgrade --id <包>` | 先运行 `check`，然后安装包 id 匹配的那个更新。 |
 | `cpc upgrade --all` | 先运行 `check`，然后逐个安装所有可用更新。 |
@@ -28,6 +28,7 @@ cpc [--profile <路径>] <命令>
 | `cpc auth login [--token-stdin]` / `status` / `logout` | 使用 GitHub Device Flow 或从 stdin 读取个人令牌登录，查看账号和 API 配额，或删除已存储的令牌。 |
 | `cpc doctor [--json]` | 检查来源工具、GitHub 账号、缓存、最近快照和定时任务。有失败项时退出码为 1。 |
 | `cpc leftovers [--json]` | 不运行来源检查，直接扫描并打印清理残留：名称、类型、风险、大小、原因和 id。`--json` 输出完整 JSON 数组。 |
+| `cpc orphans [--json]` | 仅列出 `~/Library` 或 Windows `AppData` 下仅供复核的孤立应用数据及证据和大小；`--json` 输出 JSON 数组。 |
 | `cpc undo [op-id]` | 恢复最近（或指定）的隔离清理操作：放回文件并导入注册表导出。 |
 | `cpc history [--json]` | 打印记录的安装/卸载/清理历史（最新的在最后）。 |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent 或 Windows 任务计划程序）。 |
@@ -38,7 +39,7 @@ cpc [--profile <路径>] <命令>
 
 ### 选项
 
-- `cpc learn` 还接受 `--asset <子串>`（安装包名称过滤）和 `--silent-args <参数>`（静默安装参数）。
+- `cpc learn` 还接受 `--asset <子串>`（安装包名称过滤）和 `--silent-args <参数>`（静默安装参数）。显式 `--asset` 保存在当前 `os-arch` 键下的 `assets` 中，不影响其他平台。
 - `cpc upgrade` 需要 `--id`、`--all` 或 `--auto` 之一，可组合使用。`--close-blockers` 会在安装失败时关闭属于该应用的进程并重试一次；在交互式终端中会先询问。不指定时只打印阻塞进程并给出提示。
 - `cpc check` 退出码：`0` 表示没有更新，`10` 表示有可用更新，`1` 表示至少一个来源失败（详情在标准错误）。
 - `cpc schedule enable` 会把配置文件和可执行文件解析为绝对路径，并每天在指定本地时间运行 `<cpc> --profile <路径> auto --mode <模式>`。任务以当前用户身份运行，不需要管理员权限。`cpc auto` 使用与普通检查相同的 `GITHUB_TOKEN`/`GH_TOKEN` 环境变量。
@@ -77,7 +78,7 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 | `r` | 重新检查。 |
 | `n` | 打开当前更新的发布说明（`j`/`k` 或 `PageUp`/`PageDown` 滚动，`Esc` 关闭）。 |
 | `c` | 安装失败且被运行中的进程阻塞时：关闭这些进程并重试安装选中的更新。 |
-| `l` | 打开没有更新来源的已安装应用列表；`Enter` 为当前应用搜索 GitHub 仓库并添加规则（`cpc learn`），`Esc` 关闭。 |
+| `l` | 打开没有更新来源的已安装应用列表；`Enter` 搜索 GitHub 并在有把握时直接添加，否则显示候选列表（`Enter` 添加，`u` 粘贴 URL 或 `owner/repo`，`Esc` 取消）。 |
 | `u` 或 `Enter` | 安装选中的更新。 |
 | `q` | 退出；会等待正在进行的安装结束。 |
 | `Ctrl-C` | 退出。 |
@@ -100,13 +101,13 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 token。令牌保存在 macOS Keychain 或 Windows 凭据管理器中；其他系统保存到私有文件。
 `GITHUB_TOKEN` 和 `GH_TOKEN` 仍可作为环境变量后备。令牌用于搜索、发布和后续 Gist
 同步，绝不会写入 `apps.toml`、日志或诊断。`cpc auth status` 显示登录名、令牌来源和
-API 剩余配额；`cpc auth logout` 删除已存储的令牌。
+API 剩余配额和重置时间；`cpc auth logout` 删除已存储的令牌。Device Flow 的 OAuth App 注册见[开发文档](development.md#github-oauth-app)。
 
 ## `learn`
 
 `cpc learn "Krita"` 在 GitHub 上搜索（`in:name,description`，按星标数优先）。对于 `AmneziaVPN` 这类驼峰名称，还会尝试拆分单词的查询和仅名称查询；评分考虑规范化名称、驼峰分词、仓库所有者与发布者的匹配、可执行文件元数据和描述。只有分数至少为 55 且领先第二名至少 20 时才自动选择匹配；否则列出最多五个候选（含星标、语言、描述和最后推送日期），并要求提供 GitHub 链接或 `owner/repo`。
 
-`cpc learn "Krita" KDE/krita --asset=-setup.exe` 和 `cpc learn "AmneziaVPN" https://github.com/amnezia-vpn/amnezia-client/` 会直接写入规则；支持末尾斜杠、`.git`、发布页面链接和 `github.com/...` 链接。对已有规则执行 learn 时会合并：未提供的 `--asset` 或 `--silent-args` 保留旧值，而 `pin` 和 `sha256` 始终保留。配置文件保存到 `--profile` 指定的路径（默认 `apps.toml`）。
+`cpc learn "Krita" KDE/krita --asset=-setup.exe` 和 `cpc learn "AmneziaVPN" https://github.com/amnezia-vpn/amnezia-client/` 会直接写入规则；支持末尾斜杠、`.git`、发布页面链接和 `github.com/...` 链接。对已有规则执行 learn 时会合并：未提供的 `--asset` 或 `--silent-args` 保留旧值，而 `pin` 和 `sha256` 始终保留。`--asset` 会按当前平台写入 `assets`。配置文件保存到 `--profile` 指定的路径（默认 `apps.toml`）。
 
 ## 缓存和日志
 

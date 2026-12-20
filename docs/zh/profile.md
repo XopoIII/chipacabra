@@ -62,4 +62,4 @@ skip = ["6.0.0"]
 
 ## `learn` 与合并
 
-`cpc learn <名称> [owner/repo]` 写入一条 GitHub 规则。如果已存在同名同来源的规则，`learn` 会合并：未提供的 `--asset` 或 `--silent-args` 保留原值，`pin` 和 `sha256` 始终保留。不指定仓库参数时，`learn` 搜索 GitHub，只在匹配有把握且无歧义时才自动接受；否则列出候选并要求 `owner/repo`。见 [CLI 和 TUI](cli.md#learn)。
+`cpc learn <名称> [owner/repo]` 写入一条 GitHub 规则。如果已存在同名同来源的规则，`learn` 会合并：未提供的 `--asset` 或 `--silent-args` 保留原值，`pin` 和 `sha256` 始终保留。显式 `--asset`（或 GUI 安装包选择器）保存在当前 `os-arch` 键下的 `assets` 中，不影响其他平台；自动选择不会固定安装包。不指定仓库参数时，`learn` 搜索 GitHub，只在匹配有把握且无歧义时才自动接受；否则列出候选并要求 `owner/repo`。见 [CLI 和 TUI](cli.md#learn)。

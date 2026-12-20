@@ -11,6 +11,25 @@ pub struct GuiSettings {
     /// Private GitHub Gist used for profile sync, when enabled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gist_id: Option<String>,
+    /// Summary of the last successful Gist synchronization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sync: Option<LastSync>,
+}
+
+/// Summary of one completed Gist synchronization stored locally.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastSync {
+    /// Unix timestamp of the sync.
+    pub at: u64,
+    /// Rules added to the local profile.
+    pub added: usize,
+    /// Rules changed locally.
+    pub updated: usize,
+    /// Rules removed locally.
+    pub removed: usize,
+    /// Total rules after merging.
+    pub rules: usize,
 }
 
 /// Path of the local GUI settings file.
@@ -68,6 +87,11 @@ pub fn save(settings: &GuiSettings) -> Result<(), String> {
     let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
     std::fs::write(&tmp, text)
         .map_err(|error| format!("cannot write {}: {error}", tmp.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
     if cfg!(windows) && path.exists() {
         let _ = std::fs::remove_file(&path);
     }
@@ -83,9 +107,19 @@ mod tests {
     fn round_trips_gist_id_json() {
         let settings = GuiSettings {
             gist_id: Some("abc123".to_owned()),
+            last_sync: Some(super::LastSync {
+                at: 42,
+                added: 1,
+                updated: 2,
+                removed: 3,
+                rules: 4,
+            }),
         };
         let json = serde_json::to_string(&settings).expect("serializes");
-        assert_eq!(json, r#"{"gistId":"abc123"}"#);
+        assert_eq!(
+            json,
+            r#"{"gistId":"abc123","lastSync":{"at":42,"added":1,"updated":2,"removed":3,"rules":4}}"#
+        );
         assert_eq!(
             serde_json::from_str::<GuiSettings>(&json).expect("parses"),
             settings

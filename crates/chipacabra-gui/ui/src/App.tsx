@@ -128,6 +128,7 @@ type SourceDialogState = {
   candidates: SourceCandidate[];
   selected: string | null;
   manualUrl: string;
+  asset: string;
   preview: RepoPreview | null;
   error: string | null;
 };
@@ -138,6 +139,7 @@ const CLOSED_SOURCE_DIALOG: SourceDialogState = {
   candidates: [],
   selected: null,
   manualUrl: "",
+  asset: "",
   preview: null,
   error: null,
 };
@@ -247,6 +249,12 @@ function formatBytes(size: number): string {
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
 }
 
+function formatResetTime(resetAt?: number | null): string {
+  return resetAt
+    ? `, resets at ${new Date(resetAt * 1000).toLocaleTimeString()}`
+    : "";
+}
+
 type Activity = {
   id: number;
   name: string;
@@ -290,6 +298,13 @@ type DeviceLogin = {
 
 type SyncInfo = {
   gistId?: string | null;
+  lastSync?: {
+    at: number;
+    added: number;
+    updated: number;
+    removed: number;
+    rules: number;
+  } | null;
 };
 
 type GistSyncReport = {
@@ -404,6 +419,8 @@ function App() {
   const [uninstallError, setUninstallError] = createSignal<string | null>(null);
   const [leftoverError, setLeftoverError] = createSignal<string | null>(null);
   const [leftovers, setLeftovers] = createSignal<LeftoverView[]>([]);
+  const leftoverTotal = () =>
+    leftovers().reduce((total, item) => total + (item.sizeBytes ?? 0), 0);
   const [confirmLeftover, setConfirmLeftover] = createSignal<string | null>(null);
   const [cleaningLeftover, setCleaningLeftover] = createSignal<string | null>(null);
   const [logPath, setLogPath] = createSignal<string | null>(null);
@@ -435,6 +452,7 @@ function App() {
   const [syncInfo, setSyncInfo] = createSignal<SyncInfo | null>(null);
   const [syncBusy, setSyncBusy] = createSignal(false);
   const [syncMessage, setSyncMessage] = createSignal<string | null>(null);
+  const [syncConfirmDelete, setSyncConfirmDelete] = createSignal(false);
   const [gistInput, setGistInput] = createSignal("");
   const [syncError, setSyncError] = createSignal<string | null>(null);
   const [quarantine, setQuarantine] = createSignal<QuarantineEntry[]>([]);
@@ -793,11 +811,11 @@ function App() {
     setGithubBusy(true);
     setGithubError(null);
     setGithubLogin(null);
-    const login = await invokeGithub<DeviceLogin>("github_start_login");
+    const login = await invokeGithub<DeviceLogin>("github_login_start");
     if (login) {
       setGithubLogin(login);
       void openGithubBrowser(login.verificationUri);
-      const status = await invokeGithub<GithubStatus>("github_wait_login");
+      const status = await invokeGithub<GithubStatus>("github_login_poll");
       if (status) {
         setGithubStatus(status);
         setGithubError(null);
@@ -809,7 +827,7 @@ function App() {
 
   async function cancelGithubLogin() {
     setGithubError(null);
-    await invokeGithub("github_cancel_login");
+    await invokeGithub("github_login_cancel");
   }
 
   async function openGithubBrowser(url: string) {
@@ -819,7 +837,7 @@ function App() {
   async function saveGithubToken() {
     setGithubBusy(true);
     setGithubError(null);
-    const status = await invokeGithub<GithubStatus>("github_save_token", {
+    const status = await invokeGithub<GithubStatus>("github_login_token", {
       token: githubTokenInput(),
     });
     if (status) {
@@ -848,8 +866,30 @@ function App() {
     setSyncMessage(null);
     const report = await invokeGithub<GistSyncReport>(command, args);
     if (report) {
-      setSyncInfo({ gistId: report.gistId });
+      setSyncInfo({
+        gistId: report.gistId,
+        lastSync: {
+          at: Math.floor(Date.now() / 1000),
+          added: report.added,
+          updated: report.updated,
+          removed: report.removed,
+          rules: report.rules,
+        },
+      });
       setSyncMessage(formatSyncReport(report));
+    }
+    setSyncBusy(false);
+  }
+
+  async function deleteSync() {
+    setSyncBusy(true);
+    setGithubError(null);
+    setSyncMessage(null);
+    const info = await invokeGithub<SyncInfo>("github_sync_delete");
+    if (info) {
+      setSyncInfo(info);
+      setSyncMessage(null);
+      setSyncConfirmDelete(false);
     }
     setSyncBusy(false);
   }
@@ -858,6 +898,7 @@ function App() {
     setSyncBusy(true);
     setGithubError(null);
     setSyncMessage(null);
+    setSyncConfirmDelete(false);
     const info = await invokeGithub<SyncInfo>("github_sync_disconnect");
     if (info) {
       setSyncInfo(info);
@@ -878,6 +919,7 @@ function App() {
         candidates,
         selected,
         manualUrl: "",
+        asset: "",
         preview: null,
         error: null,
       });
@@ -907,6 +949,7 @@ function App() {
       setSourceDialog((previous) => ({
         ...previous,
         preview,
+        asset: "",
         selected: preview.fullName,
         error: null,
       }));
@@ -936,7 +979,7 @@ function App() {
         profilePath: null,
         name: dialog.name,
         repo: preview.fullName,
-        asset: null,
+        asset: dialog.asset || null,
       });
       closeSourceDialog();
       setUnmanaged((previous) => previous.filter((item) => item.name !== dialog.name));
@@ -1770,6 +1813,11 @@ function App() {
                     <Caret open={leftoversOpen()} />
                     <span class="collapsible-name">Leftovers</span>
                     <span class="collapsible-count">{leftovers().length}</span>
+                    <Show when={leftoverTotal() > 0}>
+                      <span class="leftover-total">
+                        Free {formatBytes(leftoverTotal())}
+                      </span>
+                    </Show>
                   </button>
                 </div>
                 <Show when={leftoversOpen()}>
@@ -2208,6 +2256,7 @@ function App() {
                         <Show when={status().remaining != null && status().rateLimit != null}>
                           <p class="settings-line muted">
                             GitHub API: {status().remaining}/{status().rateLimit} requests left
+                            {formatResetTime(status().resetAt)}
                           </p>
                         </Show>
                       </Show>
@@ -2215,7 +2264,11 @@ function App() {
                   )}
                 </Show>
                 <Show when={githubError()}>
-                  <p class="source-error">{githubError()}</p>
+                  <ul class="source-error settings-error-list">
+                    <For each={(githubError() as string).split("\n").filter((line) => line.trim() !== "")}>
+                      {(line) => <li>{line}</li>}
+                    </For>
+                  </ul>
                 </Show>
                 <Show when={githubLogin()}>
                   {(login) => (
@@ -2295,6 +2348,8 @@ function App() {
                 </Show>
                 <p class="settings-hint">
                   Tokens are stored in the system keychain and never sync with your profile.
+                  Classic tokens need the `gist` scope for sync; fine-grained tokens need
+                  Gists access. Public repository reads work with either.
                 </p>
               </section>
               <section class="settings-section">
@@ -2348,6 +2403,24 @@ function App() {
                       <p class="settings-line">
                         Connected Gist: <strong>{gistId()}</strong>
                       </p>
+                      <p class="settings-line muted">
+                        <a
+                          class="settings-url"
+                          href={`https://gist.github.com/${gistId()}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          https://gist.github.com/{gistId()}
+                        </a>
+                      </p>
+                      <Show when={syncInfo()?.lastSync}>
+                        {(last) => (
+                          <p class="settings-line muted">
+                            Last sync {new Date(last().at * 1000).toLocaleString()}: {last().added} added,{" "}
+                            {last().updated} updated, {last().removed} removed, {last().rules} rules
+                          </p>
+                        )}
+                      </Show>
                       <div class="settings-actions">
                         <button
                           class="pill"
@@ -2367,6 +2440,36 @@ function App() {
                         >
                           Disconnect
                         </button>
+                        <Show
+                          when={syncConfirmDelete()}
+                          fallback={
+                            <button
+                              class="pill"
+                              type="button"
+                              disabled={syncBusy()}
+                              onClick={() => setSyncConfirmDelete(true)}
+                            >
+                              Delete Gist
+                            </button>
+                          }
+                        >
+                          <button
+                            class="confirm-remove"
+                            type="button"
+                            disabled={syncBusy()}
+                            onClick={() => void deleteSync()}
+                          >
+                            Confirm delete
+                          </button>
+                          <button
+                            class="confirm-cancel"
+                            type="button"
+                            disabled={syncBusy()}
+                            onClick={() => setSyncConfirmDelete(false)}
+                          >
+                            Cancel
+                          </button>
+                        </Show>
                       </div>
                     </div>
                   )}
@@ -2549,6 +2652,26 @@ function App() {
                         ? `Installer for this platform: ${preview().selectedAsset}`
                         : "No compatible installer asset for this platform"}
                     </div>
+                    <Show when={preview().compatibleAssets.length > 0}>
+                      <label class="source-asset-field">
+                        <span>Installer asset</span>
+                        <select
+                          class="source-url"
+                          value={sourceDialog().asset}
+                          onChange={(event) =>
+                            setSourceDialog((previous) => ({
+                              ...previous,
+                              asset: event.currentTarget.value,
+                            }))
+                          }
+                        >
+                          <option value="">Automatic</option>
+                          <For each={preview().compatibleAssets}>
+                            {(asset) => <option value={asset}>{asset}</option>}
+                          </For>
+                        </select>
+                      </label>
+                    </Show>
                     <Show when={preview().warning}>
                       <p class="source-warning">{preview().warning}</p>
                     </Show>

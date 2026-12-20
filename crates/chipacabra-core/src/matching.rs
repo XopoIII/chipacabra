@@ -53,6 +53,9 @@ pub struct RepoCandidate {
     /// Last push timestamp, ISO 8601.
     #[serde(default, rename = "pushed_at")]
     pub pushed_at: Option<String>,
+    /// Last update timestamp, ISO 8601.
+    #[serde(default, rename = "updated_at")]
+    pub updated_at: Option<String>,
     /// HTML URL of the repository.
     #[serde(default, rename = "html_url")]
     pub html_url: Option<String>,
@@ -158,14 +161,19 @@ pub fn score(app: &InstalledApp, candidate: &RepoCandidate) -> i32 {
         score += (owner_overlap as i32 * 20).min(40);
     }
     if let Some(description) = &candidate.description {
-        let description = compact(description);
+        let compact_description = compact(description);
         let mentioned = names.iter().any(|name| {
             let compact = compact(name);
-            compact.len() >= 4 && description.contains(compact.as_str())
+            compact.len() >= 4 && compact_description.contains(compact.as_str())
         });
         if mentioned {
             score += 10;
         }
+        score += platform_bonus(description);
+    }
+    if candidate.language.is_some() {
+        // Metadata only: a known language is a tiny tie-breaker, never a match.
+        score += 1;
     }
     if candidate.archived {
         score -= 100;
@@ -174,6 +182,26 @@ pub fn score(app: &InstalledApp, candidate: &RepoCandidate) -> i32 {
         score -= 15;
     }
     score.clamp(0, 100)
+}
+
+/// Small bonus when the description mentions the current platform or desktop apps.
+fn platform_bonus(description: &str) -> i32 {
+    let lower = description.to_ascii_lowercase();
+    let mut bonus = 0;
+    if lower.contains("desktop") {
+        bonus += 2;
+    }
+    let platform_words: &[&str] = if cfg!(target_os = "macos") {
+        &["macos", "mac os", "osx", "os x"]
+    } else if cfg!(windows) {
+        &["windows", "win64", "win32"]
+    } else {
+        &["linux"]
+    };
+    if platform_words.iter().any(|word| lower.contains(word)) {
+        bonus += 3;
+    }
+    bonus
 }
 
 /// Scores all candidates, best first, dropping zero-score candidates.

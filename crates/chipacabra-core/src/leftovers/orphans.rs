@@ -5,17 +5,21 @@
 //! installed application owns. They are marked with [`LeftoverRisk::Review`].
 
 use super::{Leftover, LeftoverOutcome, quarantine_remove};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use super::{LeftoverKind, LeftoverRisk};
 use crate::model::InstalledApp;
 
-/// Scans for orphaned application data; empty outside macOS.
+/// Scans for review-only orphaned application data.
 pub(crate) fn scan(apps: &[InstalledApp]) -> Vec<Leftover> {
     #[cfg(target_os = "macos")]
     {
         scan_macos(apps)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        scan_windows(apps)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = apps;
         Vec::new()
@@ -56,7 +60,7 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
 
 /// Whether a filesystem name looks like a reverse-DNS bundle identifier that
 /// may belong to a third-party application.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", windows, test))]
 pub(crate) fn candidate_bundle_id(name: &str) -> Option<String> {
     let candidate = name
         .strip_suffix(".plist")
@@ -90,7 +94,7 @@ pub(crate) fn candidate_bundle_id(name: &str) -> Option<String> {
 }
 
 /// Sum of file sizes under a path.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn path_size(path: &std::path::Path) -> u64 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return 0;
@@ -109,6 +113,39 @@ fn path_size(path: &std::path::Path) -> u64 {
         .take(500)
         .map(|entry| path_size(&entry.path()))
         .sum()
+}
+
+/// Whether an installed application appears to own a bundle-id-like folder.
+#[cfg(any(windows, test))]
+pub(crate) fn owned_by_installed(bundle: &str, apps: &[InstalledApp]) -> bool {
+    use crate::scan::normalize;
+
+    if apps.iter().any(|app| {
+        app.meta
+            .bundle_id
+            .as_deref()
+            .is_some_and(|id| id.eq_ignore_ascii_case(bundle))
+    }) {
+        return true;
+    }
+    let compact = |raw: &str| -> String {
+        normalize::name(raw)
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect()
+    };
+    let parts: Vec<&str> = bundle.split('.').collect();
+    let suffix: String = parts.iter().skip(1).map(|part| compact(part)).collect();
+    if suffix.len() < 3 {
+        return false;
+    }
+    apps.iter().any(|app| {
+        let name = compact(&app.name);
+        !name.is_empty()
+            && (name == suffix
+                || name == compact(bundle)
+                || (name.len() >= 3 && (name.contains(&suffix) || suffix.contains(&name))))
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -167,9 +204,129 @@ fn scan_macos(apps: &[InstalledApp]) -> Vec<Leftover> {
     items
 }
 
+/// Directories under `AppData` that belong to the OS rather than an application.
+#[cfg(windows)]
+fn ignored_appdata_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("com.microsoft.")
+        || lower.starts_with("microsoft.")
+        || matches!(
+            lower.as_str(),
+            "packages"
+                | "temp"
+                | "connecteddevicesplatform"
+                | "comms"
+                | "crashdumps"
+                | "programs"
+                | "microsoft"
+                | "microsoft edge"
+                | "history"
+                | "icons"
+        )
+}
+
+/// Review-only orphaned data in `%APPDATA%` and `%LOCALAPPDATA%`.
+#[cfg(windows)]
+fn scan_windows(apps: &[InstalledApp]) -> Vec<Leftover> {
+    let mut dirs = Vec::new();
+    if let Some(roaming) = std::env::var_os("APPDATA") {
+        dirs.push(std::path::PathBuf::from(roaming));
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let root = std::path::PathBuf::from(local);
+        dirs.push(root.clone());
+        dirs.push(root.join("Roaming"));
+    }
+    let mut items = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if ignored_appdata_name(name) {
+                continue;
+            }
+            let Some(bundle) = candidate_bundle_id(name) else {
+                continue;
+            };
+            if owned_by_installed(&bundle, apps) {
+                continue;
+            }
+            let detail = format!("No installed application owns {}", path.display());
+            items.push(Leftover {
+                id: format!("orphandata:{}", path.display()),
+                kind: LeftoverKind::OrphanedData,
+                name: bundle.clone(),
+                detail,
+                reason: format!(
+                    "Folder name looks like bundle id {bundle}, which no installed app uses"
+                ),
+                size_bytes: path_size(&path),
+                path: Some(path),
+                risk: LeftoverRisk::Review,
+            });
+        }
+    }
+    items
+}
+
 #[cfg(test)]
 mod tests {
-    use super::candidate_bundle_id;
+    use super::{candidate_bundle_id, owned_by_installed};
+    use crate::model::{
+        AppMeta, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+    };
+
+    #[test]
+    fn matches_installed_apps_and_reports_orphans() {
+        let app = InstalledApp {
+            entry_id: EntryId::new("test"),
+            name: "Example App".to_owned(),
+            publisher: None,
+            version: None,
+            reported_versions: ReportedVersions::default(),
+            source: InstallSource::WindowsRegistry,
+            install: InstallInfo::default(),
+            uninstall: None,
+            meta: AppMeta {
+                bundle_id: Some("com.example.App".to_owned()),
+                ..AppMeta::default()
+            },
+        };
+        assert!(owned_by_installed(
+            "com.example.app",
+            std::slice::from_ref(&app)
+        ));
+        assert!(owned_by_installed(
+            "org.example.app",
+            &[InstalledApp {
+                meta: AppMeta::default(),
+                ..app
+            }]
+        ));
+        assert!(!owned_by_installed(
+            "com.orphan.gone",
+            &[InstalledApp {
+                entry_id: EntryId::new("other"),
+                name: "Other".to_owned(),
+                publisher: None,
+                version: None,
+                reported_versions: ReportedVersions::default(),
+                source: InstallSource::WindowsRegistry,
+                install: InstallInfo::default(),
+                uninstall: None,
+                meta: AppMeta::default(),
+            }]
+        ));
+    }
 
     #[test]
     fn recognizes_bundle_identifiers_only() {

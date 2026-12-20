@@ -82,27 +82,77 @@ fn detect_in(root: &Path) -> Vec<Blocker> {
     parse_ps_output(&text, root, std::process::id())
 }
 
+/// Builds the PowerShell script that asks the Restart Manager which processes
+/// use files below `root`.
+#[cfg(windows)]
+fn restart_manager_script(root: &Path, self_pid: u32) -> String {
+    let escaped = root.to_string_lossy().replace('\'', "''");
+    format!(
+        r#"$ErrorActionPreference = 'SilentlyContinue'
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class ChipRm {{
+  [StructLayout(LayoutKind.Sequential)]
+  public struct FILETIME {{ public uint dwLowDateTime; public uint dwHighDateTime; }}
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RM_UNIQUE_PROCESS {{ public int dwProcessId; public FILETIME ProcessStartTime; }}
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+  public struct RM_PROCESS_INFO {{
+    public RM_UNIQUE_PROCESS Process;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=256)] public string strAppName;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=64)] public string strServiceShortName;
+    public int ApplicationType; public uint AppStatus; public uint TSSessionId;
+    [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
+  }}
+  [DllImport("rstrtmgr.dll", CharSet=CharSet.Unicode)]
+  public static extern int RmStartSession(out uint handle, int flags, System.Text.StringBuilder key);
+  [DllImport("rstrtmgr.dll")]
+  public static extern int RmEndSession(uint handle);
+  [DllImport("rstrtmgr.dll", CharSet=CharSet.Unicode)]
+  public static extern int RmRegisterResources(uint handle, uint files, string[] paths, uint apps, RM_UNIQUE_PROCESS[] appList, uint services, string[] serviceNames);
+  [DllImport("rstrtmgr.dll")]
+  public static extern int RmGetList(uint handle, out uint needed, ref uint count, [In, Out] RM_PROCESS_INFO[] info, ref uint reasons);
+}}
+"@
+$root = '{escaped}'
+$selfPid = {self_pid}
+$files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Include *.exe,*.dll -ErrorAction SilentlyContinue | Select-Object -First 128 -ExpandProperty FullName)
+if ($files.Count -eq 0) {{ exit 1 }}
+$session = [uint32]0
+$key = New-Object System.Text.StringBuilder 256
+if ([ChipRm]::RmStartSession([ref]$session, 0, $key) -ne 0) {{ exit 1 }}
+try {{
+  if ([ChipRm]::RmRegisterResources($session, [uint32]$files.Count, $files, 0, $null, 0, $null) -ne 0) {{ exit 1 }}
+  $needed = [uint32]0
+  $count = [uint32]0
+  $reasons = [uint32]0
+  $rc = [ChipRm]::RmGetList($session, [ref]$needed, [ref]$count, $null, [ref]$reasons)
+  if ($rc -eq 234) {{
+    $count = $needed
+    $apps = New-Object 'ChipRm+RM_PROCESS_INFO[]' $count
+    $rc = [ChipRm]::RmGetList($session, [ref]$needed, [ref]$count, $apps, [ref]$reasons)
+  }} else {{ $apps = @() }}
+  if ($rc -ne 0) {{ exit 1 }}
+  foreach ($app in $apps) {{
+    $pidValue = $app.Process.dwProcessId
+    if ($pidValue -ne $selfPid) {{
+      $name = try {{ (Get-Process -Id $pidValue -ErrorAction Stop).ProcessName }} catch {{ $app.strAppName }}
+      Write-Output ("{{0}}|{{1}}" -f $pidValue, $name)
+    }}
+  }}
+}} finally {{ [void][ChipRm]::RmEndSession($session) }}
+"#
+    )
+}
+
 #[cfg(windows)]
 fn detect_in(root: &Path) -> Vec<Blocker> {
     use base64::Engine as _;
 
     use crate::providers::process::run_command;
 
-    let root = root.to_string_lossy();
-    let escaped = root.replace('\'', "''");
-    let script = format!(
-        "$ErrorActionPreference = 'SilentlyContinue'\n\
-         $root = '{escaped}'\n\
-         $selfPid = {self_pid}\n\
-         $sep = [IO.Path]::DirectorySeparatorChar\n\
-         Get-Process | Where-Object {{\n\
-           $_.Id -ne $selfPid -and $_.Path -and (\n\
-             $_.Path.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or\n\
-             $_.Path.StartsWith($root + $sep, [StringComparison]::OrdinalIgnoreCase)\n\
-           )\n\
-         }} | ForEach-Object {{ \"{{0}}|{{1}}\" -f $_.Id, $_.ProcessName }}\n",
-        self_pid = std::process::id(),
-    );
+    let script = restart_manager_script(root, std::process::id());
     let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
     let output = match run_command(
@@ -247,6 +297,8 @@ mod tests {
     use super::parse_ps_lines;
     #[cfg(target_os = "macos")]
     use super::parse_ps_output;
+    #[cfg(windows)]
+    use super::restart_manager_script;
 
     #[cfg(target_os = "macos")]
     #[test]
@@ -266,6 +318,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![(101, "helper"), (104, "Krita.app")]
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn builds_a_restart_manager_script() {
+        let script = restart_manager_script(std::path::Path::new(r"C:\Program Files\Krita"), 42);
+        assert!(script.contains("RmStartSession"));
+        assert!(script.contains("RmRegisterResources"));
+        assert!(script.contains(r"C:\Program Files\Krita"));
+        assert!(script.contains("$selfPid = 42"));
     }
 
     #[test]

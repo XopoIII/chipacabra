@@ -2673,6 +2673,13 @@ describe("v0.4 features", () => {
     await click(must(container.querySelector<HTMLButtonElement>(".source-manual .pill"), "check link"));
     await settle();
     expect(previewCalls).toBe(3);
+    const assetSelect = must(
+      container.querySelector<HTMLSelectElement>(".source-asset-field select"),
+      "asset select",
+    );
+    assetSelect.value = "AmneziaVPN_5.1.1.10_windows_x64.exe";
+    assetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
     const addButton = must(
       container.querySelector<HTMLButtonElement>(".source-dialog .confirm-remove"),
       "add source",
@@ -2683,7 +2690,7 @@ describe("v0.4 features", () => {
       profilePath: null,
       name: "AmneziaVPN",
       repo: "amnezia-vpn/amnezia-client",
-      asset: null,
+      asset: "AmneziaVPN_5.1.1.10_windows_x64.exe",
     });
     await settle();
     await settle();
@@ -3395,7 +3402,7 @@ describe("v0.4 features", () => {
       source: null,
       rateLimit: 5000,
       remaining: 4999,
-      resetAt: 1700000000,
+      resetAt: null,
       error: null,
     };
     let logoutCalls = 0;
@@ -3403,7 +3410,7 @@ describe("v0.4 features", () => {
       if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
       if (command === "github_status") return Promise.resolve(unauth);
       if (command === "github_sync_info") return Promise.resolve({ gistId: null });
-      if (command === "github_save_token") {
+      if (command === "github_login_token") {
         return (args as { token?: string }).token === "bad"
           ? Promise.reject("invalid token")
           : Promise.resolve(auth);
@@ -3453,7 +3460,7 @@ describe("v0.4 features", () => {
     expect(button("Save token").disabled).toBe(false);
     await click(button("Save token"));
     await settle();
-    expect(mocks.invoke).toHaveBeenCalledWith("github_save_token", {
+    expect(mocks.invoke).toHaveBeenCalledWith("github_login_token", {
       token: "ghp_test_token",
     });
     expect(container.querySelector(".settings-dialog")?.textContent).toContain(
@@ -3504,7 +3511,7 @@ describe("v0.4 features", () => {
         });
       }
       if (command === "github_sync_info") return Promise.resolve({ gistId: null });
-      if (command === "github_start_login") {
+      if (command === "github_login_start") {
         return Promise.resolve({
           userCode: "ABCD-1234",
           verificationUri: "https://github.com/login/device",
@@ -3512,7 +3519,7 @@ describe("v0.4 features", () => {
           interval: 5,
         });
       }
-      if (command === "github_wait_login") {
+      if (command === "github_login_poll") {
         waitCalls += 1;
         if (waitCalls === 1) return waitGate.promise;
         return Promise.resolve({
@@ -3525,7 +3532,7 @@ describe("v0.4 features", () => {
           error: null,
         });
       }
-      if (["github_open_browser", "github_cancel_login"].includes(command)) {
+      if (["github_open_browser", "github_login_cancel"].includes(command)) {
         return Promise.resolve();
       }
       if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
@@ -3555,7 +3562,7 @@ describe("v0.4 features", () => {
       url: "https://github.com/login/device",
     });
     await click(button("Cancel login"));
-    expect(mocks.invoke).toHaveBeenCalledWith("github_cancel_login");
+    expect(mocks.invoke).toHaveBeenCalledWith("github_login_cancel");
     waitGate.reject("GitHub login cancelled");
     await settle();
     expect(container.querySelector(".github-code")).toBeNull();
@@ -3590,7 +3597,7 @@ describe("v0.4 features", () => {
         });
       }
       if (command === "github_sync_info") return Promise.resolve({ gistId: null });
-      if (command === "github_start_login") {
+      if (command === "github_login_start") {
         return Promise.reject("Device Flow is not configured");
       }
       if (command === "github_sync_enable") return Promise.reject("sync failed");
@@ -3650,6 +3657,7 @@ describe("v0.4 features", () => {
       rules,
     });
     let disconnectCalls = 0;
+    let deleteCalls = 0;
     mocks.invoke.mockImplementation((command: string) => {
       if (command === "check_updates") return Promise.resolve(checkResult(UPDATES));
       if (command === "github_status") {
@@ -3668,6 +3676,12 @@ describe("v0.4 features", () => {
       if (command === "github_sync_now") return Promise.resolve(report("gist123", 0, 1, 2));
       if (command === "github_sync_link") {
         return Promise.resolve(report("linked456", 0, 2, 3));
+      }
+      if (command === "github_sync_delete") {
+        deleteCalls += 1;
+        return deleteCalls === 1
+          ? Promise.reject("delete failed")
+          : Promise.resolve({ gistId: null });
       }
       if (command === "github_sync_disconnect") {
         disconnectCalls += 1;
@@ -3740,6 +3754,27 @@ describe("v0.4 features", () => {
     expect(container.querySelector(".settings-dialog")?.textContent).toContain(
       "0 added, 2 updated, 0 removed, 3 rules",
     );
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "https://gist.github.com/linked456",
+    );
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain("Last sync");
+    await click(button("Delete Gist"));
+    await settle();
+    await click(button("Cancel"));
+    await settle();
+    expect(button("Delete Gist")).not.toBeNull();
+    await click(button("Delete Gist"));
+    await settle();
+    await click(button("Confirm delete"));
+    await settle();
+    expect(mocks.invoke).toHaveBeenCalledWith("github_sync_delete");
+    expect(container.querySelector(".source-error")?.textContent).toBe("delete failed");
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain(
+      "Connected Gist: linked456",
+    );
+    await click(button("Confirm delete"));
+    await settle();
+    expect(container.querySelector(".settings-dialog")?.textContent).toContain("Not enabled");
   });
 
   it("shows profile sync failures from checks until the next check succeeds", async () => {

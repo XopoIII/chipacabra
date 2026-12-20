@@ -22,8 +22,8 @@ profile file is treated as an empty profile.
 | `cpc scan [--json]` | Lists installed applications. The table is tab-separated: name, version, source, detail. `--json` prints the full inventory JSON. `--unmanaged` keeps only apps no provider or profile rule can update. |
 | `cpc check [--json]` | Runs every configured provider and prints offered updates and cleanup leftovers. `--json` prints the snapshot (with unmanaged apps and error strings). Saves `last-check.json`. Exits 10 when updates are available, 1 when a provider failed, 0 otherwise. |
 | `cpc show <package> [--json]` | Prints release details and notes for one offered update: versions, release date, link and notes. `--json` prints the update as JSON. |
-| `cpc skip <package>` | Adds the offered version to the rule's `skip` list in the profile; a newer version is offered again. |
-| `cpc unskip <package>` | Clears skipped versions for rules whose `id` matches the package. |
+| `cpc skip <package>` | Adds the offered version to the rule's `skip` list in the profile and pushes it when Gist sync is enabled; a newer version is offered again. |
+| `cpc unskip <package>` | Clears skipped versions for rules whose `id` matches the package and pushes the profile when Gist sync is enabled. |
 | `cpc upgrade --id <package>` | Runs `check`, then installs the update whose package id matches. |
 | `cpc upgrade --all` | Runs `check`, then installs every offered update one by one. |
 | `cpc upgrade --auto` | Installs only updates allowed by a matching rule with `auto = true`. |
@@ -31,6 +31,7 @@ profile file is treated as an empty profile.
 | `cpc auth login [--token-stdin]` / `status` / `logout` | Signs in with GitHub Device Flow or a personal access token from stdin, shows the account and API quota, or removes the stored token. |
 | `cpc doctor [--json]` | Checks provider tools, GitHub account, cache, last snapshot and scheduler. Exits 1 when a check fails. |
 | `cpc leftovers [--json]` | Scans and prints cleanup leftovers without provider checks: name, kind, risk, size, reason and id. `--json` prints the full JSON array. |
+| `cpc orphans [--json]` | Lists only review-only orphaned application data under `~/Library` or Windows `AppData` with evidence and size; `--json` prints the JSON array. |
 | `cpc undo [op-id]` | Restores the newest (or named) quarantined cleanup operation: puts files back and imports registry exports. |
 | `cpc history [--json]` | Prints recorded install/uninstall/cleanup history (newest last). |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Installs a per-user daily scheduled run (macOS LaunchAgent or Windows Task Scheduler). |
@@ -42,7 +43,9 @@ profile file is treated as an empty profile.
 ### Options
 
 - `cpc learn` also accepts `--asset <substring>` (asset name filter) and
-  `--silent-args <args>` (arguments for a silent install).
+  `--silent-args <args>` (arguments for a silent install). An explicit `--asset`
+  is stored in `assets` under the current `os-arch` key, leaving other platforms
+  untouched.
 - `cpc upgrade` requires one of `--id`, `--all` or `--auto`; flags can be combined.
   `--close-blockers` closes processes belonging to the application when an install
   fails and retries once; on an interactive terminal it asks first. Without it, the
@@ -73,8 +76,9 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 - Leftovers found during the same scan are printed as
   `leftover<TAB>name<TAB>kind<TAB>detail`, where `kind` is `app` (an orphaned uninstall
   entry), `shortcut` (a broken `.lnk`), `wsl-config` (apt residual configuration),
-  `wsl-orphan` (an orphaned WSL dependency), `autostart` (LaunchAgent/Run value pointing
-  at a missing program) or `orphan-data` (review-only orphaned macOS application data).
+  `wsl-orphan` (an orphaned WSL dependency), `autostart` (LaunchAgent/daemon, Windows
+  Run value or scheduled task pointing at a missing program) or `orphan-data`
+  (review-only orphaned application data under `~/Library` or Windows `AppData`).
 - Provider errors go to standard error as `error: ...`; a failed rule does not hide the
   updates other rules found. If any provider failed, `check` exits non-zero.
 - When nothing is available, `check` prints `everything is up to date`.
@@ -100,7 +104,7 @@ The event loop polls keys every 100 ms.
 | `r` | Refresh checks. |
 | `n` | Open release notes for the highlighted update (`j`/`k` or `PageUp`/`PageDown` scroll, `Esc` closes). |
 | `c` | After a failed install blocked by a running process: close those processes and retry the selected updates. |
-| `l` | Open the list of installed apps without an update source; `Enter` searches GitHub for the highlighted app and adds a rule (`cpc learn`), `Esc` closes. |
+| `l` | Open the list of installed apps without an update source; `Enter` searches GitHub and adds a confident match, otherwise shows a candidate picker (`Enter` adds, `u` pastes a URL or `owner/repo`, `Esc` cancels). |
 | `u` or `Enter` | Install the selected updates. |
 | `q` | Quit; waits for a running install to finish. |
 | `Ctrl-C` | Quit. |
@@ -137,8 +141,9 @@ Tokens are stored in the macOS Keychain or Windows Credential Manager; on other
 systems they are written to a private file. `GITHUB_TOKEN` and `GH_TOKEN` still
 work as environment fallbacks. The token is used for search, releases and later
 Gist sync, and is never written to `apps.toml`, logs or diagnostics.
-`cpc auth status` shows the login, token source and remaining API quota;
-`cpc auth logout` removes the stored token.
+`cpc auth status` shows the login, token source, remaining API quota and reset
+time; `cpc auth logout` removes the stored token. See [development](development.md#github-oauth-app)
+for registering an OAuth App for Device Flow.
 
 ## `learn`
 
@@ -151,7 +156,8 @@ five candidates with stars, language, description and last push date, and asks f
 GitHub URL or `owner/repo`.
 
 `cpc learn "Krita" KDE/krita --asset=-setup.exe` and
-`cpc learn "AmneziaVPN" https://github.com/amnezia-vpn/amnezia-client/` write the rule
+`cpc learn "AmneziaVPN" https://github.com/amnezia-vpn/amnezia-client/` write the rule.
+`--asset` is saved per current platform in the `assets` map.
 directly; trailing slashes, `.git`, release URLs and `github.com/...` links are accepted.
 Learning an existing rule merges into it: an omitted `--asset` or `--silent-args` keeps
 the old value, while `pin` and `sha256` are always preserved. The profile is saved to the

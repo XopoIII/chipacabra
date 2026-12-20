@@ -1,0 +1,31 @@
+//! Provider dispatch for uninstalling provider-managed packages.
+
+use crate::model::AppUpdate;
+use crate::providers::ProviderError;
+
+/// Uninstalls one update through the package manager that owns it.
+///
+/// # Errors
+/// Returns [`ProviderError`] when the provider has no uninstall command or it
+/// fails.
+pub fn uninstall_update(update: &AppUpdate) -> Result<(), ProviderError> {
+    match update.provider.as_str() {
+        "scoop" => crate::providers::scoop::uninstall(&update.package),
+        "chocolatey" => crate::providers::chocolatey::uninstall(&update.package),
+        "macports" => crate::providers::macports::uninstall(&update.package),
+        _ => Err(ProviderError::Unsupported),
+    }
+}
+
+/// Lower number wins when several providers offer an update for one app.
+pub(super) fn provider_priority(provider: &str) -> u8 {
+    match provider {
+        "brew" | "winget" => 0,
+        "scoop" | "chocolatey" | "macports" | "msstore" | "appstore" => 1,
+        "sparkle" => 2,
+        "github" => 3,
+        "wsl" => 4,
+        "drivers" => 5,
+        _ => 9,
+    }
+}

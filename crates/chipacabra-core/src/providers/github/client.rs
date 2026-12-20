@@ -222,6 +222,8 @@ impl GithubClient {
             items: Vec<RepoCandidate>,
         }
 
+        let cache_path = self.search_cache_path(query);
+        let cached = cache::load(&cache_path);
         let mut request = self
             .agent
             .get("https://api.github.com/search/repositories")
@@ -231,6 +233,9 @@ impl GithubClient {
             .query("sort", "stars")
             .query("order", "desc")
             .query("per_page", "10");
+        if let Some(etag) = cached.as_ref().and_then(|entry| entry.etag.as_deref()) {
+            request = request.header("If-None-Match", etag);
+        }
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
@@ -238,16 +243,37 @@ impl GithubClient {
             ProviderError::Unavailable(format!("github search {query:?}: {error}"))
         })?;
         let status = response.status();
-        if !status.is_success() {
-            return Err(status_error(
-                status.as_u16(),
-                response.headers(),
-                &format!("github search {query:?}"),
-            ));
-        }
-        let body = response.body_mut().read_to_string().map_err(|error| {
-            ProviderError::Unavailable(format!("github search {query:?}: {error}"))
-        })?;
+        let body = if status == ureq::http::StatusCode::NOT_MODIFIED {
+            cached.map(|entry| entry.body).ok_or_else(|| {
+                ProviderError::Unavailable(format!(
+                    "github search {query:?}: 304 without a cached body"
+                ))
+            })?
+        } else {
+            if !status.is_success() {
+                return Err(status_error(
+                    status.as_u16(),
+                    response.headers(),
+                    &format!("github search {query:?}"),
+                ));
+            }
+            let etag = response
+                .headers()
+                .get("etag")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            let body = response.body_mut().read_to_string().map_err(|error| {
+                ProviderError::Unavailable(format!("github search {query:?}: {error}"))
+            })?;
+            let _ = cache::store(
+                &cache_path,
+                &HttpCacheEntry {
+                    etag,
+                    body: body.clone(),
+                },
+            );
+            body
+        };
         let parsed: SearchResponse = serde_json::from_str(&body).map_err(|error| {
             ProviderError::Unavailable(format!(
                 "github search {query:?}: invalid response: {error}"
@@ -337,6 +363,18 @@ impl GithubClient {
         }
     }
 
+    /// Cache file for one repository search query.
+    fn search_cache_path(&self, query: &str) -> PathBuf {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in query.as_bytes() {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        self.cache_dir
+            .join("github")
+            .join(format!("search--{hash:016x}.json"))
+    }
+
     /// Cache file for one repository response (`latest` or a tag variant).
     fn cache_path(&self, package: &str, variant: &str) -> PathBuf {
         let file = package.replace('/', "__").to_lowercase();
@@ -378,7 +416,7 @@ fn header_number(headers: &ureq::http::HeaderMap, name: &str) -> Option<u64> {
 }
 
 /// Formats a Unix timestamp as UTC `HH:MM`.
-fn format_reset(epoch: u64) -> String {
+pub fn format_reset(epoch: u64) -> String {
     let seconds = epoch % 86_400;
     format!("{:02}:{:02} UTC", seconds / 3600, (seconds % 3600) / 60)
 }

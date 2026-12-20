@@ -9,6 +9,8 @@ use chipacabra_core::ops::CheckReport;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::App;
+use super::learn::LearnState;
+use chipacabra_core::matching::{RepoCandidate, RepoMatch};
 
 fn update(name: &str, package: &str) -> AppUpdate {
     AppUpdate {
@@ -167,4 +169,134 @@ fn lost_worker_returns_to_ready_with_an_error() {
     app.drain_events();
     assert_eq!(app.phase(), Phase::Ready);
     assert_ne!(app.errors().len(), 0);
+}
+
+fn temp_profile(tag: &str) -> std::path::PathBuf {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    std::env::temp_dir().join(format!(
+        "chipacabra-tui-{tag}-{}-{stamp}.toml",
+        std::process::id()
+    ))
+}
+
+fn app_with_unmanaged(name: &str, path: &std::path::Path) -> App {
+    let mut app = App::new(Profile::default(), path.to_path_buf());
+    let app_item = InstalledApp {
+        entry_id: EntryId::new(format!("test:{name}")),
+        name: name.to_owned(),
+        publisher: None,
+        version: None,
+        reported_versions: ReportedVersions::default(),
+        source: InstallSource::PackageManager,
+        install: InstallInfo::default(),
+        uninstall: None,
+        meta: chipacabra_core::model::AppMeta::default(),
+    };
+    app.apply_event(WorkerEvent::Checked(CheckReport {
+        updates: Vec::new(),
+        skipped: Vec::new(),
+        up_to_date: Vec::new(),
+        errors: Vec::new(),
+        leftovers: Vec::new(),
+        unmanaged: vec![app_item],
+    }));
+    app
+}
+
+#[test]
+fn picking_a_candidate_saves_the_rule_and_refreshes() {
+    let path = temp_profile("candidate");
+    let mut app = app_with_unmanaged("AmneziaVPN", &path);
+    app.learn = Some(LearnState::Candidates {
+        app_name: "AmneziaVPN".to_owned(),
+        matches: vec![RepoMatch {
+            candidate: RepoCandidate {
+                full_name: "amnezia-vpn/amnezia-client".to_owned(),
+                description: Some("Amnezia VPN client".to_owned()),
+                stars: 5000,
+                archived: false,
+                fork: false,
+                language: Some("C++".to_owned()),
+                pushed_at: Some("2026-12-01T00:00:00Z".to_owned()),
+                updated_at: None,
+                html_url: None,
+            },
+            score: 85,
+        }],
+        cursor: 0,
+    });
+    assert_eq!(app.on_key(key(KeyCode::Enter)), Action::Refresh);
+    let saved = Profile::load(&path).expect("profile saved");
+    assert_eq!(saved.apps.len(), 1);
+    assert_eq!(saved.apps[0].provider, "github");
+    assert_eq!(saved.apps[0].id, "amnezia-vpn/amnezia-client");
+    assert!(app.learn_state().is_none());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn manual_url_input_adds_a_rule_and_reports_invalid_links() {
+    let path = temp_profile("manual");
+    let mut app = app_with_unmanaged("Example", &path);
+    app.learn = Some(LearnState::Manual {
+        app_name: "Example".to_owned(),
+        input: "not a repository".to_owned(),
+        error: None,
+    });
+    assert_eq!(app.on_key(key(KeyCode::Enter)), Action::None);
+    match app.learn_state() {
+        Some(LearnState::Manual { error, .. }) => assert!(error.is_some()),
+        other => panic!("expected manual prompt, got {other:?}"),
+    }
+    app.learn = Some(LearnState::Manual {
+        app_name: "Example".to_owned(),
+        input: "https://github.com/owner/example/".to_owned(),
+        error: None,
+    });
+    assert_eq!(app.on_key(key(KeyCode::Enter)), Action::Refresh);
+    let saved = Profile::load(&path).expect("profile saved");
+    assert_eq!(saved.apps[0].id, "owner/example");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn candidate_list_can_switch_to_manual_input() {
+    let path = temp_profile("switch");
+    let mut app = app_with_unmanaged("Example", &path);
+    app.learn = Some(LearnState::Candidates {
+        app_name: "Example".to_owned(),
+        matches: vec![RepoMatch {
+            candidate: RepoCandidate {
+                full_name: "owner/example".to_owned(),
+                description: None,
+                stars: 10,
+                archived: false,
+                fork: false,
+                language: None,
+                pushed_at: None,
+                updated_at: None,
+                html_url: None,
+            },
+            score: 60,
+        }],
+        cursor: 0,
+    });
+    app.on_key(key(KeyCode::Char('u')));
+    assert!(matches!(app.learn_state(), Some(LearnState::Manual { .. })));
+    app.on_key(key(KeyCode::Char('o')));
+    app.on_key(key(KeyCode::Char('w')));
+    app.on_key(key(KeyCode::Char('n')));
+    app.on_key(key(KeyCode::Char('e')));
+    app.on_key(key(KeyCode::Char('r')));
+    app.on_key(key(KeyCode::Char('/')));
+    app.on_key(key(KeyCode::Char('r')));
+    app.on_key(key(KeyCode::Char('e')));
+    app.on_key(key(KeyCode::Char('p')));
+    app.on_key(key(KeyCode::Char('o')));
+    assert_eq!(app.on_key(key(KeyCode::Enter)), Action::Refresh);
+    let saved = Profile::load(&path).expect("profile saved");
+    assert_eq!(saved.apps[0].id, "owner/repo");
+    let _ = std::fs::remove_file(path);
 }

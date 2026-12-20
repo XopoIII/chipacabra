@@ -29,7 +29,7 @@ use crate::providers::process::{run, split_args};
 use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
-use client::{GithubClient, Release};
+use client::{GithubClient, Release, RepoInfo};
 
 /// Timeout for one installer, matching the winget provider.
 #[cfg(not(target_os = "macos"))]
@@ -111,51 +111,11 @@ impl Github {
     /// Validates a repository and previews its latest release for this platform.
     pub fn preview_repo(&self, package: &str) -> Result<RepoPreview, ProviderError> {
         let info = self.client.repo(package)?;
-        let (latest_tag, latest_released, compatible_assets, selected_asset, warning) = match self
-            .client
-            .latest_release(package)
-        {
-            Ok(release) => {
-                let compatible: Vec<String> = release
-                    .assets
-                    .iter()
-                    .filter(|asset| is_installer(&asset.name))
-                    .map(|asset| asset.name.clone())
-                    .collect();
-                let selected = select_asset(&release, None).map(|asset| asset.name.clone());
-                let warning = if selected.is_none() {
-                    Some("the latest release has no installer asset for this platform".to_owned())
-                } else if info.archived {
-                    Some("the repository is archived".to_owned())
-                } else {
-                    None
-                };
-                let date = release_date(&release);
-                (Some(release.tag_name), date, compatible, selected, warning)
-            }
-            Err(error) => (
-                None,
-                None,
-                Vec::new(),
-                None,
-                Some(format!("no latest release could be loaded: {error}")),
-            ),
+        let (release, error) = match self.client.latest_release(package) {
+            Ok(release) => (Some(release), None),
+            Err(error) => (None, Some(error)),
         };
-        Ok(RepoPreview {
-            full_name: info.full_name,
-            description: info.description,
-            stars: info.stars,
-            html_url: info.html_url,
-            language: info.language,
-            pushed_at: info.pushed_at,
-            archived: info.archived,
-            fork: info.fork,
-            latest_tag,
-            latest_released,
-            compatible_assets,
-            selected_asset,
-            warning,
-        })
+        Ok(build_preview(&info, release.as_ref(), error.as_ref()))
     }
 
     /// Looks up the publication date of the installed version, best effort.
@@ -245,6 +205,70 @@ fn release_date(release: &Release) -> Option<String> {
             .enumerate()
             .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
     valid.then(|| date.to_owned())
+}
+
+/// Builds the repository preview from metadata and an optional release.
+fn build_preview(
+    info: &RepoInfo,
+    release: Option<&Release>,
+    error: Option<&ProviderError>,
+) -> RepoPreview {
+    let (latest_tag, latest_released, compatible_assets, selected_asset, warning) =
+        match (release, error) {
+            (Some(release), _) => {
+                let compatible: Vec<String> = release
+                    .assets
+                    .iter()
+                    .filter(|asset| is_installer(&asset.name))
+                    .map(|asset| asset.name.clone())
+                    .collect();
+                let selected = select_asset(release, None).map(|asset| asset.name.clone());
+                let warning = if selected.is_none() {
+                    Some("the latest release has no installer asset for this platform".to_owned())
+                } else if info.archived {
+                    Some("the repository is archived".to_owned())
+                } else {
+                    None
+                };
+                let date = release_date(release);
+                (
+                    Some(release.tag_name.clone()),
+                    date,
+                    compatible,
+                    selected,
+                    warning,
+                )
+            }
+            (None, Some(error)) => (
+                None,
+                None,
+                Vec::new(),
+                None,
+                Some(format!("no latest release could be loaded: {error}")),
+            ),
+            (None, None) => (
+                None,
+                None,
+                Vec::new(),
+                None,
+                Some("no latest release could be loaded".to_owned()),
+            ),
+        };
+    RepoPreview {
+        full_name: info.full_name.clone(),
+        description: info.description.clone(),
+        stars: info.stars,
+        html_url: info.html_url.clone(),
+        language: info.language.clone(),
+        pushed_at: info.pushed_at.clone(),
+        archived: info.archived,
+        fork: info.fork,
+        latest_tag,
+        latest_released,
+        compatible_assets,
+        selected_asset,
+        warning,
+    }
 }
 
 impl Provider for Github {

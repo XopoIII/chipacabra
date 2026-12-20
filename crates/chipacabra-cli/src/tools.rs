@@ -52,6 +52,27 @@ pub(crate) fn list_leftovers(json: bool) -> Result<()> {
     Ok(())
 }
 
+/// Prints review-only orphaned application data with evidence and sizes.
+pub(crate) fn list_orphans(json: bool) -> Result<()> {
+    use chipacabra_core::leftovers::{LeftoverKind, scan};
+    let apps = chipacabra_core::scan::installed_apps();
+    let items: Vec<_> = scan(&apps)
+        .into_iter()
+        .filter(|item| item.kind == LeftoverKind::OrphanedData)
+        .collect();
+    if json {
+        println!("{}", serde_json::to_string_pretty(&items)?);
+        return Ok(());
+    }
+    for item in &items {
+        println!(
+            "{}\t{}\t{}\t{}\t{}",
+            item.name, item.risk as u8, item.size_bytes, item.reason, item.id
+        );
+    }
+    Ok(())
+}
+
 /// Restores a quarantined cleanup operation.
 pub(crate) fn run_undo(id: Option<String>) -> Result<()> {
     match chipacabra_core::quarantine::undo(id.as_deref()) {

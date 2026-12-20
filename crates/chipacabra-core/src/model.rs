@@ -97,6 +97,15 @@ pub struct AppMeta {
     /// Whether the uninstall entry is orphaned: its recorded files are gone.
     #[serde(default, skip_serializing_if = "is_false")]
     pub orphaned: bool,
+    /// Scoop package name when the application is managed by Scoop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scoop_package: Option<String>,
+    /// Chocolatey package id when the application is managed by Chocolatey.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chocolatey_package: Option<String>,
+    /// `MacPorts` port name when the application belongs to a port.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub macports_port: Option<String>,
 }
 
 /// Serde helper that omits `false` flags.

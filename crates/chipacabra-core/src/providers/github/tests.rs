@@ -1,6 +1,8 @@
 use super::assets::arch_preference;
-use super::client::{Asset, Release};
-use super::{installed_version_for_release, release_date, select_asset, verify_sha256};
+use super::client::{Asset, Release, RepoInfo};
+use super::{
+    build_preview, installed_version_for_release, release_date, select_asset, verify_sha256,
+};
 use crate::version::AppVersion;
 
 fn release() -> Release {
@@ -154,6 +156,56 @@ fn extracts_publication_dates_from_releases() {
     let mut malformed = release;
     malformed.published_at = Some("16.12.2026".to_owned());
     assert_eq!(release_date(&malformed), None);
+}
+
+#[test]
+fn previews_a_repository_with_a_release_and_without_one() {
+    let info = RepoInfo {
+        full_name: "KDE/krita".to_owned(),
+        description: Some("Digital painting".to_owned()),
+        stars: 100,
+        html_url: Some("https://github.com/KDE/krita".to_owned()),
+        language: Some("C++".to_owned()),
+        pushed_at: Some("2026-12-01T00:00:00Z".to_owned()),
+        archived: false,
+        fork: false,
+    };
+    let release = release();
+    let preview = build_preview(&info, Some(&release), None);
+    assert_eq!(preview.full_name, "KDE/krita");
+    assert_eq!(preview.latest_tag.as_deref(), Some("v2.0.0"));
+    assert!(
+        preview
+            .compatible_assets
+            .iter()
+            .any(|name| name.starts_with("app-2.0.0"))
+    );
+    assert!(preview.selected_asset.is_some());
+    assert!(preview.warning.is_none());
+
+    let archived = RepoInfo {
+        archived: true,
+        ..info.clone()
+    };
+    let preview = build_preview(&archived, Some(&release), None);
+    assert!(
+        preview
+            .warning
+            .as_deref()
+            .unwrap_or("")
+            .contains("archived")
+    );
+
+    let error = crate::providers::ProviderError::Unavailable("rate limited".to_owned());
+    let preview = build_preview(&info, None, Some(&error));
+    assert!(preview.selected_asset.is_none());
+    assert!(
+        preview
+            .warning
+            .as_deref()
+            .unwrap_or("")
+            .contains("no latest release")
+    );
 }
 
 #[test]

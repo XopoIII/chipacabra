@@ -97,6 +97,12 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Lists review-only orphaned application data under Library/AppData.
+    Orphans {
+        /// Print orphaned data candidates as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Restores the latest (or a named) quarantined cleanup operation.
     Undo {
         /// Quarantine operation id; omitted, the newest operation is restored.
@@ -199,12 +205,16 @@ fn main() -> Result<()> {
         },
         Some(Command::Doctor { json }) => tools::run_doctor(json)?,
         Some(Command::Leftovers { json }) => tools::list_leftovers(json)?,
+        Some(Command::Orphans { json }) => tools::list_orphans(json)?,
         Some(Command::Undo { id }) => tools::run_undo(id)?,
         Some(Command::History { json }) => tools::run_history(json)?,
         Some(Command::Schedule { action }) => tools::schedule(&cli.profile, action)?,
         Some(Command::Tui) => {
-            profile_cmds::auto_sync(&cli.profile);
-            tui::run(&cli.profile, Profile::load_or_default(&cli.profile)?)?;
+            let sync_error = chipacabra_core::gist_sync::auto_sync(&cli.profile)
+                .err()
+                .map(|error| error.to_string());
+            let profile = Profile::load_or_default(&cli.profile)?;
+            tui::run(&cli.profile, profile, sync_error)?;
         }
         Some(Command::Sync { remote, gist, id }) => {
             profile_cmds::sync_profile(&cli.profile, remote, gist, id)?;
@@ -219,4 +229,65 @@ fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AuthAction, Cli, Command, ScheduleAction};
+    use clap::Parser;
+
+    #[test]
+    fn parses_planned_cli_commands() {
+        let cli = Cli::try_parse_from([
+            "cpc",
+            "learn",
+            "AmneziaVPN",
+            "https://github.com/amnezia-vpn/amnezia-client/",
+            "--asset",
+            "macos-arm64.dmg",
+        ])
+        .expect("learn parses");
+        match cli.command {
+            Some(Command::Learn {
+                name, repo, asset, ..
+            }) => {
+                assert_eq!(name, "AmneziaVPN");
+                assert_eq!(
+                    repo.as_deref(),
+                    Some("https://github.com/amnezia-vpn/amnezia-client/")
+                );
+                assert_eq!(asset.as_deref(), Some("macos-arm64.dmg"));
+            }
+            other => panic!("unexpected command {other:?}"),
+        }
+
+        let cli = Cli::try_parse_from(["cpc", "auth", "login", "--token-stdin"])
+            .expect("auth login parses");
+        assert!(matches!(
+            cli.command,
+            Some(Command::Auth {
+                action: AuthAction::Login { token_stdin: true }
+            })
+        ));
+
+        let cli = Cli::try_parse_from(["cpc", "orphans", "--json"]).expect("orphans parses");
+        assert!(matches!(cli.command, Some(Command::Orphans { json: true })));
+
+        let cli = Cli::try_parse_from(["cpc", "sync", "--id", "abc123"]).expect("sync parses");
+        match cli.command {
+            Some(Command::Sync { id, .. }) => assert_eq!(id.as_deref(), Some("abc123")),
+            other => panic!("unexpected command {other:?}"),
+        }
+
+        let cli = Cli::try_parse_from([
+            "cpc", "schedule", "enable", "--at", "03:05", "--mode", "auto",
+        ])
+        .expect("schedule parses");
+        assert!(matches!(
+            cli.command,
+            Some(Command::Schedule {
+                action: ScheduleAction::Enable { .. }
+            })
+        ));
+    }
 }

@@ -78,7 +78,15 @@ fn check_github_token() -> Check {
         let login = status.login.as_deref().unwrap_or("unknown");
         let source = status.source.as_deref().unwrap_or("token");
         let quota = match (status.remaining, status.rate_limit) {
-            (Some(remaining), Some(limit)) => format!("; {remaining}/{limit} API requests left"),
+            (Some(remaining), Some(limit)) => {
+                let reset = status.reset_at.map_or_else(String::new, |epoch| {
+                    format!(
+                        ", resets at {}",
+                        crate::providers::github::client::format_reset(epoch)
+                    )
+                });
+                format!("; {remaining}/{limit} API requests left{reset}")
+            }
             _ => String::new(),
         };
         Check::new(
@@ -163,6 +171,18 @@ fn platform_tools() -> Vec<Check> {
             ],
             false,
         ),
+        check_tool(
+            "drivers",
+            "Windows Update drivers",
+            "powershell",
+            &[
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "if (New-Object -ComObject Microsoft.Update.Session) { 'Windows Update Agent available' } else { exit 1 }",
+            ],
+            true,
+        ),
     ]
 }
 
@@ -182,8 +202,12 @@ fn check_last_check() -> Check {
             "no check result has been recorded yet; run cpc check",
         );
     };
+    let last_error = snapshot
+        .errors
+        .last()
+        .map_or_else(String::new, |error| format!("; last error: {error}"));
     let detail = format!(
-        "checked at {} ({} update(s), {} leftover(s), {} error(s))",
+        "checked at {} ({} update(s), {} leftover(s), {} error(s)){last_error}",
         snapshot.checked_at,
         snapshot.updates.len(),
         snapshot.leftovers.len(),

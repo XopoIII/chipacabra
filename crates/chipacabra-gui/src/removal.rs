@@ -2,8 +2,11 @@
 
 #[cfg(windows)]
 mod driver;
+mod providers;
 #[cfg(target_os = "macos")]
 mod views;
+
+use providers::{provider_command, provider_uninstall_plan};
 
 use std::path::PathBuf;
 
@@ -208,7 +211,6 @@ pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String
 }
 
 /// Preview of a non-macOS uninstall.
-#[cfg(not(target_os = "macos"))]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PortablePlanView {
@@ -238,6 +240,9 @@ pub(crate) fn portable_plan(update: &AppUpdate) -> Result<PortablePlanView, Stri
     #[cfg(windows)]
     if update.provider == "drivers" {
         return driver::driver_plan(update);
+    }
+    if let Some(plan) = provider_uninstall_plan(update) {
+        return Ok(plan);
     }
     let command = uninstall::plan::plan_command(&update.app)
         .map_err(|error| error.to_string())?
@@ -310,6 +315,10 @@ pub(crate) async fn plan_uninstall(
     if let Some(distro) = update.scope.wsl_distro() {
         return wsl_plan(&update, distro);
     }
+    if let Some(plan) = provider_uninstall_plan(&update) {
+        return serde_json::to_value(plan)
+            .map_err(|error| format!("cannot serialize uninstall plan: {error}"));
+    }
     #[cfg(target_os = "macos")]
     {
         let plan = tauri::async_runtime::spawn_blocking(move || mac_uninstall::plan(&update.app))
@@ -341,6 +350,15 @@ fn run_uninstall(
             name,
             command: Some(outcome.command),
             warnings: outcome.warnings,
+            ..UninstallSummary::default()
+        });
+    }
+    if let Some(command) = provider_command(update) {
+        chipacabra_core::ops::uninstall_update(update).map_err(|error| error.to_string())?;
+        return Ok(UninstallSummary {
+            key,
+            name,
+            command: Some(command),
             ..UninstallSummary::default()
         });
     }

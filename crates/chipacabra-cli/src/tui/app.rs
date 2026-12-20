@@ -12,6 +12,8 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::model::{Action, Phase, WorkerEvent};
 
 mod actions;
+pub(super) mod learn;
+use learn::LearnState;
 
 /// All mutable UI state.
 #[derive(Debug)]
@@ -42,6 +44,10 @@ pub(super) struct App {
     unmanaged_open: bool,
     /// Highlighted row in the unmanaged-apps overlay.
     unmanaged_cursor: usize,
+    /// Last profile sync error, kept visible in the footer.
+    sync_error: Option<String>,
+    /// GitHub source picker opened from the unmanaged-apps overlay.
+    learn: Option<LearnState>,
     rx: Option<Receiver<WorkerEvent>>,
 }
 
@@ -70,8 +76,25 @@ impl App {
             unmanaged: Vec::new(),
             unmanaged_open: false,
             unmanaged_cursor: 0,
+            sync_error: None,
+            learn: None,
             rx: None,
         }
+    }
+
+    /// Current GitHub source picker state, when open.
+    pub(super) fn learn_state(&self) -> Option<&LearnState> {
+        self.learn.as_ref()
+    }
+
+    /// Remembers a failed startup profile sync for the footer.
+    pub(super) fn set_sync_error(&mut self, error: String) {
+        self.sync_error = Some(error);
+    }
+
+    /// Failed profile sync shown in the footer.
+    pub(super) fn sync_error(&self) -> Option<&str> {
+        self.sync_error.as_deref()
     }
 
     /// The loaded profile, shared with worker threads.
@@ -175,6 +198,9 @@ impl App {
             && matches!(key.code, KeyCode::Char('c' | 'C'))
         {
             return self.request_quit();
+        }
+        if self.learn.is_some() {
+            return self.on_learn_key(key);
         }
         if self.unmanaged_open {
             return self.on_unmanaged_key(key);
@@ -450,7 +476,7 @@ impl App {
             .updates
             .iter()
             .enumerate()
-            .filter(|(_, update)| matches_filter(update, &needle))
+            .filter(|(_, update)| actions::matches_filter(update, &needle))
             .map(|(index, _)| index)
             .collect();
         if self.cursor >= self.visible.len() {
@@ -465,15 +491,6 @@ impl App {
             self.log_tail.remove(0);
         }
     }
-}
-
-/// Case-insensitive substring match over the columns the user can see.
-fn matches_filter(update: &AppUpdate, needle: &str) -> bool {
-    needle.is_empty()
-        || update.app.name.to_lowercase().contains(needle)
-        || update.package.to_lowercase().contains(needle)
-        || update.provider.to_lowercase().contains(needle)
-        || update.available.to_lowercase().contains(needle)
 }
 
 #[cfg(test)]

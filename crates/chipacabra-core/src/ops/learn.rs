@@ -68,7 +68,10 @@ pub fn unmanaged_apps(profile: &Profile, apps: &[InstalledApp]) -> Vec<Installed
             #[cfg(target_os = "macos")]
             let covered = github || macos_managed(app);
             #[cfg(windows)]
-            let covered = github || winget_managed.contains(&app.entry_id);
+            let covered = github
+                || winget_managed.contains(&app.entry_id)
+                || app.meta.scoop_package.is_some()
+                || app.meta.chocolatey_package.is_some();
             #[cfg(not(any(windows, target_os = "macos")))]
             let covered = github;
             !covered
@@ -86,6 +89,7 @@ fn macos_managed(app: &InstalledApp) -> bool {
         InstallSource::HomebrewCask | InstallSource::MacAppStore | InstallSource::PackageManager
     ) || app.meta.cask_token.is_some()
         || app.meta.formula.is_some()
+        || app.meta.macports_port.is_some()
         || app.meta.adam_id.is_some()
         || (app.meta.sparkle_feed.is_some() && app.meta.sparkle_public_key.is_some())
 }
@@ -161,14 +165,18 @@ pub fn learn_github(
         }
     };
     let existing = profile.find(name, "github").cloned();
+    let mut assets = existing
+        .as_ref()
+        .map_or_else(std::collections::BTreeMap::new, |rule| rule.assets.clone());
+    if let Some(asset) = asset.map(str::trim).filter(|asset| !asset.is_empty()) {
+        assets.insert(crate::config::platform_key(), asset.to_owned());
+    }
     let rule = AppRule {
         name: name.to_owned(),
         provider: "github".to_owned(),
         id: repo.clone(),
         pin: existing.as_ref().and_then(|rule| rule.pin.clone()),
-        asset: asset
-            .map(str::to_owned)
-            .or_else(|| existing.as_ref().and_then(|rule| rule.asset.clone())),
+        asset: existing.as_ref().and_then(|rule| rule.asset.clone()),
         silent_args: silent_args
             .map(str::to_owned)
             .or_else(|| existing.as_ref().and_then(|rule| rule.silent_args.clone())),
@@ -177,9 +185,7 @@ pub fn learn_github(
             .as_ref()
             .map_or_else(Vec::new, |rule| rule.skip.clone()),
         auto: existing.as_ref().is_some_and(|rule| rule.auto),
-        assets: existing
-            .as_ref()
-            .map_or_else(std::collections::BTreeMap::new, |rule| rule.assets.clone()),
+        assets,
     };
     profile.upsert(rule);
     Ok(LearnResult { repo, matched })
@@ -264,7 +270,7 @@ fn synthetic_app(name: &str) -> InstalledApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_repo_ref, unmanaged_details};
+    use super::{learn_github, parse_repo_ref, unmanaged_details};
     use crate::config::Profile;
     use crate::model::{EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions};
 
@@ -285,6 +291,29 @@ mod tests {
         assert_eq!(parse_repo_ref("owner/repo"), Some("owner/repo".to_owned()));
         assert_eq!(parse_repo_ref("not a repository"), None);
         assert_eq!(parse_repo_ref("https://example.com/owner/repo"), None);
+    }
+
+    #[test]
+    fn explicit_asset_is_saved_for_the_current_platform() {
+        let mut profile = Profile::default();
+        learn_github(
+            &mut profile,
+            &[],
+            "Krita",
+            Some("KDE/krita"),
+            Some("-arm64.dmg"),
+            None,
+        )
+        .expect("learns");
+        let rule = &profile.apps[0];
+        assert_eq!(rule.asset, None);
+        assert_eq!(
+            rule.assets
+                .get(&crate::config::platform_key())
+                .map(String::as_str),
+            Some("-arm64.dmg")
+        );
+        assert_eq!(rule.asset_pattern(), Some("-arm64.dmg"));
     }
 
     #[test]

@@ -7,6 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Cell, Gauge, Paragraph, Row, Table, TableState, Wrap};
 
 use super::app::App;
+use super::app::learn::LearnState;
 use super::model::Phase;
 
 /// Spinner frames while a background check runs.
@@ -36,6 +37,93 @@ pub(super) fn draw(frame: &mut Frame, app: &App, table_state: &mut TableState) {
     if app.unmanaged_open() {
         draw_unmanaged(frame, frame.area(), app);
     }
+    if let Some(state) = app.learn_state() {
+        draw_learn(frame, frame.area(), state);
+    }
+}
+
+/// Centered GitHub repository picker or manual URL prompt.
+fn draw_learn(frame: &mut Frame, area: Rect, state: &LearnState) {
+    let width = (area.width.saturating_sub(4)).min(100);
+    let height = (area.height.saturating_sub(4)).min(28);
+    let popup = Rect {
+        x: area.x + (area.width.saturating_sub(width)) / 2,
+        y: area.y + (area.height.saturating_sub(height)) / 2,
+        width,
+        height,
+    };
+    let (title, lines, scroll) = match state {
+        LearnState::Candidates {
+            app_name,
+            matches,
+            cursor,
+        } => {
+            let mut lines = Vec::new();
+            for (index, matched) in matches.iter().enumerate() {
+                let marker = if index == *cursor { "> " } else { "  " };
+                let candidate = &matched.candidate;
+                let language = candidate.language.as_deref().unwrap_or("unknown");
+                let pushed = candidate
+                    .pushed_at
+                    .as_deref()
+                    .map_or("unknown", |date| date.get(..10).unwrap_or(date));
+                let mut text = format!(
+                    "{marker}{}  score {}  ★ {}  {language}  updated {pushed}",
+                    candidate.full_name, matched.score, candidate.stars
+                );
+                if candidate.archived {
+                    text.push_str("  archived");
+                }
+                if candidate.fork {
+                    text.push_str("  fork");
+                }
+                let style = if index == *cursor {
+                    Style::new().add_modifier(Modifier::REVERSED)
+                } else {
+                    Style::new()
+                };
+                lines.push(Line::from(Span::styled(text, style)));
+                if let Some(description) = &candidate.description {
+                    lines.push(Line::from(format!("     {description}")));
+                }
+            }
+            let visible = usize::from(popup.height.saturating_sub(2));
+            let scroll = cursor.saturating_sub(visible.saturating_sub(1));
+            (
+                format!(" GitHub source for {app_name} (Enter add, u paste URL, Esc cancel) "),
+                lines,
+                scroll,
+            )
+        }
+        LearnState::Manual {
+            app_name,
+            input,
+            error,
+        } => {
+            let mut lines = vec![
+                Line::from(format!("GitHub repository for {app_name}")),
+                Line::from(""),
+                Line::from(format!("> {input}_")),
+            ];
+            if let Some(error) = error {
+                lines.push(Line::from(Span::styled(
+                    error.clone(),
+                    Style::new().fg(Color::Red),
+                )));
+            }
+            (
+                " Paste URL or owner/repo (Enter add, Esc cancel) ".to_owned(),
+                lines,
+                0,
+            )
+        }
+    };
+    let paragraph = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
+        .block(Block::default().borders(Borders::ALL).title(title));
+    frame.render_widget(ratatui::widgets::Clear, popup);
+    frame.render_widget(paragraph, popup);
 }
 
 /// Centered list of applications without an update source.
@@ -296,6 +384,10 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         )
     } else {
         (app.status().to_owned(), Style::new())
+    };
+    let status = match app.sync_error() {
+        Some(error) => format!("{status}   sync error: {}", error.replace('\n', "; ")),
+        None => status,
     };
     frame.render_widget(Paragraph::new(Span::styled(status, style)), status_area);
     let help =

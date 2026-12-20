@@ -172,6 +172,7 @@ pub(crate) fn skip(profile_path: &Path, package: &str) -> Result<()> {
     };
     profile.skip_update(update);
     profile.save(profile_path)?;
+    crate::profile_cmds::auto_sync(profile_path);
     println!("skipped {} {}", update.app.name, update.available);
     Ok(())
 }
@@ -184,6 +185,7 @@ pub(crate) fn unskip(profile_path: &Path, package: &str) -> Result<()> {
         bail!("no skipped versions for package {package}");
     }
     profile.save(profile_path)?;
+    crate::profile_cmds::auto_sync(profile_path);
     println!("unskipped {package}");
     Ok(())
 }

@@ -36,7 +36,7 @@ pub(crate) async fn github_status() -> Result<GithubStatus, String> {
 
 /// Starts a Device Flow login and returns the one-time user code.
 #[tauri::command]
-pub(crate) async fn github_start_login(
+pub(crate) async fn github_login_start(
     state: State<'_, GithubLoginState>,
 ) -> Result<DeviceLogin, String> {
     let client_id = github_auth::client_id().ok_or_else(|| {
@@ -68,7 +68,7 @@ pub(crate) async fn github_start_login(
 
 /// Waits for the pending Device Flow login and stores the token.
 #[tauri::command]
-pub(crate) async fn github_wait_login(
+pub(crate) async fn github_login_poll(
     state: State<'_, GithubLoginState>,
 ) -> Result<GithubStatus, String> {
     let pending = state
@@ -98,7 +98,7 @@ pub(crate) async fn github_wait_login(
 
 /// Cancels the pending Device Flow login.
 #[tauri::command]
-pub(crate) fn github_cancel_login(state: State<'_, GithubLoginState>) -> Result<(), String> {
+pub(crate) fn github_login_cancel(state: State<'_, GithubLoginState>) -> Result<(), String> {
     if let Some(pending) = state
         .pending
         .lock()
@@ -112,7 +112,7 @@ pub(crate) fn github_cancel_login(state: State<'_, GithubLoginState>) -> Result<
 
 /// Validates a personal access token and saves it in the OS secret store.
 #[tauri::command]
-pub(crate) async fn github_save_token(token: String) -> Result<GithubStatus, String> {
+pub(crate) async fn github_login_token(token: String) -> Result<GithubStatus, String> {
     tauri::async_runtime::spawn_blocking(move || github_device::validate_and_store(&token))
         .await
         .map_err(|error| format!("github token task failed: {error}"))?

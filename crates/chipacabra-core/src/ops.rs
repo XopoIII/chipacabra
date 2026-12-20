@@ -33,12 +33,15 @@ use crate::scan::normalize;
 use crate::wsl::Wsl;
 
 mod learn;
+mod remove;
 mod up_to_date;
 
 pub use learn::{
     LearnError, LearnResult, UnmanagedApp, learn_github, parse_repo_ref, preview_github,
     search_github, unmanaged_apps, unmanaged_details, unmanaged_reason,
 };
+use remove::provider_priority;
+pub use remove::uninstall_update;
 use up_to_date::up_to_date_apps;
 pub use up_to_date::{UpToDateApp, managed_app_source};
 
@@ -249,19 +252,6 @@ pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderErro
         other => Err(ProviderError::Unavailable(format!(
             "unknown provider {other}"
         ))),
-    }
-}
-
-/// Lower number wins when several providers offer an update for one app.
-fn provider_priority(provider: &str) -> u8 {
-    match provider {
-        "brew" | "winget" => 0,
-        "scoop" | "chocolatey" | "macports" | "msstore" | "appstore" => 1,
-        "sparkle" => 2,
-        "github" => 3,
-        "wsl" => 4,
-        "drivers" => 5,
-        _ => 9,
     }
 }
 

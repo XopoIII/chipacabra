@@ -95,6 +95,16 @@ npm run build
 `main`, меняющий документацию или сайт, собирает и деплоит сайт на GitHub Pages через
 `.github/workflows/docs.yml`.
 
+## GitHub OAuth App
+
+Device Flow использует публичный client id OAuth-приложения, а не секрет. Встроенный id
+находится в `crates/chipacabra-core/src/github_auth.rs` (`BUILTIN_CLIENT_ID`);
+`CHIPACABRA_GITHUB_CLIENT_ID` переопределяет его для разработки или форка. Чтобы
+зарегистрировать своё приложение: GitHub Settings → Developer settings → OAuth Apps →
+**New OAuth App**, включите **Device Flow** и запросите scope `gist read:user`. Тот же
+токен используется для поиска репозиториев, релизов, статуса аккаунта и синхронизации
+приватного Gist.
+
 ## Структура
 
 ```

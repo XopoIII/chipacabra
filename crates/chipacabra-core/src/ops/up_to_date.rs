@@ -83,6 +83,9 @@ fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
     if let Some(cask) = &app.meta.cask_token {
         return ("brew".to_owned(), Some(cask.clone()));
     }
+    if let Some(port) = &app.meta.macports_port {
+        return ("macports".to_owned(), Some(port.clone()));
+    }
     if app.source == InstallSource::MacAppStore || app.meta.adam_id.is_some() {
         return ("appstore".to_owned(), app.meta.bundle_id.clone());
     }
@@ -92,9 +95,15 @@ fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
     ("managed".to_owned(), None)
 }
 
-/// Windows packages without a GitHub rule are tracked through winget.
+/// Windows packages without a GitHub rule are tracked through their manager.
 #[cfg(windows)]
-fn platform_app_source(_app: &InstalledApp) -> (String, Option<String>) {
+fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
+    if let Some(package) = &app.meta.scoop_package {
+        return ("scoop".to_owned(), Some(package.clone()));
+    }
+    if let Some(package) = &app.meta.chocolatey_package {
+        return ("chocolatey".to_owned(), Some(package.clone()));
+    }
     ("winget".to_owned(), None)
 }
 
