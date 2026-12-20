@@ -2,23 +2,28 @@
 
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
-## chipacabra v0.5.1
 
-更新来源、跳过版本和清理方面的修复与桌面 GUI 优化。
+## chipacabra v0.6.0
 
-### 桌面 GUI
+Windows 和 macOS 上的更新来源、同步、诊断与 TUI 改进。
 
-- **Up to date** 区域显示没有新版本的受管理应用、已安装版本和来源（例如 `github · owner/repo`）；添加 GitHub 来源后应用不会再消失。
-- **Skipped** 区域列出配置文件中跳过的更新，并可逐个恢复版本。**Skip** 和 **Restore** 显示内联进度并阻止重复点击。
-- 添加来源后只检查该应用和新规则，不重新扫描所有提供程序；更新列表、unmanaged 列表和托盘计数在本地更新。
-- 清理后的 leftovers 立即消失，包括带提示信息的 review 孤立数据；已删除的条目会直接移除而不是报错。
-- 操作按钮与相邻输入框高度一致。**Activity** 默认折叠，所有可折叠区域使用统一的标题样式。
-- 图标改用 `lucide-solid` 按图标导入，未使用的图标会被 tree-shaking 移除。
+### 更新来源与清理
 
-### 更新检查
+- Scoop、Chocolatey 和 MacPorts 包现在从各自的清单和数据库中发现，加入受管理清单，并通过各自的包管理器卸载。
+- Chocolatey 的升级和卸载通过一次 UAC 提权执行；MacPorts 使用管理员授权提示。
+- Windows 会检测 `AppData` 中仅供复核的孤立数据以及指向缺失可执行文件的计划任务；`cpc orphans [--json]` 单独列出复核数据。Leftovers 标题显示总可释放空间，阻塞进程检测使用 Windows Restart Manager API。
+- `doctor` 检查 Windows Update 驱动来源并显示最近的来源错误；令牌检查显示 API 配额重置时间。
 
-- 分别报告短版本和数字 build 的 macOS 应用（例如 AmneziaVPN `5.1.1` + build `10`）会与拼接后的发布标签（`5.1.1.10`）比较，不再错误提示更新。
-- 配置和 GUI 单独保存跳过的版本，并支持恢复单个提供的版本。
+### GitHub 来源与同步
+
+- GitHub 规则把显式选择的安装包保存到当前平台的 `assets`；GUI 来源对话框新增安装包下拉框（自动模式不固定安装包）。仓库搜索使用 ETag 缓存，候选评分更准确。
+- TUI 在搜索结果不明确时可以挑选候选，也可手动输入 URL/`owner/repo`。
+- 私有 Gist 同步在并发修改时有限重试，显示 Gist 链接、上次同步摘要和逐行冲突，CLI/TUI 在修改跳过后推送，并新增单独确认的 **Delete Gist** 操作。本地设置使用 `0600` 权限。
+
+### 诊断与细节
+
+- Tauri 登录命令改用文档中的名称，TUI 底栏报告配置同步错误。
+- 英文、俄文和中文文档已更新，包括贡献者 OAuth App 注册说明。
 
 ### 重要
 

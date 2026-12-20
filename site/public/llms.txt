@@ -3,21 +3,23 @@
 > chipacabra is a personal-first software updater for Windows and macOS, written in Rust.
 > It scans what is actually installed (uninstall registry, install directories and AppX/MSIX
 > packages on Windows; `.app` bundles, Spotlight, `system_profiler`, Homebrew and `pkgutil`
-> receipts on macOS), checks the update sources you already use (`winget`, WSL2 packages via
-> apt/dnf/pacman/zypper, Homebrew, Mac App Store, Sparkle appcasts and GitHub Releases),
+> receipts on macOS), checks the update sources you already use (`winget`, Scoop, Chocolatey, Microsoft Store,
+> WSL2 packages via apt/dnf/pacman/zypper, Homebrew, MacPorts, Mac App Store, Sparkle
+> appcasts and GitHub Releases),
 > verifies every downloaded installer before running it, and applies the updates you select
 > from the CLI (`cpc`), the interactive TUI or the Tauri/Solid desktop GUI. It also removes
 > applications with their leftovers and cleans orphaned uninstall entries and broken
 > shortcuts.
 
-Version: 0.5.1. Last verified: 2026-12-20.
+Version: 0.6.0. Last verified: 2026-12-20.
 
 Key facts:
 
 - Platforms: Windows and macOS. Linux builds for tests only (no scanner or providers).
 - CLI: `cpc scan [--json]`, `cpc check`, `cpc upgrade --id <package> | --all`, `cpc tui`,
-  `cpc learn <name> [owner/repo] [--asset <substring>] [--silent-args <args>]`, global
-  `--profile <path>`. The binary is `cpc` from the `chipacabra-cli` crate.
+  `cpc learn <name> [owner/repo] [--asset <substring>] [--silent-args <args>]`, `cpc sync`,
+  `cpc auth login|status|logout`, `cpc doctor`, `cpc leftovers`, `cpc orphans`, `cpc undo`,
+  global `--profile <path>`. The binary is `cpc` from the `chipacabra-cli` crate.
 - GUI: Tauri v2 host with a SolidJS 2 frontend in `crates/chipacabra-gui/ui`; requires
   Node.js 22.12+. It shows native icons, release dates, a provider filter, WSL2 sections
   and uninstall previews with leftover cleanup.

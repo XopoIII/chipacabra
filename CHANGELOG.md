@@ -6,6 +6,40 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.6.0 - 2026-12-20
+
+### Providers and scanning
+
+- Scoop packages are discovered from `~/scoop` and global manifests, Chocolatey packages
+  from `lib` `.nuspec` files, and MacPorts ports from `port installed`; they join the
+  managed inventory and show their source in the GUI.
+- Scoop, Chocolatey and MacPorts updates can be uninstalled through their package manager.
+  Chocolatey upgrades and removals run elevated with one UAC prompt; MacPorts uses the
+  administrator prompt.
+- Orphaned-data review scan on Windows (`%APPDATA%`/`%LOCALAPPDATA%`) and scheduled-task
+  checks for missing executables; new `cpc orphans [--json]` command.
+- Windows blocker detection uses the Restart Manager API.
+
+### GitHub sources, auth and sync
+
+- `learn --asset` and a new GUI installer-asset dropdown store explicit choices in
+  `assets` for the current `os-arch`; automatic selection stays unpinned.
+- TUI adds a candidate picker and manual URL/`owner/repo` prompt when GitHub search is
+  ambiguous or empty; matching tracks `updated_at` and adds description/platform bonuses;
+  repository searches use the ETag cache.
+- Gist sync retries concurrent remote changes, pushes after `skip`/`unskip` in CLI and
+  TUI, shows the Gist link and last-sync summary, lists conflicts line by line, stores
+  local settings with `0600` permissions, and adds a confirmed **Delete Gist** action.
+- `doctor` checks the Windows Update drivers provider and shows the last provider error;
+  token checks show the API reset time; Tauri login commands use the documented names.
+
+### GUI, TUI and documentation
+
+- The Leftovers header shows total space to free; Settings explains classic and
+  fine-grained token scopes; the TUI footer reports profile sync errors.
+- English, Russian and Chinese documentation updated, including contributor OAuth App
+  registration.
+
 ## v0.5.1 - 2026-12-20
 
 ### Fixes

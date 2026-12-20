@@ -2,34 +2,40 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
-## chipacabra v0.5.1
 
-Bug fixes and desktop GUI polish for update sources, skipped versions and cleanup.
+## chipacabra v0.6.0
 
-### Desktop GUI
+Provider coverage, synchronization, diagnostics and TUI improvements across Windows and
+macOS.
 
-- The **Up to date** section shows managed applications with no newer version, their
-  installed version and source (for example `github · owner/repo`); apps no longer
-  disappear after adding a GitHub source.
-- The **Skipped** section lists updates withheld by the profile and restores them one
-  version at a time. **Skip** and **Restore** show inline progress and block duplicate
-  clicks.
-- Adding a source checks only that application and the new rule instead of rescanning
-  every provider; the update list, unmanaged list and tray count update locally.
-- Cleaned leftovers disappear immediately, including review-only orphaned data with an
-  informational note; already removed entries are pruned instead of showing an error.
-- Action buttons match the height of adjacent inputs. **Activity** starts collapsed and
-  all collapsible sections share one header style.
-- Icons use per-icon `lucide-solid` imports so unused icons are tree-shaken from the
-  bundle.
+### Update providers and cleanup
 
-### Update checks
+- Scoop, Chocolatey and MacPorts packages are now discovered from their own manifests and
+  databases, included in the managed inventory and removed through their package manager.
+- Chocolatey upgrades and removals are elevated through one UAC prompt; MacPorts uses the
+  administrator prompt.
+- Windows review-only orphaned data in `AppData` and scheduled tasks pointing at missing
+  executables are detected; `cpc orphans [--json]` lists review data separately. The
+  Leftovers header shows total reclaimable space, and blocker detection uses the Windows
+  Restart Manager API.
 
-- macOS bundles reporting a short version and numeric build separately (for example
-  AmneziaVPN `5.1.1` + build `10`) are compared against release tags that concatenate
-  them (`5.1.1.10`), avoiding false update offers.
-- Profiles and the GUI keep skipped versions separately and support restoring one
-  offered version.
+### GitHub sources and sync
+
+- GitHub source rules save an explicit asset per current platform in `assets`; the GUI
+  source dialog has an installer dropdown (automatic stays unpinned). Repository search is
+  ETag-cached and candidate scoring is richer.
+- The TUI lets you pick an ambiguous GitHub candidate or paste a URL/`owner/repo` manually.
+- Private Gist sync handles concurrent remote edits with a bounded retry, shows the Gist
+  link, last sync summary and conflicts line by line, pushes after skip changes in CLI/TUI,
+  and adds a separate confirmed **Delete Gist** action. Local settings use `0600` permissions.
+
+### Diagnostics and polish
+
+- `doctor` checks the Windows Update drivers provider and shows the last provider error;
+  token checks show the API quota reset time. Tauri login commands now match the documented
+  names, and the TUI footer reports profile sync errors.
+- Documentation updated in English, Russian and Chinese, including OAuth App registration
+  for contributors.
 
 ### Important
 

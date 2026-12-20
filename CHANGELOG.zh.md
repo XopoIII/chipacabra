@@ -4,6 +4,27 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.6.0 - 2026-12-20
+
+### 更新来源与扫描
+
+- Scoop 包从 `~/scoop` 和全局清单发现，Chocolatey 包从 `lib` 目录的 `.nuspec` 发现，MacPorts 端口通过 `port installed` 发现；它们会加入受管理清单并在 GUI 中显示来源。
+- Scoop、Chocolatey 和 MacPorts 的更新可通过各自的包管理器卸载。Chocolatey 的升级和卸载通过一次 UAC 提权执行；MacPorts 使用管理员授权提示。
+- Windows 新增孤立数据复核扫描（`%APPDATA%`/`%LOCALAPPDATA%`）以及检查计划任务是否指向缺失的可执行文件；新增 `cpc orphans [--json]` 命令。
+- Windows 阻塞进程检测改用 Restart Manager API。
+
+### GitHub 来源、认证与同步
+
+- `learn --asset` 和 GUI 新增的安装包下拉框会把显式选择保存到当前 `os-arch` 的 `assets` 中；自动选择不会固定安装包。
+- TUI 在 GitHub 搜索结果不明确或为空时提供候选选择器和手动 URL/`owner/repo` 输入；匹配逻辑跟踪 `updated_at` 并增加描述/平台加分；仓库搜索使用 ETag 缓存。
+- Gist 同步在并发修改时重试，CLI 和 TUI 在 `skip`/`unskip` 后推送，显示 Gist 链接和上次同步摘要，逐行列出冲突，本地设置使用 `0600` 权限，并新增带确认的 **Delete Gist** 操作。
+- `doctor` 检查 Windows Update 驱动来源并显示最近的来源错误；令牌检查显示 API 重置时间；Tauri 登录命令改用文档中的名称。
+
+### GUI、TUI 与文档
+
+- Leftovers 标题显示将释放的总空间；设置中说明 classic 和 fine-grained 令牌的 scope；TUI 底栏报告配置同步错误。
+- 更新了英文、俄文和中文文档，包括贡献者 OAuth App 注册说明。
+
 ## v0.5.1 - 2026-12-20
 
 ### 修复
