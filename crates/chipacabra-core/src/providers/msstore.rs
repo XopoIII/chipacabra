@@ -7,12 +7,17 @@
 #[cfg(windows)]
 use std::time::Duration;
 
-use crate::model::{AppUpdate, InstalledApp};
+use crate::config::{AppRule, Profile};
+use crate::model::{AppUpdate, InstalledApp, Scope};
 #[cfg(windows)]
 use crate::providers::update_for_package;
 #[cfg(any(windows, test))]
 use crate::providers::winget::parse_upgrade_table;
+#[cfg(windows)]
+use crate::providers::winget::winget_show_version;
 use crate::providers::{Provider, ProviderCheck, ProviderError};
+use crate::scan::normalize;
+use crate::version::AppVersion;
 
 /// Timeout for read-only queries.
 #[cfg(windows)]
@@ -23,8 +28,102 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// The Microsoft Store provider.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct MsStore;
+///
+/// Explicit profile rules with `provider = "msstore"` map installed desktop
+/// applications to a Store product id.
+#[derive(Debug, Clone, Default)]
+pub struct MsStore {
+    rules: Vec<AppRule>,
+}
+
+impl MsStore {
+    /// Creates the provider with explicit Store rules from the profile.
+    pub fn new(profile: &Profile) -> Self {
+        Self {
+            rules: profile
+                .apps
+                .iter()
+                .filter(|rule| rule.provider == "msstore" && !rule.id.trim().is_empty())
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// Checks only explicit profile rules for one application name.
+    pub fn check_for_app(&self, apps: &[InstalledApp], name: &str) -> ProviderCheck {
+        let key = normalize::coverage_key(name);
+        let rules: Vec<AppRule> = self
+            .rules
+            .iter()
+            .filter(|rule| normalize::coverage_key(&rule.name) == key)
+            .cloned()
+            .collect();
+        let mut found = ProviderCheck::default();
+        append_rule_updates(apps, &rules, &mut found);
+        found
+    }
+}
+
+/// Finds the installed app an explicit rule refers to.
+fn find_rule_app<'a>(apps: &'a [InstalledApp], name: &str) -> Option<&'a InstalledApp> {
+    let exact = normalize::name(name);
+    let key = normalize::coverage_key(name);
+    apps.iter()
+        .find(|app| normalize::name(&app.name) == exact)
+        .or_else(|| {
+            apps.iter()
+                .find(|app| normalize::coverage_key(&app.name) == key)
+        })
+}
+
+/// Adds updates for explicit Store rules not already present in the table.
+fn append_rule_updates(apps: &[InstalledApp], rules: &[AppRule], found: &mut ProviderCheck) {
+    #[cfg(windows)]
+    {
+        use std::collections::BTreeSet;
+
+        let existing: BTreeSet<String> = found
+            .updates
+            .iter()
+            .map(|update| update.package.to_ascii_lowercase())
+            .collect();
+        for rule in rules {
+            if rule.pin.is_some() || existing.contains(&rule.id.to_ascii_lowercase()) {
+                continue;
+            }
+            let Some(app) = find_rule_app(apps, &rule.name) else {
+                continue;
+            };
+            let Some((version, released)) = winget_show_version(&rule.id, Some("msstore")) else {
+                continue;
+            };
+            let available = AppVersion::parse(&version);
+            let newer = app
+                .version
+                .as_ref()
+                .is_none_or(|installed| installed < &available);
+            if !newer {
+                continue;
+            }
+            found.updates.push(AppUpdate {
+                app: app.clone(),
+                package: rule.id.clone(),
+                available: version,
+                provider: "msstore".to_owned(),
+                source: None,
+                current_released: None,
+                available_released: released,
+                release_notes: None,
+                release_url: None,
+                scope: Scope::Host,
+            });
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (apps, rules, found);
+    }
+}
 
 /// One row from the `msstore` source of a winget table.
 #[cfg(any(windows, test))]
@@ -85,11 +184,13 @@ impl Provider for MsStore {
                     )
                 })
                 .collect();
-            ProviderCheck {
+            let mut found = ProviderCheck {
                 updates,
                 errors: Vec::new(),
                 leftovers: Vec::new(),
-            }
+            };
+            append_rule_updates(apps, &self.rules, &mut found);
+            found
         }
         #[cfg(not(windows))]
         {

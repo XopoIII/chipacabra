@@ -32,8 +32,8 @@ skip = ["6.0.0"]
 | 字段 | 必填 | 含义 |
 | --- | --- | --- |
 | `name` | 是 | 已安装应用的显示名称，与 `scan` 输出一致。按规范化名称匹配。 |
-| `provider` | 是 | 来源标识：`winget` 或 `github`。其他来源（`wsl`、`brew`、`appstore`、`sparkle`）无需配置规则。 |
-| `id` | 是 | 来源特定的标识：winget 包 id，或 GitHub 的 `owner/repo`。 |
+| `provider` | 是 | 来源标识：`winget`、`msstore` 或 `github`。其他来源（`wsl`、`brew`、`appstore`、`sparkle`）无需配置规则。 |
+| `id` | 是 | 来源特定的标识：winget 包 id、Microsoft Store 产品 id，或 GitHub 的 `owner/repo`。 |
 | `pin` | 否 | 固定的版本。设置后该规则的更新会被跳过。 |
 | `asset` | 否 | GitHub 发布包名称的子串，例如 `-setup.exe`。 |
 | `assets` | 否 | 按平台覆盖的映射，例如 `assets = { "macos-aarch64" = "macos-arm64", "windows-x86_64" = "win-x64.exe" }`。查找顺序为 `os-arch`、`os`，最后是旧的 `asset`。 |
@@ -46,7 +46,8 @@ skip = ["6.0.0"]
 
 ## 规则如何生效
 
-- **`winget`**：带 `pin` 的规则会让该包 id 从 `check` 中隐藏；匹配时不区分大小写。不需要其他 winget 规则，因为该来源直接解析 `winget upgrade` 并对照扫描清单匹配行。
+- **`winget`**：带 `pin` 的规则会让该包 id 从 `check` 中隐藏；匹配时不区分大小写。发现的更新来自 `winget upgrade`；显式规则还会通过 `winget show` 检查包 id，从而映射未在该表中列出的已安装应用。
+- **`msstore`**：显式规则会把已安装应用映射到 Microsoft Store 产品 id；通过 `winget show --source msstore` 检查，并通过 `winget upgrade --source msstore` 更新。
 - **`github`**：只有当至少有一条 `provider = "github"` 的规则时才会运行。规则的 `name` 必须匹配已安装的应用；带 `pin` 的规则被跳过。发布版本与已安装版本比较，当版本更新或已安装版本未知时选择最新发布。
 - **`brew`**：`brew outdated --json=v2 --greedy` 中固定的 formula 和 cask 会被跳过；cask 按紧凑名称与扫描到的 `.app` 包匹配。
 - **任何来源**：`skip` 会隐藏列出的已提供版本，按规则名称或包 id 匹配；出现更新版本时会再次提供。`cpc skip <包>` 以及 GUI/TUI 的 Skip 操作会追加到该列表，`cpc unskip <包>` 会清空它。同步时两端的 skip 列表会取并集。

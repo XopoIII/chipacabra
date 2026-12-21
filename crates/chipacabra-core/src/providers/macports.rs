@@ -1,17 +1,23 @@
 //! The `MacPorts` provider backed by `port outdated`.
 
+#[cfg(target_os = "macos")]
 use std::time::Duration;
 
-use crate::model::{
-    AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
-};
-use crate::providers::{Provider, ProviderCheck, ProviderError, update_for_package};
+#[cfg(target_os = "macos")]
+use crate::model::{AppMeta, EntryId, InstallInfo, InstallSource, ReportedVersions};
+use crate::model::{AppUpdate, InstalledApp};
+#[cfg(target_os = "macos")]
+use crate::providers::update_for_package;
+use crate::providers::{Provider, ProviderCheck, ProviderError};
+#[cfg(target_os = "macos")]
 use crate::version::AppVersion;
 
 /// Timeout for read-only queries.
+#[cfg(target_os = "macos")]
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Timeout for installing an upgrade after authorization.
+#[cfg(target_os = "macos")]
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(20);
 
 /// The `MacPorts` provider.
@@ -19,6 +25,7 @@ const UPDATE_TIMEOUT: Duration = Duration::from_mins(20);
 pub struct MacPorts;
 
 /// One outdated port.
+#[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Outdated {
     name: String,
@@ -27,6 +34,7 @@ struct Outdated {
 }
 
 /// Parses `port outdated` lines (`name installed < available`).
+#[cfg(any(target_os = "macos", test))]
 fn parse_outdated(text: &str) -> Vec<Outdated> {
     let mut items = Vec::new();
     for line in text.lines() {
@@ -43,6 +51,7 @@ fn parse_outdated(text: &str) -> Vec<Outdated> {
 }
 
 /// Whether a port name is safe to embed in the elevated shell command.
+#[cfg(any(target_os = "macos", test))]
 fn valid_port_name(name: &str) -> bool {
     !name.is_empty()
         && name.chars().all(|character| {
@@ -51,6 +60,7 @@ fn valid_port_name(name: &str) -> bool {
 }
 
 /// Builds the `AppleScript` that runs `port <action> <name>` as administrator.
+#[cfg(any(target_os = "macos", test))]
 fn action_applescript(port: &str, action: &str, name: &str) -> String {
     let command = format!(
         "PATH=/opt/local/bin:/usr/local/bin:/usr/bin:/bin:{} {action} {}",
@@ -62,16 +72,19 @@ fn action_applescript(port: &str, action: &str, name: &str) -> String {
 }
 
 /// Builds the `AppleScript` that runs `port upgrade <name>` as administrator.
+#[cfg(any(target_os = "macos", test))]
 fn upgrade_applescript(port: &str, name: &str) -> String {
     action_applescript(port, "upgrade", name)
 }
 
 /// Builds the `AppleScript` that runs `port uninstall <name>` as administrator.
+#[cfg(any(target_os = "macos", test))]
 fn uninstall_applescript(port: &str, name: &str) -> String {
     action_applescript(port, "uninstall", name)
 }
 
 /// Path of the `port` binary on this machine.
+#[cfg(target_os = "macos")]
 fn port_binary() -> String {
     if std::path::Path::new("/opt/local/bin/port").exists() {
         "/opt/local/bin/port".to_owned()
@@ -81,6 +94,7 @@ fn port_binary() -> String {
 }
 
 /// One installed port parsed from `port installed`.
+#[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct InstalledPort {
     name: String,
@@ -88,6 +102,7 @@ struct InstalledPort {
 }
 
 /// Parses `port -q installed` output.
+#[cfg(any(target_os = "macos", test))]
 fn parse_installed(text: &str) -> Vec<InstalledPort> {
     let mut ports = Vec::new();
     for line in text.lines() {
@@ -189,6 +204,7 @@ pub fn uninstall(package: &str) -> Result<(), ProviderError> {
 }
 
 /// Quotes one shell word with single quotes.
+#[cfg(any(target_os = "macos", test))]
 fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }

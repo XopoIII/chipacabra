@@ -260,7 +260,7 @@ async fn check_updates(
                 .iter()
                 .map(|app| UnmanagedView {
                     name: app.name.clone(),
-                    reason: ops::unmanaged_reason(app).to_owned(),
+                    reason: ops::unmanaged_reason(app),
                 })
                 .collect(),
             leftovers: report.leftovers,
@@ -315,8 +315,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::skip_update,
             commands::unskip_update,
             commands::search_sources,
+            commands::search_package_sources,
             commands::preview_source,
             commands::learn_app,
+            commands::learn_package_app,
             commands::close_blockers,
             github::github_status,
             github::github_login_start,

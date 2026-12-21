@@ -13,6 +13,7 @@ Name                                     Id                        Version      
 7-Zip 26.02 (x64)                        7zip.7zip                 26.02          26.06          winget
 Happ - Proxy Utility 4.1.1(602)           Happ.Happ                 < 4.1.3        4.8.17         winget
 Some  Name With  Spaces                   Vendor.Package            1.0.0.0        2.0.0.0        winget
+Google Chrome                             Google.Chrome.EXE         159.0.8154.108 159.0.8154.113 winget
 2 package(s) have version numbers that cannot be determined.
 ";
 
@@ -45,6 +46,12 @@ fn parses_rows_and_skips_noise() {
                 Some("1.0.0.0"),
                 "2.0.0.0"
             ),
+            row(
+                "Google Chrome",
+                "Google.Chrome.EXE",
+                Some("159.0.8154.108"),
+                "159.0.8154.113"
+            ),
         ]
     );
 }
@@ -73,17 +80,26 @@ fn matches_rows_to_the_inventory_by_normalized_name() {
 #[test]
 fn parses_package_names_from_winget_list() {
     let sample = "\
-Name                     Id                      Version   Source
-------------------------------------------------------------------
-7-Zip                    7zip.7zip               26.02     winget
-Krita  (x64)             KDE.Krita               5.2.2     winget
+Name                     Id                      Version   Available  Source
+------------------------------------------------------------------------------------
+7-Zip                    7zip.7zip               26.02     26.06      winget
+Krita  (x64)             KDE.Krita               5.2.2                winget
+AmneziaVPN               AmneziaVPN.AmneziaVPN   5.1.1.10             winget
+Google Chrome            Google.Chrome.EXE       159.0.1   159.0.2 winget
+Discord                  ARP\\User\\X64\\Discord    1.0.9275
 Some App                 Vendor.SomeApp          1.0
 No Package Id            2.0
-Microsoft Edge           Microsoft.Edge          130.0     msstore
+Microsoft Edge           Microsoft.Edge          130.0                msstore
 ";
     assert_eq!(
         parse_list_names(sample),
-        vec!["7-Zip", "Krita  (x64)", "Some App", "Microsoft Edge"]
+        vec![
+            "7-Zip",
+            "Krita  (x64)",
+            "AmneziaVPN",
+            "Google Chrome",
+            "Microsoft Edge"
+        ]
     );
 }
 
@@ -116,12 +132,14 @@ fn pinned_winget_packages_are_skipped() {
             .iter()
             .map(|update| update.package.as_str())
             .collect::<Vec<_>>(),
-        ["Happ.Happ"]
+        ["Happ.Happ", "Google.Chrome.EXE"]
     );
 }
 
 #[test]
 fn parses_release_dates_from_winget_show() {
+    use super::parse_show_version;
+
     let output = "\
 Version: 1.33.0
   Installer Url: https://example.invalid/zed.exe
@@ -131,6 +149,8 @@ Version: 1.33.0
   Release Date: not-a-date
 ";
     assert_eq!(parse_release_date(output).as_deref(), Some("2026-12-17"));
+    assert_eq!(parse_show_version(output).as_deref(), Some("1.33.0"));
+    assert_eq!(parse_show_version("Version: Unknown"), None);
     assert_eq!(parse_release_date("Version: 1.0"), None);
     assert!(is_iso_date("2026-12-17"));
     assert!(!is_iso_date("2026-12-1"));

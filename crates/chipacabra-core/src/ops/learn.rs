@@ -21,18 +21,55 @@ pub struct UnmanagedApp {
 }
 
 /// Explains why an installed application has no update source.
-pub fn unmanaged_reason(_app: &InstalledApp) -> &'static str {
+pub fn unmanaged_reason(app: &InstalledApp) -> String {
+    let name = app.name.to_lowercase();
+    if name.contains("realtek") {
+        return "Realtek component: update the driver through Windows Update or your PC manufacturer's support site."
+            .to_owned();
+    }
+    if name.contains("nvidia") {
+        return "NVIDIA component: update drivers through NVIDIA App (Microsoft Store) or nvidia.com/drivers; FrameView and SDK ship with the driver."
+            .to_owned();
+    }
+    if name.contains("intel") {
+        return "Intel component: update through Intel Driver & Support Assistant, Windows Update or your PC manufacturer's support site."
+            .to_owned();
+    }
+    if app.entry_id.as_str().contains("steam app") {
+        return "Steam content: updates are delivered automatically by Steam.".to_owned();
+    }
+    if name.contains("microsoft edge") {
+        return "Microsoft Edge updates itself through the browser's built-in updater.".to_owned();
+    }
+    if name.contains("office")
+        || name.contains("microsoft 365")
+        || name.contains("project")
+        || name.contains("teams")
+        || name.contains("visual studio")
+        || name.contains("windows sdk")
+        || name.contains("update health tools")
+        || name.contains("subsystem for linux update")
+        || name.contains("xbox service")
+    {
+        return "Component updated by Windows Update, Microsoft Office Click-to-Run or the Visual Studio Installer."
+            .to_owned();
+    }
     #[cfg(windows)]
     {
-        "Not listed by winget and no GitHub rule matches this application."
+        if app.source == crate::model::InstallSource::AppxPackage {
+            return "Microsoft Store app: updates are delivered by the Store.".to_owned();
+        }
+        "Not listed by winget or the Microsoft Store and no profile rule matches this application. Use Find source to search for a source."
+            .to_owned()
     }
     #[cfg(target_os = "macos")]
     {
-        "No Homebrew, Mac App Store or Sparkle source metadata and no GitHub rule matches this application."
+        "No Homebrew, Mac App Store or Sparkle source metadata and no profile rule matches this application."
+            .to_owned()
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        "No provider covers this application and no GitHub rule matches it."
+        "No provider covers this application and no profile rule matches it.".to_owned()
     }
 }
 
@@ -41,7 +78,7 @@ pub fn unmanaged_details(profile: &Profile, apps: &[InstalledApp]) -> Vec<Unmana
     unmanaged_apps(profile, apps)
         .into_iter()
         .map(|app| UnmanagedApp {
-            reason: unmanaged_reason(&app).to_owned(),
+            reason: unmanaged_reason(&app),
             name: app.name,
         })
         .collect()
@@ -50,34 +87,73 @@ pub fn unmanaged_details(profile: &Profile, apps: &[InstalledApp]) -> Vec<Unmana
 /// Installed applications that no provider or profile rule can update.
 ///
 /// On macOS provenance metadata (cask, formula, App Store, Sparkle feed) and
-/// GitHub rules count as coverage. On Windows a package reported by
-/// `winget list` or a matching GitHub rule counts.
+/// profile rules count as coverage. On Windows a package reported by
+/// `winget list`, manager metadata or a profile rule counts.
 pub fn unmanaged_apps(profile: &Profile, apps: &[InstalledApp]) -> Vec<InstalledApp> {
-    let github_names: BTreeSet<String> = profile
+    unmanaged_apps_with_updates(profile, apps, &[], &[])
+}
+
+/// Installed applications left uncovered after providers have checked the
+/// inventory.
+///
+/// Any application matched by an offered or skipped update is covered even
+/// when winget/host metadata alone cannot prove it, which keeps the unmanaged
+/// list disjoint from the update and up-to-date lists.
+pub fn unmanaged_apps_with_updates(
+    profile: &Profile,
+    apps: &[InstalledApp],
+    updates: &[crate::model::AppUpdate],
+    skipped: &[crate::model::AppUpdate],
+) -> Vec<InstalledApp> {
+    let rule_names: BTreeSet<String> = profile
         .apps
         .iter()
-        .filter(|rule| rule.provider == "github")
-        .map(|rule| normalize::name(&rule.name))
+        .map(|rule| normalize::coverage_key(&rule.name))
+        .collect();
+    let update_entry_ids: BTreeSet<&str> = updates
+        .iter()
+        .chain(skipped)
+        .map(|update| update.app.entry_id.as_str())
+        .collect();
+    let update_names: BTreeSet<String> = updates
+        .iter()
+        .chain(skipped)
+        .map(|update| normalize::coverage_key(&update.app.name))
         .collect();
     #[cfg(windows)]
     let winget_managed = crate::providers::winget::managed_entry_ids(apps);
     apps.iter()
-        .filter(|app| !app.meta.orphaned)
+        .filter(|app| !app.meta.orphaned && !system_appx(app))
         .filter(|app| {
-            let github = github_names.contains(&normalize::name(&app.name));
+            let key = normalize::coverage_key(&app.name);
+            let matched = rule_names.contains(&key)
+                || update_entry_ids.contains(app.entry_id.as_str())
+                || update_names.contains(&key);
             #[cfg(target_os = "macos")]
-            let covered = github || macos_managed(app);
+            let covered = matched || macos_managed(app);
             #[cfg(windows)]
-            let covered = github
+            let covered = matched
                 || winget_managed.contains(&app.entry_id)
                 || app.meta.scoop_package.is_some()
                 || app.meta.chocolatey_package.is_some();
             #[cfg(not(any(windows, target_os = "macos")))]
-            let covered = github;
+            let covered = matched;
             !covered
         })
         .cloned()
         .collect()
+}
+
+/// Inbox and OS `AppX` components updated with Windows or the Store, not
+/// individual applications the user manages.
+fn system_appx(app: &InstalledApp) -> bool {
+    if app.source != crate::model::InstallSource::AppxPackage {
+        return false;
+    }
+    app.publisher.as_deref().is_some_and(|publisher| {
+        let publisher = publisher.to_ascii_lowercase();
+        publisher.starts_with("microsoft") || publisher.starts_with("windows")
+    })
 }
 
 /// Whether macOS provenance says a provider can update this application.
@@ -211,6 +287,11 @@ pub fn search_github(
         .map_err(LearnError::Provider)
 }
 
+mod packages;
+#[cfg(test)]
+pub(super) use packages::parse_search_table;
+pub use packages::{PackageCandidate, learn_package, search_winget};
+
 /// Validates a repository reference and previews its latest release.
 ///
 /// # Errors
@@ -269,69 +350,4 @@ fn synthetic_app(name: &str) -> InstalledApp {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{learn_github, parse_repo_ref, unmanaged_details};
-    use crate::config::Profile;
-    use crate::model::{EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions};
-
-    #[test]
-    fn parses_github_references_and_urls() {
-        assert_eq!(
-            parse_repo_ref("https://github.com/amnezia-vpn/amnezia-client/"),
-            Some("amnezia-vpn/amnezia-client".to_owned())
-        );
-        assert_eq!(
-            parse_repo_ref("github.com/amnezia-vpn/amnezia-client.git"),
-            Some("amnezia-vpn/amnezia-client".to_owned())
-        );
-        assert_eq!(
-            parse_repo_ref("https://github.com/owner/repo/releases/latest?x=1"),
-            Some("owner/repo".to_owned())
-        );
-        assert_eq!(parse_repo_ref("owner/repo"), Some("owner/repo".to_owned()));
-        assert_eq!(parse_repo_ref("not a repository"), None);
-        assert_eq!(parse_repo_ref("https://example.com/owner/repo"), None);
-    }
-
-    #[test]
-    fn explicit_asset_is_saved_for_the_current_platform() {
-        let mut profile = Profile::default();
-        learn_github(
-            &mut profile,
-            &[],
-            "Krita",
-            Some("KDE/krita"),
-            Some("-arm64.dmg"),
-            None,
-        )
-        .expect("learns");
-        let rule = &profile.apps[0];
-        assert_eq!(rule.asset, None);
-        assert_eq!(
-            rule.assets
-                .get(&crate::config::platform_key())
-                .map(String::as_str),
-            Some("-arm64.dmg")
-        );
-        assert_eq!(rule.asset_pattern(), Some("-arm64.dmg"));
-    }
-
-    #[test]
-    fn unmanaged_details_include_a_reason() {
-        let app = InstalledApp {
-            entry_id: EntryId::new("test:loose"),
-            name: "Loose App".to_owned(),
-            publisher: None,
-            version: None,
-            reported_versions: ReportedVersions::default(),
-            source: InstallSource::WindowsRegistry,
-            install: InstallInfo::default(),
-            uninstall: None,
-            meta: crate::model::AppMeta::default(),
-        };
-        let details = unmanaged_details(&Profile::default(), &[app]);
-        assert_eq!(details.len(), 1);
-        assert_eq!(details[0].name, "Loose App");
-        assert_ne!(details[0].reason, "");
-    }
-}
+mod tests;

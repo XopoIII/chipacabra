@@ -69,6 +69,13 @@ pub fn managed_app_source(profile: &Profile, app: &InstalledApp) -> (String, Opt
     {
         return ("github".to_owned(), Some(rule.id.clone()));
     }
+    if let Some(rule) = profile.apps.iter().find(|rule| {
+        matches!(rule.provider.as_str(), "winget" | "msstore")
+            && (normalize::name(&rule.name) == normalized
+                || normalize::coverage_key(&rule.name) == normalize::coverage_key(&app.name))
+    }) {
+        return (rule.provider.clone(), Some(rule.id.clone()));
+    }
     platform_app_source(app)
 }
 

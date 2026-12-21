@@ -1,0 +1,174 @@
+//! Winget provider implementation and explicit profile rules.
+
+use std::collections::BTreeSet;
+
+use crate::config::{AppRule, Profile};
+use crate::model::{AppUpdate, InstalledApp, Scope};
+use crate::providers::process::run_command;
+use crate::providers::{Provider, ProviderCheck, ProviderError};
+use crate::scan::normalize;
+use crate::version::AppVersion;
+
+use super::{
+    CHECK_TIMEOUT, UPDATE_TIMEOUT, WingetRow, find_rule_app, match_inventory, parse_upgrade_table,
+    release_dates, upgrade_args, winget_release_date, winget_show_version,
+};
+
+/// The Windows Package Manager provider.
+///
+/// Profile rules with `provider = "winget"` apply their `pin` to discovered
+/// rows and also map installed applications that winget's upgrade table does
+/// not recognize by name to an explicit winget package id.
+#[derive(Debug, Clone, Default)]
+pub struct Winget {
+    pinned: BTreeSet<String>,
+    rules: Vec<AppRule>,
+}
+
+impl Winget {
+    /// Creates the provider with the pinned package ids and explicit rules
+    /// from the profile.
+    pub fn new(profile: &Profile) -> Self {
+        let pinned = profile
+            .apps
+            .iter()
+            .filter(|rule| rule.provider == "winget" && rule.pin.is_some())
+            .map(|rule| rule.id.to_lowercase())
+            .collect();
+        let rules = profile
+            .apps
+            .iter()
+            .filter(|rule| rule.provider == "winget" && !rule.id.trim().is_empty())
+            .cloned()
+            .collect();
+        Self { pinned, rules }
+    }
+
+    /// Whether a package may be offered; pinned packages are withheld.
+    pub(super) fn allows(&self, id: &str) -> bool {
+        !self.pinned.contains(&id.to_lowercase())
+    }
+
+    /// Checks only explicit profile rules for one application name.
+    pub fn check_for_app(&self, apps: &[InstalledApp], name: &str) -> ProviderCheck {
+        let key = normalize::coverage_key(name);
+        let rules: Vec<AppRule> = self
+            .rules
+            .iter()
+            .filter(|rule| normalize::coverage_key(&rule.name) == key)
+            .cloned()
+            .collect();
+        let mut found = ProviderCheck::default();
+        Self::append_rule_updates(apps, &rules, &mut found);
+        found
+    }
+
+    /// Checks the `winget upgrade` table against the inventory.
+    fn check_upgrades(&self, apps: &[InstalledApp]) -> ProviderCheck {
+        let output = match run_command(
+            "winget",
+            &["upgrade", "--include-unknown", "--disable-interactivity"],
+            CHECK_TIMEOUT,
+        ) {
+            Ok(output) => output,
+            Err(error) => return ProviderCheck::failed(error),
+        };
+        let text = String::from_utf8_lossy(&output.stdout);
+        let rows: Vec<WingetRow> = parse_upgrade_table(&text)
+            .into_iter()
+            .filter(|row| self.allows(&row.id))
+            .collect();
+        let dates = release_dates(&rows);
+        let updates = match_inventory(rows, apps)
+            .into_iter()
+            .zip(dates)
+            .map(|(mut update, (current, available))| {
+                update.current_released = current;
+                update.available_released = available;
+                update
+            })
+            .collect();
+        ProviderCheck {
+            updates,
+            errors: Vec::new(),
+            leftovers: Vec::new(),
+        }
+    }
+
+    /// Adds updates for explicit profile rules that are not already covered by
+    /// a discovered winget row.
+    fn append_rule_updates(apps: &[InstalledApp], rules: &[AppRule], found: &mut ProviderCheck) {
+        let existing: BTreeSet<String> = found
+            .updates
+            .iter()
+            .map(|update| update.package.to_ascii_lowercase())
+            .collect();
+        for rule in rules {
+            if rule.pin.is_some() || existing.contains(&rule.id.to_ascii_lowercase()) {
+                continue;
+            }
+            let Some(app) = find_rule_app(apps, &rule.name) else {
+                continue;
+            };
+            let Some((version, released)) = winget_show_version(&rule.id, Some("winget")) else {
+                continue;
+            };
+            let available = AppVersion::parse(&version);
+            let newer = app
+                .version
+                .as_ref()
+                .is_none_or(|installed| installed < &available);
+            if !newer {
+                continue;
+            }
+            let current_released = app
+                .version
+                .as_ref()
+                .and_then(|installed| winget_release_date(&rule.id, installed.as_str()));
+            found.updates.push(AppUpdate {
+                app: app.clone(),
+                package: rule.id.clone(),
+                available: version,
+                provider: "winget".to_owned(),
+                source: Some("winget".to_owned()),
+                current_released,
+                available_released: released,
+                release_notes: None,
+                release_url: None,
+                scope: Scope::Host,
+            });
+        }
+    }
+}
+
+impl Provider for Winget {
+    fn id(&self) -> &'static str {
+        "winget"
+    }
+
+    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
+        let mut found = self.check_upgrades(apps);
+        Self::append_rule_updates(apps, &self.rules, &mut found);
+        found
+    }
+
+    fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
+        let args = upgrade_args(update);
+        let output = run_command("winget", &args, UPDATE_TIMEOUT)?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            let detail = if stderr.is_empty() {
+                String::from_utf8_lossy(&output.stdout).trim().to_owned()
+            } else {
+                stderr
+            };
+            Err(ProviderError::CommandFailed {
+                program: "winget".to_owned(),
+                status: output.status.to_string(),
+                stderr: detail,
+            })
+        }
+    }
+}

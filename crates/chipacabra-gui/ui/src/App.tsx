@@ -122,11 +122,20 @@ type LearnAppResult = {
   checkError?: string | null;
 };
 
+type PackageCandidate = {
+  name: string;
+  id: string;
+  version?: string | null;
+  source: string;
+};
+
 type SourceDialogState = {
   open: boolean;
   name: string;
   candidates: SourceCandidate[];
+  packages: PackageCandidate[];
   selected: string | null;
+  selectedPackage: string | null;
   manualUrl: string;
   asset: string;
   preview: RepoPreview | null;
@@ -137,12 +146,16 @@ const CLOSED_SOURCE_DIALOG: SourceDialogState = {
   open: false,
   name: "",
   candidates: [],
+  packages: [],
   selected: null,
+  selectedPackage: null,
   manualUrl: "",
   asset: "",
   preview: null,
   error: null,
 };
+
+const packageKey = (candidate: PackageCandidate) => `${candidate.source}:${candidate.id}`;
 
 type CheckView = {
   updates: UpdateView[];
@@ -438,6 +451,7 @@ function App() {
   const [notesFor, setNotesFor] = createSignal<UpdateView | null>(null);
   const [blocked, setBlocked] = createSignal<BlockedUpdate[]>([]);
   const [unmanaged, setUnmanaged] = createSignal<UnmanagedView[]>([]);
+  const [unmanagedOpen, setUnmanagedOpen] = createSignal(false);
   const [unmanagedHelp, setUnmanagedHelp] = createSignal<string | null>(null);
   const [learning, setLearning] = createSignal<string | null>(null);
   const [doctorChecks, setDoctorChecks] = createSignal<DoctorCheck[]>([]);
@@ -911,17 +925,29 @@ function App() {
     if (learning() !== null) return;
     setLearning(name);
     try {
-      const candidates = await invoke<SourceCandidate[]>("search_sources", { name });
-      const selected = candidates[0]?.fullName ?? null;
+      const [githubResult, packageResult] = await Promise.allSettled([
+        invoke<SourceCandidate[]>("search_sources", { name }),
+        invoke<PackageCandidate[]>("search_package_sources", { name }),
+      ]);
+      if (githubResult.status === "rejected" && packageResult.status === "rejected") {
+        throw githubResult.reason;
+      }
+      const candidates = githubResult.status === "fulfilled" ? (githubResult.value ?? []) : [];
+      const packages = packageResult.status === "fulfilled" ? packageResult.value : [];
+      const selectedPackage = packages[0] ? packageKey(packages[0]) : null;
+      const selected = selectedPackage ? null : (candidates[0]?.fullName ?? null);
       setSourceDialog({
         open: true,
         name,
         candidates,
+        packages,
         selected,
+        selectedPackage,
         manualUrl: "",
         asset: "",
         preview: null,
-        error: null,
+        error:
+          githubResult.status === "rejected" ? `GitHub search failed: ${String(githubResult.reason)}` : null,
       });
       if (selected) void previewSource(selected);
     } catch (error) {
@@ -951,6 +977,7 @@ function App() {
         preview,
         asset: "",
         selected: preview.fullName,
+        selectedPackage: null,
         error: null,
       }));
     } catch (error) {
@@ -965,22 +992,50 @@ function App() {
     setSourceDialog((previous) => ({
       ...previous,
       selected: candidate.fullName,
+      selectedPackage: null,
       manualUrl: "",
+      preview: null,
     }));
     void previewSource(candidate.fullName);
   }
 
+  function selectPackageCandidate(candidate: PackageCandidate) {
+    setSourceDialog((previous) => ({
+      ...previous,
+      selected: null,
+      selectedPackage: packageKey(candidate),
+      manualUrl: "",
+      asset: "",
+      preview: null,
+      error: null,
+    }));
+  }
+
   async function addSource() {
     const dialog = sourceDialog();
-    const preview = dialog.preview!;
+    const selectedPackage = dialog.packages.find(
+      (candidate) => packageKey(candidate) === dialog.selectedPackage,
+    );
+    const preview = dialog.preview;
+    if (!selectedPackage && !preview) return;
     setSourceAdding(true);
     try {
-      const result = await invoke<LearnAppResult>("learn_app", {
-        profilePath: null,
-        name: dialog.name,
-        repo: preview.fullName,
-        asset: dialog.asset || null,
-      });
+      const result = selectedPackage
+        ? await invoke<LearnAppResult>("learn_package_app", {
+            profilePath: null,
+            name: dialog.name,
+            provider: selectedPackage.source,
+            id: selectedPackage.id,
+          })
+        : await invoke<LearnAppResult>("learn_app", {
+            profilePath: null,
+            name: dialog.name,
+            repo: preview!.fullName,
+            asset: dialog.asset || null,
+          });
+      const sourceLabel = selectedPackage
+        ? `${selectedPackage.source} ${result.repo}`
+        : `GitHub ${result.repo}`;
       closeSourceDialog();
       setUnmanaged((previous) => previous.filter((item) => item.name !== dialog.name));
       setUpToDate((previous) => previous.filter((item) => item.name !== dialog.name));
@@ -1008,10 +1063,10 @@ function App() {
         ok: true,
         detail: `Found source ${result.repo}`,
         tooltip: result.update
-          ? `${dialog.name} now updates from GitHub ${result.repo}: ${displayVersion(result.update.version)} → ${displayVersion(result.update.available)}`
+          ? `${dialog.name} now updates from ${sourceLabel}: ${displayVersion(result.update.version)} → ${displayVersion(result.update.available)}`
           : result.skipped
-            ? `${dialog.name} now updates from GitHub ${result.repo}; ${result.skipped.available} is skipped`
-            : `${dialog.name} now updates from GitHub ${result.repo}; no newer version is available`,
+            ? `${dialog.name} now updates from ${sourceLabel}; ${result.skipped.available} is skipped`
+            : `${dialog.name} now updates from ${sourceLabel}; no newer version is available`,
       });
       if (result.checkError) {
         pushActivity({
@@ -1963,45 +2018,57 @@ function App() {
 
           <Show when={unmanaged().length > 0}>
             <div class="collapsible-section unmanaged-section">
-              <div class="section-head">
-                <span class="section-title">No update source</span>
-                <span class="section-count">{unmanaged().length}</span>
-              </div>
-              <div class="unmanaged-list">
-                <For each={unmanaged()}>
-                  {(item) => (
-                    <div class="unmanaged-row">
-                      <span class="unmanaged-main">
-                        <span class="unmanaged-name">{item.name}</span>
-                        <Show when={unmanagedHelp() === item.name}>
-                          <span class="unmanaged-reason">{item.reason}</span>
-                        </Show>
-                      </span>
-                      <button
-                        class="unmanaged-help"
-                        type="button"
-                        aria-label={`Why ${item.name} has no update source`}
-                        title={item.reason}
-                        onClick={() =>
-                          setUnmanagedHelp((previous) =>
-                            previous === item.name ? null : item.name,
-                          )
-                        }
-                      >
-                        <CircleHelp class="icon-svg" aria-hidden="true" />
-                      </button>
-                      <button
-                        class="pill"
-                        type="button"
-                        disabled={learning() !== null || busy()}
-                        title={`Search GitHub for ${item.name}`}
-                        onClick={() => void openSourceDialog(item.name)}
-                      >
-                        {learning() === item.name ? "Searching…" : "Find source"}
-                      </button>
-                    </div>
-                  )}
-                </For>
+              <div class="collapsible-item">
+                <div class="collapsible-head">
+                  <button
+                    class="unmanaged-toggle collapsible-toggle"
+                    type="button"
+                    aria-expanded={unmanagedOpen() ? "true" : "false"}
+                    onClick={() => setUnmanagedOpen((open) => !open)}
+                  >
+                    <Caret open={unmanagedOpen()} />
+                    <span class="collapsible-name">No update source</span>
+                    <span class="collapsible-count">{unmanaged().length}</span>
+                  </button>
+                </div>
+                <Show when={unmanagedOpen()}>
+                  <div class="unmanaged-list collapsible-body">
+                    <For each={unmanaged()}>
+                      {(item) => (
+                        <div class="unmanaged-row">
+                          <span class="unmanaged-main">
+                            <span class="unmanaged-name">{item.name}</span>
+                            <Show when={unmanagedHelp() === item.name}>
+                              <span class="unmanaged-reason">{item.reason}</span>
+                            </Show>
+                          </span>
+                          <button
+                            class="unmanaged-help"
+                            type="button"
+                            aria-label={`Why ${item.name} has no update source`}
+                            title={item.reason}
+                            onClick={() =>
+                              setUnmanagedHelp((previous) =>
+                                previous === item.name ? null : item.name,
+                              )
+                            }
+                          >
+                            <CircleHelp class="icon-svg" aria-hidden="true" />
+                          </button>
+                          <button
+                            class="pill"
+                            type="button"
+                            disabled={learning() !== null || busy()}
+                            title={`Search for an update source for ${item.name}`}
+                            onClick={() => void openSourceDialog(item.name)}
+                          >
+                            {learning() === item.name ? "Searching…" : "Find source"}
+                          </button>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
               </div>
             </div>
           </Show>
@@ -2155,7 +2222,7 @@ function App() {
         </Show>
         <Show when={doctorChecks().length > 0}>
           <button
-            class={`doctor-badge${
+            class={`ghost-button doctor-badge${
               doctorChecks().some((check) => check.status === "fail")
                 ? " bad"
                 : doctorChecks().some((check) => check.status === "warn")
@@ -2552,7 +2619,7 @@ function App() {
           class="uninstall-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label={`Choose GitHub source for ${sourceDialog().name}`}
+          aria-label={`Choose update source for ${sourceDialog().name}`}
           onClick={(event) => {
             if (event.target === event.currentTarget) closeSourceDialog();
           }}
@@ -2560,10 +2627,10 @@ function App() {
           <div class="uninstall-dialog source-dialog">
             <div class="uninstall-head">
               <div class="uninstall-title">
-                Choose GitHub source for {sourceDialog().name}
+                Choose update source for {sourceDialog().name}
               </div>
               <div class="uninstall-subtitle">
-                Pick a repository candidate or paste a GitHub link.
+                Pick a package or repository candidate, or paste a GitHub link.
               </div>
             </div>
             <div class="uninstall-body source-body">
@@ -2589,6 +2656,32 @@ function App() {
                   Check link
                 </button>
               </div>
+              <Show when={sourceDialog().packages.length > 0}>
+                <div class="source-candidates">
+                  <For each={sourceDialog().packages}>
+                    {(candidate) => (
+                      <button
+                        class={`source-candidate${
+                          sourceDialog().selectedPackage === packageKey(candidate)
+                            ? " selected"
+                            : ""
+                        }`}
+                        type="button"
+                        onClick={() => selectPackageCandidate(candidate)}
+                      >
+                        <span class="source-candidate-head">
+                          <span class="source-candidate-name">{candidate.name}</span>
+                          <span class="source-candidate-stars">{candidate.source}</span>
+                        </span>
+                        <span class="source-candidate-meta">
+                          {candidate.id}
+                          {candidate.version ? ` · ${candidate.version}` : ""}
+                        </span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
               <Show
                 when={sourceDialog().candidates.length > 0}
                 fallback={
@@ -2634,6 +2727,24 @@ function App() {
               </Show>
               <Show when={sourceDialog().error}>
                 <p class="source-error">{sourceDialog().error}</p>
+              </Show>
+              <Show
+                when={sourceDialog().packages.find(
+                  (candidate) => packageKey(candidate) === sourceDialog().selectedPackage,
+                )}
+              >
+                {(candidate) => (
+                  <div class="source-preview">
+                    <div class="source-preview-title">{candidate().id}</div>
+                    <div class="source-preview-meta">
+                      {candidate().source} · {candidate().name}
+                      {candidate().version ? ` · ${candidate().version}` : ""}
+                    </div>
+                    <div class="source-preview-asset">
+                      Updates are installed through {candidate().source}.
+                    </div>
+                  </div>
+                )}
               </Show>
               <Show when={sourceDialog().preview}>
                 {(preview) => (
@@ -2693,7 +2804,7 @@ function App() {
                 disabled={
                   sourceAdding() ||
                   sourcePreviewLoading() ||
-                  !sourceDialog().preview?.selectedAsset
+                  (!sourceDialog().selectedPackage && !sourceDialog().preview?.selectedAsset)
                 }
                 onClick={() => void addSource()}
               >

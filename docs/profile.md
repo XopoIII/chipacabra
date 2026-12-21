@@ -42,8 +42,8 @@ auto = true
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | Display name of the installed application, as printed by `scan`. Matching is by normalized name. |
-| `provider` | yes | Provider identifier: `winget` or `github`. Other providers (`wsl`, `brew`, `appstore`, `sparkle`) work without profile rules. |
-| `id` | yes | Provider-specific identifier: the winget package id, or `owner/repo` for GitHub. |
+| `provider` | yes | Provider identifier: `winget`, `msstore` or `github`. Other providers (`wsl`, `brew`, `appstore`, `sparkle`) work without profile rules. |
+| `id` | yes | Provider-specific identifier: the winget package id, Microsoft Store product id, or `owner/repo` for GitHub. |
 | `pin` | no | Pinned version. While set, updates for this rule are skipped. |
 | `asset` | no | Substring of the GitHub release asset name to install, for example `-setup.exe`. |
 | `assets` | no | Per-platform overrides, for example `assets = { "macos-aarch64" = "macos-arm64", "windows-x86_64" = "win-x64.exe" }`. The lookup tries `os-arch`, then `os`, then legacy `asset`. |
@@ -58,8 +58,12 @@ An example profile with comments is in [`configs/apps.example.toml`](../configs/
 ## How rules are used
 
 - **`winget`**: a rule with `pin` hides that package id from `check`; matching is
-  case-insensitive. No other winget rule is required because the provider parses
-  `winget upgrade` directly and matches rows against the scanned inventory.
+  case-insensitive. Discovered upgrades come from `winget upgrade`; explicit rules also
+  map installed applications that winget does not list there by checking their package
+  id with `winget show`.
+- **`msstore`**: an explicit rule maps an installed application to a Microsoft Store
+  product id; it is checked with `winget show --source msstore` and updated with
+  `winget upgrade --source msstore`.
 - **`github`**: the provider only runs when at least one rule has `provider = "github"`.
   The rule's `name` must match an installed app; pinned rules are skipped. The release is
   compared with the installed version, and the newest release wins when the version is

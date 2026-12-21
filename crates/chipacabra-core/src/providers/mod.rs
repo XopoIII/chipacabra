@@ -9,7 +9,6 @@ pub mod drivers;
 pub mod github;
 #[cfg(target_os = "macos")]
 pub mod mac_install;
-#[cfg(target_os = "macos")]
 pub mod macports;
 pub mod msstore;
 pub(crate) mod process;

@@ -8,12 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use crate::config::Profile;
 use crate::model::{
     AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
 };
 use crate::providers::process::run_command;
-use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
 
@@ -29,89 +27,8 @@ const DATE_WORKERS: usize = 8;
 /// Timeout for one installation; installers can be slow.
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 
-/// The Windows Package Manager provider.
-///
-/// Profile rules with `provider = "winget"` apply their `pin`: pinned
-/// packages are left out of the update list until the pin is removed.
-#[derive(Debug, Clone, Default)]
-pub struct Winget {
-    pinned: BTreeSet<String>,
-}
-
-impl Winget {
-    /// Creates the provider with the pinned package ids from the profile.
-    pub fn new(profile: &Profile) -> Self {
-        let pinned = profile
-            .apps
-            .iter()
-            .filter(|rule| rule.provider == "winget" && rule.pin.is_some())
-            .map(|rule| rule.id.to_lowercase())
-            .collect();
-        Self { pinned }
-    }
-
-    /// Whether a package may be offered; pinned packages are withheld.
-    fn allows(&self, id: &str) -> bool {
-        !self.pinned.contains(&id.to_lowercase())
-    }
-}
-
-impl Provider for Winget {
-    fn id(&self) -> &'static str {
-        "winget"
-    }
-
-    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
-        let output = match run_command(
-            "winget",
-            &["upgrade", "--include-unknown", "--disable-interactivity"],
-            CHECK_TIMEOUT,
-        ) {
-            Ok(output) => output,
-            Err(error) => return ProviderCheck::failed(error),
-        };
-        let text = String::from_utf8_lossy(&output.stdout);
-        let rows: Vec<WingetRow> = parse_upgrade_table(&text)
-            .into_iter()
-            .filter(|row| self.allows(&row.id))
-            .collect();
-        let dates = release_dates(&rows);
-        let updates = match_inventory(rows, apps)
-            .into_iter()
-            .zip(dates)
-            .map(|(mut update, (current, available))| {
-                update.current_released = current;
-                update.available_released = available;
-                update
-            })
-            .collect();
-        ProviderCheck {
-            updates,
-            errors: Vec::new(),
-            leftovers: Vec::new(),
-        }
-    }
-
-    fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
-        let args = upgrade_args(update);
-        let output = run_command("winget", &args, UPDATE_TIMEOUT)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            let detail = if stderr.is_empty() {
-                String::from_utf8_lossy(&output.stdout).trim().to_owned()
-            } else {
-                stderr
-            };
-            Err(ProviderError::CommandFailed {
-                program: "winget".to_owned(),
-                status: output.status.to_string(),
-                stderr: detail,
-            })
-        }
-    }
-}
+mod provider;
+pub use provider::Winget;
 
 /// Builds the `winget upgrade` arguments for one update.
 fn upgrade_args(update: &AppUpdate) -> Vec<&str> {
@@ -150,37 +67,73 @@ pub(crate) fn parse_upgrade_table(text: &str) -> Vec<WingetRow> {
     text.lines().filter_map(parse_row).collect()
 }
 
-/// Parses one table line, anchoring on the four trailing columns.
+/// Parses one table line by anchoring on the trailing source, available,
+/// installed and id tokens. Columns are normally padded with two spaces, but
+/// long cell values can collapse the padding to a single space, so token
+/// positions are more reliable than splitting on two spaces.
 fn parse_row(line: &str) -> Option<WingetRow> {
-    let columns: Vec<&str> = line
-        .split("  ")
-        .map(str::trim)
-        .filter(|column| !column.is_empty())
-        .collect();
-    if columns.len() < 5 {
+    let spans = token_spans(line);
+    let len = spans.len();
+    if len < 5 {
         return None;
     }
-    let len = columns.len();
-    let source = columns[len - 1];
+    let source = spans[len - 1].2;
     if !matches!(source, "winget" | "msstore") {
         return None;
     }
-    let id = columns[len - 4];
-    if !id.contains('.') || id.contains(' ') {
+    let available_idx = len - 2;
+    let installed_idx = available_idx.checked_sub(1)?;
+    let installed_start = if installed_idx >= 1 && matches!(spans[installed_idx - 1].2, "<" | ">") {
+        installed_idx - 1
+    } else {
+        installed_idx
+    };
+    let id_idx = installed_start.checked_sub(1)?;
+    let (id_start, id_end, id) = spans[id_idx];
+    if id_idx == 0 {
         return None;
     }
-    let installed = columns[len - 3]
-        .trim_start_matches(['<', '>'])
+    let valid_id = !id.is_empty()
+        && !id.chars().any(char::is_whitespace)
+        && (source == "msstore" || id.contains('.') || id.contains('\\'));
+    if !valid_id {
+        return None;
+    }
+    let name = line[..id_start].trim();
+    if name.is_empty() {
+        return None;
+    }
+    let installed = line[id_end..spans[available_idx].0]
         .trim()
-        .to_owned();
-
+        .trim_start_matches(['<', '>'])
+        .trim();
     Some(WingetRow {
-        name: columns[..len - 4].join("  "),
+        name: name.to_owned(),
         id: id.to_owned(),
-        installed: (!installed.is_empty()).then_some(installed),
-        available: columns[len - 2].to_owned(),
+        installed: (!installed.is_empty()).then(|| installed.to_owned()),
+        available: spans[available_idx].2.to_owned(),
         source: source.to_owned(),
     })
+}
+
+/// Non-whitespace token byte ranges in a table line.
+fn token_spans(line: &str) -> Vec<(usize, usize, &str)> {
+    let bytes = line.as_bytes();
+    let mut spans = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        let start = index;
+        while index < bytes.len() && !bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        if index > start {
+            spans.push((start, index, &line[start..index]));
+        }
+    }
+    spans
 }
 
 /// Release dates of the installed and offered versions.
@@ -253,6 +206,51 @@ fn fetch_dates(requests: &[(String, String)]) -> Vec<Option<String>> {
         }
         results
     })
+}
+
+/// Finds the installed app an explicit rule refers to, preferring an exact
+/// normalized name before the broader version-insensitive key.
+fn find_rule_app<'a>(apps: &'a [InstalledApp], name: &str) -> Option<&'a InstalledApp> {
+    let exact = normalize::name(name);
+    let key = normalize::coverage_key(name);
+    apps.iter()
+        .find(|app| normalize::name(&app.name) == exact)
+        .or_else(|| {
+            apps.iter()
+                .find(|app| normalize::coverage_key(&app.name) == key)
+        })
+}
+
+/// Reads the latest version and release date from `winget show`.
+pub(crate) fn winget_show_version(
+    id: &str,
+    source: Option<&str>,
+) -> Option<(String, Option<String>)> {
+    let mut args = vec!["show", "--id", id, "--exact"];
+    if let Some(source) = source {
+        args.extend(["--source", source]);
+    }
+    args.extend(["--accept-source-agreements", "--disable-interactivity"]);
+    let output = run_command("winget", &args, SHOW_TIMEOUT).ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let version = parse_show_version(&text)?;
+    Some((version, parse_release_date(&text)))
+}
+
+/// Extracts the first non-placeholder `Version:` value from `winget show`.
+fn parse_show_version(text: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix("Version:"))
+        .map(str::trim)
+        .find(|value| {
+            !value.is_empty()
+                && !value.eq_ignore_ascii_case("unknown")
+                && !value.chars().any(char::is_whitespace)
+        })
+        .map(str::to_owned)
 }
 
 /// Reads the release date of one package version from `winget show`.
@@ -343,10 +341,10 @@ pub(crate) fn managed_entry_ids(apps: &[InstalledApp]) -> BTreeSet<EntryId> {
     };
     let names: BTreeSet<String> = parse_list_names(&String::from_utf8_lossy(&output.stdout))
         .into_iter()
-        .map(|name| normalize::name(&name))
+        .map(|name| normalize::coverage_key(&name))
         .collect();
     apps.iter()
-        .filter(|app| names.contains(&normalize::name(&app.name)))
+        .filter(|app| names.contains(&normalize::coverage_key(&app.name)))
         .map(|app| app.entry_id.clone())
         .collect()
 }
@@ -360,23 +358,63 @@ fn parse_list_names(text: &str) -> Vec<String> {
 /// Parses one `winget list` line into its display name.
 #[cfg(any(windows, test))]
 fn parse_list_row(line: &str) -> Option<String> {
-    let columns: Vec<&str> = line
+    let mut columns: Vec<&str> = line
         .split("  ")
         .map(str::trim)
         .filter(|column| !column.is_empty())
         .collect();
-    let columns = match columns.last() {
-        Some(&source) if source == "winget" || source == "msstore" => &columns[..columns.len() - 1],
-        _ => columns.as_slice(),
-    };
-    if columns.len() < 3 {
+    let mut has_source = false;
+    if matches!(columns.last(), Some(&("winget" | "msstore"))) {
+        columns.pop();
+        has_source = true;
+    } else if let Some(last) = columns.last_mut()
+        && let Some(rest) = last
+            .strip_suffix(" winget")
+            .or_else(|| last.strip_suffix(" msstore"))
+            .map(str::trim_end)
+    {
+        // A long Available cell can leave only one space before Source,
+        // so the source is still attached to the previous column.
+        *last = rest;
+        has_source = true;
+    }
+    if !has_source {
         return None;
     }
-    let id = columns[columns.len() - 2];
-    if !id.contains('.') || id.contains(' ') {
+    let len = columns.len();
+    if len < 3 {
         return None;
     }
-    Some(columns[..columns.len() - 2].join("  "))
+    // Rows with an available upgrade carry two trailing version columns;
+    // rows without one carry only the installed version.
+    let has_available =
+        len >= 4 && looks_like_version(columns[len - 2]) && looks_like_version(columns[len - 1]);
+    let id_index = if has_available { len - 3 } else { len - 2 };
+    let id = columns[id_index];
+    let valid_id = !id.is_empty() && !id.chars().any(char::is_whitespace) && id.contains('.');
+    if !valid_id || id_index == 0 {
+        return None;
+    }
+    Some(columns[..id_index].join("  "))
+}
+
+/// Whether a `winget list` cell looks like a version or `Unknown`.
+#[cfg(any(windows, test))]
+fn looks_like_version(value: &str) -> bool {
+    let value = value.trim();
+    if value.eq_ignore_ascii_case("unknown") {
+        return true;
+    }
+    let value = value.trim_start_matches(['<', '>', '=']).trim();
+    let mut has_digit = false;
+    for character in value.chars() {
+        if character.is_ascii_digit() {
+            has_digit = true;
+        } else if !matches!(character, '.' | '-' | '_' | '+') {
+            return false;
+        }
+    }
+    has_digit
 }
 
 /// An entry for a package winget knows but the scanner did not find.

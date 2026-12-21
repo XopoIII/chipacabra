@@ -1,7 +1,9 @@
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Plugin } from "vite";
 
-const splitPropsModule = fileURLToPath(new URL("./src/solid-compat.ts", import.meta.url));
+const splitPropsModule = pathToFileURL(
+  fileURLToPath(new URL("./src/solid-compat.ts", import.meta.url)),
+).href;
 
 /**
  * Rewrites lucide-solid's Solid 1 `splitProps` import to the local shim.

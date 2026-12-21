@@ -30,6 +30,24 @@ pub fn name(raw: &str) -> String {
     collapse(&lowered)
 }
 
+/// Broad key for matching entries that name the same product with or without
+/// a trailing version, for example `PowerShell 7.6.11.0-x64` and `PowerShell`.
+pub fn coverage_key(raw: &str) -> String {
+    let normalized = name(raw);
+    let mut tokens: Vec<&str> = normalized.split_whitespace().collect();
+    while tokens.len() > 1
+        && tokens.last().is_some_and(|token| {
+            token.starts_with(|character: char| character.is_ascii_digit())
+                && token.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '+')
+                })
+        })
+    {
+        tokens.pop();
+    }
+    tokens.join(" ")
+}
+
 /// Normalizes a publisher for matching.
 pub fn publisher(raw: &str) -> String {
     let lowered = raw.to_lowercase();
@@ -50,12 +68,21 @@ fn collapse(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{name, non_empty, publisher, version};
+    use super::{coverage_key, name, non_empty, publisher, version};
 
     #[test]
     fn strips_architecture_markers_and_case() {
         assert_eq!(name("7-Zip (x64)"), "7-zip");
         assert_eq!(name("  App   (32-bit) Pro "), "app pro");
+    }
+
+    #[test]
+    fn coverage_key_ignores_trailing_versions() {
+        assert_eq!(coverage_key("PowerShell 7.6.11.0-x64"), "powershell");
+        assert_eq!(coverage_key("PowerShell"), "powershell");
+        assert_eq!(coverage_key("Python 3.14.7 (64-bit)"), "python");
+        assert_eq!(coverage_key("7-Zip 26.02 (x64)"), "7-zip");
+        assert_eq!(coverage_key("7-Zip"), "7-zip");
     }
 
     #[test]

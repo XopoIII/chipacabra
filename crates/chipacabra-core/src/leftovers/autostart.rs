@@ -316,8 +316,10 @@ fn task_files(root: &std::path::Path) -> Vec<std::path::PathBuf> {
 #[cfg(windows)]
 fn scan_tasks() -> Vec<Leftover> {
     let root = std::env::var_os("SystemRoot")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+        .map_or_else(
+            || std::path::PathBuf::from(r"C:\Windows"),
+            std::path::PathBuf::from,
+        )
         .join("System32")
         .join("Tasks");
     let mut items = Vec::new();

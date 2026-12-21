@@ -692,7 +692,8 @@ button:disabled {
 .leftover-toggle,
 .skipped-toggle,
 .up-to-date-toggle,
-.activity-toggle {
+.activity-toggle,
+.unmanaged-toggle {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -711,7 +712,8 @@ button:disabled {
 .leftover-toggle:hover,
 .skipped-toggle:hover,
 .up-to-date-toggle:hover,
-.activity-toggle:hover {
+.activity-toggle:hover,
+.unmanaged-toggle:hover {
   color: var(--text);
 }
 
@@ -1167,8 +1169,8 @@ button:disabled {
 .footer {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 12px 11px 14px;
+  gap: 8px;
+  padding: 10px 12px;
   flex-shrink: 0;
 }
 
@@ -1234,7 +1236,7 @@ button:disabled {
   padding: 0 15px;
   flex-shrink: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--accent);
   color: var(--on-accent);
   font-size: 13px;
@@ -1689,7 +1691,7 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 0 10px 8px;
+  padding: 0 2px 3px;
 }
 
 .unmanaged-row {
@@ -1723,29 +1725,20 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-tertiary);
-  background: var(--card);
+  color: var(--text-secondary);
 }
 
 .doctor-badge.warn {
   color: var(--text);
-  background: var(--warning-bg);
 }
 
 .doctor-badge.bad {
   color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
 }
 
 .doctor-badge .icon-svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .leftover-size,
@@ -2020,7 +2013,9 @@ button:focus-visible {
 }
 
 .settings-button {
-  padding: 7px;
+  width: 32px;
+  height: 32px;
+  padding: 8px;
 }
 
 .settings-dialog {

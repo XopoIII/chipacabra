@@ -334,6 +334,15 @@ function toggleButton(container: HTMLElement): HTMLButtonElement {
   return must(container.querySelector<HTMLButtonElement>(".search-toggle"), "search toggle");
 }
 
+async function openUnmanaged(container: HTMLElement): Promise<HTMLButtonElement> {
+  const toggle = must(
+    container.querySelector<HTMLButtonElement>(".unmanaged-toggle"),
+    "unmanaged toggle",
+  );
+  if (toggle.getAttribute("aria-expanded") !== "true") await click(toggle);
+  return toggle;
+}
+
 function searchInput(container: HTMLElement): HTMLInputElement | null {
   return container.querySelector<HTMLInputElement>(".search-input");
 }
@@ -2124,7 +2133,7 @@ describe("v0.4 features", () => {
     const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "doctor badge");
     expect(badge.querySelector(".icon-svg")).not.toBeNull();
     expect(badge.textContent).toBe("");
-    expect(badge.className).toBe("doctor-badge");
+    expect(badge.className).toBe("ghost-button doctor-badge");
     expect(badge.title).toBe("OK: Cache: writable");
 
     const undo = must(
@@ -2457,6 +2466,18 @@ describe("v0.4 features", () => {
     const { container } = mount();
     await settle();
     await settle();
+    const unmanagedToggle = must(
+      container.querySelector<HTMLButtonElement>(".unmanaged-toggle"),
+      "unmanaged toggle",
+    );
+    expect(unmanagedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(unmanagedToggle.querySelector(".collapsible-name")?.textContent).toBe(
+      "No update source",
+    );
+    expect(unmanagedToggle.querySelector(".collapsible-count")?.textContent).toBe("1");
+    expect(container.querySelector(".unmanaged-row")).toBeNull();
+    await click(unmanagedToggle);
+    expect(unmanagedToggle.getAttribute("aria-expanded")).toBe("true");
     const help = must(
       container.querySelector<HTMLButtonElement>(".unmanaged-help"),
       "unmanaged help",
@@ -2620,6 +2641,7 @@ describe("v0.4 features", () => {
     const { container } = mount();
     await settle();
     await settle();
+    await openUnmanaged(container);
     const findButton = must(
       container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"),
       "find source",
@@ -2706,6 +2728,126 @@ describe("v0.4 features", () => {
     );
   });
 
+  it("still shows package candidates when GitHub search fails", async () => {
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          updates: [],
+          errors: [],
+          unmanaged: [{ name: "Mystery", reason: "No provider covers this app." }],
+        });
+      }
+      if (command === "search_sources") return Promise.reject("GitHub rate limit exceeded");
+      if (command === "search_package_sources") {
+        return Promise.resolve([
+          { name: "Mystery", id: "Vendor.Mystery", version: null, source: "winget" },
+        ]);
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    await openUnmanaged(container);
+    await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "find"));
+    await settle();
+    expect(container.querySelector(".source-dialog")).not.toBeNull();
+    expect(container.querySelector(".source-error")?.textContent).toContain(
+      "GitHub search failed",
+    );
+    expect(container.querySelector(".source-candidate.selected")?.textContent).toContain(
+      "Vendor.Mystery",
+    );
+  });
+
+  it("finds and saves a winget package source from the unmanaged list", async () => {
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          updates: [],
+          errors: [],
+          unmanaged: [{ name: "Discord", reason: "No provider covers this app." }],
+        });
+      }
+      if (command === "search_sources") return Promise.resolve([]);
+      if (command === "search_package_sources") {
+        expect(args).toEqual({ name: "Discord" });
+        return Promise.resolve([
+          { name: "Discord PTB", id: "Discord.Discord.PTB", version: null, source: "winget" },
+          { name: "Discord", id: "Discord.Discord", version: "1.0.9275", source: "winget" },
+        ]);
+      }
+      if (command === "learn_package_app") {
+        expect(args).toEqual({
+          profilePath: null,
+          name: "Discord",
+          provider: "winget",
+          id: "Discord.Discord",
+        });
+        return Promise.resolve({
+          repo: "Discord.Discord",
+          update: null,
+          skipped: null,
+          upToDate: {
+            name: "Discord",
+            version: "1.0.9275",
+            provider: "winget",
+            source: "Discord.Discord",
+            icon: null,
+          },
+          checkError: null,
+        });
+      }
+      if (["operation_history", "doctor_checks", "quarantine_list"].includes(command)) {
+        return Promise.resolve([]);
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await settle();
+    await openUnmanaged(container);
+    await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "find"));
+    await settle();
+    expect(container.querySelector(".source-dialog")).not.toBeNull();
+    expect(container.querySelector(".source-candidate.selected")?.textContent).toContain(
+      "Discord.Discord.PTB",
+    );
+    expect(container.querySelector(".source-preview-title")?.textContent).toBe(
+      "Discord.Discord.PTB",
+    );
+    await click(
+      must(
+        container.querySelectorAll<HTMLButtonElement>(".source-candidate")[1] ?? null,
+        "second package candidate",
+      ),
+    );
+    expect(container.querySelector(".source-candidate.selected")?.textContent).toContain(
+      "Discord.Discord",
+    );
+    expect(container.querySelector(".source-preview-title")?.textContent).toBe("Discord.Discord");
+    const addButton = must(
+      container.querySelector<HTMLButtonElement>(".source-dialog .confirm-remove"),
+      "add source",
+    );
+    expect(addButton.disabled).toBe(false);
+    await click(addButton);
+    await settle();
+    expect(container.querySelector(".source-dialog")).toBeNull();
+    expect(container.querySelector(".unmanaged-section")).toBeNull();
+    expect(
+      must(container.querySelector<HTMLElement>(".activity-item"), "activity")
+        .querySelector(".activity-detail")?.textContent,
+    ).toBe("Found source Discord.Discord");
+    expect(
+      must(container.querySelector<HTMLElement>(".up-to-date-toggle"), "up to date toggle")
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
   it("adds a source without rescanning when no update is offered", async () => {
     let checks = 0;
     mocks.invoke.mockImplementation((command: string, args: unknown) => {
@@ -2764,6 +2906,7 @@ describe("v0.4 features", () => {
     const { container } = mount();
     await settle();
     await settle();
+    await openUnmanaged(container);
     await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "find"));
     await settle();
     const input = must(container.querySelector<HTMLInputElement>(".source-url"), "source url");
@@ -2868,6 +3011,7 @@ describe("v0.4 features", () => {
     const { container } = mount();
     await settle();
     await settle();
+    await openUnmanaged(container);
     await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "find"));
     await settle();
     const input = must(container.querySelector<HTMLInputElement>(".source-url"), "source url");
@@ -2953,6 +3097,7 @@ describe("v0.4 features", () => {
     const { container } = mount();
     await settle();
     await settle();
+    await openUnmanaged(container);
     await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "find"));
     await settle();
     await settle();
@@ -2995,7 +3140,7 @@ describe("v0.4 features", () => {
     await click(must(container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"), "reopen"));
     await settle();
     const overlay = must(
-      container.querySelector<HTMLElement>('.uninstall-overlay[aria-label^="Choose GitHub source"]'),
+      container.querySelector<HTMLElement>('.uninstall-overlay[aria-label^="Choose update source"]'),
       "source overlay",
     );
     overlay.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -3021,6 +3166,7 @@ describe("v0.4 features", () => {
     const { container } = mount();
     await settle();
     await settle();
+    await openUnmanaged(container);
     const button = must(
       container.querySelector<HTMLButtonElement>(".unmanaged-row .pill"),
       "find source",
@@ -3127,7 +3273,7 @@ describe("v0.4 features", () => {
     const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "badge");
     expect(badge.querySelector(".icon-svg")).not.toBeNull();
     expect(badge.textContent).toBe("");
-    expect(badge.className).toBe("doctor-badge warn");
+    expect(badge.className).toBe("ghost-button doctor-badge warn");
     expect(badge.title).toBe("WARN: GitHub token: not set");
   });
 
@@ -3151,7 +3297,7 @@ describe("v0.4 features", () => {
     const badge = must(container.querySelector<HTMLElement>(".doctor-badge"), "badge");
     expect(badge.querySelector(".icon-svg")).not.toBeNull();
     expect(badge.textContent).toBe("");
-    expect(badge.className).toBe("doctor-badge bad");
+    expect(badge.className).toBe("ghost-button doctor-badge bad");
   });
 
   it("handles undo failures and empty restore reports", async () => {
