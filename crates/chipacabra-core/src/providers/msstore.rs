@@ -8,7 +8,9 @@
 use std::time::Duration;
 
 use crate::config::{AppRule, Profile};
-use crate::model::{AppUpdate, InstalledApp, Scope};
+#[cfg(windows)]
+use crate::model::Scope;
+use crate::model::{AppUpdate, InstalledApp};
 #[cfg(windows)]
 use crate::providers::update_for_package;
 #[cfg(any(windows, test))]
@@ -17,6 +19,7 @@ use crate::providers::winget::parse_upgrade_table;
 use crate::providers::winget::winget_show_version;
 use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
+#[cfg(windows)]
 use crate::version::AppVersion;
 
 /// Timeout for read-only queries.
@@ -65,6 +68,7 @@ impl MsStore {
 }
 
 /// Finds the installed app an explicit rule refers to.
+#[cfg(windows)]
 fn find_rule_app<'a>(apps: &'a [InstalledApp], name: &str) -> Option<&'a InstalledApp> {
     let exact = normalize::name(name);
     let key = normalize::coverage_key(name);

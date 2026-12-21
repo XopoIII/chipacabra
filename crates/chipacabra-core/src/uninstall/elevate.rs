@@ -343,10 +343,10 @@ pub(super) fn uninstall_elevated_in(
         .filter(|path| {
             !env.admin_roots.is_empty() && plan::is_safe_install_location(path, &env.admin_roots)
         })
-        .map_or_default(|path| vec![path.display().to_string()]);
+        .map_or_else(Vec::new, |path| vec![path.display().to_string()]);
     let job = ElevatedJob {
         program: planned.map(|plan| plan.program.clone()),
-        args: planned.map_or_default(|plan| plan.args.clone()),
+        args: planned.map_or_else(Vec::new, |plan| plan.args.clone()),
         msi: planned.is_some_and(|plan| is_msiexec(&plan.program)),
         registry_key,
         paths: elevation_paths,

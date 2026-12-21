@@ -1,8 +1,6 @@
 //! Host command execution, executable lookup and HTTP helpers for ecosystems.
 
-#[cfg(windows)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::Duration;
 
@@ -41,19 +39,15 @@ pub(crate) fn run_tool(
     timeout: Duration,
 ) -> Result<Option<Output>, ProviderError> {
     #[cfg(windows)]
-    let mut command = {
-        let mut command = Command::new("cmd");
-        command.arg("/C").arg(program);
-        command
-    };
+    let mut command = Command::new("cmd");
+    #[cfg(windows)]
+    command.arg("/C").arg(program).args(args);
     #[cfg(not(windows))]
-    let mut command = {
+    let command = {
         let mut command = Command::new(program);
         command.args(args);
         command
     };
-    #[cfg(windows)]
-    command.args(args);
     match run(command, timeout) {
         Ok(output) => Ok(Some(output)),
         Err(ProviderError::Unavailable(_)) => Ok(None),

@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use super::LearnError;
 use crate::config::{AppRule, Profile};
+#[cfg(windows)]
 use crate::scan::normalize;
 
 /// One winget or Microsoft Store package candidate for an installed app.
@@ -94,6 +95,7 @@ pub(crate) fn parse_search_table(text: &str) -> Vec<PackageCandidate> {
 }
 
 /// Relevance score used to order package search results.
+#[cfg(windows)]
 fn package_score(query: &str, candidate: &PackageCandidate) -> i32 {
     let wanted = normalize::name(query);
     let wanted_key = normalize::coverage_key(query);
