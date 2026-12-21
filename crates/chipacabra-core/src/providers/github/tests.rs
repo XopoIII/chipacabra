@@ -1,10 +1,41 @@
 use super::assets::arch_preference;
 use super::client::{Asset, Release, RepoInfo};
+use super::client::{format_reset, parse_latest_release, status_error};
 use super::{
     build_preview, installed_version_for_release, release_date, select_asset, select_wsl_asset,
     verify_sha256,
 };
+use crate::providers::ProviderError;
 use crate::version::AppVersion;
+
+#[test]
+fn maps_auth_and_rate_limit_statuses() {
+    let headers = ureq::http::HeaderMap::new();
+    assert!(matches!(
+        status_error(401, &headers, "github test"),
+        ProviderError::Unauthorized(_)
+    ));
+    assert!(matches!(
+        status_error(429, &headers, "github test"),
+        ProviderError::RateLimited(_)
+    ));
+    assert!(matches!(
+        status_error(404, &headers, "github test"),
+        ProviderError::NotFound(_)
+    ));
+    assert_eq!(format_reset(0), "00:00 UTC");
+    assert_eq!(format_reset(3_600), "01:00 UTC");
+}
+
+#[test]
+fn maps_a_missing_latest_release_to_no_release() {
+    let error = parse_latest_release("KDE/krita", None).expect_err("no release");
+    assert!(matches!(error, ProviderError::NoRelease(_)));
+    assert_eq!(
+        error.to_string(),
+        "github KDE/krita has no published releases"
+    );
+}
 
 fn release() -> Release {
     Release {
@@ -197,7 +228,7 @@ fn previews_a_repository_with_a_release_and_without_one() {
             .contains("archived")
     );
 
-    let error = crate::providers::ProviderError::Unavailable("rate limited".to_owned());
+    let error = ProviderError::Unavailable("rate limited".to_owned());
     let preview = build_preview(&info, None, Some(&error));
     assert!(preview.selected_asset.is_none());
     assert!(
@@ -207,6 +238,16 @@ fn previews_a_repository_with_a_release_and_without_one() {
             .unwrap_or("")
             .contains("no latest release")
     );
+
+    let no_release =
+        ProviderError::NoRelease("github KDE/krita has no published releases".to_owned());
+    let preview = build_preview(&info, None, Some(&no_release));
+    assert!(preview.selected_asset.is_none());
+    let warning = preview.warning.as_deref().unwrap_or("");
+    assert!(warning.contains("has no published releases"));
+    assert!(warning.contains("installer assets"));
+    assert!(!warning.contains("provider backend is not available"));
+    assert!(!warning.contains("HTTP 404"));
 }
 
 #[test]

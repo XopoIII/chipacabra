@@ -203,8 +203,8 @@ impl GithubClient {
     /// Fetches the latest release of `owner/repo`, honoring the `ETag` cache.
     pub fn latest_release(&self, package: &str) -> Result<Release, ProviderError> {
         let url = format!("https://api.github.com/repos/{package}/releases/latest");
-        let body = self.get_json(package, &url, "latest")?;
-        parse_release(package, &body)
+        let body = self.get_json_maybe(package, &url, "latest")?;
+        parse_latest_release(package, body)
     }
 
     /// Fetches one release by tag, honoring the `ETag` cache.
@@ -307,6 +307,17 @@ impl GithubClient {
 
     /// Fetches a JSON document, revalidating a cached copy with `If-None-Match`.
     fn get_json(&self, package: &str, url: &str, variant: &str) -> Result<String, ProviderError> {
+        self.get_json_maybe(package, url, variant)?
+            .ok_or_else(|| ProviderError::NotFound(format!("github {package}")))
+    }
+
+    /// Like [`Self::get_json`], but returns `None` for HTTP 404.
+    fn get_json_maybe(
+        &self,
+        package: &str,
+        url: &str,
+        variant: &str,
+    ) -> Result<Option<String>, ProviderError> {
         let cache_path = self.cache_path(package, variant);
         let cached = cache::load(&cache_path);
 
@@ -326,11 +337,14 @@ impl GithubClient {
             Ok(mut response) => {
                 let status = response.status();
                 if status == ureq::http::StatusCode::NOT_MODIFIED {
-                    return cached.map(|entry| entry.body).ok_or_else(|| {
+                    return cached.map(|entry| Some(entry.body)).ok_or_else(|| {
                         ProviderError::Unavailable(format!(
                             "github {package}: 304 without a cached body"
                         ))
                     });
+                }
+                if status == ureq::http::StatusCode::NOT_FOUND {
+                    return Ok(None);
                 }
                 if !status.is_success() {
                     return Err(status_error(
@@ -355,7 +369,7 @@ impl GithubClient {
                         body: body.clone(),
                     },
                 );
-                Ok(body)
+                Ok(Some(body))
             }
             Err(error) => Err(ProviderError::Unavailable(format!(
                 "github {package}: {error}"
@@ -404,6 +418,9 @@ pub(crate) fn status_error(
         });
         return ProviderError::RateLimited(format!("{context}{suffix}"));
     }
+    if status == 404 {
+        return ProviderError::NotFound(context.to_owned());
+    }
     ProviderError::Unavailable(format!("{context}: HTTP {status}"))
 }
 
@@ -419,6 +436,19 @@ fn header_number(headers: &ureq::http::HeaderMap, name: &str) -> Option<u64> {
 pub fn format_reset(epoch: u64) -> String {
     let seconds = epoch % 86_400;
     format!("{:02}:{:02} UTC", seconds / 3600, (seconds % 3600) / 60)
+}
+
+/// Parses a latest-release response; a missing endpoint means no published release.
+pub(super) fn parse_latest_release(
+    package: &str,
+    body: Option<String>,
+) -> Result<Release, ProviderError> {
+    match body {
+        Some(body) => parse_release(package, &body),
+        None => Err(ProviderError::NoRelease(format!(
+            "github {package} has no published releases"
+        ))),
+    }
 }
 
 /// Parses a release response, naming the package in errors.
@@ -442,29 +472,4 @@ fn cache_variant(tag: &str) -> String {
         })
         .collect();
     format!("tag-{cleaned}")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{format_reset, status_error};
-    use crate::providers::ProviderError;
-
-    #[test]
-    fn maps_auth_and_rate_limit_statuses() {
-        let headers = ureq::http::HeaderMap::new();
-        assert!(matches!(
-            status_error(401, &headers, "github test"),
-            ProviderError::Unauthorized(_)
-        ));
-        assert!(matches!(
-            status_error(429, &headers, "github test"),
-            ProviderError::RateLimited(_)
-        ));
-        assert!(matches!(
-            status_error(404, &headers, "github test"),
-            ProviderError::Unavailable(_)
-        ));
-        assert_eq!(format_reset(0), "00:00 UTC");
-        assert_eq!(format_reset(3_600), "01:00 UTC");
-    }
 }

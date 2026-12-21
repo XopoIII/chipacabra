@@ -203,47 +203,57 @@ fn build_preview(
     release: Option<&Release>,
     error: Option<&ProviderError>,
 ) -> RepoPreview {
-    let (latest_tag, latest_released, compatible_assets, selected_asset, warning) =
-        match (release, error) {
-            (Some(release), _) => {
-                let compatible: Vec<String> = release
-                    .assets
-                    .iter()
-                    .filter(|asset| is_installer(&asset.name))
-                    .map(|asset| asset.name.clone())
-                    .collect();
-                let selected = select_asset(release, None).map(|asset| asset.name.clone());
-                let warning = if selected.is_none() {
-                    Some("the latest release has no installer asset for this platform".to_owned())
-                } else if info.archived {
-                    Some("the repository is archived".to_owned())
-                } else {
-                    None
-                };
-                let date = release_date(release);
-                (
-                    Some(release.tag_name.clone()),
-                    date,
-                    compatible,
-                    selected,
-                    warning,
-                )
-            }
-            (None, Some(error)) => (
-                None,
-                None,
-                Vec::new(),
-                None,
-                Some(format!("no latest release could be loaded: {error}")),
-            ),
-            (None, None) => (
-                None,
-                None,
-                Vec::new(),
-                None,
-                Some("no latest release could be loaded".to_owned()),
-            ),
-        };
+    let (latest_tag, latest_released, compatible_assets, selected_asset, warning) = match (
+        release, error,
+    ) {
+        (Some(release), _) => {
+            let compatible: Vec<String> = release
+                .assets
+                .iter()
+                .filter(|asset| is_installer(&asset.name))
+                .map(|asset| asset.name.clone())
+                .collect();
+            let selected = select_asset(release, None).map(|asset| asset.name.clone());
+            let warning = if selected.is_none() {
+                Some("the latest release has no installer asset for this platform".to_owned())
+            } else if info.archived {
+                Some("the repository is archived".to_owned())
+            } else {
+                None
+            };
+            let date = release_date(release);
+            (
+                Some(release.tag_name.clone()),
+                date,
+                compatible,
+                selected,
+                warning,
+            )
+        }
+        (None, Some(ProviderError::NoRelease(message))) => (
+            None,
+            None,
+            Vec::new(),
+            None,
+            Some(format!(
+                "{message}; choose a repository that publishes GitHub releases with installer assets"
+            )),
+        ),
+        (None, Some(error)) => (
+            None,
+            None,
+            Vec::new(),
+            None,
+            Some(format!("no latest release could be loaded: {error}")),
+        ),
+        (None, None) => (
+            None,
+            None,
+            Vec::new(),
+            None,
+            Some("no latest release could be loaded".to_owned()),
+        ),
+    };
     RepoPreview {
         full_name: info.full_name.clone(),
         description: info.description.clone(),

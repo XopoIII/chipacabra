@@ -176,6 +176,12 @@ pub enum ProviderError {
     /// The remote service rate limit was exhausted.
     #[error("rate limit exceeded: {0}")]
     RateLimited(String),
+    /// A requested remote resource does not exist.
+    #[error("{0} was not found")]
+    NotFound(String),
+    /// The repository has no published release to update from.
+    #[error("{0}")]
+    NoRelease(String),
 }
 
 /// Version of the running macOS, used to filter updates by minimum OS.
