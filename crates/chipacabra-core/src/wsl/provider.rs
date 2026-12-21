@@ -19,7 +19,7 @@ impl Provider for Wsl {
     }
 
     fn check(&self, _apps: &[InstalledApp]) -> ProviderCheck {
-        check_distros()
+        check_distros(&mut |_, _| {})
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
@@ -36,11 +36,31 @@ impl Provider for Wsl {
     }
 }
 
+/// Checks every WSL2 distribution, reporting the current stage and percentage.
+pub(crate) fn check_with_progress<F>(mut progress: F) -> ProviderCheck
+where
+    F: FnMut(&str, u8),
+{
+    check_distros(&mut progress)
+}
+
 /// Checks every WSL2 distribution, collecting partial failures.
-fn check_distros() -> ProviderCheck {
+fn check_distros<F>(progress: &mut F) -> ProviderCheck
+where
+    F: FnMut(&str, u8),
+{
     let mut found = ProviderCheck::default();
-    for distro in wsl2_distros() {
-        let detected = match managers::detect(&distro) {
+    progress("Looking for WSL2 distributions", 2);
+    let distros = wsl2_distros();
+    if distros.is_empty() {
+        progress("No WSL2 distributions found", 80);
+    }
+    let total = distros.len();
+    for (index, distro) in distros.iter().enumerate() {
+        let start = u8::try_from(5 + index * 74 / total).unwrap_or(5);
+        let end = u8::try_from(5 + (index + 1) * 74 / total).unwrap_or(79);
+        progress(&format!("Inspecting WSL2 distribution {distro}"), start);
+        let detected = match managers::detect(distro) {
             Ok(managers) => managers,
             Err(error) => {
                 found
@@ -49,24 +69,50 @@ fn check_distros() -> ProviderCheck {
                 continue;
             }
         };
+        let step_count = detected.len() + super::ecosystems::MANAGERS.len();
+        let span = usize::from(end.saturating_sub(start)).max(1);
+        let stage_percent = |completed: usize| -> u8 {
+            let value = usize::from(start) + span * completed / step_count.max(1);
+            u8::try_from(value.min(95)).unwrap_or(95)
+        };
+        let mut completed = 0usize;
         for manager in detected {
-            match manager.check(&distro) {
+            progress(
+                &format!("Checking {distro}: {} packages", manager.as_str()),
+                stage_percent(completed),
+            );
+            completed += 1;
+            match manager.check(distro) {
                 Ok(items) => {
                     found.updates.extend(
                         items
                             .into_iter()
-                            .map(|item| build_update(&distro, manager, item)),
+                            .map(|item| build_update(distro, manager, item)),
                     );
                 }
                 Err(error) => found
                     .errors
-                    .push(managers::context_error(&distro, manager, error)),
+                    .push(managers::context_error(distro, manager, error)),
             }
         }
-        let ecosystems = super::ecosystems::check(&distro);
+        let ecosystems = {
+            let mut stage = completed;
+            super::ecosystems::check_with_progress(distro, |manager| {
+                progress(
+                    &format!("Checking {distro}: {manager} packages"),
+                    stage_percent(stage),
+                );
+                stage += 1;
+            })
+        };
         found.updates.extend(ecosystems.updates);
         found.errors.extend(ecosystems.errors);
     }
+    progress("Checking WSL2 leftovers", 84);
+    let (leftovers, leftover_errors) = super::leftovers::scan();
+    found.leftovers.extend(leftovers);
+    found.errors.extend(leftover_errors);
+    progress("Sorting WSL2 results", 90);
     found.updates.sort_by(|left, right| {
         left.scope
             .cmp(&right.scope)
@@ -74,9 +120,6 @@ fn check_distros() -> ProviderCheck {
             .then_with(|| left.package.cmp(&right.package))
             .then_with(|| left.app.entry_id.cmp(&right.app.entry_id))
     });
-    let (leftovers, leftover_errors) = super::leftovers::scan();
-    found.leftovers.extend(leftovers);
-    found.errors.extend(leftover_errors);
     found
 }
 

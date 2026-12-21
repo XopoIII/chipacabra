@@ -11,6 +11,7 @@
     reason = "Tauri's command and context macros expand to unreachable! and HashMap"
 )]
 
+mod checks;
 mod commands;
 mod github;
 mod install;
@@ -32,6 +33,7 @@ use tauri::{AppHandle, Emitter, State};
 pub(crate) struct AppState {
     updates: Mutex<Vec<AppUpdate>>,
     skipped: Mutex<Vec<AppUpdate>>,
+    check_generation: Mutex<u64>,
 }
 
 /// One update as sent to the webview.
@@ -164,6 +166,10 @@ struct CheckView {
     unmanaged: Vec<UnmanagedView>,
     /// Failure of the automatic profile sync, when Gist sync is configured.
     sync_error: Option<String>,
+    /// Identifier used to discard stale background WSL2 results.
+    check_id: u64,
+    /// Whether a follow-up WSL2 background check is pending.
+    wsl_pending: bool,
 }
 
 /// Key used by the webview to identify one offered update.
@@ -248,6 +254,8 @@ async fn check_updates(
     state: State<'_, AppState>,
 ) -> Result<CheckView, String> {
     let path = resolve_profile(profile_path);
+    let check_id = state.next_check_id()?;
+    let wsl_pending = cfg!(windows);
     let tray_app = app.clone();
     let (updates, skipped_updates, view) = tauri::async_runtime::spawn_blocking(move || {
         let sync_error = match chipacabra_core::gist_sync::auto_sync(&path) {
@@ -255,7 +263,7 @@ async fn check_updates(
             Err(error) => Some(error.to_string()),
         };
         let profile = load_profile(&path)?;
-        let report = ops::check_with_progress(&profile, |label, percent| {
+        let report = ops::check_host_with_progress(&profile, |label, percent| {
             let _ = app.emit(
                 "check-progress",
                 CheckProgress {
@@ -265,40 +273,14 @@ async fn check_updates(
             );
         });
         let _ = chipacabra_core::state::CheckSnapshot::from_report(&report).save();
-        let view = CheckView {
-            updates: report.updates.iter().map(UpdateView::from).collect(),
-            skipped: report.skipped.iter().map(UpdateView::from).collect(),
-            up_to_date: report.up_to_date.iter().map(UpToDateView::from).collect(),
-            errors: report.errors.iter().map(ToString::to_string).collect(),
-            unmanaged: report
-                .unmanaged
-                .iter()
-                .map(|app| UnmanagedView {
-                    name: app.name.clone(),
-                    reason: ops::unmanaged_reason(app),
-                })
-                .collect(),
-            leftovers: report.leftovers,
-            sync_error,
-        };
+        let view = checks::check_view(&report, sync_error, check_id, wsl_pending);
         Ok::<_, String>((report.updates, report.skipped, view))
     })
     .await
     .map_err(|error| format!("check task failed: {error}"))??;
-    let count = {
-        let mut cached = state
-            .updates
-            .lock()
-            .map_err(|_| "update cache is poisoned".to_owned())?;
-        let mut skipped = state
-            .skipped
-            .lock()
-            .map_err(|_| "skipped update cache is poisoned".to_owned())?;
-        *cached = updates;
-        *skipped = skipped_updates;
-        cached.len()
-    };
-    tray::set_count(&tray_app, count);
+    if let Some(count) = state.replace_results(check_id, updates, skipped_updates)? {
+        tray::set_count(&tray_app, count);
+    }
     Ok(view)
 }
 
@@ -327,6 +309,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
         .invoke_handler(tauri::generate_handler![
             check_updates,
+            checks::check_wsl_updates,
             commands::skip_update,
             commands::unskip_update,
             commands::search_sources,

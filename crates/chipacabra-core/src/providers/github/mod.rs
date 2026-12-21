@@ -265,6 +265,39 @@ fn build_preview(
 }
 
 impl Github {
+    /// Checks host rules, excluding rules scoped to a WSL distribution.
+    pub(crate) fn check_host(&self, apps: &[InstalledApp]) -> ProviderCheck {
+        let mut found = ProviderCheck::default();
+        let host_rules: Vec<AppRule> = self
+            .rules
+            .iter()
+            .filter(|rule| rule.distro.is_none())
+            .cloned()
+            .collect();
+        self.check_rules(&host_rules, apps, None, &mut found);
+        found
+    }
+
+    /// Checks rules scoped to WSL distributions against their package inventories.
+    #[cfg(windows)]
+    pub(crate) fn check_wsl(&self) -> ProviderCheck {
+        let mut found = ProviderCheck::default();
+        let mut by_distro: BTreeMap<String, Vec<AppRule>> = BTreeMap::new();
+        for rule in &self.rules {
+            if let Some(distro) = &rule.distro {
+                by_distro
+                    .entry(distro.clone())
+                    .or_default()
+                    .push(rule.clone());
+            }
+        }
+        for (distro, rules) in by_distro {
+            let wsl_apps = crate::wsl::installed_apps_in(&distro);
+            self.check_rules(&rules, &wsl_apps, Some(&distro), &mut found);
+        }
+        found
+    }
+
     /// Checks one set of rules against an inventory in a single scope.
     fn check_rules(
         &self,
@@ -338,30 +371,16 @@ impl Provider for Github {
     }
 
     fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
-        let mut found = ProviderCheck::default();
-        let host_rules: Vec<AppRule> = self
-            .rules
-            .iter()
-            .filter(|rule| rule.distro.is_none())
-            .cloned()
-            .collect();
-        self.check_rules(&host_rules, apps, None, &mut found);
+        let found = self.check_host(apps);
         #[cfg(windows)]
-        {
-            let mut by_distro: BTreeMap<String, Vec<AppRule>> = BTreeMap::new();
-            for rule in &self.rules {
-                if let Some(distro) = &rule.distro {
-                    by_distro
-                        .entry(distro.clone())
-                        .or_default()
-                        .push(rule.clone());
-                }
-            }
-            for (distro, rules) in by_distro {
-                let wsl_apps = crate::wsl::installed_apps_in(&distro);
-                self.check_rules(&rules, &wsl_apps, Some(&distro), &mut found);
-            }
-        }
+        let found = {
+            let mut found = found;
+            let scoped = self.check_wsl();
+            found.updates.extend(scoped.updates);
+            found.errors.extend(scoped.errors);
+            found.leftovers.extend(scoped.leftovers);
+            found
+        };
         found
     }
 

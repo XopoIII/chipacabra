@@ -120,10 +120,14 @@ pub(crate) fn context_error(distro: &str, manager: &str, error: ProviderError) -
     ProviderError::Unavailable(format!("wsl {distro}/{manager}: {error}"))
 }
 
-/// Checks every ecosystem inside one WSL2 distribution.
-pub(crate) fn check(distro: &str) -> WslEcosystemCheck {
+/// Checks every ecosystem inside one WSL2 distribution, reporting each manager.
+pub(crate) fn check_with_progress<F>(distro: &str, mut progress: F) -> WslEcosystemCheck
+where
+    F: FnMut(&str),
+{
     let mut found = WslEcosystemCheck::default();
     for manager in MANAGERS {
+        progress(manager);
         let checked: EcosystemCheck = match manager {
             "npm" => npm::check(distro),
             "nvm" => nvm::check(distro),

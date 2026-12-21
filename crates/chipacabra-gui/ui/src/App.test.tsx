@@ -60,6 +60,18 @@ type CheckView = {
   updates: UpdateView[];
   errors: string[];
   leftovers?: LeftoverView[];
+  skipped?: UpdateView[];
+  upToDate?: Array<{
+    name: string;
+    version: string | null;
+    provider: string;
+    source?: string | null;
+    icon?: string | null;
+  }>;
+  unmanaged?: Array<{ name: string; reason: string }>;
+  syncError?: string | null;
+  checkId?: number;
+  wslPending?: boolean;
 };
 
 const LEFTOVERS: LeftoverView[] = [
@@ -428,6 +440,160 @@ describe("App", () => {
       must(container.querySelector<HTMLElement>(".loading-fill"), "loading fill").style.width,
     ).toBe("42%");
     expect(statusText(container)).toBe("Checking for updates: 42%");
+  });
+
+  it("shows host updates first and merges WSL2 results from a background check", async () => {
+    const wslGate = deferred<CheckView>();
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          ...checkResult(UPDATES),
+          checkId: 7,
+          wslPending: true,
+        });
+      }
+      if (command === "check_wsl_updates") {
+        expect(args).toEqual({ profilePath: null, checkId: 7 });
+        return wslGate.promise;
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+
+    expect(rows(container)).toHaveLength(3);
+    expect(statusText(container)).toBe("3 updates available");
+    const footer = must(container.querySelector<HTMLElement>(".footer"), "footer");
+    const loader = must(footer.querySelector<HTMLButtonElement>(".footer-loader"), "footer loader");
+    expect(loader.tagName).toBe("BUTTON");
+    expect(loader.getAttribute("aria-label")).toBe("WSL2 check progress: 0%");
+    expect(loader.title).toContain("Initializing WSL2");
+    const children = Array.from(footer.children);
+    const loaderIndex = children.indexOf(loader);
+    const firstButtonIndex = children.findIndex(
+      (child) => child.tagName === "BUTTON" && child !== loader,
+    );
+    expect(firstButtonIndex).toBeGreaterThanOrEqual(0);
+    expect(loaderIndex).toBeGreaterThan(0);
+    expect(loaderIndex).toBeLessThan(firstButtonIndex);
+
+    await click(mainButton(rows(container)[0]!));
+    expect(primary(container).disabled).toBe(false);
+
+    emit("wsl-check-progress", {
+      checkId: 7,
+      label: "Inspecting WSL2 distribution Ubuntu",
+      percent: 12,
+    });
+    await settle();
+    expect(loader.getAttribute("aria-label")).toBe("WSL2 check progress: 12%");
+    expect(loader.title).toContain("Inspecting WSL2 distribution Ubuntu");
+
+    emit("wsl-check-progress", {
+      checkId: 7,
+      label: "Checking Ubuntu: npm packages",
+      percent: 30,
+    });
+    await settle();
+    await click(loader);
+    const dialog = must(
+      container.querySelector<HTMLElement>(".wsl-progress-dialog"),
+      "WSL2 progress dialog",
+    );
+    expect(dialog.querySelector(".uninstall-title")?.textContent).toBe("Checking WSL2 packages");
+    expect(dialog.querySelector(".wsl-progress-percent")?.textContent).toBe("30%");
+    expect(
+      Array.from(dialog.querySelectorAll<HTMLElement>(".wsl-progress-stage-label")).map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["Inspecting WSL2 distribution Ubuntu", "Checking Ubuntu: npm packages"]);
+    expect(dialog.querySelectorAll(".wsl-progress-stage.active")).toHaveLength(1);
+
+    wslGate.resolve({
+      ...checkResult(WSL_UPDATES, ["wsl warning"]),
+      checkId: 7,
+      wslPending: false,
+    });
+    await settle();
+
+    expect(container.querySelector(".footer-loader")).toBeNull();
+    expect(rows(container)).toHaveLength(3);
+    expect(container.querySelectorAll(".wsl-distro")).toHaveLength(2);
+    expect(statusText(container)).toContain("6 updates");
+    expect(container.querySelector(".notice.warning .notice-list")?.textContent).toContain(
+      "wsl warning",
+    );
+    expect(
+      must(container.querySelector<HTMLElement>(".wsl-progress-dialog"), "progress dialog")
+        .querySelector(".uninstall-title")?.textContent,
+    ).toBe("WSL2 check finished");
+    expect(container.querySelector(".wsl-progress-percent")?.textContent).toBe("100%");
+    await click(
+      must(
+        container.querySelector<HTMLButtonElement>(".wsl-progress-dialog .confirm-cancel"),
+        "close progress dialog",
+      ),
+    );
+    expect(container.querySelector(".wsl-progress-dialog")).toBeNull();
+  });
+
+  it("ignores stale WSL2 background results after a refresh", async () => {
+    const firstWsl = deferred<CheckView>();
+    const secondWsl = deferred<CheckView>();
+    let checks = 0;
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") {
+        checks += 1;
+        return Promise.resolve({
+          ...checkResult(checks === 1 ? UPDATES : []),
+          checkId: checks,
+          wslPending: true,
+        });
+      }
+      if (command === "check_wsl_updates") {
+        const { checkId } = args as { checkId: number };
+        return checkId === 1 ? firstWsl.promise : secondWsl.promise;
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    expect(container.querySelector(".footer-loader")).not.toBeNull();
+
+    await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
+    await settle();
+    expect(container.querySelector(".footer-loader")).not.toBeNull();
+    expect(rows(container)).toHaveLength(0);
+    expect(statusText(container)).toBe("Checking WSL2 packages");
+
+    emit("wsl-check-progress", { checkId: 1, label: "Stale stage", percent: 55 });
+    await settle();
+    expect(
+      must(container.querySelector(".footer-loader"), "loader").getAttribute("aria-label"),
+    ).toBe("WSL2 check progress: 0%");
+    emit("wsl-check-progress", {
+      checkId: 2,
+      label: "Looking for WSL2 distributions",
+      percent: 5,
+    });
+    await settle();
+    expect(
+      must(container.querySelector(".footer-loader"), "loader").getAttribute("aria-label"),
+    ).toBe("WSL2 check progress: 5%");
+
+    firstWsl.resolve({ ...checkResult(WSL_UPDATES), checkId: 1, wslPending: false });
+    await settle();
+    expect(container.querySelectorAll(".wsl-distro")).toHaveLength(0);
+    expect(container.querySelector(".footer-loader")).not.toBeNull();
+
+    secondWsl.resolve({
+      ...checkResult([WSL_UPDATES[0]!]),
+      checkId: 2,
+      wslPending: false,
+    });
+    await settle();
+    expect(container.querySelector(".footer-loader")).toBeNull();
+    expect(container.querySelectorAll(".wsl-distro")).toHaveLength(1);
   });
 
   it("runs a fresh check from the tray menu only when idle", async () => {
@@ -948,6 +1114,7 @@ describe("App", () => {
       true,
     );
     expect(must(container.querySelector(".status-dot"), "dot").className).toContain("busy");
+    expect(container.querySelector(".status-spinner")).not.toBeNull();
 
     await click(mainButton(rowByName(container, "Google Chrome")));
     expect(rowByName(container, "Google Chrome").className).not.toContain("selected");
@@ -1030,6 +1197,16 @@ describe("App", () => {
       "Krita",
       "Google Chrome",
     ]);
+    const upToDateToggle = must(
+      container.querySelector<HTMLButtonElement>(".up-to-date-toggle"),
+      "up to date toggle",
+    );
+    expect(container.querySelector(".up-to-date-section .collapsible-count")?.textContent).toBe("1");
+    await click(upToDateToggle);
+    const upToDateRow = must(container.querySelector<HTMLElement>(".up-to-date-row"), "up to date row");
+    expect(upToDateRow.querySelector(".row-name")?.textContent).toBe("7-Zip");
+    expect(upToDateRow.querySelector(".row-provider")?.textContent).toBe("winget");
+    expect(upToDateRow.querySelector(".up-to-date-version")?.textContent).toBe("26.06");
     expect(statusText(container)).toBe("2 updates available");
     expect(primary(container).textContent).toBe("Update 1");
     expect(rowByName(container, "Krita").className).toContain("selected");
@@ -1047,6 +1224,67 @@ describe("App", () => {
     });
     await settle();
     expect(rows(container)).toHaveLength(2);
+  });
+
+  it("updates the display name and source of an installed app in the up-to-date list", async () => {
+    const installGate = deferred<{ succeeded: number; failed: number; logPath: string | null }>();
+    const versioned: UpdateView = {
+      ...UPDATES[0]!,
+      name: "7-Zip 26.02 (x64)",
+      version: "26.02",
+      available: "26.06",
+    };
+    const githubUpdate: UpdateView = {
+      ...UPDATES[1]!,
+      name: "Krita",
+      version: "5.2.0",
+      available: "5.2.2",
+      provider: "github",
+      package: "KDE/krita",
+    };
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve(checkResult([versioned, githubUpdate]));
+      }
+      if (command === "install_updates") return installGate.promise;
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".pill"), "select all"));
+    await click(primary(container));
+    emit("install-result", {
+      package: "7zip.7zip",
+      name: versioned.name,
+      key: "winget:7zip.7zip",
+      ok: true,
+      error: null,
+    });
+    emit("install-result", {
+      package: "KDE/krita",
+      name: "Krita",
+      key: "github:KDE/krita",
+      ok: true,
+      error: null,
+    });
+    installGate.resolve({ succeeded: 2, failed: 0, logPath: null });
+    await settle();
+    await settle();
+
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".up-to-date-toggle"), "up to date toggle"),
+    );
+    const upToDateRows = Array.from(
+      container.querySelectorAll<HTMLElement>(".up-to-date-row"),
+    );
+    expect(upToDateRows.map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "7-Zip 26.06 (x64)",
+      "Krita",
+    ]);
+    expect(upToDateRows[0]?.querySelector(".row-provider")?.textContent).toBe("winget");
+    expect(upToDateRows[0]?.querySelector(".up-to-date-version")?.textContent).toBe("26.06");
+    expect(upToDateRows[1]?.querySelector(".row-provider")?.textContent).toBe("github · KDE/krita");
+    expect(statusText(container)).toBe("Everything is up to date");
   });
 
   it("shows an install failure and keeps it until a refresh or new install", async () => {
@@ -1091,7 +1329,7 @@ describe("App", () => {
     dispose();
     await settle();
     expect(listeners.size).toBe(0);
-    expect(unlisteners).toHaveLength(4);
+    expect(unlisteners).toHaveLength(5);
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 1)).toBe(true);
   });
 
@@ -1218,7 +1456,7 @@ describe("App", () => {
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 0)).toBe(true);
 
     dispose();
-    expect(unlisteners).toHaveLength(4);
+    expect(unlisteners).toHaveLength(5);
     expect(unlisteners.every((unlisten) => unlisten.mock.calls.length === 1)).toBe(true);
   });
 

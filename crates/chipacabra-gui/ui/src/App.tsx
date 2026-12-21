@@ -166,11 +166,17 @@ type CheckView = {
   leftovers?: LeftoverView[];
   unmanaged?: UnmanagedView[];
   syncError?: string | null;
+  checkId?: number;
+  wslPending?: boolean;
 };
 
 type CheckProgress = {
   label: string;
   percent: number;
+};
+
+type WslCheckProgress = CheckProgress & {
+  checkId: number;
 };
 
 type InstallProgress = {
@@ -364,6 +370,26 @@ const keyOf = (update: UpdateView) => {
     : `${update.provider}:${update.package}${target}`;
 };
 
+function upToDateEntry(update: UpdateView): UpToDateView {
+  const installed = update.version;
+  const name =
+    installed && installed !== update.available && update.name.includes(installed)
+      ? update.name.replace(installed, update.available)
+      : update.name;
+  const packageSource =
+    update.provider === "github" ||
+    ["npm", "nvm", "cargo", "pip", "pipx", "gem", "go"].includes(update.provider)
+      ? update.package
+      : null;
+  return {
+    name,
+    version: update.available,
+    provider: update.provider,
+    source: packageSource,
+    icon: update.icon ?? null,
+  };
+}
+
 function leftoverKindLabel(kind: LeftoverKind): string {
   switch (kind) {
     case "orphanedApp":
@@ -440,6 +466,15 @@ function App() {
     label: "Preparing check",
     percent: 0,
   });
+  const [wslChecking, setWslChecking] = createSignal(false);
+  const [wslCheckId, setWslCheckId] = createSignal<number | null>(null);
+  const [wslProgress, setWslProgress] = createSignal<CheckProgress>({
+    label: "Preparing WSL2 check",
+    percent: 0,
+  });
+  const [wslStages, setWslStages] = createSignal<CheckProgress[]>([]);
+  const [wslDetailsOpen, setWslDetailsOpen] = createSignal(false);
+  const [wslError, setWslError] = createSignal<string | null>(null);
   const [progress, setProgress] = createSignal<InstallProgress | null>(null);
   const [activity, setActivity] = createSignal<Activity[]>([]);
   const [checkError, setCheckError] = createSignal<string | null>(null);
@@ -491,6 +526,7 @@ function App() {
 
   let searchInput: HTMLInputElement | undefined;
   let nextActivityId = 1;
+  let activeCheck = 0;
 
   const busy = createMemo(
     () =>
@@ -570,6 +606,14 @@ function App() {
     if (checkError() || installError() || uninstallError() || leftoverError()) {
       return "Something went wrong";
     }
+    if (
+      wslChecking() &&
+      updates().length === 0 &&
+      skipped().length === 0 &&
+      leftovers().length === 0
+    ) {
+      return "Checking WSL2 packages";
+    }
     const count = updates().length;
     const skippedCount = skipped().length;
     const skippedSuffix = skippedCount > 0 ? ` · ${skippedCount} skipped` : "";
@@ -591,7 +635,80 @@ function App() {
     return `${count} update${count === 1 ? "" : "s"} available${suffix}${skippedSuffix}`;
   });
 
+  async function loadWslCheck(checkId: number, token: number) {
+    setWslCheckId(checkId);
+    setWslProgress({ label: "Initializing WSL2", percent: 0 });
+    setWslStages([]);
+    setWslError(null);
+    let failed = false;
+    try {
+      const result = await invoke<CheckView>("check_wsl_updates", {
+        profilePath: null,
+        checkId,
+      });
+      if (token !== activeCheck) return;
+      const incomingSkipped = result.skipped ?? [];
+      const incomingUpToDate = result.upToDate ?? [];
+      const incomingLeftovers = result.leftovers ?? [];
+      const incomingUnmanaged = result.unmanaged ?? [];
+      if (result.updates.length > 0) {
+        const incoming = new Set(result.updates.map(keyOf));
+        setUpdates((previous) => [
+          ...previous.filter((item) => !incoming.has(keyOf(item))),
+          ...result.updates,
+        ]);
+      }
+      if (incomingSkipped.length > 0) {
+        const incoming = new Set(incomingSkipped.map(keyOf));
+        setSkipped((previous) => [
+          ...previous.filter((item) => !incoming.has(keyOf(item))),
+          ...incomingSkipped,
+        ]);
+      }
+      if (incomingUpToDate.length > 0) {
+        const incoming = new Set(incomingUpToDate.map((item) => item.name));
+        setUpToDate((previous) => [
+          ...previous.filter((item) => !incoming.has(item.name)),
+          ...incomingUpToDate,
+        ]);
+      }
+      if (incomingLeftovers.length > 0) {
+        const incoming = new Set(incomingLeftovers.map((item) => item.id));
+        setLeftovers((previous) => [
+          ...previous.filter((item) => !incoming.has(item.id)),
+          ...incomingLeftovers,
+        ]);
+      }
+      if (incomingUnmanaged.length > 0) {
+        const incoming = new Set(incomingUnmanaged.map((item) => item.name));
+        setUnmanaged((previous) => [
+          ...previous.filter((item) => !incoming.has(item.name)),
+          ...incomingUnmanaged,
+        ]);
+      }
+      if (result.errors.length > 0) {
+        setErrors((previous) => [...previous, ...result.errors]);
+      }
+    } catch (error) {
+      if (token !== activeCheck) return;
+      failed = true;
+      const message = String(error);
+      setWslError(message);
+      setWslProgress({ label: "WSL2 check failed", percent: 100 });
+      setErrors((previous) => [...previous, `WSL2 check failed: ${message}`]);
+    } finally {
+      if (token === activeCheck) {
+        setWslCheckId(null);
+        setWslChecking(false);
+        if (!failed) {
+          setWslProgress({ label: "WSL2 check finished", percent: 100 });
+        }
+      }
+    }
+  }
+
   async function runCheck(clearActionErrors = false) {
+    const token = ++activeCheck;
     if (clearActionErrors) {
       setInstallError(null);
       setUninstallError(null);
@@ -599,6 +716,12 @@ function App() {
     }
     setPhase("checking");
     setCheckProgress({ label: "Preparing check", percent: 0 });
+    setWslChecking(false);
+    setWslCheckId(null);
+    setWslProgress({ label: "Preparing WSL2 check", percent: 0 });
+    setWslStages([]);
+    setWslDetailsOpen(false);
+    setWslError(null);
     setCheckError(null);
     setProgress(null);
     setConfirmLeftover(null);
@@ -607,6 +730,7 @@ function App() {
     closeUninstallPlan();
     try {
       const result = await invoke<CheckView>("check_updates", { profilePath: null });
+      if (token !== activeCheck) return;
       setUpdates(result.updates);
       setSkipped(result.skipped ?? []);
       setUpToDate(result.upToDate ?? []);
@@ -619,7 +743,12 @@ function App() {
       }
       const available = new Set(result.updates.map(keyOf));
       setSelected((previous) => new Set([...previous].filter((key) => available.has(key))));
+      if (result.wslPending && typeof result.checkId === "number") {
+        setWslChecking(true);
+        void loadWslCheck(result.checkId, token);
+      }
     } catch (error) {
+      if (token !== activeCheck) return;
       setUpdates([]);
       setSkipped([]);
       setUpToDate([]);
@@ -627,9 +756,10 @@ function App() {
       setLeftovers([]);
       setUnmanaged([]);
       setSyncError(null);
+      setWslChecking(false);
       setCheckError(String(error));
     } finally {
-      setPhase("ready");
+      if (token === activeCheck) setPhase("ready");
     }
   }
 
@@ -1150,6 +1280,19 @@ function App() {
       );
       setPhase("ready");
       if (installSucceeded.size > 0) {
+        const completed = updates().filter((update) => installSucceeded.has(keyOf(update)));
+        const completedHost = completed.filter((update) => !update.wslDistro);
+        if (completedHost.length > 0) {
+          const incoming = completedHost.map(upToDateEntry);
+          const names = new Set([
+            ...completedHost.map((update) => update.name),
+            ...incoming.map((entry) => entry.name),
+          ]);
+          setUpToDate((previous) => [
+            ...previous.filter((app) => !names.has(app.name)),
+            ...incoming,
+          ]);
+        }
         removeUpdates((update) => installSucceeded.has(keyOf(update)));
       }
     } finally {
@@ -1324,6 +1467,19 @@ function App() {
   track(
     listen<CheckProgress>("check-progress", (event) => {
       setCheckProgress(event.payload);
+    }),
+  );
+  track(
+    listen<WslCheckProgress>("wsl-check-progress", (event) => {
+      const payload = event.payload;
+      if (payload.checkId !== wslCheckId()) return;
+      const next = { label: payload.label, percent: payload.percent };
+      setWslProgress(next);
+      setWslStages((previous) => {
+        const last = previous[previous.length - 1];
+        if (last && last.label === next.label && last.percent === next.percent) return previous;
+        return [...previous, next];
+      });
     }),
   );
   track(
@@ -1976,6 +2132,7 @@ function App() {
               skipped().length === 0 &&
               upToDate().length === 0 &&
               leftovers().length === 0 &&
+              !wslChecking() &&
               !checkError()
             }
           >
@@ -2221,10 +2378,28 @@ function App() {
               checkError() || installError() || uninstallError() ? " bad" : ""
             }`}
           />
+          <Show when={phase() === "installing" || uninstalling() !== null}>
+            <span class="status-spinner" aria-hidden="true">
+              <LoaderCircle class="icon-svg" />
+            </span>
+          </Show>
           <span class="status-text" title={statusText()}>
             {statusText()}
           </span>
         </span>
+        <Show when={wslChecking()}>
+          <button
+            class="footer-loader"
+            type="button"
+            aria-label={`WSL2 check progress: ${wslProgress().percent}%`}
+            title={`${wslProgress().label} (${wslProgress().percent}%) - click for details`}
+            aria-haspopup="dialog"
+            aria-expanded={wslDetailsOpen() ? "true" : "false"}
+            onClick={() => setWslDetailsOpen(true)}
+          >
+            <LoaderCircle class="icon-svg" aria-hidden="true" />
+          </button>
+        </Show>
         <Show when={quarantine().length > 0}>
           <button
             class="ghost-button undo-button"
@@ -2295,6 +2470,88 @@ function App() {
             : `Update${selectedCount() > 0 ? ` ${selectedCount()}` : ""}`}
         </button>
       </footer>
+
+      <Show when={wslDetailsOpen()}>
+        <div
+          class="uninstall-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="WSL2 check progress"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setWslDetailsOpen(false);
+          }}
+        >
+          <div class="uninstall-dialog wsl-progress-dialog">
+            <div class="uninstall-head">
+              <div class="uninstall-title">
+                {wslChecking()
+                  ? "Checking WSL2 packages"
+                  : wslError()
+                    ? "WSL2 check failed"
+                    : "WSL2 check finished"}
+              </div>
+              <div class="uninstall-subtitle">
+                Background progress for packages installed inside WSL2 distributions
+              </div>
+            </div>
+            <div class="uninstall-body wsl-progress-body">
+              <div class="wsl-progress-head">
+                <span class="wsl-progress-label">{wslProgress().label}</span>
+                <span class="wsl-progress-percent">{wslProgress().percent}%</span>
+              </div>
+              <div
+                class="loading-bar"
+                role="progressbar"
+                aria-label="WSL2 check progress"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={wslProgress().percent}
+              >
+                <span
+                  class="loading-fill"
+                  style={{ width: `${wslProgress().percent}%` }}
+                />
+              </div>
+              <Show when={wslError()}>
+                {(message) => (
+                  <div class="notice error">
+                    <span class="notice-icon">
+                      <TriangleAlert class="icon-svg" aria-hidden="true" />
+                    </span>
+                    <span class="notice-body">
+                      <span class="notice-title">WSL2 check failed</span>
+                      <span class="notice-text">{message()}</span>
+                    </span>
+                  </div>
+                )}
+              </Show>
+              <div class="wsl-progress-stages">
+                <For each={wslStages()}>
+                  {(stage, index) => (
+                    <div
+                      class={`wsl-progress-stage${
+                        wslChecking() && index() === wslStages().length - 1 ? " active" : ""
+                      }`}
+                    >
+                      <span class="wsl-progress-stage-label">{stage.label}</span>
+                      <span class="wsl-progress-stage-percent">{stage.percent}%</span>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+            <div class="uninstall-actions">
+              <button
+                class="confirm-cancel"
+                type="button"
+                onClick={() => setWslDetailsOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
 
       <Show when={settingsOpen()}>
         <div

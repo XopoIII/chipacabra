@@ -53,9 +53,7 @@ fn run_script_windows(script: &str, timeout: Duration) -> Result<String, String>
     ]
     .join("\n");
     let encoded = encode_utf16le(&wrapped);
-    let outer = format!(
-        "try {{ $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded}') -Verb RunAs -Wait -PassThru; exit $p.ExitCode }} catch {{ Write-Error $_.Exception.Message; exit 1223 }}"
-    );
+    let outer = elevated_start_command(&encoded);
     let outer_encoded = encode_utf16le(&outer);
     let output = crate::providers::process::run_command(
         "powershell.exe",
@@ -91,6 +89,15 @@ fn run_script_windows(script: &str, timeout: Duration) -> Result<String, String>
     } else {
         Err(format!("the elevated helper failed: {detail}"))
     }
+}
+
+/// Builds the outer PowerShell command that launches an encoded script elevated
+/// and hidden.
+#[cfg(windows)]
+pub(crate) fn elevated_start_command(encoded_script: &str) -> String {
+    format!(
+        "try {{ $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-WindowStyle','Hidden','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded_script}') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode }} catch {{ Write-Error $_.Exception.Message; exit 1223 }}"
+    )
 }
 
 /// Result JSON written by the elevated wrapper.
@@ -133,6 +140,14 @@ fn encode_utf16le(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn elevated_start_command_hides_powershell_window() {
+        let command = super::elevated_start_command("AAAA");
+        assert!(command.contains("-Verb RunAs -WindowStyle Hidden"));
+        assert!(command.contains("'-WindowStyle','Hidden','-NoProfile'"));
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn fails_on_non_windows() {

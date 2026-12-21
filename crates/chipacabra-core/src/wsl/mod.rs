@@ -19,6 +19,7 @@ use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::ProviderError;
 
 pub use provider::Wsl;
+pub(crate) use provider::check_with_progress;
 
 /// Returns the preview command that uninstalls one WSL package.
 ///

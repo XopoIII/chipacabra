@@ -1208,6 +1208,43 @@ button:disabled {
   white-space: nowrap;
 }
 
+.status-spinner {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.status-spinner .icon-svg,
+.footer-loader .icon-svg {
+  width: 100%;
+  height: 100%;
+  transform-origin: center;
+  animation: spin 900ms linear infinite;
+}
+
+.footer-loader {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.footer-loader:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
 .ghost-button {
   width: 32px;
   height: 32px;
@@ -1311,6 +1348,11 @@ button:focus-visible {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+
+  .status-spinner .icon-svg,
+  .footer-loader .icon-svg {
+    animation: spin 900ms linear infinite !important;
   }
 }
 
@@ -1807,6 +1849,75 @@ button:focus-visible {
 
 .doctor-dialog {
   width: min(460px, calc(100vw - 32px));
+}
+
+.wsl-progress-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.wsl-progress-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wsl-progress-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.wsl-progress-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.wsl-progress-percent {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wsl-progress-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.wsl-progress-stage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.wsl-progress-stage.active {
+  background: var(--card);
+  color: var(--text);
+}
+
+.wsl-progress-stage-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wsl-progress-stage-percent {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .doctor-list {

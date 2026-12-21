@@ -1,4 +1,4 @@
-use super::{CheckView, UpdateView, resolve_profile, resolve_profile_with, update_key};
+use super::{AppState, CheckView, UpdateView, resolve_profile, resolve_profile_with, update_key};
 use crate::install::{InstallEvent, InstallProgress, InstallResult, install_with};
 use crate::removal::UninstallSummary;
 use chipacabra_core::config::Profile;
@@ -125,8 +125,12 @@ fn maps_updates_to_camel_case_views() {
             reason: "no source".to_owned(),
         }],
         sync_error: None,
+        check_id: 1,
+        wsl_pending: false,
     };
     let json = serde_json::to_value(&check).expect("check serializes");
+    assert_eq!(json["checkId"], 1);
+    assert_eq!(json["wslPending"], false);
     assert_eq!(json["updates"][0]["name"], "7-Zip");
     assert_eq!(json["skipped"][0]["name"], "Old");
     assert_eq!(json["upToDate"][0]["name"], "7-Zip");
@@ -176,6 +180,53 @@ fn includes_ecosystem_targets_in_update_keys() {
     wsl.source = Some("npm".to_owned());
     wsl.app.meta.ecosystem_target = Some("v20.11.0".to_owned());
     assert_eq!(update_key(&wsl), "wsl:Ubuntu:npm:typescript@v20.11.0");
+}
+
+#[test]
+fn app_state_ignores_stale_wsl_and_host_checks() {
+    let state = AppState::default();
+    let first = state.next_check_id().expect("first check id");
+    let host = vec![update("7-Zip", "7zip.7zip", Some("1"), "2")];
+    assert_eq!(
+        state
+            .replace_results(first, host, Vec::new())
+            .expect("host results replace"),
+        Some(1)
+    );
+    let second = state.next_check_id().expect("second check id");
+    assert_ne!(first, second);
+    let wsl = vec![wsl_update("curl", "Ubuntu", "curl")];
+    assert_eq!(
+        state
+            .append_wsl_results(first, &wsl, &[])
+            .expect("stale WSL results are ignored"),
+        None
+    );
+    assert_eq!(
+        state
+            .replace_results(first, Vec::new(), Vec::new())
+            .expect("stale host results are ignored"),
+        None
+    );
+    assert_eq!(
+        state
+            .replace_results(
+                second,
+                vec![update("Krita", "KDE.krita", Some("1"), "2")],
+                Vec::new(),
+            )
+            .expect("current host results replace"),
+        Some(1)
+    );
+    assert_eq!(
+        state
+            .append_wsl_results(second, &wsl, &[])
+            .expect("current WSL results append"),
+        Some(2)
+    );
+    let cached = state.updates.lock().expect("lock");
+    assert_eq!(cached.len(), 2);
+    assert_eq!(cached[1].package, "curl");
 }
 
 #[test]

@@ -41,6 +41,93 @@ fn install_root() -> Option<PathBuf> {
         })
 }
 
+/// MSI properties that avoid Restart Manager waiting on processes it cannot restart.
+#[cfg(any(windows, test))]
+const MSI_RESTART_ARGS: &str = "MSIRMSHUTDOWN=2 MSIDISABLERMRESTART=1 REBOOT=ReallySuppress";
+
+/// Whether a Chocolatey package directory runs an MSI installer.
+#[cfg(any(windows, test))]
+fn package_dir_uses_msi(dir: &Path) -> bool {
+    let tools = dir.join("tools");
+    let Ok(entries) = std::fs::read_dir(tools) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("ps1"))
+        {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let lower = text.to_ascii_lowercase();
+        if lower.contains("filetype") && lower.contains("msi") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Package ids listed as dependencies in a Chocolatey nuspec.
+#[cfg(any(windows, test))]
+fn package_dependencies(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let nuspec = entries.flatten().map(|entry| entry.path()).find(|path| {
+        path.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("nuspec"))
+    });
+    let Some(text) = nuspec.and_then(|path| std::fs::read_to_string(path).ok()) else {
+        return Vec::new();
+    };
+    let mut ids = Vec::new();
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find("<dependency") {
+        rest = &rest[start + "<dependency".len()..];
+        let Some(end) = rest.find('>') else {
+            break;
+        };
+        let tag = &rest[..end];
+        if let Some(id_start) = tag.find("id=\"") {
+            let value = &tag[id_start + 4..];
+            if let Some(id_end) = value.find('"') {
+                ids.push(value[..id_end].to_owned());
+            }
+        }
+        rest = &rest[end + 1..];
+    }
+    ids
+}
+
+/// Extra `choco upgrade` arguments for MSI-based packages and meta packages.
+#[cfg(any(windows, test))]
+fn msi_update_arguments_in(root: &Path, package: &str) -> Vec<String> {
+    let lib = root.join("lib");
+    let dir = lib.join(package);
+    let self_msi = package_dir_uses_msi(&dir);
+    let dependency_msi = package_dependencies(&dir)
+        .iter()
+        .any(|dependency| package_dir_uses_msi(&lib.join(dependency)));
+    if !self_msi && !dependency_msi {
+        return Vec::new();
+    }
+    let mut args = vec![format!("--install-arguments={MSI_RESTART_ARGS}")];
+    if dependency_msi {
+        args.push("--apply-install-arguments-to-dependencies".to_owned());
+    }
+    args
+}
+
+/// Extra `choco upgrade` arguments for the installed package on this machine.
+#[cfg(windows)]
+fn msi_update_arguments(package: &str) -> Vec<String> {
+    install_root().map_or_else(Vec::new, |root| msi_update_arguments_in(&root, package))
+}
+
 /// Extracts the text of the first `<tag>` element.
 fn xml_tag(text: &str, tag: &str) -> Option<String> {
     let open = format!("<{tag}>");
@@ -254,16 +341,16 @@ impl Provider for Chocolatey {
                     update.package
                 )));
             }
-            run_choco_elevated(
-                &[
-                    "upgrade",
-                    update.package.as_str(),
-                    "-y",
-                    "--no-progress",
-                    "--limit-output",
-                ],
-                UPDATE_TIMEOUT,
-            )
+            let mut args = vec![
+                "upgrade".to_owned(),
+                update.package.clone(),
+                "-y".to_owned(),
+                "--no-progress".to_owned(),
+                "--limit-output".to_owned(),
+            ];
+            args.extend(msi_update_arguments(&update.package));
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            run_choco_elevated(&refs, UPDATE_TIMEOUT)
         }
         #[cfg(not(windows))]
         {
@@ -276,6 +363,35 @@ impl Provider for Chocolatey {
 #[cfg(test)]
 mod tests {
     use super::{installed_apps_in, parse_outdated};
+
+    #[test]
+    fn adds_msi_restart_arguments_for_direct_and_meta_packages() {
+        let root =
+            std::env::temp_dir().join(format!("chipacabra-choco-msi-{}", std::process::id()));
+        let lib = root.join("lib");
+        let install = lib.join("sample.install");
+        let meta = lib.join("sample");
+        std::fs::create_dir_all(install.join("tools")).expect("install dir");
+        std::fs::create_dir_all(&meta).expect("meta dir");
+        std::fs::write(
+            install.join("tools").join("chocolateyInstall.ps1"),
+            "$args = @{ FileType = 'msi'; SilentArgs = '/quiet' }",
+        )
+        .expect("install script");
+        std::fs::write(
+            meta.join("sample.nuspec"),
+            "<package><metadata><id>sample</id><dependencies><dependency id=\"sample.install\" version=\"[1.0]\" /></dependencies></metadata></package>",
+        )
+        .expect("meta nuspec");
+        let direct = super::msi_update_arguments_in(&root, "sample.install");
+        assert_eq!(direct.len(), 1);
+        assert!(direct[0].contains("MSIDISABLERMRESTART=1"));
+        let via_meta = super::msi_update_arguments_in(&root, "sample");
+        assert_eq!(via_meta.len(), 2);
+        assert!(via_meta[0].contains("MSIRMSHUTDOWN=2"));
+        assert_eq!(via_meta[1], "--apply-install-arguments-to-dependencies");
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn discovers_packages_from_lib_nuspecs() {
