@@ -3,24 +3,29 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.9.2
+## chipacabra v0.10.0
 
-Trilingual desktop GUI, Touch ID for administrator prompts, and reliable Mac App Store,
-Sparkle and cleanup operations.
+Live install progress, cancellable update batches, batch uninstall, a resilient elevated
+helper and more reliable winget and pip upgrades.
 
 ### Highlights
 
-- Added English, Russian and Simplified Chinese interface localization with system
-  detection, a persisted Settings selector and localized backend messages.
-- Added macOS Touch ID support for administrator prompts, configurable once in Settings;
-  the password prompt remains as a fallback.
-- Batched selected Mac App Store updates under one password/Touch ID prompt and made
-  package capture track the newest `.pkg` and its short-lived receipt.
-- Raised the Sparkle download limit so large archives such as Keka update normally.
-- Failed updates now stay visible with a summary of each error and Retry failed / Open
-  Activity actions; false blocker prompts and root-owned cleanup errors are fixed.
-- The Inspector starts on the overview and no longer auto-selects the first row when
-  switching tabs.
+- Live install progress shows download bytes, total size and speed, winget phases, retry
+  notices and an elapsed timer. Successful items leave the update list immediately, while
+  failures stay visible with compact first-line errors and full details in Activity.
+- Hovering the disabled Update button reveals a Stop button that cancels the current
+  process tree and stops the remaining items; completed updates stay applied.
+- Batch uninstall from the Updates tab, Apps tab and WSL2 distributions with one preview,
+  progress, per-item results and isolated retry; host uninstalls share one UAC prompt.
+- The elevated helper owns the operation log, history, active-operation journal and
+  heartbeat: closing the GUI keeps the batch running and restarting reattaches to live
+  progress or records an interruption marker.
+- Settings lists the profile Gists on GitHub so a Gist from another machine can be selected
+  and linked, and the GitHub device code has a copy button.
+- Winget transient network errors retry up to three times; PowerShell MSI to MSIX upgrades
+  uninstall the old version first, stale entries attempt a direct install and running app
+  blockers are closed before one retry. pip self-upgrades retry through `python -m pip`
+  and pass `--break-system-packages` with an old-pip fallback.
 
 ### Important
 

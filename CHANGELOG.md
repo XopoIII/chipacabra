@@ -6,6 +6,39 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.10.0 - 2026-12-21
+
+### Desktop GUI
+
+- Added live install progress: downloads show transferred bytes, total size and speed,
+  winget phases (preparing, downloading, verifying, installing), retry notices and an
+  elapsed installation timer in the footer.
+- Successful items leave the update list as soon as their result arrives; failures stay
+  listed with a compact first-line error and full details in Activity and the log tooltip.
+- Added a Stop button that appears when hovering the disabled Update button. It cancels
+  the current process tree and stops the remaining items; completed updates stay applied.
+- Added batch uninstall from the Updates tab, Apps tab and WSL2 distributions with one
+  preview, progress, per-item results and isolated retry of failures. Host uninstalls share
+  one UAC prompt.
+- The elevated install helper now owns the operation log, history entries, active-operation
+  journal and a heartbeat. Closing the GUI keeps the batch running, and restarting
+  reattaches to live progress or records an interruption marker.
+- Added a copy button for the GitHub device code and a list of profile Gists on GitHub so
+  another machine's Gist can be selected and linked.
+- Activity keeps up to 200 entries; history details include updated versions and durations.
+
+### Providers and reliability
+
+- Winget transient network failures retry up to three times with classified error
+  messages. Different installer technologies (PowerShell MSI to MSIX) now uninstall the
+  old package first, stale packages attempt a direct install, and running app blockers
+  are closed before one retry.
+- pip self-upgrades retry through `python -m pip` when pip refuses to modify itself; pip
+  updates and uninstalls pass `--break-system-packages` with an old-pip fallback.
+- Streaming downloads with progress reporting for GitHub Releases, Roblox, Sparkle, macOS
+  installers and WSL. Windows console output decodes UTF-8 first and falls back to CP866.
+- WSL npm previews no longer append Node version text into the shell command.
+
 ## v0.9.2 - 2026-12-21
 
 ### Desktop GUI
