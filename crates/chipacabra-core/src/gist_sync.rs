@@ -11,6 +11,7 @@ use crate::github_auth;
 use crate::gui_settings::{self, LastSync};
 use crate::providers::ProviderError;
 use crate::providers::github::gist::GistClient;
+pub use crate::providers::github::gist::GistSummary;
 use crate::state::now_unix;
 use crate::sync::{merge_profiles, report_for, write_profile};
 
@@ -226,6 +227,17 @@ fn sync_existing<B: GistBackend>(
     Err(GistSyncError::Provider(format!(
         "concurrent update retry limit reached: {last_error}"
     )))
+}
+
+/// Lists private Gists on GitHub that contain a chipacabra profile.
+///
+/// # Errors
+/// Returns [`GistSyncError`] when sign-in is missing or the API fails.
+pub fn list_gists() -> Result<Vec<GistSummary>, GistSyncError> {
+    let (token, _source) = github_auth::resolve_token().ok_or(GistSyncError::NotAuthenticated)?;
+    GistClient::new(token)
+        .list_profile_gists()
+        .map_err(|error| GistSyncError::Provider(error.to_string()))
 }
 
 /// Stores the last successful sync summary in local GUI settings.

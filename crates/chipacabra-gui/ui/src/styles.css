@@ -1488,6 +1488,87 @@ select:focus-visible {
   flex-shrink: 0;
 }
 
+.install-action {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.install-button {
+  min-width: 0;
+}
+
+.install-stop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: var(--control-height);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease;
+}
+
+.install-action.installing:hover .install-stop,
+.install-action.installing:focus-within .install-stop,
+.install-action.stopping .install-stop {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.install-action.stopping .install-stop:disabled {
+  opacity: 0.78;
+}
+
+.gist-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+
+.gist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.gist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-recessed);
+}
+
+.gist-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gist-id {
+  font-size: 12px;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gist-meta {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Notices & Alerts */
 
 .notice {

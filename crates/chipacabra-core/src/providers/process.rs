@@ -67,10 +67,15 @@ where
     let mut stderr = Vec::new();
     let mut status = None;
     loop {
+        if crate::cancel::is_requested() {
+            terminate(&mut child);
+            let _ = stdout_thread.join();
+            let _ = stderr_thread.join();
+            return Err(ProviderError::Cancelled);
+        }
         let elapsed = started.elapsed();
         if elapsed >= timeout {
-            let _ = child.kill();
-            let _ = child.wait();
+            terminate(&mut child);
             let _ = stdout_thread.join();
             let _ = stderr_thread.join();
             return Err(ProviderError::Timeout);
@@ -109,6 +114,22 @@ where
         stdout,
         stderr,
     })
+}
+
+/// Kills a child process and its process tree, then reaps it.
+fn terminate(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        let pid = child.id().to_string();
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid, "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Copies one pipe into the observation channel until it closes.
@@ -180,21 +201,31 @@ pub(crate) fn run(mut command: Command, timeout: Duration) -> Result<Output, Pro
         }
         bytes
     });
-    let status = match child.wait_timeout(timeout) {
-        Ok(Some(status)) => status,
-        Ok(None) => {
-            let _ = child.kill();
-            let _ = child.wait();
+    let started = Instant::now();
+    let status = loop {
+        if crate::cancel::is_requested() {
+            terminate(&mut child);
+            let _ = stdout_reader.join();
+            let _ = stderr_reader.join();
+            return Err(ProviderError::Cancelled);
+        }
+        let elapsed = started.elapsed();
+        if elapsed >= timeout {
+            terminate(&mut child);
             let _ = stdout_reader.join();
             let _ = stderr_reader.join();
             return Err(ProviderError::Timeout);
         }
-        Err(error) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = stdout_reader.join();
-            let _ = stderr_reader.join();
-            return Err(ProviderError::Unavailable(error.to_string()));
+        let wait = Duration::from_millis(100).min(timeout.saturating_sub(elapsed));
+        match child.wait_timeout(wait) {
+            Ok(Some(status)) => break status,
+            Ok(None) => {}
+            Err(error) => {
+                terminate(&mut child);
+                let _ = stdout_reader.join();
+                let _ = stderr_reader.join();
+                return Err(ProviderError::Unavailable(error.to_string()));
+            }
         }
     };
     let stdout = stdout_reader.join().unwrap_or_default();

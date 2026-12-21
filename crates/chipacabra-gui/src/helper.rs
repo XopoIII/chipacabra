@@ -114,6 +114,10 @@ pub(crate) fn maybe_run_helper() -> Option<i32> {
 }
 
 /// Executes an install job and writes events for the parent process.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the helper batch loop stays linear so log and event order is easy to audit"
+)]
 fn run_install_job(job_path: &Path) -> i32 {
     let job: InstallJob = match read_job(job_path) {
         Ok(job) => job,
@@ -123,19 +127,25 @@ fn run_install_job(job_path: &Path) -> i32 {
     let events_path = PathBuf::from(&job.events_path);
     let cancel_path = job.cancel_path.as_deref().map(PathBuf::from);
     let mut log = OperationLog::open_existing(Path::new(&job.log_path), job.started_at).ok();
+    chipacabra_core::cancel::clear();
     let stop = Arc::new(AtomicBool::new(false));
-    let heartbeat = spawn_heartbeat(PathBuf::from(&job.heartbeat_path), Arc::clone(&stop));
+    let heartbeat = spawn_heartbeat(
+        PathBuf::from(&job.heartbeat_path),
+        cancel_path.clone(),
+        Arc::clone(&stop),
+    );
     let mut journal = ActiveBatch::load();
     let total = job.updates.len();
     let mut succeeded = 0usize;
     let mut failed = 0usize;
+    let mut cancelled = false;
     for (index, update) in job.updates.iter().enumerate() {
-        let key = crate::update_key(update);
-        let label = format!("{} ({})", update.app.name, update.package);
-        if cancel_path.as_deref().is_some_and(Path::exists) {
-            emit_cancel_result(&events_path, update, key);
+        if is_cancelled(cancel_path.as_deref()) {
+            cancelled = true;
             break;
         }
+        let key = crate::update_key(update);
+        let label = format!("{} ({})", update.app.name, update.package);
         emit_item_start(&events_path, update, &key, index, total);
         if let Some(journal) = journal.as_mut() {
             journal.current = Some(label.clone());
@@ -147,6 +157,17 @@ fn run_install_job(job_path: &Path) -> i32 {
         let (ok, error, elapsed_ms) =
             run_item(&profile, update, &key, index, total, &events_path, &mut log);
         let seconds = elapsed_ms / 1000;
+        if !ok && error.as_deref() == Some("cancelled") && is_cancelled(cancel_path.as_deref()) {
+            cancelled = true;
+            if let Some(log) = log.as_mut() {
+                log.record(&format!("cancelled {label} ({seconds}s)"));
+            }
+            if let Some(journal) = journal.as_mut() {
+                journal.current = None;
+                let _ = journal.save();
+            }
+            break;
+        }
         if ok {
             succeeded += 1;
             if let Some(log) = log.as_mut() {
@@ -185,29 +206,29 @@ fn run_install_job(job_path: &Path) -> i32 {
             journal.completed = journal.completed.saturating_add(1);
             let _ = journal.save();
         }
+        if is_cancelled(cancel_path.as_deref()) {
+            cancelled = true;
+            break;
+        }
     }
     if let Some(log) = log.as_mut() {
-        log.record(&format!("finished: {succeeded} succeeded, {failed} failed"));
+        if cancelled {
+            let processed = succeeded + failed;
+            log.record(&format!("cancelled after {processed} of {total} update(s)"));
+        } else {
+            log.record(&format!("finished: {succeeded} succeeded, {failed} failed"));
+        }
     }
     ActiveBatch::clear();
+    chipacabra_core::cancel::clear();
     stop.store(true, Ordering::Relaxed);
     let _ = heartbeat.join();
     0
 }
 
-/// Emits the cancellation result for an item skipped before it started.
-fn emit_cancel_result(events_path: &Path, update: &AppUpdate, key: String) {
-    emit(
-        events_path,
-        &HelperEvent::Result {
-            package: update.package.clone(),
-            name: update.app.name.clone(),
-            key,
-            ok: false,
-            error: Some("cancelled".to_owned()),
-            elapsed_ms: 0,
-        },
-    );
+/// Whether the user requested cancellation through the flag or global state.
+fn is_cancelled(cancel_path: Option<&Path>) -> bool {
+    chipacabra_core::cancel::is_requested() || cancel_path.is_some_and(Path::exists)
 }
 
 /// Emits the item boundary progress event.
@@ -321,10 +342,17 @@ fn record_item_progress(
     }
 }
 
-/// Refreshes `path` periodically so the parent can tell the helper is alive.
-fn spawn_heartbeat(path: PathBuf, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
+/// Refreshes `path` and watches the cancellation flag while the helper runs.
+fn spawn_heartbeat(
+    path: PathBuf,
+    cancel_path: Option<PathBuf>,
+    stop: Arc<AtomicBool>,
+) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
+            if cancel_path.as_deref().is_some_and(Path::exists) {
+                chipacabra_core::cancel::request();
+            }
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |elapsed| elapsed.as_secs());
@@ -334,6 +362,9 @@ fn spawn_heartbeat(path: PathBuf, stop: Arc<AtomicBool>) -> thread::JoinHandle<(
                     return;
                 }
                 thread::sleep(HEARTBEAT_INTERVAL / 8);
+                if cancel_path.as_deref().is_some_and(Path::exists) {
+                    chipacabra_core::cancel::request();
+                }
             }
         }
     })

@@ -283,6 +283,7 @@ export type InstallSummary = {
   succeeded: number;
   failed: number;
   logPath: string | null;
+  cancelled?: boolean;
 };
 
 export type ActiveInstallSnapshot = {
@@ -416,6 +417,12 @@ export type GistSyncReport = {
   updated: number;
   removed: number;
   rules: number;
+};
+
+export type GistSummary = {
+  id: string;
+  description?: string | null;
+  updatedAt?: string | null;
 };
 
 export type Uninstalling = { key: string; name: string };

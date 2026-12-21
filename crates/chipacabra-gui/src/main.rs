@@ -11,6 +11,7 @@
     reason = "Tauri's command and context macros expand to unreachable! and HashMap"
 )]
 
+mod cancel_cmd;
 mod checks;
 mod commands;
 mod doctor_fix;
@@ -193,6 +194,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             shell::open_url,
             shell::reveal_path,
             sync_cmd::github_sync_info,
+            sync_cmd::github_sync_list_gists,
             sync_cmd::github_sync_enable,
             sync_cmd::github_sync_link,
             sync_cmd::github_sync_now,
@@ -207,6 +209,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::doctor_checks,
             doctor_fix::doctor_fix,
             install::install_updates,
+            cancel_cmd::cancel_install,
             elevated_resume::resume_active_install,
             removal::plan_uninstall,
             removal::batch::plan_uninstall_batch,

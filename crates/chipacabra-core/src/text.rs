@@ -50,21 +50,30 @@ mod tests {
 
     #[test]
     fn keeps_valid_utf8_unchanged() {
-        assert_eq!(decode_console("Привет".as_bytes()), "Привет");
+        assert_eq!(
+            decode_console("\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}".as_bytes()),
+            "\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}"
+        );
     }
 
     #[test]
     fn decodes_cp866_cyrillic() {
-        // "Ошибка" in CP866.
+        // "Error" in CP866.
         let bytes = [0x8E, 0xE8, 0xA8, 0xA1, 0xAA, 0xA0];
-        assert_eq!(decode_console(&bytes), "Ошибка");
+        assert_eq!(
+            decode_console(&bytes),
+            "\u{41e}\u{448}\u{438}\u{431}\u{43a}\u{430}"
+        );
     }
 
     #[test]
     fn decodes_mixed_ascii_and_cp866() {
-        // "exit 2: Ошибка" in CP866.
+        // "exit 2: Error" in CP866.
         let mut bytes = b"exit 2: ".to_vec();
         bytes.extend_from_slice(&[0x8E, 0xE8, 0xA8, 0xA1, 0xAA, 0xA0]);
-        assert_eq!(decode_console(&bytes), "exit 2: Ошибка");
+        assert_eq!(
+            decode_console(&bytes),
+            "exit 2: \u{41e}\u{448}\u{438}\u{431}\u{43a}\u{430}"
+        );
     }
 }

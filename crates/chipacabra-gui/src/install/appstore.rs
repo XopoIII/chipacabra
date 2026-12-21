@@ -262,6 +262,7 @@ impl InstallState {
             succeeded: self.succeeded,
             failed: self.failed,
             log_path,
+            cancelled: false,
         }
     }
 }

@@ -10,10 +10,10 @@ use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
 
-use super::classify::{classify, failure_error, is_retryable};
+use super::classify::{FailureKind, classify, failure_error, is_retryable};
 use super::{
-    CHECK_TIMEOUT, WingetRow, find_rule_app, match_inventory, parse_upgrade_table, release_dates,
-    winget_release_date, winget_show_version,
+    CHECK_TIMEOUT, UPDATE_TIMEOUT, WingetRow, find_rule_app, match_inventory, parse_upgrade_table,
+    release_dates, uninstall_args, winget_release_date, winget_show_version,
 };
 
 /// Number of attempts for a transient winget download failure.
@@ -196,7 +196,87 @@ impl Provider for Winget {
                 attempt += 1;
                 continue;
             }
-            return Err(failure_error(&output, kind));
+            match kind {
+                FailureKind::DifferentTechnology => {
+                    return switch_installer(update, progress);
+                }
+                FailureKind::NotInstalled => {
+                    return install_directly(update, progress);
+                }
+                FailureKind::Other => {
+                    if let Some(result) = retry_after_closing_blockers(update, progress) {
+                        return result;
+                    }
+                    return Err(failure_error(&output, kind));
+                }
+                _ => return Err(failure_error(&output, kind)),
+            }
         }
+    }
+}
+
+/// Removes the old package and installs the new one when winget refuses to
+/// upgrade across installer technologies (for example MSI to MSIX).
+fn switch_installer(update: &AppUpdate, progress: ProgressSink<'_>) -> Result<(), ProviderError> {
+    progress(
+        ProgressEvent::stage(InstallStage::Installing)
+            .with_detail("Removing the old version first"),
+    );
+    let args = uninstall_args(update);
+    let removed = run_command("winget", &args, UPDATE_TIMEOUT)?;
+    if !removed.status.success() {
+        return Err(failure_error(&removed, classify(&removed)));
+    }
+    progress(
+        ProgressEvent::stage(InstallStage::Preparing).with_detail("Installing the new version"),
+    );
+    let installed = super::progress::run_install(update, true, progress)?;
+    if installed.status.success() {
+        Ok(())
+    } else {
+        Err(failure_error(&installed, classify(&installed)))
+    }
+}
+
+/// Installs the package directly when winget cannot match an installed entry
+/// for upgrade, such as a portable package registered under an ARP id.
+fn install_directly(update: &AppUpdate, progress: ProgressSink<'_>) -> Result<(), ProviderError> {
+    progress(
+        ProgressEvent::stage(InstallStage::Preparing)
+            .with_detail("Installing the package directly"),
+    );
+    let installed = super::progress::run_install(update, true, progress)?;
+    if installed.status.success() {
+        Ok(())
+    } else {
+        Err(failure_error(&installed, classify(&installed)))
+    }
+}
+
+/// Closes running application processes blocking an installer and retries once.
+fn retry_after_closing_blockers(
+    update: &AppUpdate,
+    progress: ProgressSink<'_>,
+) -> Option<Result<(), ProviderError>> {
+    let blockers = crate::blockers::detect(update);
+    if blockers.is_empty() {
+        return None;
+    }
+    let names = crate::blockers::describe(&blockers);
+    if crate::blockers::close(&blockers).is_err() {
+        return None;
+    }
+    progress(
+        ProgressEvent::stage(InstallStage::Installing)
+            .with_detail(format!("Closed {names}; retrying")),
+    );
+    let retry = match super::progress::run_attempt(update, progress) {
+        Ok(output) => output,
+        Err(error) => return Some(Err(error)),
+    };
+    if retry.status.success() {
+        Some(Ok(()))
+    } else {
+        Some(Err(failure_error(&retry, classify(&retry))))
     }
 }

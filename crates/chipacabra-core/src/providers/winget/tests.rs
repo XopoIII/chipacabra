@@ -1,6 +1,6 @@
 use super::{
-    WingetRow, is_iso_date, match_inventory, parse_list_names, parse_release_date,
-    parse_upgrade_table, synthesized, upgrade_args,
+    WingetRow, install_args, is_iso_date, match_inventory, parse_list_names, parse_release_date,
+    parse_upgrade_table, synthesized, uninstall_args, upgrade_args,
 };
 use crate::config::{AppRule, Profile};
 use crate::model::{
@@ -189,4 +189,12 @@ fn passes_the_source_when_upgrading() {
     let mut local = update.clone();
     local.source = None;
     assert!(!upgrade_args(&local).contains(&"--source"));
+    let install = install_args(&update, true);
+    assert_eq!(install[0], "install");
+    assert!(install.contains(&"--force"));
+    assert!(install.contains(&"--source"));
+    let uninstall = uninstall_args(&update);
+    assert_eq!(uninstall[0], "uninstall");
+    assert!(uninstall.contains(&"--id"));
+    assert!(!uninstall.contains(&"--source"));
 }

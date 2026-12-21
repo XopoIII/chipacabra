@@ -7,6 +7,7 @@
 pub mod automation;
 pub mod blockers;
 pub mod cache;
+pub mod cancel;
 pub mod config;
 pub mod doctor;
 pub mod download;

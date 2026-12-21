@@ -56,6 +56,7 @@ pub(crate) fn install_elevated(
     let events_path = dir.join("events.jsonl");
     let heartbeat_path = dir.join("heartbeat.txt");
     let job_path = dir.join("job.json");
+    let cancel_path = dir.join("cancel.flag");
     let mut journal = ActiveBatch::new(
         "install",
         (!log_path.is_empty()).then(|| log_path.clone()),
@@ -65,6 +66,7 @@ pub(crate) fn install_elevated(
     journal.events_path = Some(events_path.to_string_lossy().into_owned());
     journal.heartbeat_path = Some(heartbeat_path.to_string_lossy().into_owned());
     journal.job_path = Some(job_path.to_string_lossy().into_owned());
+    journal.cancel_path = Some(cancel_path.to_string_lossy().into_owned());
     let _ = journal.save();
     let outcome = run_helper(
         profile_path,
@@ -75,6 +77,7 @@ pub(crate) fn install_elevated(
         &events_path,
         &heartbeat_path,
         &job_path,
+        &cancel_path,
     );
     let _ = std::fs::remove_dir_all(&dir);
     outcome
@@ -94,6 +97,7 @@ fn run_helper(
     events_path: &Path,
     heartbeat_path: &Path,
     job_path: &Path,
+    cancel_path: &Path,
 ) -> Result<InstallSummary, ElevatedInstallError> {
     let job = InstallJob {
         profile_path: profile_path.to_string_lossy().into_owned(),
@@ -102,7 +106,7 @@ fn run_helper(
         log_path: log_path.to_owned(),
         started_at,
         heartbeat_path: heartbeat_path.to_string_lossy().into_owned(),
-        cancel_path: None,
+        cancel_path: Some(cancel_path.to_string_lossy().into_owned()),
     };
     let job_json = serde_json::to_vec(&job)
         .map_err(|error| ElevatedInstallError::Failed(error.to_string()))?;
@@ -136,6 +140,7 @@ fn run_helper(
     for event in tail.read() {
         state.handle(event);
     }
+    let cancelled = cancel_path.exists();
     match launch {
         Err(_) => fail_helper(log_path, started_at, "elevated helper panicked", &state),
         Ok(Err(chipacabra_core::elevate::ElevateError::Cancelled)) => {
@@ -160,7 +165,7 @@ fn run_helper(
             fail_helper(log_path, started_at, &message, &state)
         }
         Ok(Ok(_)) => {
-            if state.succeeded + state.failed != updates.len() {
+            if !cancelled && state.succeeded + state.failed != updates.len() {
                 return fail_helper(
                     log_path,
                     started_at,
@@ -173,6 +178,7 @@ fn run_helper(
                 succeeded: state.succeeded,
                 failed: state.failed,
                 log_path: (!log_path.is_empty()).then(|| log_path.to_owned()),
+                cancelled,
             })
         }
     }

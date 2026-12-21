@@ -41,6 +41,9 @@ pub struct ActiveBatch {
     /// Job file describing the elevated helper batch.
     #[serde(default)]
     pub job_path: Option<String>,
+    /// Flag file watched by the elevated helper for cancellation requests.
+    #[serde(default)]
+    pub cancel_path: Option<String>,
 }
 
 impl ActiveBatch {
@@ -56,6 +59,7 @@ impl ActiveBatch {
             events_path: None,
             heartbeat_path: None,
             job_path: None,
+            cancel_path: None,
         }
     }
 

@@ -104,6 +104,8 @@ pub(crate) struct InstallSummary {
     pub(crate) failed: usize,
     /// Path of the operation log, when one was created.
     pub(crate) log_path: Option<String>,
+    /// Whether the user stopped the batch before it finished.
+    pub(crate) cancelled: bool,
 }
 
 /// Installs the selected updates and reports progress through events.
@@ -132,16 +134,20 @@ pub(crate) async fn install_updates(
     let path = resolve_profile(profile_path);
     tauri::async_runtime::spawn_blocking(move || {
         let profile = load_profile(&path)?;
-        if should_elevate(&selected, elevate_mode.as_deref()) {
-            return match crate::elevated_install::install_elevated(&path, &selected, &app) {
+        chipacabra_core::cancel::clear();
+        let result = if should_elevate(&selected, elevate_mode.as_deref()) {
+            match crate::elevated_install::install_elevated(&path, &selected, &app) {
                 Ok(summary) => Ok(summary),
                 Err(crate::elevated_install::ElevatedInstallError::Cancelled) => Err(format!(
                     "{ELEVATION_CANCELLED}: administrator authorisation was cancelled"
                 )),
                 Err(crate::elevated_install::ElevatedInstallError::Failed(message)) => Err(message),
-            };
-        }
-        Ok(install_selected(&profile, &selected, &app))
+            }
+        } else {
+            Ok(install_selected(&profile, &selected, &app))
+        };
+        chipacabra_core::cancel::clear();
+        result
     })
     .await
     .map_err(|error| format!("install task failed: {error}"))?
@@ -204,10 +210,12 @@ pub(crate) fn install_selected(
     );
     let log_path = log.as_ref().map(|log| log.path().display().to_string());
     ActiveBatch::clear();
+    chipacabra_core::cancel::clear();
     InstallSummary {
         succeeded: summary.succeeded,
         failed: summary.failed,
         log_path,
+        cancelled: summary.cancelled,
     }
 }
 
@@ -292,6 +300,10 @@ fn forget_cached_update(app: &AppHandle, key: &str) {
 /// Runs each installation, logging and notifying the caller around every item.
 ///
 /// A failed installation is recorded and the next item still runs.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the install loop keeps progress, cancellation and result handling together"
+)]
 pub(crate) fn install_with<F, N>(
     profile: &Profile,
     updates: &[AppUpdate],
@@ -309,7 +321,12 @@ where
     }
     let mut succeeded = 0usize;
     let mut failed = 0usize;
+    let mut cancelled = false;
     for (index, update) in updates.iter().enumerate() {
+        if chipacabra_core::cancel::is_requested() {
+            cancelled = true;
+            break;
+        }
         let label = format!("{} ({})", update.app.name, update.package);
         let key = update_key(update);
         notify(InstallEvent::Progress(InstallProgress {
@@ -364,6 +381,13 @@ where
         };
         let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let seconds = elapsed_ms / 1000;
+        if matches!(outcome, Err(ProviderError::Cancelled)) {
+            cancelled = true;
+            if let Some(log) = log.as_mut() {
+                log.record(&format!("cancelled {label} ({seconds}s)"));
+            }
+            break;
+        }
         match outcome {
             Ok(()) => {
                 succeeded += 1;
@@ -394,12 +418,20 @@ where
         }
     }
     if let Some(log) = log.as_mut() {
-        log.record(&format!("finished: {succeeded} succeeded, {failed} failed"));
+        if cancelled {
+            log.record(&format!(
+                "cancelled after {} of {total} update(s)",
+                succeeded + failed
+            ));
+        } else {
+            log.record(&format!("finished: {succeeded} succeeded, {failed} failed"));
+        }
     }
     InstallSummary {
         succeeded,
         failed,
         log_path: None,
+        cancelled,
     }
 }
 

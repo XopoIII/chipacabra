@@ -156,6 +156,9 @@ pub enum ProviderError {
     /// The provider command did not finish in time and was killed.
     #[error("provider command timed out")]
     Timeout,
+    /// The user stopped the operation and the provider command was killed.
+    #[error("cancelled")]
+    Cancelled,
     /// The provider command failed.
     #[error("provider command failed: {program} {status}: {stderr}")]
     CommandFailed {

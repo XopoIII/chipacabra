@@ -1,6 +1,6 @@
 //! Tauri commands for profile sync through a private GitHub Gist.
 
-use chipacabra_core::gist_sync::{self, GistSyncReport};
+use chipacabra_core::gist_sync::{self, GistSummary, GistSyncReport};
 use chipacabra_core::gui_settings;
 use serde::Serialize;
 
@@ -42,6 +42,16 @@ async fn run_sync(
 #[tauri::command]
 pub(crate) fn github_sync_info() -> SyncInfo {
     info()
+}
+
+/// Lists private profile Gists available to the signed-in account.
+#[tauri::command]
+pub(crate) async fn github_sync_list_gists() -> Result<Vec<GistSummary>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        gist_sync::list_gists().map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| format!("gist list task failed: {error}"))?
 }
 
 /// Enables sync by finding an existing private profile Gist or creating one.

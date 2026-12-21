@@ -23,6 +23,7 @@ import type {
   DeviceLogin,
   DoctorCheck,
   DoctorFixReport,
+  GistSummary,
   GithubStatus,
   PackageCandidate,
   SourceCandidate,
@@ -154,11 +155,14 @@ export function SettingsDialog(props: {
   syncMessage: string | null;
   syncConfirmDelete: boolean;
   gistInput: string;
+  gists: GistSummary[];
   touchId: TouchIdStatus | null;
   touchIdBusy: boolean;
   touchIdError: string | null;
   onEnableTouchId: () => void;
   onGistInput: (val: string) => void;
+  onRefreshGists: () => void;
+  onUseGist: (id: string) => void;
   onEnableSync: () => void;
   onLinkGist: () => void;
   onSyncNow: () => void;
@@ -533,6 +537,53 @@ export function SettingsDialog(props: {
               </Show>
               <Show when={props.syncMessage}>
                 {(msg) => <p class="settings-line muted">{msg()}</p>}
+              </Show>
+              <Show when={props.githubStatus?.authenticated}>
+                <div class="gist-list-head">
+                  <span class="settings-line muted">{t("settings.availableGists")}</span>
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    disabled={props.syncBusy}
+                    onClick={props.onRefreshGists}
+                  >
+                    {t("settings.refreshGists")}
+                  </button>
+                </div>
+                <Show
+                  when={props.gists.length > 0}
+                  fallback={<p class="settings-line muted">{t("settings.noGists")}</p>}
+                >
+                  <div class="gist-list">
+                    <For each={props.gists}>
+                      {(gist) => (
+                        <div class="gist-row">
+                          <div class="gist-info">
+                            <span class="gist-id mono">{gist.id}</span>
+                            <span class="gist-meta muted">
+                              {gist.description ?? t("settings.gistDefaultDescription")}
+                              <Show when={gist.updatedAt}>
+                                {(updated) => (
+                                  <span> · {new Date(updated()).toLocaleString(locale())}</span>
+                                )}
+                              </Show>
+                            </span>
+                          </div>
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            disabled={props.syncBusy || props.syncInfo?.gistId === gist.id}
+                            onClick={() => props.onUseGist(gist.id)}
+                          >
+                            {props.syncInfo?.gistId === gist.id
+                              ? t("settings.currentGist")
+                              : t("settings.useGist")}
+                          </button>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
               </Show>
             </section>
           </div>

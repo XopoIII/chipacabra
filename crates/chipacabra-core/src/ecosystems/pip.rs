@@ -41,6 +41,31 @@ pub(crate) fn run_pip(
             }
         }
     }
+    run_pip_candidates(candidates, args, timeout)
+}
+
+/// Runs pip through a Python interpreter as `python -m pip`.
+///
+/// Newer pip releases refuse to modify themselves when invoked through the
+/// `pip` launcher and ask the caller to run `python -m pip` instead.
+fn run_pip_via_interpreter(
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Result<Option<Output>, ProviderError> {
+    let prefix = vec!["-m".to_owned(), "pip".to_owned()];
+    let candidates: Vec<(std::path::PathBuf, Vec<String>)> = ["python3", "python"]
+        .iter()
+        .filter_map(|program| find_program(program).map(|path| (path, prefix.clone())))
+        .collect();
+    run_pip_candidates(candidates, args, timeout)
+}
+
+/// Runs the first available pip candidate with the given arguments.
+fn run_pip_candidates(
+    candidates: Vec<(std::path::PathBuf, Vec<String>)>,
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Result<Option<Output>, ProviderError> {
     for (program, prefix) in candidates {
         let mut all: Vec<String> = prefix;
         all.extend(args.iter().map(|arg| (*arg).to_owned()));
@@ -50,6 +75,23 @@ pub(crate) fn run_pip(
         }
     }
     Ok(None)
+}
+
+/// Whether pip asks to be rerun as `python -m pip` to modify itself.
+pub(crate) fn needs_interpreter_text(text: &str) -> bool {
+    let lowered = text.to_ascii_lowercase();
+    lowered.contains("to modify pip")
+        || (lowered.contains("please run the following command") && lowered.contains("-m pip"))
+}
+
+/// Whether pip output asks to be rerun through a Python interpreter.
+fn needs_interpreter(output: &Output) -> bool {
+    let text = format!(
+        "{}\n{}",
+        crate::text::decode_console(&output.stdout),
+        crate::text::decode_console(&output.stderr)
+    );
+    needs_interpreter_text(&text)
 }
 
 /// Inserts `--break-system-packages` after the pip subcommand.
@@ -84,19 +126,35 @@ pub(crate) fn unsupported_break_switch(output: &Output) -> bool {
     unsupported_break_switch_text(&text)
 }
 
-/// Runs a mutating pip command, falling back for pip versions without PEP 668.
+/// Runs a mutating pip command, falling back for pip launchers and old pip.
 fn run_pip_mutating(
     args: &[&str],
     timeout: std::time::Duration,
 ) -> Result<Option<Output>, ProviderError> {
     let flagged = with_break_system_packages(args);
     let refs: Vec<&str> = flagged.iter().map(String::as_str).collect();
-    let output = run_pip(&refs, timeout)?;
+    let output = run_pip_with_interpreter_fallback(&refs, timeout)?;
     if output
         .as_ref()
         .is_some_and(|out| !out.status.success() && unsupported_break_switch(out))
     {
-        return run_pip(args, timeout);
+        return run_pip_with_interpreter_fallback(args, timeout);
+    }
+    Ok(output)
+}
+
+/// Runs pip and retries through `python -m pip` when pip refuses self-edits.
+fn run_pip_with_interpreter_fallback(
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Result<Option<Output>, ProviderError> {
+    let output = run_pip(args, timeout)?;
+    if output
+        .as_ref()
+        .is_some_and(|out| !out.status.success() && needs_interpreter(out))
+        && let Some(retry) = run_pip_via_interpreter(args, timeout)?
+    {
+        return Ok(Some(retry));
     }
     Ok(output)
 }
@@ -302,7 +360,8 @@ pub(crate) fn uninstall_preview(update: &AppUpdate) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_installed, parse_outdated, unsupported_break_switch_text, with_break_system_packages,
+        needs_interpreter_text, parse_installed, parse_outdated, unsupported_break_switch_text,
+        with_break_system_packages,
     };
 
     #[test]
@@ -321,6 +380,13 @@ mod tests {
         assert!(!unsupported_break_switch_text(
             "externally-managed-environment"
         ));
+        assert!(needs_interpreter_text(
+            "ERROR: To modify pip, please run the following command:\nC:\\Python\\python.exe -m pip install --upgrade pip"
+        ));
+        assert!(needs_interpreter_text(
+            "Please run the following command: python -m pip install pip"
+        ));
+        assert!(!needs_interpreter_text("Successfully installed pip"));
     }
 
     #[test]

@@ -9,7 +9,7 @@ use crate::progress::{DownloadSample, InstallStage, ProgressEvent, ProgressSink,
 use crate::providers::ProviderError;
 use crate::providers::process::{ProcessEvent, run_observed};
 
-use super::{UPDATE_TIMEOUT, upgrade_args};
+use super::{UPDATE_TIMEOUT, install_args, upgrade_args};
 
 /// How often the winget staging directory is sampled for download speed.
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(150);
@@ -22,8 +22,28 @@ pub(super) fn run_attempt(
     update: &AppUpdate,
     sink: ProgressSink<'_>,
 ) -> Result<Output, ProviderError> {
+    let args = upgrade_args(update);
+    run_with_args(&args, update, sink)
+}
+
+/// Runs one `winget install` attempt through the same progress pipeline.
+pub(super) fn run_install(
+    update: &AppUpdate,
+    force: bool,
+    sink: ProgressSink<'_>,
+) -> Result<Output, ProviderError> {
+    let args = install_args(update, force);
+    run_with_args(&args, update, sink)
+}
+
+/// Runs `winget` with the given arguments and streams phase changes.
+fn run_with_args(
+    args: &[&str],
+    update: &AppUpdate,
+    sink: ProgressSink<'_>,
+) -> Result<Output, ProviderError> {
     let mut command = Command::new("winget");
-    command.args(upgrade_args(update));
+    command.args(args.iter().copied());
     let download_dir = export_dir(update);
     let started = Instant::now();
     let mut stage = InstallStage::Preparing;

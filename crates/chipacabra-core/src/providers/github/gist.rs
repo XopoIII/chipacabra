@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::providers::ProviderError;
 
@@ -39,7 +39,43 @@ struct GistInfo {
     #[serde(default)]
     public: bool,
     #[serde(default)]
+    updated_at: Option<String>,
+    #[serde(default)]
     files: BTreeMap<String, GistFile>,
+}
+
+/// One private profile Gist available to the signed-in GitHub account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GistSummary {
+    /// GitHub Gist id.
+    pub id: String,
+    /// Gist description, when set.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Last update timestamp reported by GitHub.
+    #[serde(default)]
+    pub updated_at: Option<String>,
+}
+
+/// Converts API metadata into sorted private profile Gist summaries.
+fn profile_gists_from(list: Vec<GistInfo>) -> Vec<GistSummary> {
+    let mut gists: Vec<GistSummary> = list
+        .into_iter()
+        .filter(|gist| !gist.public && gist.files.contains_key(GIST_FILENAME))
+        .map(|gist| GistSummary {
+            id: gist.id,
+            description: gist.description,
+            updated_at: gist.updated_at,
+        })
+        .collect();
+    gists.sort_by(|left, right| {
+        right
+            .updated_at
+            .cmp(&left.updated_at)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    gists
 }
 
 /// Authenticated Gist API client.
@@ -91,6 +127,17 @@ impl GistClient {
             }
         }
         Ok(fallback)
+    }
+
+    /// Lists every private Gist containing the chipacabra profile file.
+    pub fn list_profile_gists(&self) -> Result<Vec<GistSummary>, ProviderError> {
+        let url = format!("{API}/gists?per_page=100");
+        let response = self
+            .headers(self.agent.get(&url))
+            .call()
+            .map_err(|error| ProviderError::Unavailable(format!("github gists: {error}")))?;
+        let list: Vec<GistInfo> = read_json(response, "github gists")?;
+        Ok(profile_gists_from(list))
     }
 
     /// Reads the profile file from one Gist.
@@ -214,21 +261,42 @@ fn read_json<T: DeserializeOwned>(
 
 #[cfg(test)]
 mod tests {
-    use super::{GIST_FILENAME, GistInfo};
+    use super::{GIST_FILENAME, GistInfo, profile_gists_from};
 
     #[test]
     fn parses_gist_files_and_metadata() {
         let gist: GistInfo = serde_json::from_str(
-            r#"{"id":"abc","description":"chipacabra profile","public":false,"files":{"chipacabra-apps.toml":{"content":"[[apps]]","truncated":false}}}"#,
+            r#"{"id":"abc","description":"chipacabra profile","public":false,"updated_at":"2026-12-21T10:00:00Z","files":{"chipacabra-apps.toml":{"content":"[[apps]]","truncated":false}}}"#,
         )
         .expect("gist parses");
         assert_eq!(gist.id, "abc");
         assert!(!gist.public);
+        assert_eq!(gist.updated_at.as_deref(), Some("2026-12-21T10:00:00Z"));
         assert_eq!(
             gist.files
                 .get(GIST_FILENAME)
                 .and_then(|file| file.content.as_deref()),
             Some("[[apps]]")
         );
+    }
+
+    #[test]
+    fn lists_private_profile_gists_newest_first() {
+        let raw = r#"[
+            {"id":"old","description":"chipacabra profile","public":false,"updated_at":"2026-01-01T00:00:00Z","files":{"chipacabra-apps.toml":{}}},
+            {"id":"public","description":"chipacabra profile","public":true,"updated_at":"2026-12-01T00:00:00Z","files":{"chipacabra-apps.toml":{}}},
+            {"id":"other","description":"notes","public":false,"updated_at":"2026-12-02T00:00:00Z","files":{"notes.txt":{}}},
+            {"id":"mac","description":"MacBook","public":false,"updated_at":"2026-12-21T10:00:00Z","files":{"chipacabra-apps.toml":{}}}
+        ]"#;
+        let list: Vec<GistInfo> = serde_json::from_str(raw).expect("gists parse");
+        let summaries = profile_gists_from(list);
+        assert_eq!(
+            summaries
+                .iter()
+                .map(|gist| gist.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["mac", "old"]
+        );
+        assert_eq!(summaries[0].description.as_deref(), Some("MacBook"));
     }
 }

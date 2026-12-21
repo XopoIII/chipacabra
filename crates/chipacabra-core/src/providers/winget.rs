@@ -49,6 +49,38 @@ fn upgrade_args(update: &AppUpdate) -> Vec<&str> {
     args
 }
 
+/// Builds the `winget install` arguments used when an upgrade cannot proceed.
+fn install_args(update: &AppUpdate, force: bool) -> Vec<&str> {
+    let mut args = vec!["install", "--id", update.package.as_str(), "--exact"];
+    if let Some(source) = update.source.as_deref() {
+        args.push("--source");
+        args.push(source);
+    }
+    if force {
+        args.push("--force");
+    }
+    args.extend([
+        "--silent",
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+        "--disable-interactivity",
+    ]);
+    args
+}
+
+/// Builds the `winget uninstall` arguments for removing an incompatible version.
+fn uninstall_args(update: &AppUpdate) -> Vec<&str> {
+    vec![
+        "uninstall",
+        "--id",
+        update.package.as_str(),
+        "--exact",
+        "--silent",
+        "--accept-source-agreements",
+        "--disable-interactivity",
+    ]
+}
+
 /// One row of the `winget upgrade` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WingetRow {

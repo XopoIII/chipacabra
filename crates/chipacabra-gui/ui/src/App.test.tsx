@@ -944,6 +944,57 @@ describe("App (Obsidian Minimal)", () => {
     expect(host.querySelector('.modal-backdrop[aria-label="Settings"]')).toBeNull();
   });
 
+  it("lists profile Gists and switches the connected Gist", async () => {
+    let listCall = 0;
+    invokeMap.github_status = () => ({ authenticated: true, login: "chipato" });
+    invokeMap.github_sync_info = () => ({ gistId: "abc123", lastSync: null });
+    invokeMap.github_sync_link = vi.fn(() => ({
+      gistId: "mac456",
+      created: false,
+      added: 1,
+      updated: 0,
+      removed: 0,
+      rules: 2,
+    }));
+    invokeMap.github_sync_list_gists = () => {
+      listCall += 1;
+      if (listCall === 1) return [];
+      return [
+        {
+          id: "abc123",
+          description: "chipacabra profile",
+          updatedAt: "2026-12-21T10:00:00Z",
+        },
+        { id: "mac456", description: null, updatedAt: null },
+      ];
+    };
+
+    mountApp();
+    await flush();
+    click(host.querySelector('button[aria-label="Settings"]'));
+    await flush();
+    await flush();
+    expect(host.textContent).toContain("No profile Gists found yet");
+    click(byText(host, "button", "Refresh"));
+    await flush();
+    const rows = [...host.querySelectorAll<HTMLElement>(".gist-row")];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain("abc123");
+    expect(rows[0]?.textContent).toContain("chipacabra profile");
+    expect(rows[1]?.textContent).toContain("mac456");
+    expect(rows[1]?.textContent).toContain(t("settings.gistDefaultDescription"));
+    expect(rows[0]?.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
+    expect(rows[0]?.querySelector("button")?.textContent).toBe("Connected");
+    click(rows[1]?.querySelector("button"));
+    await flush();
+    expect(invokeMap.github_sync_link).toHaveBeenCalledWith({
+      profilePath: null,
+      gistId: "mac456",
+    });
+    const updatedRows = [...host.querySelectorAll<HTMLElement>(".gist-row")];
+    expect(updatedRows[1]?.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
+  });
+
   it("configures Touch ID for administrator prompts in Settings", async () => {
     let enableCalls = 0;
     invokeMap.touch_id_status = () => ({ available: true, enabled: false });
@@ -1648,6 +1699,12 @@ describe("App (Obsidian Minimal)", () => {
       }));
     let installCalls = 0;
     let resolveInstall: ((value: unknown) => void) | undefined;
+    let cancelCalls = 0;
+    invokeMap.cancel_install = vi.fn(() => {
+      cancelCalls += 1;
+      if (cancelCalls === 1) return Promise.reject(new Error("cancel failed"));
+      return Promise.resolve(true);
+    });
     const installMock = vi.fn(() => {
       installCalls += 1;
       if (installCalls <= 2) {
@@ -1730,6 +1787,17 @@ describe("App (Obsidian Minimal)", () => {
     listeners.get("install-stage")?.({ payload: { ...base, stage: "installing" } });
     await flush();
     expect(host.querySelector(".status-stage")?.textContent).toContain("Installing · 0:00");
+    const stopButton = host.querySelector<HTMLButtonElement>('button[aria-label="Stop"]');
+    expect(stopButton).toBeTruthy();
+    expect(stopButton?.textContent).toBe("Stop");
+    click(stopButton);
+    await flush();
+    expect(host.querySelector('button[aria-label="Stop"]')?.textContent).toBe("Stop");
+    click(host.querySelector<HTMLButtonElement>('button[aria-label="Stop"]'));
+    await flush();
+    expect(invokeMap.cancel_install).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('button[aria-label="Stop"]')?.textContent).toBe("Stopping…");
+    expect(host.querySelector<HTMLButtonElement>(".install-stop")?.disabled).toBe(true);
     listeners.get("install-result")?.({
       payload: {
         package: "ZedIndustries.Zed",
@@ -1757,8 +1825,9 @@ describe("App (Obsidian Minimal)", () => {
         elapsedMs: 1000,
       },
     });
-    resolveInstall?.({ succeeded: 2, failed: 0, logPath: "/tmp/install.log" });
+    resolveInstall?.({ succeeded: 2, failed: 0, logPath: "/tmp/install.log", cancelled: false });
     await flush();
+    expect(host.querySelector(".install-stop")).toBeNull();
 
     click(byText(host, "button.nav-item", "Activity"));
     await flush();

@@ -23,6 +23,7 @@ import type {
   DoctorCheck,
   DoctorFixReport,
   FailedUpdate,
+  GistSummary,
   GistSyncReport,
   GithubStatus,
   GroupMode,
@@ -208,6 +209,8 @@ function App() {
   const [touchIdError, setTouchIdError] = createSignal<string | null>(null);
   const [syncConfirmDelete, setSyncConfirmDelete] = createSignal(false);
   const [gistInput, setGistInput] = createSignal("");
+  const [gists, setGists] = createSignal<GistSummary[]>([]);
+  const [stoppingInstall, setStoppingInstall] = createSignal(false);
   const [quarantine, setQuarantine] = createSignal<QuarantineEntry[]>([]);
 
   const [sourceDialog, setSourceDialog] = createSignal<SourceDialogState>(CLOSED_SOURCE_DIALOG);
@@ -875,11 +878,19 @@ function App() {
     setTouchIdError(null);
     void loadTouchId();
     void invokeGithub<GithubStatus>("github_status").then((status) => {
-      if (status) setGithubStatus(status);
+      if (status) {
+        setGithubStatus(status);
+        if (status.authenticated) void loadGists();
+      }
     });
     void invokeGithub<SyncInfo>("github_sync_info").then((info) => {
       if (info) setSyncInfo(info);
     });
+  }
+
+  async function loadGists() {
+    const list = await invokeGithub<GistSummary[]>("github_sync_list_gists");
+    if (list) setGists(list);
   }
 
   async function loadTouchId() {
@@ -916,6 +927,7 @@ function App() {
       if (status) {
         setGithubStatus(status);
         setGithubError(null);
+        if (status.authenticated) void loadGists();
       }
     }
     setGithubLogin(null);
@@ -937,6 +949,7 @@ function App() {
       setGithubStatus(status);
       setGithubTokenInput("");
       setGithubTokenOpen(false);
+      if (status.authenticated) void loadGists();
     }
     setGithubBusy(false);
   }
@@ -945,7 +958,10 @@ function App() {
     setGithubBusy(true);
     setGithubError(null);
     const status = await invokeGithub<GithubStatus>("github_logout");
-    if (status) setGithubStatus(status);
+    if (status) {
+      setGithubStatus(status);
+      setGists([]);
+    }
     setGithubBusy(false);
   }
 
@@ -973,6 +989,7 @@ function App() {
           rules: report.rules,
         }),
       );
+      void loadGists();
     }
     setSyncBusy(false);
   }
@@ -1198,6 +1215,7 @@ function App() {
   async function installKeys(keys: string[], elevateMode: "auto" | "never" = "auto") {
     if (installInFlight) return;
     installInFlight = true;
+    setStoppingInstall(false);
     try {
       setPhase("installing");
       setInstallError(null);
@@ -1229,7 +1247,18 @@ function App() {
       setStageStartedAt(null);
       setPhase("ready");
     } finally {
+      setStoppingInstall(false);
       installInFlight = false;
+    }
+  }
+
+  async function stopInstall() {
+    if (stoppingInstall()) return;
+    setStoppingInstall(true);
+    try {
+      await invoke("cancel_install");
+    } catch {
+      setStoppingInstall(false);
     }
   }
 
@@ -1611,6 +1640,7 @@ function App() {
   track(
     listen<InstallBatchFinished>("install-batch-finished", (event) => {
       setPhase("ready");
+      setStoppingInstall(false);
       setProgress(null);
       setInstallStage(null);
       setStageStartedAt(null);
@@ -2220,18 +2250,36 @@ function App() {
                 {t("action.uninstallCount", { count: selected().size })}
               </button>
             </Show>
-            <button
-              class="btn btn-primary"
-              type="button"
-              disabled={busy() || selectedCount() === 0}
-              onClick={() => void installSelected()}
+            <span
+              class={`install-action${phase() === "installing" ? " installing" : ""}${
+                stoppingInstall() ? " stopping" : ""
+              }`}
             >
-              {phase() === "installing"
-                ? t("action.installing")
-                : selectedCount() > 0
-                  ? t("action.updateCount", { count: selectedCount() })
-                  : t("action.update")}
-            </button>
+              <button
+                class="btn btn-primary install-button"
+                type="button"
+                disabled={busy() || selectedCount() === 0}
+                onClick={() => void installSelected()}
+              >
+                {phase() === "installing"
+                  ? t("action.installing")
+                  : selectedCount() > 0
+                    ? t("action.updateCount", { count: selectedCount() })
+                    : t("action.update")}
+              </button>
+              <Show when={phase() === "installing"}>
+                <button
+                  class="btn btn-danger install-stop"
+                  type="button"
+                  disabled={stoppingInstall()}
+                  aria-label={t("action.stop")}
+                  title={t("action.stop")}
+                  onClick={() => void stopInstall()}
+                >
+                  {stoppingInstall() ? t("action.stopping") : t("action.stop")}
+                </button>
+              </Show>
+            </span>
           </Show>
 
           <Show when={activeTab() === "apps" && selectedAppKeys().length > 0}>
@@ -2302,11 +2350,16 @@ function App() {
         syncMessage={syncMessage()}
         syncConfirmDelete={syncConfirmDelete()}
         gistInput={gistInput()}
+        gists={gists()}
         touchId={touchIdStatus()}
         touchIdBusy={touchIdBusy()}
         touchIdError={touchIdError()}
         onEnableTouchId={() => void enableTouchId()}
         onGistInput={setGistInput}
+        onRefreshGists={() => void loadGists()}
+        onUseGist={(id) =>
+          void syncWithGist("github_sync_link", { profilePath: null, gistId: id })
+        }
         onEnableSync={() => void syncWithGist("github_sync_enable", { profilePath: null })}
         onLinkGist={() =>
           void syncWithGist("github_sync_link", { profilePath: null, gistId: gistInput() })
