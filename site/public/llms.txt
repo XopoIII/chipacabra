@@ -12,7 +12,7 @@
 > applications with their leftovers and cleans orphaned uninstall entries and broken
 > shortcuts.
 
-Version: 0.8.0. Last verified: 2026-12-21.
+Version: 0.8.1. Last verified: 2026-12-21.
 
 Key facts:
 
@@ -23,7 +23,8 @@ Key facts:
   global `--profile <path>`. The binary is `cpc` from the `chipacabra-cli` crate.
 - GUI: Tauri v2 host with a SolidJS 2 frontend in `crates/chipacabra-gui/ui`; requires
   Node.js 22.12+. It shows native icons, release dates, a provider filter, WSL2 sections
-  and uninstall previews with leftover cleanup.
+  with background progress and a detailed progress window, and uninstall previews with
+  leftover cleanup.
 - Profile (`apps.toml`) is private machine state and git-ignored; rules with fields
   `name`, `provider` (`winget`, `msstore` or `github`), `id`, `pin`, `asset`, `silent_args`, `sha256`,
   `distro` (GitHub rule targeting a WSL distribution).

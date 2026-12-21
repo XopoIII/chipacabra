@@ -6,6 +6,31 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.8.1 - 2026-12-21
+
+### WSL2 and GUI
+
+- WSL2 checks now run in the background after the host list loads, so the window is
+  immediately usable and does not wait for WSL2 packages. Stale background results are
+  discarded when a refresh starts.
+- The footer shows a rotating WSL2 progress loader (also when Windows animations are
+  disabled) with the current stage and percentage; clicking it opens a detailed progress
+  dialog with stage history and errors.
+- Successfully updated host applications move directly into **Up to date** with their new
+  version, display name and source instead of disappearing until the next refresh.
+
+### Windows updates and uninstall
+
+- Elevated Windows uninstalls no longer report failure when the uninstaller writes an
+  error message but exits with code 0, and registry cleanup treats an already-removed key
+  as success; path cleanup retries briefly for asynchronous NSIS uninstallers.
+- Elevated PowerShell helpers launch hidden, so uninstall and package-manager updates no
+  longer flash a console window.
+- Chocolatey MSI updates (including `nodejs`/`nodejs.install`) pass Restart Manager
+  properties so Windows Installer does not stall for up to a minute waiting to restart
+  processes it cannot restart. The footer also shows an animated spinner while updates or
+  uninstalls are running.
+
 ## v0.8.0 - 2026-12-21
 
 ### Language ecosystems
