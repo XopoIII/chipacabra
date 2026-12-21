@@ -1,7 +1,8 @@
 import { For, Show } from "solid-js";
 import Box from "lucide-solid/icons/box";
+import { t } from "../i18n";
 import type { AppsSubTab, InspectorTarget, UnmanagedView, UpToDateView } from "../types";
-import { displayVersion, providerChipClass, upToDateKeyOf } from "../utils";
+import { displayVersion, providerChipClass, resolveText, upToDateKeyOf } from "../utils";
 import { AppTile } from "./AppTile";
 
 export function AppsView(props: {
@@ -27,7 +28,7 @@ export function AppsView(props: {
   return (
     <>
       <div class="section-bar">
-        <div class="segmented" role="tablist" aria-label="Application filter">
+        <div class="segmented" role="tablist" aria-label={t("apps.filterAria")}>
           <button
             class={`segment-btn${props.subTab === "all" ? " active" : ""}`}
             type="button"
@@ -35,7 +36,7 @@ export function AppsView(props: {
             aria-selected={props.subTab === "all" ? "true" : "false"}
             onClick={() => props.onSubTabChange("all")}
           >
-            All
+            {t("apps.all")}
             <span class="segment-count">{props.totalUpToDate + props.totalUnmanaged}</span>
           </button>
           <button
@@ -45,7 +46,7 @@ export function AppsView(props: {
             aria-selected={props.subTab === "upToDate" ? "true" : "false"}
             onClick={() => props.onSubTabChange("upToDate")}
           >
-            Up to date
+            {t("apps.upToDateTab")}
             <span class="segment-count">{props.totalUpToDate}</span>
           </button>
           <button
@@ -55,7 +56,7 @@ export function AppsView(props: {
             aria-selected={props.subTab === "unmanaged" ? "true" : "false"}
             onClick={() => props.onSubTabChange("unmanaged")}
           >
-            No source
+            {t("apps.noSourceTab")}
             <span class="segment-count">{props.totalUnmanaged}</span>
           </button>
         </div>
@@ -63,7 +64,9 @@ export function AppsView(props: {
 
       <Show when={showUpToDate() && props.upToDate.length > 0}>
         <div class="section-bar">
-          <span class="section-label">Up to date ({props.upToDate.length})</span>
+          <span class="section-label">
+            {t("apps.upToDateSection", { count: props.upToDate.length })}
+          </span>
         </div>
         <div class="list-stack">
           <For each={props.upToDate}>
@@ -111,7 +114,9 @@ export function AppsView(props: {
 
       <Show when={showUnmanaged() && props.unmanaged.length > 0}>
         <div class="section-bar">
-          <span class="section-label">No update source ({props.unmanaged.length})</span>
+          <span class="section-label">
+            {t("apps.unmanagedSection", { count: props.unmanaged.length })}
+          </span>
         </div>
         <div class="list-stack">
           <For each={props.unmanaged}>
@@ -136,7 +141,9 @@ export function AppsView(props: {
                         </Show>
                       </span>
                       <span class="row-sub-line">
-                        <span class="row-sub-text">{app.reason}</span>
+                        <span class="row-sub-text">
+                          {resolveText(app.reasonMessage, app.reason)}
+                        </span>
                       </span>
                     </span>
                   </button>
@@ -146,7 +153,7 @@ export function AppsView(props: {
                     disabled={props.learning !== null || props.busy}
                     onClick={() => props.onFindSource(app.name)}
                   >
-                    {props.learning === app.name ? "Searching…" : "Find source"}
+                    {props.learning === app.name ? t("apps.searching") : t("apps.findSource")}
                   </button>
                 </div>
               );
@@ -160,8 +167,8 @@ export function AppsView(props: {
           <span class="empty-badge neutral">
             <Box class="icon-svg" aria-hidden="true" />
           </span>
-          <span class="empty-title">No applications shown</span>
-          <span class="empty-desc">Try clearing the search query or switching filters.</span>
+          <span class="empty-title">{t("apps.emptyTitle")}</span>
+          <span class="empty-desc">{t("apps.emptyDesc")}</span>
         </div>
       </Show>
     </>

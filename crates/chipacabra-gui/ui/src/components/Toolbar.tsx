@@ -4,6 +4,7 @@ import Layers from "lucide-solid/icons/layers";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import Search from "lucide-solid/icons/search";
 import X from "lucide-solid/icons/x";
+import { t } from "../i18n";
 import type { GroupMode, NavTab } from "../types";
 
 export function Toolbar(props: {
@@ -44,8 +45,8 @@ export function Toolbar(props: {
             ref={props.searchRef}
             class="search-input"
             type="text"
-            aria-label="Search"
-            placeholder={`Filter ${props.title.toLowerCase()}…`}
+            aria-label={t("toolbar.searchAria")}
+            placeholder={t("toolbar.searchPlaceholder", { title: props.title })}
             spellcheck={false}
             autocomplete="off"
             value={props.query}
@@ -64,7 +65,7 @@ export function Toolbar(props: {
             <button
               class="search-clear"
               type="button"
-              aria-label="Clear search"
+              aria-label={t("toolbar.clearSearch")}
               onClick={() => props.onQueryChange("")}
             >
               <X class="icon-svg" aria-hidden="true" />
@@ -77,8 +78,12 @@ export function Toolbar(props: {
             <button
               class={`icon-btn${props.providerFilter ? " active" : ""}`}
               type="button"
-              aria-label="Filter by provider"
-              title={props.providerFilter ? `Provider: ${props.providerFilter}` : "Filter by provider"}
+              aria-label={t("toolbar.filterProviderAria")}
+              title={
+                props.providerFilter
+                  ? t("toolbar.providerTitle", { provider: props.providerFilter })
+                  : t("toolbar.filterByProvider")
+              }
               aria-expanded={props.filterOpen ? "true" : "false"}
               disabled={props.busy}
               onClick={props.onToggleFilter}
@@ -92,7 +97,7 @@ export function Toolbar(props: {
                   type="button"
                   onClick={() => props.onSelectProvider(null)}
                 >
-                  <span>All providers</span>
+                  <span>{t("toolbar.allProviders")}</span>
                 </button>
                 <For each={props.providers}>
                   {([provider, count]) => (
@@ -115,8 +120,14 @@ export function Toolbar(props: {
           <button
             class={`icon-btn${props.groupMode === "provider" ? " active" : ""}`}
             type="button"
-            aria-label={props.groupMode === "provider" ? "Flat list" : "Group by provider"}
-            title={props.groupMode === "provider" ? "Switch to flat list" : "Group by provider"}
+            aria-label={
+              props.groupMode === "provider" ? t("toolbar.flatList") : t("toolbar.groupByProvider")
+            }
+            title={
+              props.groupMode === "provider"
+                ? t("toolbar.switchToFlat")
+                : t("toolbar.groupByProviderTitle")
+            }
             aria-pressed={props.groupMode === "provider" ? "true" : "false"}
             onClick={props.onToggleGroupMode}
           >
@@ -127,8 +138,8 @@ export function Toolbar(props: {
         <button
           class="icon-btn"
           type="button"
-          aria-label="Refresh updates"
-          title="Refresh updates (⌘R)"
+          aria-label={t("toolbar.refreshAria")}
+          title={t("toolbar.refreshTitle")}
           disabled={props.busy}
           onClick={props.onRefresh}
         >

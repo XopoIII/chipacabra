@@ -1,5 +1,7 @@
 //! Serializable view models sent from the Tauri host to the webview.
 
+use chipacabra_core::i18n::TextMessage;
+use chipacabra_core::leftovers::{Leftover, LeftoverKind, LeftoverRisk};
 use chipacabra_core::model::{AppUpdate, InstallSource, InstalledApp, Scope};
 use chipacabra_core::ops;
 use serde::Serialize;
@@ -241,6 +243,8 @@ pub(crate) struct CheckProgress {
     pub(crate) label: String,
     /// Approximate completion percentage from 0 to 100.
     pub(crate) percent: u8,
+    /// Keyed translation of the stage label.
+    pub(crate) message: TextMessage,
 }
 
 /// One installed application without an update source.
@@ -251,6 +255,8 @@ pub(crate) struct UnmanagedView {
     pub(crate) name: String,
     /// Why no source covers it.
     pub(crate) reason: String,
+    /// Keyed translation of the reason.
+    pub(crate) reason_message: TextMessage,
     /// Installed version, when known.
     pub(crate) version: Option<String>,
     /// Publisher or vendor, when known.
@@ -262,15 +268,61 @@ pub(crate) struct UnmanagedView {
 }
 
 impl UnmanagedView {
-    /// Builds an unmanaged application view from a scanned app and reason.
-    pub(crate) fn from_app(app: &InstalledApp, reason: String) -> Self {
+    /// Builds an unmanaged application view from a scanned app and reason message.
+    pub(crate) fn from_app(app: &InstalledApp, reason: TextMessage) -> Self {
         Self {
             name: app.name.clone(),
-            reason,
+            reason: reason.fallback.clone(),
+            reason_message: reason,
             version: app.version.as_ref().map(ToString::to_string),
             publisher: app.publisher.clone(),
             install_path: install_path(app),
             icon: chipacabra_core::icon::icon_data_url(app),
+        }
+    }
+}
+
+/// One leftover row with keyed detail and reason messages.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LeftoverListView {
+    /// Stable identifier.
+    pub(crate) id: String,
+    /// Kind of leftover.
+    pub(crate) kind: LeftoverKind,
+    /// Human-readable name.
+    pub(crate) name: String,
+    /// English description kept as fallback.
+    pub(crate) detail: String,
+    /// Keyed description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) detail_message: Option<TextMessage>,
+    /// File or directory to remove, when the item is a filesystem leftover.
+    pub(crate) path: Option<String>,
+    /// English reason kept as fallback.
+    pub(crate) reason: String,
+    /// Keyed reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reason_message: Option<TextMessage>,
+    /// Approximate size in bytes.
+    pub(crate) size_bytes: u64,
+    /// How safe it is to remove the item.
+    pub(crate) risk: LeftoverRisk,
+}
+
+impl From<&Leftover> for LeftoverListView {
+    fn from(item: &Leftover) -> Self {
+        Self {
+            id: item.id.clone(),
+            kind: item.kind,
+            name: item.name.clone(),
+            detail: item.detail.clone(),
+            detail_message: item.detail_message.clone(),
+            path: item.path.as_ref().map(|path| path.display().to_string()),
+            reason: item.reason.clone(),
+            reason_message: item.reason_message.clone(),
+            size_bytes: item.size_bytes,
+            risk: item.risk,
         }
     }
 }
@@ -286,13 +338,13 @@ pub(crate) struct CheckView {
     /// Managed applications with no active or skipped update.
     pub(crate) up_to_date: Vec<UpToDateView>,
     /// Provider errors that did not stop the check.
-    pub(crate) errors: Vec<String>,
+    pub(crate) errors: Vec<TextMessage>,
     /// Orphaned uninstall entries and broken shortcuts available for cleanup.
-    pub(crate) leftovers: Vec<chipacabra_core::leftovers::Leftover>,
+    pub(crate) leftovers: Vec<LeftoverListView>,
     /// Installed applications no provider or rule can update, with reasons.
     pub(crate) unmanaged: Vec<UnmanagedView>,
     /// Failure of the automatic profile sync, when Gist sync is configured.
-    pub(crate) sync_error: Option<String>,
+    pub(crate) sync_error: Option<TextMessage>,
     /// Identifier used to discard stale background WSL2 results.
     pub(crate) check_id: u64,
     /// Whether a follow-up WSL2 background check is pending.

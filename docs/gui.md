@@ -73,12 +73,20 @@ npm run test:coverage
 - Clicking **Doctor** in the rail opens **Environment diagnostics** with every
   `cpc doctor` check, status and **Check again**; provider check errors appear in an
   expandable warning banner.
-- **Settings** groups **Appearance** (System / Dark / Light), **GitHub** (OAuth Device
-  Flow login, personal access token, signed-in login and API quota, sign out; tokens
-  stay in the OS keychain) and **Sync across machines** (enable or link a private
-  GitHub Gist, **Sync now**, **Disconnect** and confirmed **Delete Gist**). When
-  enabled, the app pulls before checks and pushes after learned rules and skip changes;
-  a failed pull shows a **Profile sync failed** notice without blocking updates.
+- **Settings** groups **Appearance** (System / Dark / Light), **Language** (System /
+  English / Russian / Simplified Chinese), **GitHub** (OAuth Device Flow login,
+  personal access token, signed-in login and API quota, sign out; tokens stay in the
+  OS keychain) and **Sync across machines** (enable or link a private GitHub Gist,
+  **Sync now**, **Disconnect** and confirmed **Delete Gist**). The interface follows
+  the system locale by default, falls back to English for unsupported locales, and
+  the override is stored locally; all GUI text and backend-authored messages update
+  immediately. On macOS a **Touch ID** card can enable `pam_tid.so` in
+  `/etc/pam.d/sudo_local` so administrator prompts and App Store updates use the
+  fingerprint instead of the password; without it the password prompt remains.
+  Selected App Store updates share one administrator prompt, and failed updates stay in
+  the list with a summary naming each error. When sync is enabled, the app
+  pulls before checks and pushes after learned rules and skip changes; a failed pull
+  shows a **Profile sync failed** notice without blocking updates.
 - The app lives in the system tray / menu bar with a live update counter: the icon title
   shows the number on macOS/Linux panels, the tooltip on Windows, and the menu item reads
   **Check for updates (N)** everywhere. Left-clicking the icon opens and focuses the

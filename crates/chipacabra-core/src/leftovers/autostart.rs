@@ -5,7 +5,8 @@
 //! whose executable is gone.
 
 #[cfg(target_os = "macos")]
-use super::quarantine_remove;
+mod clean;
+
 use super::{Leftover, LeftoverOutcome};
 #[cfg(any(target_os = "macos", windows))]
 use super::{LeftoverKind, LeftoverRisk};
@@ -30,29 +31,7 @@ pub(crate) fn scan() -> Vec<Leftover> {
 pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
     #[cfg(target_os = "macos")]
     {
-        let item = scan()
-            .into_iter()
-            .find(|item| item.id == id)
-            .ok_or_else(|| "leftover was not found; refresh the list".to_owned())?;
-        let Some(path) = item.path.clone() else {
-            return Err("leftover has no path".to_owned());
-        };
-        if let Err(quarantine_error) = quarantine_remove(&item.name, &path) {
-            std::fs::remove_file(&path).map_err(|error| {
-                format!(
-                    "{quarantine_error}; cannot remove {}: {error}",
-                    path.display()
-                )
-            })?;
-        }
-        Ok(LeftoverOutcome {
-            name: item.name,
-            removed_paths: vec![path],
-            removed_registry_keys: Vec::new(),
-            removed_packages: Vec::new(),
-            notes: Vec::new(),
-            warnings: Vec::new(),
-        })
+        clean::clean_macos(id)
     }
     #[cfg(windows)]
     {
@@ -123,19 +102,31 @@ fn scan_macos() -> Vec<Leftover> {
                     .to_owned()
             });
             let size = std::fs::symlink_metadata(&path).map_or(0, |meta| meta.len());
+            let detail = format!(
+                "{} runs missing program {}",
+                path.display(),
+                program.display()
+            );
+            let reason = format!("Autostart program does not exist: {}", program.display());
+            let program_text = program.display().to_string();
             items.push(Leftover {
                 id: format!("autostart:{}", path.display()),
                 kind: LeftoverKind::OrphanedAutostart,
                 name,
-                detail: format!(
-                    "{} runs missing program {}",
-                    path.display(),
-                    program.display()
-                ),
-                path: Some(path),
-                reason: format!("Autostart program does not exist: {}", program.display()),
+                detail: detail.clone(),
+                path: Some(path.clone()),
+                reason: reason.clone(),
                 size_bytes: size,
                 risk: LeftoverRisk::Safe,
+                detail_message: Some(
+                    crate::i18n::TextMessage::new("leftover.detail.autostartLaunchd", detail)
+                        .with_param("path", path.display().to_string())
+                        .with_param("program", program_text.clone()),
+                ),
+                reason_message: Some(
+                    crate::i18n::TextMessage::new("leftover.reason.autostart", reason)
+                        .with_param("program", program_text),
+                ),
             });
         }
     }
@@ -222,15 +213,28 @@ fn scan_windows() -> Vec<Leftover> {
             if exe.exists() {
                 continue;
             }
+            let detail = format!("{key} → {name} runs missing {}", exe.display());
+            let reason = format!("Autostart program does not exist: {}", exe.display());
+            let program = exe.display().to_string();
             items.push(Leftover {
                 id: format!("autostart:{key}|{name}"),
                 kind: LeftoverKind::OrphanedAutostart,
                 name: name.clone(),
-                detail: format!("{key} → {name} runs missing {}", exe.display()),
+                detail: detail.clone(),
                 path: None,
-                reason: format!("Autostart program does not exist: {}", exe.display()),
+                reason: reason.clone(),
                 size_bytes: 0,
                 risk: LeftoverRisk::Safe,
+                detail_message: Some(
+                    crate::i18n::TextMessage::new("leftover.detail.autostartRun", detail)
+                        .with_param("key", key.clone())
+                        .with_param("name", name.clone())
+                        .with_param("program", program.clone()),
+                ),
+                reason_message: Some(
+                    crate::i18n::TextMessage::new("leftover.reason.autostart", reason)
+                        .with_param("program", program),
+                ),
             });
         }
     }
@@ -349,15 +353,27 @@ fn scan_tasks() -> Vec<Leftover> {
             continue;
         }
         let size = file.metadata().map_or(0, |meta| meta.len());
+        let detail = format!("Scheduled task {task_name} runs missing {}", exe.display());
+        let reason = format!("Autostart program does not exist: {}", exe.display());
+        let program = exe.display().to_string();
         items.push(Leftover {
             id: format!("autostart:task:{task_name}"),
             kind: LeftoverKind::OrphanedAutostart,
             name: task_name.clone(),
-            detail: format!("Scheduled task {task_name} runs missing {}", exe.display()),
+            detail: detail.clone(),
             path: None,
-            reason: format!("Autostart program does not exist: {}", exe.display()),
+            reason: reason.clone(),
             size_bytes: size,
             risk: LeftoverRisk::Safe,
+            detail_message: Some(
+                crate::i18n::TextMessage::new("leftover.detail.autostartTask", detail)
+                    .with_param("task", task_name.clone())
+                    .with_param("program", program.clone()),
+            ),
+            reason_message: Some(
+                crate::i18n::TextMessage::new("leftover.reason.autostart", reason)
+                    .with_param("program", program),
+            ),
         });
     }
     items

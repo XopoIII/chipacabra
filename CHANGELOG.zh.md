@@ -4,6 +4,23 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.9.2 - 2026-12-21
+
+### 桌面 GUI
+
+- 为 GUI 添加英语、俄语和简体中文本地化。默认跟随系统语言（不支持时回退英语），设置中提供 System / English / Русский / 简体中文 选择，可立即切换并持久保存。进度、诊断、历史、清理和来源错误改为带键消息，工具和系统的原始输出保持不变。
+- 为 macOS 管理员授权添加 Touch ID 支持。可在设置中于 `/etc/pam.d/sudo_local` 启用 `pam_tid.so`；特权操作通过 `sudo` 使用 Touch ID 认证，并可回退到密码输入。
+- 选中的 Mac App Store 更新现在以一次特权批处理执行，只请求一次密码/Touch ID，同时保留每个应用的进度、结果和日志。
+- 失败的更新保留在列表中，显示包含具体错误的汇总横幅，并提供重试失败项与打开 Activity 的按钮；来源错误横幅新增“重新检查”。
+- Inspector 启动时显示概览，切换标签时不再自动选择第一行。
+- 清理属于 root 的 launchd 自启动残留时会请求管理员权限；下载失败和应用扩展产生的误报阻塞提示已移除。
+
+### 来源与可靠性
+
+- Mac App Store 包捕获现在会在下载开始时立即硬链接最新的 `.pkg`，跟踪 inode/大小/mtime，校验归档，快速轮询短暂存在的 `receipt`，必要时回退到已安装的 MAS receipt。
+- Sparkle 下载不再受 10 MiB 限制；根据 appcast 长度允许最大 512 MiB 的归档，修复 Keka 等大型更新。
+- 在 `docs/gui.md` 和 `docs/development.md`（含俄语与中文镜像）中记录本地化、Touch ID 和 App Store 行为。
+
 ## v0.9.1 - 2026-12-21
 
 ### 文档与 GUI 细节

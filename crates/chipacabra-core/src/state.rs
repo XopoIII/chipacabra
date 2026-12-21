@@ -94,6 +94,9 @@ pub struct HistoryEntry {
     /// Short result or error description.
     #[serde(default)]
     pub detail: String,
+    /// Keyed translation of authored details, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail_message: Option<crate::i18n::TextMessage>,
 }
 
 impl HistoryEntry {
@@ -112,7 +115,15 @@ impl HistoryEntry {
             package: package.map(str::to_owned),
             ok,
             detail: detail.into(),
+            detail_message: None,
         }
+    }
+
+    /// Attaches a translatable GUI message for the detail text.
+    #[must_use]
+    pub fn with_detail_message(mut self, message: crate::i18n::TextMessage) -> Self {
+        self.detail_message = Some(message);
+        self
     }
 }
 

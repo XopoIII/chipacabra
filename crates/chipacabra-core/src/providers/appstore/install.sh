@@ -23,9 +23,54 @@ user="$7"
 home="$8"
 
 POLL_SLEEP=0.1
-MAX_POLLS=6000           # about 12 minutes plus process checks
-POST_DOWNLOAD_POLLS=100  # about 10 seconds after the package was captured
+FAST_POLL_SLEEP=0.002
+MAX_SECONDS=900          # overall safety timeout for one App Store update
+VALIDATE_POLLS=5         # about 0.5 seconds of stable package before parsing it
+SETTLE_POLLS=20          # about 2 seconds after the package is ready
 INSTALLER_MAX_POLLS=2400 # about 8 minutes plus process checks
+
+# Capture helpers. Kept free of side effects outside their arguments so the
+# Rust tests can source this block up to the end-capture marker.
+file_signature() {
+    /usr/bin/stat -f '%i:%z:%Fm' "$1" 2>/dev/null
+}
+
+# Prints the newest non-empty regular .pkg in a directory, or nothing.
+latest_pkg() {
+    find_dir="$1"
+    for candidate in "$find_dir"/*.pkg; do
+        [ -f "$candidate" ] || continue
+        [ -s "$candidate" ] || continue
+        key=$(/usr/bin/stat -f '%Fm %i' "$candidate" 2>/dev/null) || continue
+        printf '%s\t%s\n' "$key" "$candidate"
+    done | /usr/bin/sort -k1,1nr -k2,2nr | /usr/bin/head -n 1 | /usr/bin/cut -f2-
+}
+
+# Atomically points target at source, preferring a hard link.
+link_file() {
+    source_file="$1"
+    target_file="$2"
+    temp_link="$target_file.tmp.$$"
+    rm -f "$temp_link"
+    if /bin/ln "$source_file" "$temp_link" 2>/dev/null ||
+        /bin/cp "$source_file" "$temp_link" 2>/dev/null; then
+        /bin/mv -f "$temp_link" "$target_file"
+    else
+        rm -f "$temp_link"
+        return 1
+    fi
+}
+
+# Whether a downloaded package looks complete enough to hand to installer.
+package_valid() {
+    [ -s "$1" ] || return 1
+    if [ -x /usr/bin/xar ]; then
+        /usr/bin/xar -tf "$1" >/dev/null 2>&1
+    else
+        /usr/sbin/pkgutil --check-signature "$1" >/dev/null 2>&1
+    fi
+}
+# --- end capture helpers ---
 
 mas_pid=""
 installer_pid=""
@@ -99,15 +144,57 @@ work_dir=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/chipacabra-appstore.XXXXXX") || {
 
 kill_stale_mas
 
+original_receipt="$work_dir/original-receipt"
+if [ -f "$bundle_path/Contents/_MASReceipt/receipt" ]; then
+    /bin/cp "$bundle_path/Contents/_MASReceipt/receipt" "$original_receipt" 2>/dev/null ||
+        rm -f "$original_receipt"
+fi
+
 SUDO_UID="$uid" SUDO_GID="$gid" SUDO_USER="$user" USER="$user" LOGNAME="$user" HOME="$home" \
     "$mas" update "$adam_id" >"$work_dir/mas.out" 2>"$work_dir/mas.err" &
 mas_pid=$!
 
 dl_dir="$download_root/$adam_id"
 captured=0
-captured_at=0
+pkg_sig=""
+receipt_sig=""
+pkg_changed=0
+pkg_valid=0
+stable_polls=0
+settle_polls=0
+ready=0
 polls=0
+started_at=$(/bin/date +%s)
 mas_status=1
+
+# Keeps payload.pkg and receipt pointed at the newest files in the App Store
+# download folder. The package is linked as soon as it starts downloading, not
+# only when receipt appears: storedownloadd can delete the folder moments after
+# writing receipt.
+refresh_capture() {
+    pkg_changed=0
+    [ -d "$dl_dir" ] || return 1
+    candidate=$(latest_pkg "$dl_dir")
+    if [ -n "$candidate" ]; then
+        next_pkg_sig=$(file_signature "$candidate")
+        if [ -n "$next_pkg_sig" ] && [ "$next_pkg_sig" != "$pkg_sig" ]; then
+            if link_file "$candidate" "$work_dir/payload.pkg"; then
+                pkg_sig="$next_pkg_sig"
+                captured=1
+                pkg_changed=1
+            fi
+        fi
+    fi
+    if [ -s "$dl_dir/receipt" ]; then
+        next_receipt_sig=$(file_signature "$dl_dir/receipt")
+        if [ -n "$next_receipt_sig" ] && [ "$next_receipt_sig" != "$receipt_sig" ]; then
+            if link_file "$dl_dir/receipt" "$work_dir/receipt"; then
+                receipt_sig="$next_receipt_sig"
+            fi
+        fi
+    fi
+    return 0
+}
 
 while :; do
     if ! process_running "$mas_pid"; then
@@ -120,45 +207,66 @@ while :; do
         break
     fi
 
-    if [ "$captured" -eq 0 ] && [ -s "$dl_dir/receipt" ]; then
-        for candidate in "$dl_dir"/*.pkg; do
-            [ -f "$candidate" ] || continue
-            rm -f "$work_dir/payload.pkg" "$work_dir/receipt"
-            if ln "$candidate" "$work_dir/payload.pkg" 2>/dev/null ||
-                cp "$candidate" "$work_dir/payload.pkg" 2>/dev/null; then
-                if ln "$dl_dir/receipt" "$work_dir/receipt" 2>/dev/null ||
-                    cp "$dl_dir/receipt" "$work_dir/receipt" 2>/dev/null; then
-                    captured=1
-                    captured_at=$polls
-                else
-                    rm -f "$work_dir/payload.pkg"
-                fi
-            fi
-            break
-        done
+    refresh_capture || true
+    if [ "$captured" -eq 1 ]; then
+        if [ "$pkg_changed" -eq 1 ]; then
+            pkg_valid=0
+            stable_polls=0
+            ready=0
+            settle_polls=0
+        else
+            stable_polls=$((stable_polls + 1))
+        fi
     fi
 
-    if [ "$captured" -eq 1 ] && [ "$polls" -ge $((captured_at + POST_DOWNLOAD_POLLS)) ]; then
-        if mas_has_child; then
-            captured_at=$polls
+    if [ "$captured" -eq 1 ] && [ "$pkg_valid" -eq 0 ] &&
+        [ "$stable_polls" -ge "$VALIDATE_POLLS" ]; then
+        if package_valid "$work_dir/payload.pkg"; then
+            pkg_valid=1
         else
+            stable_polls=0
+        fi
+    fi
+
+    if [ "$pkg_valid" -eq 1 ] && [ "$ready" -eq 0 ]; then
+        if [ -f "$work_dir/receipt" ] || [ ! -d "$dl_dir" ]; then
+            ready=1
+            settle_polls=0
+        fi
+    fi
+
+    if [ "$ready" -eq 1 ]; then
+        settle_polls=$((settle_polls + 1))
+        if [ "$settle_polls" -ge "$SETTLE_POLLS" ]; then
+            if mas_has_child; then
+                settle_polls=0
+            else
+                terminate_pid "$mas_pid"
+                wait "$mas_pid" 2>/dev/null
+                mas_pid=""
+                mas_status=124
+                break
+            fi
+        fi
+    fi
+
+    if [ $((polls % 100)) -eq 0 ]; then
+        now=$(/bin/date +%s)
+        if [ $((now - started_at)) -ge "$MAX_SECONDS" ]; then
             terminate_pid "$mas_pid"
             wait "$mas_pid" 2>/dev/null
             mas_pid=""
-            mas_status=124
+            mas_status=125
             break
         fi
     fi
 
-    if [ "$polls" -ge "$MAX_POLLS" ]; then
-        terminate_pid "$mas_pid"
-        wait "$mas_pid" 2>/dev/null
-        mas_pid=""
-        mas_status=125
-        break
+    sleep_time="$POLL_SLEEP"
+    if [ "$pkg_valid" -eq 1 ] && [ "$ready" -eq 0 ] &&
+        [ ! -f "$work_dir/receipt" ] && [ -d "$dl_dir" ]; then
+        sleep_time="$FAST_POLL_SLEEP"
     fi
-
-    sleep "$POLL_SLEEP"
+    sleep "$sleep_time"
     polls=$((polls + 1))
 done
 
@@ -166,13 +274,38 @@ if [ "$mas_status" -eq 0 ]; then
     exit 0
 fi
 
-if [ "$captured" -ne 1 ] || [ ! -f "$work_dir/payload.pkg" ] || [ ! -f "$work_dir/receipt" ]; then
+refresh_capture || true
+if [ "$captured" -eq 1 ] && [ "$pkg_valid" -eq 0 ] &&
+    package_valid "$work_dir/payload.pkg"; then
+    pkg_valid=1
+fi
+if [ ! -f "$work_dir/receipt" ] && [ -f "$original_receipt" ]; then
+    /bin/cp "$original_receipt" "$work_dir/receipt" 2>/dev/null || true
+fi
+
+if [ "$captured" -ne 1 ] || [ ! -f "$work_dir/payload.pkg" ] ||
+    [ ! -f "$work_dir/receipt" ]; then
     {
         case "$mas_status" in
             124) echo "App Store update hung after downloading and no package was captured" ;;
             125) echo "App Store update timed out before the download completed" ;;
             *) echo "App Store update failed (mas exit status $mas_status)" ;;
         esac
+        if [ -s "$work_dir/mas.err" ]; then
+            echo "--- mas stderr ---"
+            tail -n 20 "$work_dir/mas.err"
+        fi
+        if [ -s "$work_dir/mas.out" ]; then
+            echo "--- mas stdout ---"
+            tail -n 20 "$work_dir/mas.out"
+        fi
+    } >&2
+    exit 1
+fi
+
+if [ "$pkg_valid" -ne 1 ]; then
+    {
+        echo "captured App Store package is incomplete or corrupt"
         if [ -s "$work_dir/mas.err" ]; then
             echo "--- mas stderr ---"
             tail -n 20 "$work_dir/mas.err"

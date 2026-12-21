@@ -13,15 +13,16 @@ use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::privilege::run_admin_command;
 use crate::providers::ProviderError;
 use crate::providers::process::run_command;
 use crate::version::AppVersion;
 
 /// Outer safety timeout for the privileged script.
-const TIMEOUT: Duration = Duration::from_mins(30);
+pub(super) const TIMEOUT: Duration = Duration::from_mins(30);
 
 /// Script embedded from `install.sh`.
-const SCRIPT: &str = include_str!("install.sh");
+pub(super) const SCRIPT: &str = include_str!("install.sh");
 
 /// Everything the App Store install script needs for one application.
 #[derive(Debug)]
@@ -79,11 +80,7 @@ pub(super) fn run(request: &Request<'_>) -> Result<(), ProviderError> {
     ]
     .map(shell_quote)
     .join(" ");
-    let apple_script = format!(
-        "do shell script \"{}\" with administrator privileges",
-        apple_script_escape(&command)
-    );
-    let output = run_command("/usr/bin/osascript", &["-e", &apple_script], TIMEOUT)?;
+    let output = run_admin_command(&command, TIMEOUT)?;
     if !output.status.success() {
         return Err(ProviderError::CommandFailed {
             program: "appstore update".to_owned(),
@@ -130,7 +127,7 @@ impl Drop for ScriptFile {
 }
 
 /// Directory where App Store services place downloaded packages.
-fn download_root() -> Result<PathBuf, ProviderError> {
+pub(super) fn download_root() -> Result<PathBuf, ProviderError> {
     let temp = user_temp_dir();
     temp.parent()
         .map(|parent| parent.join("C").join("com.apple.appstore"))
@@ -159,7 +156,10 @@ fn user_temp_dir() -> PathBuf {
 }
 
 /// Ensures the installed bundle now reports at least `available`.
-fn verify_installed_version(bundle: &Path, available: &str) -> Result<(), ProviderError> {
+pub(super) fn verify_installed_version(
+    bundle: &Path,
+    available: &str,
+) -> Result<(), ProviderError> {
     let info = bundle.join("Contents").join("Info.plist");
     let value = plist::Value::from_file(&info).map_err(|error| ProviderError::CommandFailed {
         program: "appstore update".to_owned(),
@@ -200,31 +200,16 @@ fn verify_installed_version(bundle: &Path, available: &str) -> Result<(), Provid
 }
 
 /// Quotes a string for a POSIX shell command line.
-fn shell_quote(value: &str) -> String {
+pub(super) fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
-}
-
-/// Escapes a command for an `AppleScript` string literal.
-fn apple_script_escape(script: &str) -> String {
-    let mut escaped = String::with_capacity(script.len());
-    for character in script.chars() {
-        match character {
-            '\\' => escaped.push_str("\\\\"),
-            '"' => escaped.push_str("\\\""),
-            '\n' => escaped.push_str("\\n"),
-            '\r' => escaped.push_str("\\r"),
-            '\t' => escaped.push_str("\\t"),
-            other => escaped.push(other),
-        }
-    }
-    escaped
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{apple_script_escape, download_root, shell_quote, verify_installed_version};
+    use super::{SCRIPT, download_root, shell_quote, verify_installed_version};
     use std::fs;
     use std::path::PathBuf;
+    use std::process::Command;
 
     #[test]
     fn quotes_shell_arguments_with_spaces_and_quotes() {
@@ -233,15 +218,6 @@ mod tests {
             "'/Applications/My App.app'"
         );
         assert_eq!(shell_quote("it's"), "'it'\\''s'");
-    }
-
-    #[test]
-    fn escapes_applescript_string_literals() {
-        assert_eq!(
-            apple_script_escape(r#"/bin/sh "/tmp/a b" 'x'"#),
-            r#"/bin/sh \"/tmp/a b\" 'x'"#
-        );
-        assert_eq!(apple_script_escape("a\\b\nc"), "a\\\\b\\nc");
     }
 
     #[test]
@@ -278,6 +254,67 @@ mod tests {
         assert!(verify_installed_version(&bundle, "2026.10.4").is_ok());
         assert!(verify_installed_version(&bundle, "2026.12.0").is_err());
 
+        fs::remove_dir_all(root).expect("test dir cleans up");
+    }
+
+    #[test]
+    fn captures_the_newest_complete_package_and_relinks_it() {
+        let root = PathBuf::from(format!(
+            "{}/chipacabra-appstore-capture-{}",
+            std::env::temp_dir().display(),
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let downloads = root.join("downloads");
+        fs::create_dir_all(&downloads).expect("download dir creates");
+        let start = SCRIPT
+            .find("file_signature() {")
+            .expect("capture helpers start");
+        let end = SCRIPT
+            .find("# --- end capture helpers ---")
+            .expect("capture helpers end");
+        let helpers = &SCRIPT[start..end];
+        let script = format!(
+            r#"set -eu
+{helpers}
+dir="$1"
+printf old > "$dir/a.pkg"
+touch -t 202601010000 "$dir/a.pkg"
+printf newer > "$dir/b.pkg"
+touch -t 202601020000 "$dir/b.pkg"
+[ "$(latest_pkg "$dir")" = "$dir/b.pkg" ]
+printf partial > "$dir/c.pkg"
+touch -t 202601030000 "$dir/c.pkg"
+[ "$(latest_pkg "$dir")" = "$dir/c.pkg" ]
+: > "$dir/c.pkg"
+[ "$(latest_pkg "$dir")" = "$dir/b.pkg" ]
+before_sig=$(file_signature "$dir/b.pkg")
+link_file "$dir/b.pkg" "$dir/payload.pkg"
+[ "$(cat "$dir/payload.pkg")" = "newer" ]
+[ "$(file_signature "$dir/b.pkg")" = "$before_sig" ]
+printf replacement > "$dir/c.pkg"
+touch -t 202601040000 "$dir/c.pkg"
+[ "$(latest_pkg "$dir")" = "$dir/c.pkg" ]
+link_file "$dir/c.pkg" "$dir/payload.pkg"
+[ "$(cat "$dir/payload.pkg")" = "replacement" ]
+if package_valid "$dir/c.pkg"; then
+    echo "plain text unexpectedly passed package validation" >&2
+    exit 1
+fi
+"#
+        );
+        let output = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&script)
+            .arg("capture-test")
+            .arg(&downloads)
+            .output()
+            .expect("capture test runs");
+        assert!(
+            output.status.success(),
+            "capture test failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
         fs::remove_dir_all(root).expect("test dir cleans up");
     }
 }

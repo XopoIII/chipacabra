@@ -7,14 +7,15 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::{
-    AppState, CheckView, UnmanagedView, UpToDateView, UpdateView, load_profile, resolve_profile,
-    tray, up_to_date_as_update, up_to_date_key, update_key,
+    AppState, CheckView, LeftoverListView, UnmanagedView, UpToDateView, UpdateView, load_profile,
+    messages::progress_message, resolve_profile, tray, up_to_date_as_update, up_to_date_key,
+    update_key,
 };
 
 /// Builds the webview view from one check report.
 pub(crate) fn check_view(
     report: &ops::CheckReport,
-    sync_error: Option<String>,
+    sync_error: Option<chipacabra_core::i18n::TextMessage>,
     check_id: u64,
     wsl_pending: bool,
 ) -> CheckView {
@@ -22,13 +23,21 @@ pub(crate) fn check_view(
         updates: report.updates.iter().map(UpdateView::from).collect(),
         skipped: report.skipped.iter().map(UpdateView::from).collect(),
         up_to_date: report.up_to_date.iter().map(UpToDateView::from).collect(),
-        errors: report.errors.iter().map(ToString::to_string).collect(),
+        errors: report
+            .errors
+            .iter()
+            .map(crate::messages::provider_error_message)
+            .collect(),
         unmanaged: report
             .unmanaged
             .iter()
-            .map(|app| UnmanagedView::from_app(app, ops::unmanaged_reason(app)))
+            .map(|app| UnmanagedView::from_app(app, ops::unmanaged_reason_message(app)))
             .collect(),
-        leftovers: report.leftovers.clone(),
+        leftovers: report
+            .leftovers
+            .iter()
+            .map(LeftoverListView::from)
+            .collect(),
         sync_error,
         check_id,
         wsl_pending,
@@ -193,6 +202,8 @@ struct WslCheckProgress {
     label: String,
     /// Approximate completion percentage from 0 to 100.
     percent: u8,
+    /// Keyed translation of the stage label.
+    message: chipacabra_core::i18n::TextMessage,
 }
 
 /// Runs the background WSL2 check requested after host results are displayed.
@@ -215,6 +226,7 @@ pub(crate) async fn check_wsl_updates(
                     check_id,
                     label: label.to_owned(),
                     percent,
+                    message: progress_message(label),
                 },
             );
         });

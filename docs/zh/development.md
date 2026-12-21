@@ -99,5 +99,5 @@ scripts/                  # 仓库检查和辅助脚本
 - 禁止 `HashMap`：使用 `BTreeMap`（确定性输出）或显式 hasher。
 - 确定性输出很重要：更新列表不能依赖枚举顺序。
 - 配置文件（`apps.toml`）和其他本机状态永远不会提交。
-- 项目产物使用英文书写；只有翻译镜像（`README.<lang>.md`、`docs/<lang>/`、`site/i18n/<lang>.mjs`、`site/content/<lang>/`）使用其他语言。
+- 项目产物使用英文书写；只有翻译镜像（`README.<lang>.md`、`docs/<lang>/`、`site/i18n/<lang>.mjs`、`site/content/<lang>/`）以及桌面 GUI 的翻译目录 `crates/chipacabra-gui/ui/src/i18n/` 使用其他语言。
 - 不要提交 `PLAN.md`、`AGENTS.md` 或其他工作笔记。

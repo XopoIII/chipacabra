@@ -5,8 +5,15 @@ import FolderOpen from "lucide-solid/icons/folder-open";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import Trash from "lucide-solid/icons/trash";
 import X from "lucide-solid/icons/x";
+import { t } from "../i18n";
 import type { InspectorTarget, LeftoverKind, LeftoverView } from "../types";
-import { compactPath, formatBytes, leftoverGroupTitle } from "../utils";
+import {
+  compactPath,
+  formatBytes,
+  leftoverGroupTitle,
+  leftoverRiskLabel,
+  resolveText,
+} from "../utils";
 
 type LeftoverGroup = {
   kind: LeftoverKind;
@@ -60,17 +67,19 @@ export function CleanupView(props: {
             <span class="empty-badge">
               <Check class="icon-svg" aria-hidden="true" />
             </span>
-            <span class="empty-title">System is clean</span>
-            <span class="empty-desc">
-              No orphaned entries, broken shortcuts or leftover app data were detected.
-            </span>
+            <span class="empty-title">{t("cleanup.emptyTitle")}</span>
+            <span class="empty-desc">{t("cleanup.emptyDesc")}</span>
           </div>
         }
       >
         <div class="section-bar">
-          <span class="section-label">Leftovers ({props.leftovers.length})</span>
+          <span class="section-label">
+            {t("cleanup.leftovers", { count: props.leftovers.length })}
+          </span>
           <Show when={props.totalBytes > 0}>
-            <span class="chip accent">Free {formatBytes(props.totalBytes)}</span>
+            <span class="chip accent">
+              {t("cleanup.free", { size: formatBytes(props.totalBytes) })}
+            </span>
           </Show>
         </div>
 
@@ -105,7 +114,9 @@ export function CleanupView(props: {
                           props.inspectorTarget?.kind === "leftover" &&
                           props.inspectorTarget.id === item.id;
                         const isRisky = Boolean(item.risk && item.risk !== "safe");
-                        const subtitle = item.path ? compactPath(item.path) : item.detail;
+                        const detailText = () => resolveText(item.detailMessage, item.detail);
+                        const subtitle = () =>
+                          item.path ? compactPath(item.path) : detailText();
                         return (
                           <div class={`item-row${focused() ? " focused" : ""}`}>
                             <button
@@ -130,10 +141,12 @@ export function CleanupView(props: {
                                 </span>
                                 <span class="row-sub-line">
                                   <Show when={isRisky}>
-                                    <span class="chip warn">{item.risk}</span>
+                                    <span class="chip warn">
+                                      {leftoverRiskLabel(item.risk ?? "")}
+                                    </span>
                                   </Show>
-                                  <span class="row-sub-text mono" title={subtitle}>
-                                    {subtitle}
+                                  <span class="row-sub-text mono" title={subtitle()}>
+                                    {subtitle()}
                                   </span>
                                 </span>
                               </span>
@@ -150,8 +163,8 @@ export function CleanupView(props: {
                                 <button
                                   class="icon-btn"
                                   type="button"
-                                  aria-label={`Delete leftover ${item.name}`}
-                                  title={`Delete leftover ${item.name}`}
+                                  aria-label={t("cleanup.deleteAria", { name: item.name })}
+                                  title={t("cleanup.deleteTitle", { name: item.name })}
                                   disabled={props.busy}
                                   onClick={() => props.onRequestDelete(item.id)}
                                 >
@@ -166,12 +179,12 @@ export function CleanupView(props: {
                                   disabled={props.busy}
                                   onClick={() => props.onConfirmDelete(item)}
                                 >
-                                  Delete
+                                  {t("common.delete")}
                                 </button>
                                 <button
                                   class="icon-btn"
                                   type="button"
-                                  aria-label="Cancel delete"
+                                  aria-label={t("cleanup.cancelDeleteAria")}
                                   disabled={props.busy}
                                   onClick={() => props.onRequestDelete(null)}
                                 >

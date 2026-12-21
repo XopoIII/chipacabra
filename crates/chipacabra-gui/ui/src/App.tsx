@@ -3,6 +3,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import {
+  languagePreference,
+  message as uiMessage,
+  plural as tPlural,
+  setLanguagePreference,
+  t,
+  tMessage,
+  type TranslationKey,
+} from "./i18n";
 import type {
   Activity,
   AppsSubTab,
@@ -12,6 +21,7 @@ import type {
   DeviceLogin,
   DoctorCheck,
   DoctorFixReport,
+  FailedUpdate,
   GistSyncReport,
   GithubStatus,
   GroupMode,
@@ -23,6 +33,7 @@ import type {
   LearnAppResult,
   LeftoverSummary,
   LeftoverView,
+  LocalizedText,
   NavTab,
   PackageCandidate,
   Phase,
@@ -32,7 +43,9 @@ import type {
   SourceCandidate,
   SourceDialogState,
   SyncInfo,
+  TextMessage,
   ThemeMode,
+  TouchIdStatus,
   UndoReport,
   UninstallPlan,
   UninstallSummary,
@@ -45,6 +58,8 @@ import type {
 } from "./types";
 import {
   CLOSED_SOURCE_DIALOG,
+  activityDetail,
+  activityTooltip,
   applyTheme,
   displayVersion,
   formatInstallResultDetail,
@@ -56,6 +71,7 @@ import {
   packageKey,
   plural,
   readStoredTheme,
+  resolveText,
   upToDateEntry,
   upToDateKeyOf,
 } from "./utils";
@@ -89,7 +105,7 @@ function App() {
   const [upToDate, setUpToDate] = createSignal<UpToDateView[]>([]);
   const [unmanaged, setUnmanaged] = createSignal<UnmanagedView[]>([]);
   const [leftovers, setLeftovers] = createSignal<LeftoverView[]>([]);
-  const [errors, setErrors] = createSignal<string[]>([]);
+  const [errors, setErrors] = createSignal<LocalizedText[]>([]);
 
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
   const [inspectorTarget, setInspectorTarget] = createSignal<InspectorTarget | null>(null);
@@ -103,6 +119,7 @@ function App() {
   const [checkProgress, setCheckProgress] = createSignal<CheckProgress>({
     label: "Preparing check",
     percent: 0,
+    message: uiMessage("progress.preparingCheck"),
   });
   const [checkStages, setCheckStages] = createSignal<CheckProgress[]>([]);
 
@@ -111,6 +128,7 @@ function App() {
   const [wslProgress, setWslProgress] = createSignal<CheckProgress>({
     label: "Preparing WSL2 check",
     percent: 0,
+    message: uiMessage("progress.preparingWsl"),
   });
   const [wslStages, setWslStages] = createSignal<CheckProgress[]>([]);
   const [wslDetailsOpen, setWslDetailsOpen] = createSignal(false);
@@ -122,8 +140,9 @@ function App() {
   const [installError, setInstallError] = createSignal<string | null>(null);
   const [uninstallError, setUninstallError] = createSignal<string | null>(null);
   const [leftoverError, setLeftoverError] = createSignal<string | null>(null);
-  const [syncError, setSyncError] = createSignal<string | null>(null);
+  const [syncError, setSyncError] = createSignal<LocalizedText | null>(null);
   const [blocked, setBlocked] = createSignal<BlockedUpdate[]>([]);
+  const [installFailures, setInstallFailures] = createSignal<FailedUpdate[]>([]);
 
   const [skippingKey, setSkippingKey] = createSignal<string | null>(null);
   const [restoringKey, setRestoringKey] = createSignal<string | null>(null);
@@ -157,6 +176,9 @@ function App() {
   const [syncInfo, setSyncInfo] = createSignal<SyncInfo | null>(null);
   const [syncBusy, setSyncBusy] = createSignal(false);
   const [syncMessage, setSyncMessage] = createSignal<string | null>(null);
+  const [touchIdStatus, setTouchIdStatus] = createSignal<TouchIdStatus | null>(null);
+  const [touchIdBusy, setTouchIdBusy] = createSignal(false);
+  const [touchIdError, setTouchIdError] = createSignal<string | null>(null);
   const [syncConfirmDelete, setSyncConfirmDelete] = createSignal(false);
   const [gistInput, setGistInput] = createSignal("");
   const [quarantine, setQuarantine] = createSignal<QuarantineEntry[]>([]);
@@ -272,7 +294,7 @@ function App() {
     if (providerFilter() !== null) return [];
     if (!needle) return unmanaged();
     return unmanaged().filter((app) =>
-      [app.name, app.reason, app.publisher ?? "", app.version ?? ""]
+      [app.name, resolveText(app.reasonMessage, app.reason), app.publisher ?? "", app.version ?? ""]
         .join(" ")
         .toLowerCase()
         .includes(needle),
@@ -283,7 +305,13 @@ function App() {
     const needle = query().trim().toLowerCase();
     if (!needle) return leftovers();
     return leftovers().filter((item) =>
-      [item.name, item.detail, item.reason ?? "", item.path ?? "", item.kind]
+      [
+        item.name,
+        resolveText(item.detailMessage, item.detail),
+        resolveText(item.reasonMessage, item.reason ?? ""),
+        item.path ?? "",
+        item.kind,
+      ]
         .join(" ")
         .toLowerCase()
         .includes(needle),
@@ -294,7 +322,10 @@ function App() {
     const needle = query().trim().toLowerCase();
     if (!needle) return activity();
     return activity().filter((item) =>
-      [item.name, item.detail, item.tooltip].join(" ").toLowerCase().includes(needle),
+      [item.name, activityDetail(item), activityTooltip(item)]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle),
     );
   });
 
@@ -342,52 +373,65 @@ function App() {
     switch (activeTab()) {
       case "updates": {
         const wslCount = updates().filter((item) => item.wslDistro).length;
-        const parts = [`${updates().length} available`];
-        if (wslCount > 0) parts.push(`${wslCount} in WSL`);
-        if (skipped().length > 0) parts.push(`${skipped().length} skipped`);
-        return { title: "Updates", meta: parts.join(" · ") };
+        const parts = [t("toolbar.updatesAvailable", { count: updates().length })];
+        if (wslCount > 0) parts.push(t("toolbar.updatesWsl", { count: wslCount }));
+        if (skipped().length > 0) parts.push(t("toolbar.updatesSkipped", { count: skipped().length }));
+        return { title: t("tab.updates"), meta: parts.join(" · ") };
       }
       case "apps":
         return {
-          title: "Applications",
-          meta: `${upToDate().length} up to date · ${unmanaged().length} without source`,
+          title: t("tab.apps"),
+          meta: t("toolbar.appsMeta", {
+            upToDate: upToDate().length,
+            unmanaged: unmanaged().length,
+          }),
         };
       case "cleanup":
         return {
-          title: "Cleanup",
-          meta: `${plural(leftovers().length, "leftover")} detected`,
+          title: t("tab.cleanup"),
+          meta: tPlural(leftovers().length, "cleanup.detected"),
         };
       case "activity":
         return {
-          title: "Activity",
-          meta: `${plural(activity().length, "recent operation")}`,
+          title: t("tab.activity"),
+          meta: tPlural(activity().length, "activity.recentCount"),
         };
     }
   });
 
   const statusText = createMemo(() => {
-    if (phase() === "checking") return `Checking for updates: ${checkProgress().percent}%`;
+    if (phase() === "checking") return t("status.checking", { percent: checkProgress().percent });
     if (phase() === "installing") {
       const current = progress();
-      if (!current) return "Preparing installation…";
-      return `Installing ${current.done + 1} of ${current.total} · ${current.name}`;
+      if (!current) return t("status.preparingInstall");
+      return t("status.installing", {
+        done: current.done + 1,
+        total: current.total,
+        name: current.name,
+      });
     }
     const removing = uninstalling();
-    if (removing) return `Uninstalling ${removing.name}…`;
-    if (checkError() || installError() || uninstallError() || leftoverError()) {
-      return "Something went wrong";
+    if (removing) return t("status.uninstalling", { name: removing.name });
+    if (
+      checkError() ||
+      installError() ||
+      uninstallError() ||
+      leftoverError() ||
+      installFailures().length > 0
+    ) {
+      return t("status.error");
     }
     if (wslChecking() && updates().length === 0 && skipped().length === 0) {
-      return "Checking WSL2 packages";
+      return t("status.checkingWsl");
     }
     const count = updates().length;
     if (count === 0) {
       const stale = leftovers().length;
-      if (stale > 0) return `${plural(stale, "leftover")} can be cleaned`;
-      if (skipped().length > 0) return `${plural(skipped().length, "skipped update")}`;
-      return "Everything is up to date";
+      if (stale > 0) return tPlural(stale, "status.leftoversCanClean");
+      if (skipped().length > 0) return tPlural(skipped().length, "status.skippedCount");
+      return t("status.upToDate");
     }
-    return `${plural(count, "update")} available`;
+    return tPlural(count, "status.updatesAvailable");
   });
 
   function updateTheme(mode: ThemeMode) {
@@ -400,26 +444,8 @@ function App() {
     setProviderFilter(null);
     setFilterOpen(false);
     setQuery("");
-    if (tab === "updates") {
-      const first = updates()[0];
-      setInspectorTarget(first ? { kind: "update", key: keyOf(first) } : null);
-    } else if (tab === "apps") {
-      const firstManaged = upToDate()[0];
-      const firstUnmanaged = unmanaged()[0];
-      setInspectorTarget(
-        firstManaged
-          ? { kind: "upToDate", key: upToDateKeyOf(firstManaged) }
-          : firstUnmanaged
-            ? { kind: "unmanaged", name: firstUnmanaged.name }
-            : null,
-      );
-    } else if (tab === "cleanup") {
-      const first = leftovers()[0];
-      setInspectorTarget(first ? { kind: "leftover", id: first.id } : null);
-    } else {
-      const first = activity()[0];
-      setInspectorTarget(first ? { kind: "activity", id: first.id } : null);
-    }
+    // Keep the overview visible instead of selecting the first row automatically.
+    setInspectorTarget(null);
   }
 
   function focusInspector(target: InspectorTarget) {
@@ -444,7 +470,7 @@ function App() {
 
   async function loadWslCheck(checkId: number, token: number) {
     setWslCheckId(checkId);
-    setWslProgress({ label: "Initializing WSL2", percent: 0 });
+    setWslProgress({ label: "Initializing WSL2", percent: 0, message: uiMessage("progress.initializingWsl") });
     setWslStages([]);
     setWslError(null);
     let failed = false;
@@ -467,14 +493,17 @@ function App() {
       failed = true;
       const message = String(error);
       setWslError(message);
-      setWslProgress({ label: "WSL2 check failed", percent: 100 });
-      setErrors((previous) => [...previous, `WSL2 check failed: ${message}`]);
+      setWslProgress({ label: "WSL2 check failed", percent: 100, message: uiMessage("progress.wslFailed") });
+      setErrors((previous) => [
+        ...previous,
+        uiMessage("activity.checkWslFailed", { error: message }),
+      ]);
     } finally {
       if (token === activeCheck) {
         setWslCheckId(null);
         setWslChecking(false);
         if (!failed) {
-          setWslProgress({ label: "WSL2 check finished", percent: 100 });
+          setWslProgress({ label: "WSL2 check finished", percent: 100, message: uiMessage("progress.wslFinished") });
         }
       }
     }
@@ -486,13 +515,14 @@ function App() {
       setInstallError(null);
       setUninstallError(null);
       setLeftoverError(null);
+      setInstallFailures([]);
     }
     setPhase("checking");
-    setCheckProgress({ label: "Preparing check", percent: 0 });
+    setCheckProgress({ label: "Preparing check", percent: 0, message: uiMessage("progress.preparingCheck") });
     setCheckStages([]);
     setWslChecking(false);
     setWslCheckId(null);
-    setWslProgress({ label: "Preparing WSL2 check", percent: 0 });
+    setWslProgress({ label: "Preparing WSL2 check", percent: 0, message: uiMessage("progress.preparingWsl") });
     setWslStages([]);
     setWslDetailsOpen(false);
     setWslError(null);
@@ -519,9 +549,6 @@ function App() {
       }
       const available = new Set(result.updates.map(keyOf));
       setSelected((previous) => new Set([...previous].filter((key) => available.has(key))));
-      if (activeTab() === "updates" && result.updates.length > 0) {
-        setInspectorTarget({ kind: "update", key: keyOf(result.updates[0]!) });
-      }
       if (result.wslPending && typeof result.checkId === "number") {
         setWslChecking(true);
         void loadWslCheck(result.checkId, token);
@@ -551,7 +578,7 @@ function App() {
       pushActivity({
         name: summary.name,
         ok: true,
-        detail: formatWarningDetail("Cleaned up", summary.warnings),
+        detail: formatWarningDetail(t("activity.cleanedUp"), summary.warnings),
         tooltip: formatLeftoverTooltip(summary.removed, summary.notes, summary.warnings),
       });
       setLeftovers((previous) => previous.filter((entry) => entry.id !== item.id));
@@ -565,7 +592,7 @@ function App() {
         pushActivity({
           name: item.name,
           ok: true,
-          detail: "Already removed",
+          detail: uiMessage("activity.alreadyRemoved"),
           tooltip: message,
         });
         return;
@@ -598,8 +625,13 @@ function App() {
       pushActivity({
         name: update.name,
         ok: true,
-        detail: `Skipped ${displayVersion(update.available)}`,
-        tooltip: `${update.name}: skipped ${update.available} until a different version is released`,
+        detail: uiMessage("activity.skippedDetail", {
+          version: displayVersion(update.available),
+        }),
+        tooltip: uiMessage("activity.skippedTooltip", {
+          name: update.name,
+          available: update.available,
+        }),
       });
     } catch (error) {
       const message = String(error);
@@ -629,8 +661,13 @@ function App() {
       pushActivity({
         name: update.name,
         ok: true,
-        detail: `Restored ${displayVersion(restored.available)}`,
-        tooltip: `${update.name}: ${restored.available} will be offered again`,
+        detail: uiMessage("activity.restoredDetail", {
+          version: displayVersion(restored.available),
+        }),
+        tooltip: uiMessage("activity.restoredTooltip", {
+          name: update.name,
+          version: restored.available,
+        }),
       });
     } catch (error) {
       const message = String(error);
@@ -652,9 +689,10 @@ function App() {
           id: nextActivityId++,
           name: entry.name,
           ok: entry.ok,
-          detail: `${entry.action} · ${entry.detail}`,
-          tooltip: `${entry.action} ${entry.name}${entry.package ? ` (${entry.package})` : ""}: ${entry.detail}`,
+          detail: entry.detail,
+          tooltip: entry.detail,
           timestamp: entry.timestamp,
+          history: entry,
         }));
       setActivity((previous) => (previous.length > 0 ? previous : items));
     } catch {
@@ -679,12 +717,12 @@ function App() {
       pushActivity({
         name: latest.label,
         ok: true,
-        detail: `Restored ${report.restoredPaths.length} path(s)`,
+        detail: tPlural(report.restoredPaths.length, "activity.restoredPaths"),
         tooltip:
           [
-            ...report.restoredPaths.map((path) => `restored: ${path}`),
-            ...report.warnings.map((warning) => `warning: ${warning}`),
-          ].join("\n") || "Restored from quarantine",
+            ...report.restoredPaths.map((path) => t("activity.restoredLine", { path })),
+            ...report.warnings.map((warning) => t("activity.warningLine", { warning })),
+          ].join("\n") || t("activity.restoredFromQuarantine"),
       });
       await loadQuarantine();
       await runCheck(true);
@@ -735,12 +773,36 @@ function App() {
   function openSettings() {
     setSettingsOpen(true);
     setGithubError(null);
+    setTouchIdError(null);
+    void loadTouchId();
     void invokeGithub<GithubStatus>("github_status").then((status) => {
       if (status) setGithubStatus(status);
     });
     void invokeGithub<SyncInfo>("github_sync_info").then((info) => {
       if (info) setSyncInfo(info);
     });
+  }
+
+  async function loadTouchId() {
+    try {
+      const status = await invoke<TouchIdStatus | null>("touch_id_status");
+      if (status) setTouchIdStatus(status);
+    } catch {
+      setTouchIdStatus(null);
+    }
+  }
+
+  async function enableTouchId() {
+    setTouchIdBusy(true);
+    setTouchIdError(null);
+    try {
+      const status = await invoke<TouchIdStatus>("enable_touch_id");
+      setTouchIdStatus(status);
+    } catch (error) {
+      setTouchIdError(String(error));
+    } finally {
+      setTouchIdBusy(false);
+    }
   }
 
   async function startGithubLogin() {
@@ -805,7 +867,12 @@ function App() {
         },
       });
       setSyncMessage(
-        `${report.added} added, ${report.updated} updated, ${report.removed} removed, ${report.rules} rules`,
+        t("settings.syncMessage", {
+          added: report.added,
+          updated: report.updated,
+          removed: report.removed,
+          rules: report.rules,
+        }),
       );
     }
     setSyncBusy(false);
@@ -868,7 +935,7 @@ function App() {
         preview: null,
         error:
           githubResult.status === "rejected"
-            ? `GitHub search failed: ${String(githubResult.reason)}`
+            ? t("activity.githubSearchFailed", { error: String(githubResult.reason) })
             : null,
       });
       if (selected) void previewSource(selected);
@@ -886,7 +953,7 @@ function App() {
       setSourceDialog((previous) => ({
         ...previous,
         preview: null,
-        error: "Enter a GitHub repository URL or owner/repo",
+        error: t("activity.enterRepo"),
       }));
       return;
     }
@@ -956,7 +1023,7 @@ function App() {
           });
       const sourceLabel = selectedPackage
         ? `${selectedPackage.source} ${result.repo}`
-        : `GitHub ${result.repo}`;
+        : t("activity.sourceGithub", { repo: result.repo });
       closeSourceDialog();
       setUnmanaged((previous) => previous.filter((item) => item.name !== dialog.name));
       setUpToDate((previous) => previous.filter((item) => item.name !== dialog.name));
@@ -970,18 +1037,30 @@ function App() {
       pushActivity({
         name: dialog.name,
         ok: true,
-        detail: `Found source ${result.repo}`,
+        detail: uiMessage("activity.foundSource", { repo: result.repo }),
         tooltip: result.update
-          ? `${dialog.name} now updates from ${sourceLabel}: ${displayVersion(result.update.version)} → ${displayVersion(result.update.available)}`
+          ? uiMessage("activity.sourceUpdated", {
+              name: dialog.name,
+              source: sourceLabel,
+              from: displayVersion(result.update.version),
+              to: displayVersion(result.update.available),
+            })
           : result.skipped
-            ? `${dialog.name} now updates from ${sourceLabel}; ${result.skipped.available} is skipped`
-            : `${dialog.name} now updates from ${sourceLabel}; no newer version is available`,
+            ? uiMessage("activity.sourceSkipped", {
+                name: dialog.name,
+                source: sourceLabel,
+                version: result.skipped.available,
+              })
+            : uiMessage("activity.sourceUpToDate", {
+                name: dialog.name,
+                source: sourceLabel,
+              }),
       });
       if (result.checkError) {
         pushActivity({
           name: dialog.name,
           ok: false,
-          detail: "Source added, but the update check failed",
+          detail: uiMessage("activity.sourceCheckFailed"),
           tooltip: result.checkError,
         });
       }
@@ -1025,6 +1104,7 @@ function App() {
       setPhase("installing");
       setInstallError(null);
       setUninstallError(null);
+      setInstallFailures([]);
       setProgress(null);
       closeUninstallPlan();
       try {
@@ -1125,7 +1205,7 @@ function App() {
       pushActivity({
         name: summary.name,
         ok: true,
-        detail: formatWarningDetail("Uninstalled", summary.warnings),
+        detail: formatWarningDetail(t("activity.uninstalled"), summary.warnings),
         tooltip: formatUninstallTooltip(count, summary.command, summary.warnings),
       });
       removeUpdates((update) => keyOf(update) === key);
@@ -1197,7 +1277,7 @@ function App() {
       await invoke("reveal_path", { path });
     } catch (error) {
       pushActivity({
-        name: "Reveal path",
+        name: t("activity.revealPath"),
         ok: false,
         detail: String(error),
         tooltip: `${path}\n${String(error)}`,
@@ -1210,7 +1290,7 @@ function App() {
       await invoke("open_url", { url });
     } catch (error) {
       pushActivity({
-        name: "Open link",
+        name: t("activity.openLink"),
         ok: false,
         detail: String(error),
         tooltip: `${url}\n${String(error)}`,
@@ -1284,7 +1364,11 @@ function App() {
     listen<WslCheckProgress>("wsl-check-progress", (event) => {
       const payload = event.payload;
       if (payload.checkId !== wslCheckId()) return;
-      const next = { label: payload.label, percent: payload.percent };
+      const next = {
+        label: payload.label,
+        percent: payload.percent,
+        message: payload.message,
+      };
       setWslProgress(next);
       setWslStages((previous) => {
         const last = previous[previous.length - 1];
@@ -1310,6 +1394,7 @@ function App() {
         const matched = updates().find((update) => keyOf(update) === result.key);
         if (matched) installSucceeded.add(keyOf(matched));
         setBlocked((previous) => previous.filter((item) => item.key !== result.key));
+        setInstallFailures((previous) => previous.filter((item) => item.key !== result.key));
       } else {
         const blockers = result.blockers ?? [];
         setBlocked((previous) => {
@@ -1320,6 +1405,14 @@ function App() {
             { key: result.key, name: result.name, blockers, closeError: null },
           ];
         });
+        setInstallFailures((previous) => [
+          ...previous.filter((item) => item.key !== result.key),
+          {
+            key: result.key,
+            name: result.name,
+            error: result.error ?? t("activity.updateFailed"),
+          },
+        ]);
       }
       const { detail, tooltip } = formatInstallResultDetail(
         result.ok,
@@ -1344,13 +1437,25 @@ function App() {
   queueMicrotask(() => {
     void loadHistory();
     void loadDoctor();
+    void loadTouchId();
     void loadQuarantine();
     void runCheck();
   });
 
   const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
   const hasError = () =>
-    Boolean(checkError() || installError() || uninstallError() || leftoverError());
+    Boolean(
+      checkError() ||
+        installError() ||
+        uninstallError() ||
+        leftoverError() ||
+        installFailures().length > 0,
+    );
+
+  function retryFailedUpdates() {
+    const keys = installFailures().map((item) => item.key);
+    if (keys.length > 0) void installKeys(keys);
+  }
 
   return (
     <div class={`window${isMac ? " mac" : ""}`}>
@@ -1412,14 +1517,16 @@ function App() {
                 <TriangleAlert class="icon-svg" aria-hidden="true" />
               </span>
               <span class="notice-body">
-                <span class="notice-title">A running app is blocking an update</span>
+                <span class="notice-title">{t("banner.blockedTitle")}</span>
                 <For each={blocked()}>
                   {(entry) => (
                     <span class="blocker-row">
                       <span class="notice-text">
                         {entry.name}:{" "}
                         {entry.blockers
-                          .map((blocker) => `${blocker.name} (pid ${blocker.pid})`)
+                          .map((blocker) =>
+                            t("banner.blockerPid", { name: blocker.name, pid: blocker.pid }),
+                          )
                           .join(", ")}
                         {entry.closeError ? ` — ${entry.closeError}` : ""}
                       </span>
@@ -1429,11 +1536,50 @@ function App() {
                         disabled={busy()}
                         onClick={() => void closeBlockersAndRetry(entry)}
                       >
-                        Close &amp; retry
+                        {t("banner.closeRetry")}
                       </button>
                     </span>
                   )}
                 </For>
+              </span>
+            </div>
+          </Show>
+
+          <Show when={installFailures().length > 0}>
+            <div class="notice error">
+              <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
+              <span class="notice-body">
+                <span class="notice-title">
+                  {t("banner.installFailuresTitle", { count: installFailures().length })}
+                </span>
+                <ul class="notice-list failed-list">
+                  <For each={installFailures()}>
+                    {(entry) => (
+                      <li>
+                        <strong>{entry.name}</strong> — {entry.error}
+                      </li>
+                    )}
+                  </For>
+                </ul>
+                <span class="notice-actions">
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    disabled={busy()}
+                    onClick={() => retryFailedUpdates()}
+                  >
+                    {t("banner.retryFailed")}
+                  </button>
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    onClick={() => selectTab("activity")}
+                  >
+                    {t("banner.openActivity")}
+                  </button>
+                </span>
               </span>
             </div>
           </Show>
@@ -1445,7 +1591,7 @@ function App() {
                   <TriangleAlert class="icon-svg" aria-hidden="true" />
                 </span>
                 <span class="notice-body">
-                  <span class="notice-title">Could not check for updates</span>
+                  <span class="notice-title">{t("banner.checkErrorTitle")}</span>
                   <span class="notice-text">{message()}</span>
                 </span>
               </div>
@@ -1459,7 +1605,7 @@ function App() {
                   <TriangleAlert class="icon-svg" aria-hidden="true" />
                 </span>
                 <span class="notice-body">
-                  <span class="notice-title">Could not install updates</span>
+                  <span class="notice-title">{t("banner.installErrorTitle")}</span>
                   <span class="notice-text">{message()}</span>
                 </span>
               </div>
@@ -1473,7 +1619,7 @@ function App() {
                   <TriangleAlert class="icon-svg" aria-hidden="true" />
                 </span>
                 <span class="notice-body">
-                  <span class="notice-title">Could not uninstall application</span>
+                  <span class="notice-title">{t("banner.uninstallErrorTitle")}</span>
                   <span class="notice-text">{message()}</span>
                 </span>
               </div>
@@ -1487,7 +1633,7 @@ function App() {
                   <TriangleAlert class="icon-svg" aria-hidden="true" />
                 </span>
                 <span class="notice-body">
-                  <span class="notice-title">Could not clean leftover</span>
+                  <span class="notice-title">{t("banner.leftoverErrorTitle")}</span>
                   <span class="notice-text">{message()}</span>
                 </span>
               </div>
@@ -1495,21 +1641,33 @@ function App() {
           </Show>
 
           <Show when={errors().length > 0}>
-            <details class="notice-details">
-              <summary>
-                <span class="notice-icon">
-                  <TriangleAlert class="icon-svg" aria-hidden="true" />
-                </span>
-                <span>
-                  {errors().length === 1
-                    ? "One provider reported an error"
-                    : `${errors().length} providers reported errors`}
-                </span>
-              </summary>
-              <ul class="notice-list">
-                <For each={errors()}>{(error) => <li>{error}</li>}</For>
-              </ul>
-            </details>
+            <div class="notice-details">
+              <details>
+                <summary>
+                  <span class="notice-icon">
+                    <TriangleAlert class="icon-svg" aria-hidden="true" />
+                  </span>
+                  <span>
+                    {errors().length === 1
+                      ? t("banner.providerErrorsOne")
+                      : t("banner.providerErrorsMany", { count: errors().length })}
+                  </span>
+                </summary>
+                <ul class="notice-list">
+                  <For each={errors()}>
+                    {(error) => <li>{resolveText(error)}</li>}
+                  </For>
+                </ul>
+              </details>
+              <button
+                class="btn btn-sm"
+                type="button"
+                disabled={busy()}
+                onClick={() => void runCheck(true)}
+              >
+                {t("banner.retryCheck")}
+              </button>
+            </div>
           </Show>
 
           <Show when={syncError()}>
@@ -1519,8 +1677,8 @@ function App() {
                   <TriangleAlert class="icon-svg" aria-hidden="true" />
                 </span>
                 <span class="notice-body">
-                  <span class="notice-title">Profile sync failed</span>
-                  <span class="notice-text">{message()}</span>
+                  <span class="notice-title">{t("banner.syncErrorTitle")}</span>
+                  <span class="notice-text">{resolveText(message())}</span>
                 </span>
               </div>
             )}
@@ -1610,7 +1768,11 @@ function App() {
         <footer class="action-bar">
           <span
             class="action-bar-status"
-            title={logPath() ? `${statusText()}\nLog: ${logPath()}` : statusText()}
+            title={
+              logPath()
+                ? t("status.logTooltip", { status: statusText(), path: logPath() ?? "" })
+                : statusText()
+            }
           >
             <span
               class={`status-dot${
@@ -1654,8 +1816,10 @@ function App() {
               onClick={() => void installSelected()}
             >
               {phase() === "installing"
-                ? "Installing…"
-                : `Update${selectedCount() > 0 ? ` ${selectedCount()}` : ""}`}
+                ? t("action.installing")
+                : selectedCount() > 0
+                  ? t("action.updateCount", { count: selectedCount() })
+                  : t("action.update")}
             </button>
           </Show>
         </footer>
@@ -1696,6 +1860,8 @@ function App() {
         open={settingsOpen()}
         theme={theme()}
         onThemeChange={updateTheme}
+        language={languagePreference()}
+        onLanguageChange={setLanguagePreference}
         githubStatus={githubStatus()}
         githubError={githubError()}
         githubBusy={githubBusy()}
@@ -1714,6 +1880,10 @@ function App() {
         syncMessage={syncMessage()}
         syncConfirmDelete={syncConfirmDelete()}
         gistInput={gistInput()}
+        touchId={touchIdStatus()}
+        touchIdBusy={touchIdBusy()}
+        touchIdError={touchIdError()}
+        onEnableTouchId={() => void enableTouchId()}
         onGistInput={setGistInput}
         onEnableSync={() => void syncWithGist("github_sync_enable", { profilePath: null })}
         onLinkGist={() =>

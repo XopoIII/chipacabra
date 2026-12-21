@@ -6,8 +6,9 @@ import LoaderCircle from "lucide-solid/icons/loader-circle";
 import Settings from "lucide-solid/icons/settings";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Undo2 from "lucide-solid/icons/undo-2";
+import { t, type TranslationKey } from "../i18n";
 import type { CheckProgress, DoctorCheck, NavTab, QuarantineEntry } from "../types";
-import { formatBytes } from "../utils";
+import { formatBytes, progressLabel, resolveText } from "../utils";
 
 export function Sidebar(props: {
   activeTab: NavTab;
@@ -35,17 +36,26 @@ export function Sidebar(props: {
     return "ok";
   };
 
+  const doctorStatusLabel = () => {
+    const state = doctorState();
+    return t(state === "bad" ? "doctor.status.fail" : state === "warn" ? "doctor.status.warn" : "doctor.status.ok");
+  };
+
+  const doctorCheckLabel = (check: DoctorCheck) => resolveText(check.labelMessage, check.label);
+
+  const doctorCheckDetail = (check: DoctorCheck) => resolveText(check.detailMessage, check.detail);
+
   const latestQuarantine = () => props.quarantine[props.quarantine.length - 1];
 
   return (
-    <aside class="rail" aria-label="Navigation">
+    <aside class="rail" aria-label={t("nav.aria")}>
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
           cp
         </span>
         <span class="brand-text">
           <span class="brand-name">chipacabra</span>
-          <span class="brand-sub">v0.9.1</span>
+          <span class="brand-sub">v0.9.2</span>
         </span>
       </div>
 
@@ -59,7 +69,7 @@ export function Sidebar(props: {
           <span class="nav-icon">
             <CircleArrowUp class="icon-svg" aria-hidden="true" />
           </span>
-          <span class="nav-label">Updates</span>
+          <span class="nav-label">{t("nav.updates")}</span>
           <span class={`nav-badge${props.updatesCount > 0 ? " accent" : ""}`}>
             {props.updatesCount}
           </span>
@@ -74,7 +84,7 @@ export function Sidebar(props: {
           <span class="nav-icon">
             <Box class="icon-svg" aria-hidden="true" />
           </span>
-          <span class="nav-label">Apps</span>
+          <span class="nav-label">{t("nav.apps")}</span>
           <span class="nav-badge">{props.appsCount}</span>
         </button>
 
@@ -87,7 +97,7 @@ export function Sidebar(props: {
           <span class="nav-icon">
             <Sparkles class="icon-svg" aria-hidden="true" />
           </span>
-          <span class="nav-label">Cleanup</span>
+          <span class="nav-label">{t("nav.cleanup")}</span>
           <span class={`nav-badge${props.leftoversCount > 0 ? " warn" : ""}`}>
             {props.leftoverBytes > 0 ? formatBytes(props.leftoverBytes) : props.leftoversCount}
           </span>
@@ -102,7 +112,7 @@ export function Sidebar(props: {
           <span class="nav-icon">
             <ActivityIcon class="icon-svg" aria-hidden="true" />
           </span>
-          <span class="nav-label">Activity</span>
+          <span class="nav-label">{t("nav.activity")}</span>
           <span class="nav-badge">{props.activityCount}</span>
         </button>
       </nav>
@@ -114,8 +124,11 @@ export function Sidebar(props: {
           <button
             class="rail-action"
             type="button"
-            aria-label={`WSL2 check progress: ${props.wslProgress.percent}%`}
-            title={`${props.wslProgress.label} (${props.wslProgress.percent}%)`}
+            aria-label={t("nav.wslProgressAria", { percent: props.wslProgress.percent })}
+            title={t("nav.wslProgressTitle", {
+              label: progressLabel(props.wslProgress),
+              percent: props.wslProgress.percent,
+            })}
             aria-haspopup="dialog"
             aria-expanded={props.wslDetailsOpen ? "true" : "false"}
             onClick={props.onOpenWslDetails}
@@ -123,7 +136,7 @@ export function Sidebar(props: {
             <span class="rail-action-icon spinner" aria-hidden="true">
               <LoaderCircle class="icon-svg" />
             </span>
-            <span class="rail-action-text">WSL2 scan</span>
+            <span class="rail-action-text">{t("nav.wslScan")}</span>
             <span class="rail-action-meta">{props.wslProgress.percent}%</span>
           </button>
         </Show>
@@ -132,15 +145,15 @@ export function Sidebar(props: {
           <button
             class="rail-action undo-rail"
             type="button"
-            aria-label="Undo last cleanup"
-            title={`Undo: restore ${latestQuarantine()?.label}`}
+            aria-label={t("nav.undoLastAria")}
+            title={t("nav.undoTitle", { label: latestQuarantine()?.label ?? "" })}
             disabled={props.busy}
             onClick={props.onUndoLast}
           >
             <span class="rail-action-icon">
               <Undo2 class="icon-svg" aria-hidden="true" />
             </span>
-            <span class="rail-action-text">Undo cleanup</span>
+            <span class="rail-action-text">{t("nav.undoCleanup")}</span>
           </button>
         </Show>
 
@@ -148,11 +161,14 @@ export function Sidebar(props: {
           <button
             class="rail-action"
             type="button"
-            aria-label="Environment diagnostics"
+            aria-label={t("nav.doctorAria")}
             aria-haspopup="dialog"
             aria-expanded={props.doctorOpen ? "true" : "false"}
             title={props.doctorChecks
-              .map((check) => `${check.status.toUpperCase()}: ${check.label}: ${check.detail}`)
+              .map((check) => {
+                const status = t(`doctor.status.${check.status}` as TranslationKey);
+                return `${status.toUpperCase()}: ${doctorCheckLabel(check)}: ${doctorCheckDetail(check)}`;
+              })
               .join("\n")}
             onClick={props.onOpenDoctor}
           >
@@ -161,22 +177,22 @@ export function Sidebar(props: {
                 class={`doctor-dot${doctorState() === "ok" ? "" : ` ${doctorState()}`}`}
               />
             </span>
-            <span class="rail-action-text">Doctor</span>
-            <span class="rail-action-meta">{doctorState()}</span>
+            <span class="rail-action-text">{t("nav.doctor")}</span>
+            <span class="rail-action-meta">{doctorStatusLabel()}</span>
           </button>
         </Show>
 
         <button
           class="rail-action"
           type="button"
-          aria-label="Settings"
-          title="Settings"
+          aria-label={t("nav.settings")}
+          title={t("nav.settings")}
           onClick={props.onOpenSettings}
         >
           <span class="rail-action-icon">
             <Settings class="icon-svg" aria-hidden="true" />
           </span>
-          <span class="rail-action-text">Settings</span>
+          <span class="rail-action-text">{t("nav.settings")}</span>
         </button>
       </div>
     </aside>

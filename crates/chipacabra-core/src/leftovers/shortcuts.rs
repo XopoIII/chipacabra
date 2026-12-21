@@ -119,15 +119,26 @@ fn parse_shortcuts(text: &str) -> Vec<Leftover> {
             .and_then(|stem| stem.to_str())
             .unwrap_or(path)
             .to_owned();
+        let detail = format!("{path} → {target} (target missing)");
+        let reason = format!("The shortcut points to a missing target: {target}");
         items.push(Leftover {
             id: format!("shortcut:{}", path.to_lowercase()),
             kind: LeftoverKind::BrokenShortcut,
             name,
-            detail: format!("{path} → {target} (target missing)"),
+            detail: detail.clone(),
             path: Some(path_buf),
-            reason: format!("The shortcut points to a missing target: {target}"),
+            reason: reason.clone(),
             size_bytes: std::fs::symlink_metadata(path).map_or(0, |meta| meta.len()),
             risk: super::LeftoverRisk::Safe,
+            detail_message: Some(
+                crate::i18n::TextMessage::new("leftover.detail.shortcut", detail)
+                    .with_param("path", path)
+                    .with_param("target", target),
+            ),
+            reason_message: Some(
+                crate::i18n::TextMessage::new("leftover.reason.shortcut", reason)
+                    .with_param("target", target),
+            ),
         });
     }
     items.sort_by(|left, right| left.id.cmp(&right.id));

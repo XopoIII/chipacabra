@@ -5,9 +5,11 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use chipacabra_core::automation::{self, ScheduleMode};
+use chipacabra_core::i18n::TextMessage;
 use chipacabra_core::{cache, doctor};
 use serde::Serialize;
 
+use crate::messages::{DoctorCheckView, doctor_check_view};
 use crate::resolve_profile;
 
 /// Result of attempting to automatically fix one or more doctor findings.
@@ -16,16 +18,42 @@ use crate::resolve_profile;
 pub(crate) struct DoctorFixReport {
     /// Checks that were fixed automatically.
     pub(crate) fixed: Vec<String>,
+    /// Keyed translations of [`Self::fixed`].
+    pub(crate) fixed_messages: Vec<TextMessage>,
     /// Checks that require user action (for example signing in to GitHub).
     pub(crate) manual: Vec<String>,
+    /// Keyed translations of [`Self::manual`].
+    pub(crate) manual_messages: Vec<TextMessage>,
     /// Checks whose automatic fix failed.
     pub(crate) failed: Vec<String>,
+    /// Keyed translations of [`Self::failed`].
+    pub(crate) failed_messages: Vec<TextMessage>,
     /// Whether the GUI should run a fresh update check (for `last-check`).
     pub(crate) should_recheck: bool,
     /// Whether the GUI should open Settings for GitHub authentication.
     pub(crate) open_settings: bool,
     /// Fresh doctor results after running fixes.
-    pub(crate) checks: Vec<doctor::Check>,
+    pub(crate) checks: Vec<DoctorCheckView>,
+}
+
+impl DoctorFixReport {
+    /// Records one automatically fixed finding.
+    fn push_fixed(&mut self, message: TextMessage) {
+        self.fixed.push(message.fallback.clone());
+        self.fixed_messages.push(message);
+    }
+
+    /// Records one manual follow-up.
+    fn push_manual(&mut self, message: TextMessage) {
+        self.manual.push(message.fallback.clone());
+        self.manual_messages.push(message);
+    }
+
+    /// Records one failed fix.
+    fn push_failed(&mut self, message: TextMessage) {
+        self.failed.push(message.fallback.clone());
+        self.failed_messages.push(message);
+    }
 }
 
 /// Locates the `cpc` CLI executable for scheduled runs, falling back to current exe.
@@ -47,59 +75,95 @@ fn apply_fix(check: &doctor::Check, profile_path: &std::path::Path, report: &mut
         "cache" => {
             let dir = cache::cache_dir();
             match std::fs::create_dir_all(&dir) {
-                Ok(()) => report
-                    .fixed
-                    .push(format!("Created cache directory {}", dir.display())),
-                Err(error) => report.failed.push(format!("Cache directory: {error}")),
+                Ok(()) => report.push_fixed(
+                    TextMessage::new(
+                        "doctor.fix.createdCache",
+                        format!("Created cache directory {}", dir.display()),
+                    )
+                    .with_param("path", dir.display().to_string()),
+                ),
+                Err(error) => report.push_failed(
+                    TextMessage::new(
+                        "doctor.fix.cacheFailed",
+                        format!("Cache directory: {error}"),
+                    )
+                    .with_param("error", error.to_string()),
+                ),
             }
         }
         "scheduler" => {
             let exe = schedule_binary();
             match automation::enable_schedule(&exe, profile_path, "09:00", ScheduleMode::Notify) {
-                Ok(dest) => report
-                    .fixed
-                    .push(format!("Enabled daily notification check ({dest})")),
-                Err(error) => report.failed.push(format!("Scheduled run: {error}")),
+                Ok(dest) => report.push_fixed(
+                    TextMessage::new(
+                        "doctor.fix.enabledSchedule",
+                        format!("Enabled daily notification check ({dest})"),
+                    )
+                    .with_param("path", dest),
+                ),
+                Err(error) => report.push_failed(
+                    TextMessage::new(
+                        "doctor.fix.scheduleFailed",
+                        format!("Scheduled run: {error}"),
+                    )
+                    .with_param("error", error),
+                ),
             }
         }
         "last-check" => {
             report.should_recheck = true;
-            report
-                .fixed
-                .push("Triggered a fresh update check".to_owned());
+            report.push_fixed(TextMessage::new(
+                "doctor.fix.triggeredCheck",
+                "Triggered a fresh update check",
+            ));
         }
         "github-token" => {
             report.open_settings = true;
-            report.manual.push(
-                "GitHub account: sign in or save a personal access token in Settings".to_owned(),
-            );
+            report.push_manual(TextMessage::new(
+                "doctor.fix.githubManual",
+                "GitHub account: sign in or save a personal access token in Settings",
+            ));
         }
         #[cfg(target_os = "macos")]
         "mas" => match Command::new("brew").args(["install", "mas"]).output() {
             Ok(output) if output.status.success() => {
-                report
-                    .fixed
-                    .push("Installed Mac App Store CLI (mas)".to_owned());
+                report.push_fixed(TextMessage::new(
+                    "doctor.fix.installedMas",
+                    "Installed Mac App Store CLI (mas)",
+                ));
             }
             Ok(output) => {
                 let err = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-                report.failed.push(format!(
-                    "Mac App Store CLI (mas): {}",
-                    if err.is_empty() {
-                        "brew install mas failed"
-                    } else {
-                        &err
-                    }
-                ));
+                let error = if err.is_empty() {
+                    "brew install mas failed".to_owned()
+                } else {
+                    err
+                };
+                report.push_failed(
+                    TextMessage::new(
+                        "doctor.fix.masFailed",
+                        format!("Mac App Store CLI (mas): {error}"),
+                    )
+                    .with_param("error", error),
+                );
             }
-            Err(error) => report
-                .failed
-                .push(format!("Mac App Store CLI (mas): {error}")),
+            Err(error) => report.push_failed(
+                TextMessage::new(
+                    "doctor.fix.masFailed",
+                    format!("Mac App Store CLI (mas): {error}"),
+                )
+                .with_param("error", error.to_string()),
+            ),
         },
         _ => {
-            report
-                .manual
-                .push(format!("{}: {}", check.label, check.detail));
+            report.push_manual(
+                TextMessage::new(
+                    "doctor.fix.manualCheck",
+                    format!("{}: {}", check.label, check.detail),
+                )
+                .with_param("label", check.label.clone())
+                .with_param("detail", check.detail.clone()),
+            );
         }
     }
 }
@@ -112,8 +176,11 @@ pub(crate) async fn doctor_fix(profile_path: Option<String>) -> Result<DoctorFix
         let initial = doctor::inspect();
         let mut report = DoctorFixReport {
             fixed: Vec::new(),
+            fixed_messages: Vec::new(),
             manual: Vec::new(),
+            manual_messages: Vec::new(),
             failed: Vec::new(),
+            failed_messages: Vec::new(),
             should_recheck: false,
             open_settings: false,
             checks: Vec::new(),
@@ -123,7 +190,7 @@ pub(crate) async fn doctor_fix(profile_path: Option<String>) -> Result<DoctorFix
                 apply_fix(check, &profile, &mut report);
             }
         }
-        report.checks = doctor::inspect();
+        report.checks = doctor::inspect().iter().map(doctor_check_view).collect();
         report
     })
     .await
@@ -140,8 +207,11 @@ mod tests {
     fn routes_github_last_check_and_unknown_checks_cleanly() {
         let mut report = DoctorFixReport {
             fixed: Vec::new(),
+            fixed_messages: Vec::new(),
             manual: Vec::new(),
+            manual_messages: Vec::new(),
             failed: Vec::new(),
+            failed_messages: Vec::new(),
             should_recheck: false,
             open_settings: false,
             checks: Vec::new(),

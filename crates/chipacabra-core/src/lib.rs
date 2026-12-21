@@ -16,12 +16,15 @@ pub mod gist_sync;
 pub mod github_auth;
 pub mod github_device;
 pub mod gui_settings;
+pub mod i18n;
 pub mod icon;
 pub mod leftovers;
 pub mod matching;
 pub mod model;
 pub mod oplog;
 pub mod ops;
+#[cfg(target_os = "macos")]
+pub mod privilege;
 pub mod providers;
 pub mod quarantine;
 pub mod scan;

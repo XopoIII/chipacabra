@@ -3,21 +3,24 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.9.1
+## chipacabra v0.9.2
 
-Refreshed high-DPI screenshots of the redesigned desktop GUI, compact multilingual READMEs
-and docs site link handling fixes.
+Trilingual desktop GUI, Touch ID for administrator prompts, and reliable Mac App Store,
+Sparkle and cleanup operations.
 
-### Documentation and GUI polish
+### Highlights
 
-- Replaced outdated screenshots with high-DPI captures of the three-pane GUI
-  (`overview-dark`, `overview-light`, `wsl2`, `cleanup`, `apps`).
-- Made `README.md`, `README.ru.md` and `README.zh.md` more compact with a theme-aware
-  hero preview, a collapsible gallery and a table linking full details in `docs/` and the
-  Starlight documentation site.
-- Updated `scripts/build-docs-site.mjs` to rewrite HTML `<img src>` / `<source srcset>`
-  and nested badge links during docs builds.
-- Updated the GUI sidebar version label to `v0.9.1`.
+- Added English, Russian and Simplified Chinese interface localization with system
+  detection, a persisted Settings selector and localized backend messages.
+- Added macOS Touch ID support for administrator prompts, configurable once in Settings;
+  the password prompt remains as a fallback.
+- Batched selected Mac App Store updates under one password/Touch ID prompt and made
+  package capture track the newest `.pkg` and its short-lived receipt.
+- Raised the Sparkle download limit so large archives such as Keka update normally.
+- Failed updates now stay visible with a summary of each error and Retry failed / Open
+  Activity actions; false blocker prompts and root-owned cleanup errors are fixed.
+- The Inspector starts on the overview and no longer auto-selects the first row when
+  switching tabs.
 
 ### Important
 

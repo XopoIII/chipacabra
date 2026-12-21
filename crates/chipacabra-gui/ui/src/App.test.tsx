@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: mocks.listen }));
 
 import App from "./App";
+import { localeNativeName, resetI18nForTests, t } from "./i18n";
 import type {
   CheckView,
   LeftoverSummary,
@@ -137,6 +138,7 @@ describe("App (Obsidian Minimal)", () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     localStorage.clear();
+    resetI18nForTests("en-US");
     document.documentElement.removeAttribute("data-theme");
 
     listeners = new Map();
@@ -244,7 +246,14 @@ describe("App (Obsidian Minimal)", () => {
     mountApp();
     await flush();
 
-    // First update is auto-selected in Inspector
+    // The Inspector starts on the overview instead of auto-selecting the first row.
+    expect(host.querySelector(".inspector-kicker")?.textContent).toBe("Overview");
+    expect(host.textContent).toContain("Pending updates");
+    expect(host.textContent).not.toContain("Major release with new theme engine.");
+
+    // Selecting a row opens its details in the Inspector.
+    click(byText(host, "button.row-body", "Zed"));
+    await flush();
     expect(host.textContent).toContain("Zed");
     expect(host.textContent).toContain("Zed Industries");
     expect(host.textContent).toContain("Major release with new theme engine.");
@@ -331,15 +340,19 @@ describe("App (Obsidian Minimal)", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "2" }));
     await flush();
     expect(host.querySelector(".toolbar-title")?.textContent).toBe("Applications");
+    expect(host.querySelector(".inspector-kicker")?.textContent).toBe("Overview");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "3" }));
     await flush();
     expect(host.querySelector(".toolbar-title")?.textContent).toBe("Cleanup");
+    expect(host.querySelector(".inspector-kicker")?.textContent).toBe("Overview");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "4" }));
     await flush();
     expect(host.querySelector(".toolbar-title")?.textContent).toBe("Activity");
+    expect(host.querySelector(".inspector-kicker")?.textContent).toBe("Overview");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "1" }));
     await flush();
     expect(host.querySelector(".toolbar-title")?.textContent).toBe("Updates");
+    expect(host.querySelector(".inspector-kicker")?.textContent).toBe("Overview");
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "r", ctrlKey: true }));
     await flush();
@@ -418,6 +431,78 @@ describe("App (Obsidian Minimal)", () => {
     // Quick update single row
     click(host.querySelector('button[aria-label="Update typescript"]'));
     await flush();
+  });
+
+  it("shows failed update details and supports retry and activity actions", async () => {
+    const installCalls: string[][] = [];
+    invokeMap.install_updates = (args) => {
+      const keys = (args?.keys as string[]) ?? [];
+      installCalls.push(keys);
+      if (installCalls.length === 1) {
+        listeners.get("install-progress")?.({
+          payload: {
+            done: 0,
+            total: 2,
+            name: "Zed",
+            package: "ZedIndustries.Zed",
+            key: "winget:ZedIndustries.Zed",
+          },
+        });
+        listeners.get("install-result")?.({
+          payload: {
+            package: "ZedIndustries.Zed",
+            name: "Zed",
+            key: "winget:ZedIndustries.Zed",
+            ok: false,
+            error: null,
+          },
+        });
+        listeners.get("install-result")?.({
+          payload: {
+            package: "typescript",
+            name: "typescript",
+            key: "npm:typescript@v22.0.0",
+            ok: false,
+            error: "disk full",
+          },
+        });
+        return { succeeded: 0, failed: 2, logPath: null };
+      }
+      for (const key of keys) {
+        listeners.get("install-result")?.({
+          payload: {
+            package: key.includes("Zed") ? "ZedIndustries.Zed" : "typescript",
+            name: key.includes("Zed") ? "Zed" : "typescript",
+            key,
+            ok: true,
+            error: null,
+          },
+        });
+      }
+      return { succeeded: keys.length, failed: 0, logPath: null };
+    };
+
+    mountApp();
+    await flush();
+    click(byText(host, "button", "Select all"));
+    await flush();
+    click(byText(host, "button", "Update 2"));
+    await flush();
+    expect(host.textContent).toContain("Could not update 2 app(s)");
+    expect(host.textContent).toContain("Zed — Update failed");
+    expect(host.textContent).toContain("typescript — disk full");
+
+    click(byText(host, "button", "Open Activity"));
+    await flush();
+    expect(host.querySelector(".toolbar-title")?.textContent).toBe("Activity");
+
+    click(byText(host, "button", "Retry failed"));
+    await flush();
+    expect(installCalls).toEqual([
+      ["winget:ZedIndustries.Zed", "npm:typescript@v22.0.0"],
+      ["winget:ZedIndustries.Zed", "npm:typescript@v22.0.0"],
+    ]);
+    expect(host.textContent).not.toContain("Could not update 2 app(s)");
   });
 
   it("handles WSL2 background check, progress dialog and group update", async () => {
@@ -858,6 +943,91 @@ describe("App (Obsidian Minimal)", () => {
     expect(host.querySelector('.modal-backdrop[aria-label="Settings"]')).toBeNull();
   });
 
+  it("configures Touch ID for administrator prompts in Settings", async () => {
+    let enableCalls = 0;
+    invokeMap.touch_id_status = () => ({ available: true, enabled: false });
+    invokeMap.enable_touch_id = () => {
+      enableCalls += 1;
+      if (enableCalls === 1) return Promise.reject(new Error("Touch ID cancelled"));
+      return { available: true, enabled: true };
+    };
+
+    mountApp();
+    await flush();
+    click(host.querySelector('button[aria-label="Settings"]'));
+    await flush();
+    await flush();
+    expect(host.textContent).toContain("Enable Touch ID");
+    click(byText(host, "button", "Enable Touch ID"));
+    await flush();
+    await flush();
+    expect(host.textContent).toContain("Touch ID cancelled");
+    click(byText(host, "button", "Enable Touch ID"));
+    await flush();
+    await flush();
+    expect(host.textContent).toContain(
+      "Touch ID is enabled for administrator prompts and App Store updates.",
+    );
+
+    // Reload failure hides the card instead of breaking Settings.
+    invokeMap.touch_id_status = () => Promise.reject(new Error("status unavailable"));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flush();
+    click(host.querySelector('button[aria-label="Settings"]'));
+    await flush();
+    await flush();
+    expect(host.textContent).not.toContain("Enable Touch ID");
+    expect(host.textContent).not.toContain("Touch ID is enabled");
+  });
+
+  it("uses the system language by default and changes it from Settings", async () => {
+    invokeMap.github_status = () => ({ authenticated: false, error: null });
+    invokeMap.github_sync_info = () => ({ gistId: null, lastSync: null });
+    resetI18nForTests("ru-RU");
+
+    mountApp();
+    await flush();
+    expect(host.textContent).toContain(t("nav.updates"));
+    expect(host.textContent).toContain(t("nav.settings"));
+    expect(document.documentElement.lang).toBe("ru");
+
+    click(host.querySelector(`button[aria-label="${t("nav.settings")}"]`));
+    await flush();
+    const select = host.querySelector<HTMLSelectElement>(
+      `select[aria-label="${t("settings.languageAria")}"]`,
+    );
+    expect(select).toBeTruthy();
+    expect(host.textContent).toContain(
+      t("settings.systemLanguage", { language: localeNativeName("ru") }),
+    );
+    select!.value = "en";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(host.textContent).toContain("Settings");
+    expect(host.textContent).toContain("Appearance");
+    expect(localStorage.getItem("chipacabra.language")).toBe("en");
+    expect(document.documentElement.lang).toBe("en");
+
+    const englishSelect = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Interface language"]',
+    );
+    englishSelect!.value = "zh";
+    englishSelect!.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(document.documentElement.lang).toBe("zh-CN");
+    expect(host.textContent).toContain(t("nav.settings"));
+    expect(host.textContent).toContain(t("settings.appearance"));
+    expect(localStorage.getItem("chipacabra.language")).toBe("zh");
+
+    // The explicit preference survives a remount instead of reverting to Russian.
+    dispose?.();
+    host.innerHTML = "";
+    mountApp();
+    await flush();
+    expect(host.textContent).toContain(t("nav.updates"));
+    expect(host.textContent).not.toContain("Updates");
+  });
+
   it("handles errors, tray-check, empty states and check progress stages", async () => {
     let resolveCheck!: (val: CheckView) => void;
     invokeMap.check_updates = () =>
@@ -906,6 +1076,33 @@ describe("App (Obsidian Minimal)", () => {
     await flush();
     expect(host.textContent).toContain("Could not check for updates");
     expect(host.textContent).toContain("network down");
+  });
+
+  it("retries a failed provider check from the banner", async () => {
+    let checks = 0;
+    invokeMap.check_updates = () => {
+      checks += 1;
+      return {
+        updates: [],
+        skipped: [],
+        upToDate: [],
+        errors: ["brew timed out"],
+        leftovers: [],
+        unmanaged: [],
+        syncError: null,
+        checkId: checks,
+        wslPending: false,
+      } satisfies CheckView;
+    };
+    mountApp();
+    await flush();
+    await flush();
+    expect(host.textContent).toContain("One provider reported an error");
+    click(byText(host, "button", "Check again"));
+    await flush();
+    await flush();
+    expect(checks).toBe(2);
+    expect(host.textContent).toContain("One provider reported an error");
   });
 
   it("handles WSL errors, leftover errors, skip/restore errors, undo errors and provider errors", async () => {
@@ -967,6 +1164,8 @@ describe("App (Obsidian Minimal)", () => {
     expect(host.textContent).toContain("Could not install updates");
 
     // Plan uninstall error
+    click(byText(host, "button.row-body", "Zed"));
+    await flush();
     click(host.querySelector('button[aria-label="Uninstall Zed"]'));
     await flush();
     expect(host.textContent).toContain("Could not uninstall application");
@@ -978,6 +1177,8 @@ describe("App (Obsidian Minimal)", () => {
 
     // Cleanup leftover errors (permission denied + already removed)
     click(byText(host, "button.nav-item", "Cleanup"));
+    await flush();
+    click(byText(host, "button.row-body", "OldApp"));
     await flush();
     click(byText(host, "button", "Clean leftover"));
     await flush();
@@ -1246,6 +1447,8 @@ describe("App (Obsidian Minimal)", () => {
     await flush();
 
     // Provider filter cleared when last matching update is skipped from Inspector
+    click(byText(host, "button.row-body", "Zed"));
+    await flush();
     click(byText(host, "button", "Select all"));
     await flush();
     click(byText(host, "button", "Clear selection"));
@@ -1258,11 +1461,15 @@ describe("App (Obsidian Minimal)", () => {
     await flush();
 
     // Inspector Skip button
+    click(byText(host, "button.row-body", "Zed"));
+    await flush();
     click(byText(host, ".inspector button", "Skip"));
     await flush();
 
     // Apps tab: provider filter + Up to date Reveal + Unmanaged search failure (both rejected)
     click(byText(host, "button.nav-item", "Apps"));
+    await flush();
+    click(byText(host, "button.row-body", "Ghostty"));
     await flush();
     click(host.querySelector('.inspector button[aria-label="Reveal in file manager"]'));
     await flush();
@@ -1279,6 +1486,8 @@ describe("App (Obsidian Minimal)", () => {
 
     // Cleanup tab: Reveal path in Inspector
     click(byText(host, "button.nav-item", "Cleanup"));
+    await flush();
+    click(byText(host, "button.row-body", "OldApp"));
     await flush();
     click(host.querySelector('.inspector button[aria-label="Reveal in file manager"]'));
     await flush();

@@ -8,7 +8,8 @@
 # The exceptions are mirrors rather than originals:
 #   * a translated top-level README named `README.<lang>.md` (`README.ru.md`, `README.zh.md`);
 #   * translated documentation under `docs/<lang>/` (`docs/ru/`, `docs/zh/`);
-#   * translated interface strings under `site/i18n/<lang>.mjs` and translated landing pages.
+#   * translated interface strings under `site/i18n/<lang>.mjs` and translated landing pages;
+#   * translated desktop GUI catalogs under `crates/chipacabra-gui/ui/src/i18n/`.
 # In every case the English file is canonical: a translation that drifts from it is a bug,
 # and `scripts/check-docs.sh` keeps the pairs complete.
 #
@@ -45,6 +46,8 @@ for file in "$@"; do
         # Translated interface strings mirror site/i18n/en.mjs; translated landing pages
         # mirror site/content/index.mdx.
         site/i18n/ru.mjs | site/i18n/zh.mjs | site/content/ru/* | site/content/zh/*) continue ;;
+        # Desktop GUI translation catalogs and their localization tests.
+        crates/chipacabra-gui/ui/src/i18n/*.ts) continue ;;
     esac
 
     hits=$(perl -CSD -ne 'if (/(?=\P{ASCII})\p{L}/) { print "  $ARGV:$.: $_" }' -- "$file" 2>/dev/null || true)

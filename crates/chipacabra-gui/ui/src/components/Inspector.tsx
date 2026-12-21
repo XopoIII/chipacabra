@@ -6,6 +6,7 @@ import ExternalLink from "lucide-solid/icons/external-link";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import Trash from "lucide-solid/icons/trash";
 import X from "lucide-solid/icons/x";
+import { t, type TranslationKey } from "../i18n";
 import type {
   Activity,
   LeftoverView,
@@ -14,13 +15,16 @@ import type {
   UpdateView,
 } from "../types";
 import {
+  activityTooltip,
   cliCommandForUpdate,
   displayVersion,
   formatBytes,
   keyOf,
   leftoverKindLabel,
+  leftoverRiskLabel,
   providerChipClass,
   providerLabel,
+  resolveText,
   upToDateKeyOf,
   versionBump,
 } from "../utils";
@@ -68,34 +72,37 @@ export function Inspector(props: {
 
   const kicker = () => {
     const item = props.resolved;
-    if (!item) return "Overview";
+    if (!item) return t("inspector.kicker.overview");
     switch (item.kind) {
       case "update":
-        return "Update details";
+        return t("inspector.kicker.update");
       case "skipped":
-        return "Skipped update";
+        return t("inspector.kicker.skipped");
       case "upToDate":
-        return "Installed app";
+        return t("inspector.kicker.upToDate");
       case "unmanaged":
-        return "Unmanaged app";
+        return t("inspector.kicker.unmanaged");
       case "leftover":
-        return "Leftover details";
+        return t("inspector.kicker.leftover");
       case "activity":
-        return "Operation log";
+        return t("inspector.kicker.activity");
     }
   };
+
+  const bumpLabel = (bump: "major" | "minor" | "patch") =>
+    t(`update.bump.${bump}` as TranslationKey);
 
   return (
     <aside
       class={`inspector${props.openMobile ? " open" : ""}`}
-      aria-label="Inspector"
+      aria-label={t("inspector.aria")}
     >
       <div class="inspector-head">
         <span class="inspector-kicker">{kicker()}</span>
         <button
           class="icon-btn inspector-close"
           type="button"
-          aria-label="Close inspector"
+          aria-label={t("inspector.close")}
           onClick={props.onCloseMobile}
         >
           <X class="icon-svg" aria-hidden="true" />
@@ -113,11 +120,11 @@ export function Inspector(props: {
                   <span class={`stat-value${props.updatesCount > 0 ? " accent" : " fresh"}`}>
                     {props.updatesCount}
                   </span>
-                  <span class="stat-label">Pending updates</span>
+                  <span class="stat-label">{t("inspector.stat.pending")}</span>
                 </div>
                 <div class="stat-card">
                   <span class="stat-value fresh">{props.upToDateCount}</span>
-                  <span class="stat-label">Up to date</span>
+                  <span class="stat-label">{t("inspector.stat.upToDate")}</span>
                 </div>
                 <div class="stat-card">
                   <span class="stat-value">
@@ -125,16 +132,16 @@ export function Inspector(props: {
                       ? formatBytes(props.leftoverBytes)
                       : props.leftoversCount}
                   </span>
-                  <span class="stat-label">Reclaimable</span>
+                  <span class="stat-label">{t("inspector.stat.reclaimable")}</span>
                 </div>
                 <div class="stat-card">
                   <span class="stat-value">{props.unmanagedCount}</span>
-                  <span class="stat-label">No update source</span>
+                  <span class="stat-label">{t("inspector.stat.noSource")}</span>
                 </div>
               </div>
               <Show when={props.providers.length > 0}>
                 <div class="meta-section">
-                  <span class="meta-heading">Active providers</span>
+                  <span class="meta-heading">{t("inspector.activeProviders")}</span>
                   <div class="inspector-chips">
                     <For each={props.providers}>
                       {([provider, count]) => (
@@ -176,7 +183,7 @@ export function Inspector(props: {
                         <Show when={bump}>
                           {(kind) => (
                             <span class={`chip${kind() === "major" ? " warn" : " accent"}`}>
-                              {kind()}
+                              {bumpLabel(kind())}
                             </span>
                           )}
                         </Show>
@@ -187,7 +194,7 @@ export function Inspector(props: {
                   <div class="version-card">
                     <div class="version-card-row">
                       <div class="version-card-block">
-                        <span class="version-card-label">Installed</span>
+                        <span class="version-card-label">{t("inspector.installed")}</span>
                         <span class="version-card-value" title={update.version ?? undefined}>
                           {displayVersion(update.version)}
                         </span>
@@ -199,7 +206,7 @@ export function Inspector(props: {
                         <ArrowRight class="icon-svg" aria-hidden="true" />
                       </span>
                       <div class="version-card-block right">
-                        <span class="version-card-label">Available</span>
+                        <span class="version-card-label">{t("inspector.available")}</span>
                         <span
                           class={`version-card-value${bump === "major" ? " major" : " accent"}`}
                           title={update.available}
@@ -224,7 +231,7 @@ export function Inspector(props: {
                             disabled={props.busy}
                             onClick={() => props.onInstallOne(update)}
                           >
-                            Update now
+                            {t("inspector.updateNow")}
                           </button>
                           <button
                             class="btn"
@@ -232,7 +239,7 @@ export function Inspector(props: {
                             disabled={props.busy}
                             onClick={() => props.onSkip(update)}
                           >
-                            Skip
+                            {t("update.skip")}
                           </button>
                         </>
                       }
@@ -243,34 +250,34 @@ export function Inspector(props: {
                         disabled={props.busy}
                         onClick={() => props.onRestoreSkipped(update)}
                       >
-                        Restore update
+                        {t("inspector.restoreUpdate")}
                       </button>
                     </Show>
                     <button
                       class="btn btn-danger-ghost"
                       type="button"
-                      aria-label={`Uninstall ${update.name}`}
+                      aria-label={t("inspector.uninstallAria", { name: update.name })}
                       disabled={props.busy}
                       onClick={() => props.onUninstallKey(key, update.name)}
                     >
                       <span class="btn-icon">
                         <Trash class="icon-svg" aria-hidden="true" />
                       </span>
-                      Uninstall
+                      {t("inspector.uninstall")}
                     </button>
                   </div>
 
                   <div class="meta-section">
-                    <span class="meta-heading">Package metadata</span>
+                    <span class="meta-heading">{t("inspector.packageMetadata")}</span>
                     <div class="meta-table">
                       <div class="meta-row">
-                        <span class="meta-key">Package ID</span>
+                        <span class="meta-key">{t("inspector.packageId")}</span>
                         <span class="meta-val mono">
                           {update.package}
                           <button
                             class="meta-link-btn"
                             type="button"
-                            aria-label="Copy package ID"
+                            aria-label={t("inspector.copyPackageId")}
                             onClick={() => copyValue("pkg", update.package)}
                           >
                             <span class="btn-icon">
@@ -284,7 +291,7 @@ export function Inspector(props: {
                       <Show when={update.installSource}>
                         {(src) => (
                           <div class="meta-row">
-                            <span class="meta-key">Discovered</span>
+                            <span class="meta-key">{t("inspector.discovered")}</span>
                             <span class="meta-val">{src()}</span>
                           </div>
                         )}
@@ -292,7 +299,7 @@ export function Inspector(props: {
                       <Show when={update.bundleId}>
                         {(bid) => (
                           <div class="meta-row">
-                            <span class="meta-key">Bundle ID</span>
+                            <span class="meta-key">{t("inspector.bundleId")}</span>
                             <span class="meta-val mono">{bid()}</span>
                           </div>
                         )}
@@ -300,13 +307,13 @@ export function Inspector(props: {
                       <Show when={update.installPath}>
                         {(path) => (
                           <div class="meta-row">
-                            <span class="meta-key">Location</span>
+                            <span class="meta-key">{t("inspector.location")}</span>
                             <span class="meta-val mono">
                               {path()}
                               <button
                                 class="meta-link-btn"
                                 type="button"
-                                aria-label="Reveal in file manager"
+                                aria-label={t("inspector.revealInFileManager")}
                                 onClick={() => props.onRevealPath(path())}
                               >
                                 <span class="btn-icon">
@@ -319,7 +326,7 @@ export function Inspector(props: {
                       </Show>
                       <Show when={hasRawDiff}>
                         <div class="meta-row">
-                          <span class="meta-key">Raw versions</span>
+                          <span class="meta-key">{t("inspector.rawVersions")}</span>
                           <span class="meta-val mono">
                             {update.version ?? "—"} → {update.available}
                           </span>
@@ -329,7 +336,7 @@ export function Inspector(props: {
                   </div>
 
                   <div class="meta-section">
-                    <span class="meta-heading">CLI equivalent</span>
+                    <span class="meta-heading">{t("inspector.cliEquivalent")}</span>
                     <div class="cli-box">
                       <span class="cli-code" title={cli}>
                         {cli}
@@ -337,7 +344,7 @@ export function Inspector(props: {
                       <button
                         class="meta-link-btn"
                         type="button"
-                        aria-label="Copy CLI command"
+                        aria-label={t("inspector.copyCli")}
                         onClick={() => copyValue("cli", cli)}
                       >
                         <span class="btn-icon">
@@ -345,20 +352,20 @@ export function Inspector(props: {
                             <Check class="icon-svg" />
                           </Show>
                         </span>
-                        {copiedKey() === "cli" ? "Copied" : "Copy"}
+                        {copiedKey() === "cli" ? t("common.copied") : t("common.copy")}
                       </button>
                     </div>
                   </div>
 
                   <Show when={update.releaseNotes || update.releaseUrl}>
                     <div class="meta-section">
-                      <span class="meta-heading">Release notes</span>
+                      <span class="meta-heading">{t("inspector.releaseNotes")}</span>
                       <div class="notes-card">
                         <Show
                           when={update.releaseNotes}
                           fallback={
                             <span class="settings-line muted">
-                              No inline notes published for this release.
+                              {t("inspector.noInlineNotes")}
                             </span>
                           }
                         >
@@ -374,7 +381,7 @@ export function Inspector(props: {
                               <span class="btn-icon">
                                 <ExternalLink class="icon-svg" aria-hidden="true" />
                               </span>
-                              Open release page
+                              {t("inspector.openReleasePage")}
                             </button>
                           )}
                         </Show>
@@ -399,7 +406,7 @@ export function Inspector(props: {
                       </Show>
                       <div class="inspector-chips">
                         <span class={providerChipClass(app.provider)}>{app.provider}</span>
-                        <span class="chip fresh">Up to date</span>
+                        <span class="chip fresh">{t("inspector.upToDateChip")}</span>
                       </div>
                     </div>
                   </div>
@@ -408,28 +415,28 @@ export function Inspector(props: {
                     <button
                       class="btn btn-danger-ghost"
                       type="button"
-                      aria-label={`Uninstall ${app.name}`}
+                      aria-label={t("inspector.uninstallAria", { name: app.name })}
                       disabled={props.busy}
                       onClick={() => props.onUninstallKey(key, app.name)}
                     >
                       <span class="btn-icon">
                         <Trash class="icon-svg" aria-hidden="true" />
                       </span>
-                      Uninstall
+                      {t("inspector.uninstall")}
                     </button>
                   </div>
 
                   <div class="meta-section">
-                    <span class="meta-heading">Details</span>
+                    <span class="meta-heading">{t("inspector.details")}</span>
                     <div class="meta-table">
                       <div class="meta-row">
-                        <span class="meta-key">Version</span>
+                        <span class="meta-key">{t("inspector.version")}</span>
                         <span class="meta-val mono">{displayVersion(app.version)}</span>
                       </div>
                       <Show when={app.source}>
                         {(src) => (
                           <div class="meta-row">
-                            <span class="meta-key">Source</span>
+                            <span class="meta-key">{t("inspector.source")}</span>
                             <span class="meta-val mono">{src()}</span>
                           </div>
                         )}
@@ -437,7 +444,7 @@ export function Inspector(props: {
                       <Show when={app.installSource}>
                         {(src) => (
                           <div class="meta-row">
-                            <span class="meta-key">Discovered</span>
+                            <span class="meta-key">{t("inspector.discovered")}</span>
                             <span class="meta-val">{src()}</span>
                           </div>
                         )}
@@ -445,7 +452,7 @@ export function Inspector(props: {
                       <Show when={app.bundleId}>
                         {(bid) => (
                           <div class="meta-row">
-                            <span class="meta-key">Bundle ID</span>
+                            <span class="meta-key">{t("inspector.bundleId")}</span>
                             <span class="meta-val mono">{bid()}</span>
                           </div>
                         )}
@@ -453,13 +460,13 @@ export function Inspector(props: {
                       <Show when={app.installPath}>
                         {(path) => (
                           <div class="meta-row">
-                            <span class="meta-key">Location</span>
+                            <span class="meta-key">{t("inspector.location")}</span>
                             <span class="meta-val mono">
                               {path()}
                               <button
                                 class="meta-link-btn"
                                 type="button"
-                                aria-label="Reveal in file manager"
+                                aria-label={t("inspector.revealInFileManager")}
                                 onClick={() => props.onRevealPath(path())}
                               >
                                 <span class="btn-icon">
@@ -488,7 +495,7 @@ export function Inspector(props: {
                         {(pub) => <span class="inspector-publisher">{pub()}</span>}
                       </Show>
                       <div class="inspector-chips">
-                        <span class="chip warn">No update source</span>
+                        <span class="chip warn">{t("inspector.noSourceChip")}</span>
                       </div>
                     </div>
                   </div>
@@ -500,25 +507,29 @@ export function Inspector(props: {
                       disabled={props.learning !== null || props.busy}
                       onClick={() => props.onFindSource(app.name)}
                     >
-                      {props.learning === app.name ? "Searching…" : "Find update source"}
+                      {props.learning === app.name
+                        ? t("apps.searching")
+                        : t("inspector.findUpdateSource")}
                     </button>
                   </div>
 
                   <div class="meta-section">
-                    <span class="meta-heading">Why it is unmanaged</span>
+                    <span class="meta-heading">{t("inspector.whyUnmanaged")}</span>
                     <div class="notes-card">
-                      <span class="settings-line muted">{app.reason}</span>
+                      <span class="settings-line muted">
+                        {resolveText(app.reasonMessage, app.reason)}
+                      </span>
                     </div>
                   </div>
 
                   <Show when={app.version || app.installPath}>
                     <div class="meta-section">
-                      <span class="meta-heading">Installation</span>
+                      <span class="meta-heading">{t("inspector.installation")}</span>
                       <div class="meta-table">
                         <Show when={app.version}>
                           {(ver) => (
                             <div class="meta-row">
-                              <span class="meta-key">Version</span>
+                              <span class="meta-key">{t("inspector.version")}</span>
                               <span class="meta-val mono">{displayVersion(ver())}</span>
                             </div>
                           )}
@@ -526,13 +537,13 @@ export function Inspector(props: {
                         <Show when={app.installPath}>
                           {(path) => (
                             <div class="meta-row">
-                              <span class="meta-key">Location</span>
+                              <span class="meta-key">{t("inspector.location")}</span>
                               <span class="meta-val mono">
                                 {path()}
                                 <button
                                   class="meta-link-btn"
                                   type="button"
-                                  aria-label="Reveal in file manager"
+                                  aria-label={t("inspector.revealInFileManager")}
                                   onClick={() => props.onRevealPath(path())}
                                 >
                                   <span class="btn-icon">
@@ -561,7 +572,7 @@ export function Inspector(props: {
                       <div class="inspector-chips">
                         <span class="chip">{leftoverKindLabel(item.kind)}</span>
                         <Show when={item.risk && item.risk !== "safe"}>
-                          <span class="chip warn">{item.risk}</span>
+                          <span class="chip warn">{leftoverRiskLabel(item.risk ?? "")}</span>
                         </Show>
                       </div>
                     </div>
@@ -574,43 +585,47 @@ export function Inspector(props: {
                       disabled={props.busy}
                       onClick={() => props.onCleanLeftover(item)}
                     >
-                      Clean leftover
+                      {t("inspector.cleanLeftover")}
                     </button>
                   </div>
 
                   <div class="meta-section">
-                    <span class="meta-heading">Evidence</span>
+                    <span class="meta-heading">{t("inspector.evidence")}</span>
                     <div class="meta-table">
                       <Show when={item.sizeBytes}>
                         {(size) => (
                           <div class="meta-row">
-                            <span class="meta-key">Size</span>
+                            <span class="meta-key">{t("inspector.size")}</span>
                             <span class="meta-val mono">{formatBytes(size())}</span>
                           </div>
                         )}
                       </Show>
                       <div class="meta-row">
-                        <span class="meta-key">Detail</span>
-                        <span class="meta-val">{item.detail}</span>
+                        <span class="meta-key">{t("inspector.detail")}</span>
+                        <span class="meta-val">
+                          {resolveText(item.detailMessage, item.detail)}
+                        </span>
                       </div>
                       <Show when={item.reason}>
                         {(reason) => (
                           <div class="meta-row">
-                            <span class="meta-key">Reason</span>
-                            <span class="meta-val">{reason()}</span>
+                            <span class="meta-key">{t("inspector.reason")}</span>
+                            <span class="meta-val">
+                              {resolveText(item.reasonMessage, reason())}
+                            </span>
                           </div>
                         )}
                       </Show>
                       <Show when={item.path}>
                         {(path) => (
                           <div class="meta-row">
-                            <span class="meta-key">Path</span>
+                            <span class="meta-key">{t("inspector.path")}</span>
                             <span class="meta-val mono">
                               {path()}
                               <button
                                 class="meta-link-btn"
                                 type="button"
-                                aria-label="Reveal in file manager"
+                                aria-label={t("inspector.revealInFileManager")}
                                 onClick={() => props.onRevealPath(path())}
                               >
                                 <span class="btn-icon">
@@ -636,15 +651,15 @@ export function Inspector(props: {
                     <span class="inspector-title">{item.name}</span>
                     <div class="inspector-chips">
                       <span class={`chip ${item.ok ? "fresh" : "danger"}`}>
-                        {item.ok ? "Succeeded" : "Failed"}
+                        {item.ok ? t("inspector.succeeded") : t("inspector.failed")}
                       </span>
                     </div>
                   </div>
                 </div>
                 <div class="meta-section">
-                  <span class="meta-heading">Details</span>
+                  <span class="meta-heading">{t("inspector.details")}</span>
                   <div class="notes-card">
-                    <div class="notes-content">{item.tooltip}</div>
+                    <div class="notes-content">{activityTooltip(item)}</div>
                   </div>
                 </div>
               </>

@@ -19,6 +19,9 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// Timeout for downloading an update enclosure.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(15);
 
+/// Upper bound for an archive kept in memory while verifying its signature.
+const MAX_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
+
 /// The Sparkle provider.
 #[derive(Debug)]
 pub struct Sparkle {
@@ -83,8 +86,15 @@ impl Sparkle {
             .map_err(|error| ProviderError::Unavailable(format!("sparkle {feed_url}: {error}")))
     }
 
-    /// Downloads an enclosure into memory.
-    fn download(url: &str) -> Result<Vec<u8>, ProviderError> {
+    /// Downloads an enclosure into memory, bounded by its expected size.
+    fn download(url: &str, expected: Option<u64>) -> Result<Vec<u8>, ProviderError> {
+        if expected.is_some_and(|length| length > MAX_DOWNLOAD_BYTES) {
+            return Err(ProviderError::Unavailable(format!(
+                "sparkle download: archive is larger than the {} MiB limit",
+                MAX_DOWNLOAD_BYTES / (1024 * 1024)
+            )));
+        }
+        let limit = expected.map_or(MAX_DOWNLOAD_BYTES, |length| length.min(MAX_DOWNLOAD_BYTES));
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(DOWNLOAD_TIMEOUT))
             .build();
@@ -96,6 +106,8 @@ impl Sparkle {
             .map_err(|error| ProviderError::Unavailable(format!("sparkle download: {error}")))?;
         response
             .body_mut()
+            .with_config()
+            .limit(limit)
             .read_to_vec()
             .map_err(|error| ProviderError::Unavailable(format!("sparkle download: {error}")))
     }
@@ -196,7 +208,7 @@ impl Provider for Sparkle {
                 update.app.name
             ))
         })?;
-        let bytes = Self::download(&item.url)?;
+        let bytes = Self::download(&item.url, item.length)?;
         if let Some(expected) = item.length
             && expected != bytes.len() as u64
         {

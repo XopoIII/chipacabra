@@ -3,16 +3,18 @@
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
 
-## chipacabra v0.9.1
+## chipacabra v0.9.2
 
-更新新版桌面 GUI 的高分辨率截图，精简多语言 README，并修复文档站链接重写。
+三语桌面 GUI、管理员授权的 Touch ID 支持，以及更可靠的 Mac App Store、Sparkle 和清理操作。
 
-### 文档与 GUI 细节
+### 主要更新
 
-- 使用新版三栏 GUI 的高分辨率截图替换旧截图（`overview-dark`、`overview-light`、`wsl2`、`cleanup`、`apps`）。
-- 精简 `README.md`、`README.ru.md` 和 `README.zh.md`，加入自适应浅色/深色主题的主图、可折叠截图画廊，并将详细内容统一指向 `docs/` 与文档站。
-- 更新 `scripts/build-docs-site.mjs`，在构建文档站时正确重写 HTML `<img src>` / `<source srcset>` 与嵌套徽章链接。
-- 将 GUI 侧边栏版本标签更新为 `v0.9.1`。
+- 为界面添加英语、俄语和简体中文本地化，支持系统语言检测、设置中保存选择，并本地化后端消息。
+- 为 macOS 管理员授权添加 Touch ID 支持，可在设置中一次性启用；取消时仍可回退到密码输入。
+- 将选中的 Mac App Store 更新合并为一次密码/Touch ID 授权批处理，并跟踪最新的 `.pkg` 和短暂的 `receipt`。
+- 提高 Sparkle 下载上限，使 Keka 等大型归档可以正常更新。
+- 失败的更新保留在列表中，显示具体错误并提供“重试失败项”/“打开活动记录”操作；修复了误报阻塞和 root 清理权限错误。
+- Inspector 默认显示概览，切换标签时不再自动选择第一行。
 
 ### 重要
 

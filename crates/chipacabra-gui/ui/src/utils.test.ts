@@ -11,6 +11,7 @@ import {
   keyOf,
   leftoverGroupTitle,
   leftoverKindLabel,
+  leftoverRiskLabel,
   packageKey,
   providerChipClass,
   providerFamilyClass,
@@ -172,6 +173,8 @@ describe("utils", () => {
     expect(leftoverGroupTitle("wslOrphanedPackage")).toBe("WSL orphaned packages");
     expect(leftoverGroupTitle("orphanedAutostart")).toBe("Orphaned autostart");
     expect(leftoverGroupTitle("orphanedData")).toBe("Orphaned app data");
+    expect(leftoverRiskLabel("review")).toBe("review");
+    expect(leftoverRiskLabel("custom")).toBe("custom");
     expect(compactPath("/Users/alice/Library/Caches/Foo")).toBe("~/Library/Caches/Foo");
     expect(compactPath("C:\\Users\\alice\\AppData\\Local\\Foo")).toBe("~\\AppData\\Local\\Foo");
     expect(compactPath("/Library/LaunchDaemons/com.foo.plist")).toBe(
@@ -218,9 +221,9 @@ describe("utils", () => {
     expect(formatWarningDetail("Cleaned up", ["a"])).toBe("Cleaned up · 1 warning");
     expect(formatLeftoverTooltip([], undefined, [])).toBe("Cleaned up");
     expect(formatLeftoverTooltip(["/a"], ["note"], ["warn"])).toBe("/a\nnote\nwarn");
-    expect(formatUninstallTooltip(2, null, [])).toBe("Removed 2 leftover(s)");
+    expect(formatUninstallTooltip(2, null, [])).toBe("Removed 2 leftovers");
     expect(formatUninstallTooltip(1, "brew uninstall x", ["warn"])).toBe(
-      "Removed 1 leftover(s)\nbrew uninstall x\nwarn",
+      "Removed 1 leftover\nbrew uninstall x\nwarn",
     );
     expect(formatInstallResultDetail(true, null)).toEqual({
       detail: "Updated",

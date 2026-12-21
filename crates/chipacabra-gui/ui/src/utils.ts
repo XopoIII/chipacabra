@@ -1,7 +1,18 @@
+import {
+  hasTranslation,
+  locale,
+  plural as tPlural,
+  t,
+  tMessage,
+  type TranslationKey,
+} from "./i18n";
 import type {
+  Activity,
   LeftoverKind,
+  LocalizedText,
   PackageCandidate,
   SourceDialogState,
+  TextMessage,
   ThemeMode,
   UpToDateView,
   UpdateView,
@@ -140,37 +151,42 @@ export function upToDateEntry(update: UpdateView): UpToDateView {
 }
 
 export function leftoverKindLabel(kind: LeftoverKind): string {
-  switch (kind) {
-    case "orphanedApp":
-      return "App";
-    case "brokenShortcut":
-      return "Shortcut";
-    case "wslResidualConfig":
-      return "WSL config";
-    case "wslOrphanedPackage":
-      return "WSL orphan";
-    case "orphanedAutostart":
-      return "Autostart";
-    case "orphanedData":
-      return "Orphaned data";
-  }
+  return t(`leftover.kind.${kind}` as TranslationKey);
 }
 
 export function leftoverGroupTitle(kind: LeftoverKind): string {
-  switch (kind) {
-    case "orphanedApp":
-      return "Orphaned apps";
-    case "brokenShortcut":
-      return "Broken shortcuts";
-    case "wslResidualConfig":
-      return "WSL residual configs";
-    case "wslOrphanedPackage":
-      return "WSL orphaned packages";
-    case "orphanedAutostart":
-      return "Orphaned autostart";
-    case "orphanedData":
-      return "Orphaned app data";
+  return t(`leftover.group.${kind}` as TranslationKey);
+}
+
+export function leftoverRiskLabel(risk: string): string {
+  if (risk === "safe" || risk === "review" || risk === "risky") {
+    return t(`cleanup.risk.${risk}` as TranslationKey);
   }
+  return risk;
+}
+
+export function historyActionLabel(action: string): string {
+  const key = `history.action.${action}`;
+  return hasTranslation(key) ? t(key as TranslationKey) : action;
+}
+
+/** Localized detail line for one activity row, including seeded history entries. */
+export function activityDetail(item: Activity): string {
+  if (item.history) {
+    const entry = item.history;
+    return `${historyActionLabel(entry.action)} · ${resolveText(entry.detailMessage, entry.detail)}`;
+  }
+  return resolveText(item.detail);
+}
+
+/** Localized tooltip for one activity row, including seeded history entries. */
+export function activityTooltip(item: Activity): string {
+  if (item.history) {
+    const entry = item.history;
+    const pkg = entry.package ? ` (${entry.package})` : "";
+    return `${historyActionLabel(entry.action)} ${entry.name}${pkg}: ${resolveText(entry.detailMessage, entry.detail)}`;
+  }
+  return resolveText(item.tooltip);
 }
 
 export function compactPath(path: string): string {
@@ -220,7 +236,11 @@ export function formatBytes(size: number): string {
 }
 
 export function formatResetTime(resetAt?: number | null): string {
-  return resetAt ? `, resets at ${new Date(resetAt * 1000).toLocaleTimeString()}` : "";
+  return resetAt
+    ? t("settings.resetsAt", {
+        time: new Date(resetAt * 1000).toLocaleTimeString(locale()),
+      })
+    : "";
 }
 
 export function initials(name: string): string {
@@ -255,7 +275,7 @@ export function plural(count: number, singular: string, pluralForm = `${singular
 }
 
 export function formatWarningDetail(base: string, warnings: string[]): string {
-  return warnings.length > 0 ? `${base} · ${plural(warnings.length, "warning")}` : base;
+  return warnings.length > 0 ? `${base} · ${tPlural(warnings.length, "warnings.count")}` : base;
 }
 
 export function formatLeftoverTooltip(
@@ -264,7 +284,7 @@ export function formatLeftoverTooltip(
   warnings: string[],
 ): string {
   const lines = [...removed, ...(notes ?? []), ...warnings];
-  return lines.length > 0 ? lines.join("\n") : "Cleaned up";
+  return lines.length > 0 ? lines.join("\n") : t("activity.cleanedUp");
 }
 
 export function formatUninstallTooltip(
@@ -272,7 +292,7 @@ export function formatUninstallTooltip(
   command: string | null,
   warnings: string[],
 ): string {
-  const parts = [`Removed ${count} leftover(s)`];
+  const parts = [tPlural(count, "uninstall.removedCount")];
   if (command) parts.push(command);
   parts.push(...warnings);
   return parts.join("\n");
@@ -283,14 +303,33 @@ export function formatInstallResultDetail(
   error: string | null,
   blockers?: Array<{ name: string; pid: number }>,
 ): { detail: string; tooltip: string } {
-  if (ok) return { detail: "Updated", tooltip: "Updated" };
+  if (ok) {
+    const updated = t("activity.updated");
+    return { detail: updated, tooltip: updated };
+  }
   const list = blockers ?? [];
-  const tooltip = error ?? "Update failed";
+  const tooltip = error ?? t("activity.updateFailed");
   const detail =
     list.length > 0
-      ? `Blocked by ${list.map((b) => `${b.name} (pid ${b.pid})`).join(", ")}`
+      ? t("activity.blockedBy", {
+          names: list
+            .map((blocker) =>
+              t("banner.blockerPid", { name: blocker.name, pid: blocker.pid }),
+            )
+            .join(", "),
+        })
       : tooltip;
   return { detail, tooltip };
+}
+
+/** Renders a plain string or a structured localized message. */
+export function resolveText(value: LocalizedText | null | undefined, fallback = ""): string {
+  if (value == null) return fallback;
+  return typeof value === "string" ? value : tMessage(value, value.fallback || fallback);
+}
+
+export function progressLabel(progress: { label: string; message?: TextMessage }): string {
+  return resolveText(progress.message, progress.label);
 }
 
 export function cliCommandForUpdate(update: UpdateView): string {

@@ -67,6 +67,29 @@ pub enum LeftoverKind {
 }
 
 impl LeftoverKind {
+    /// Identifier used in localization keys.
+    pub fn message_key(self) -> &'static str {
+        match self {
+            Self::Cache => "cache",
+            Self::Preferences => "preferences",
+            Self::AppData => "app_data",
+            Self::Container => "container",
+            Self::GroupContainer => "group_container",
+            Self::Scripts => "scripts",
+            Self::SavedState => "saved_state",
+            Self::HttpStorage => "http_storage",
+            Self::Webkit => "webkit",
+            Self::Log => "log",
+            Self::LaunchAgent => "launch_agent",
+            Self::LaunchDaemon => "launch_daemon",
+            Self::PrivilegedHelper => "privileged_helper",
+            Self::Temp => "temp",
+            Self::Receipt => "receipt",
+            Self::Permissions => "permissions",
+            Self::Other => "other",
+        }
+    }
+
     /// Default human-readable group title.
     pub fn label(self) -> &'static str {
         match self {

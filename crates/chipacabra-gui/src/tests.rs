@@ -117,20 +117,31 @@ fn maps_updates_to_camel_case_views() {
         updates: vec![view],
         skipped: vec![skipped],
         up_to_date: vec![up_to_date],
-        errors: vec!["one rule failed".to_owned()],
-        leftovers: vec![chipacabra_core::leftovers::Leftover {
-            id: "shortcut:c:\\gone.lnk".to_owned(),
-            kind: chipacabra_core::leftovers::LeftoverKind::BrokenShortcut,
-            name: "Gone".to_owned(),
-            detail: "missing".to_owned(),
-            path: Some(PathBuf::from(r"C:\Gone.lnk")),
-            reason: "target missing".to_owned(),
-            size_bytes: 12,
-            risk: chipacabra_core::leftovers::LeftoverRisk::Safe,
-        }],
+        errors: vec![chipacabra_core::i18n::TextMessage::new(
+            "",
+            "one rule failed",
+        )],
+        leftovers: vec![crate::LeftoverListView::from(
+            &chipacabra_core::leftovers::Leftover {
+                id: "shortcut:c:\\gone.lnk".to_owned(),
+                kind: chipacabra_core::leftovers::LeftoverKind::BrokenShortcut,
+                name: "Gone".to_owned(),
+                detail: "missing".to_owned(),
+                path: Some(PathBuf::from(r"C:\Gone.lnk")),
+                reason: "target missing".to_owned(),
+                size_bytes: 12,
+                risk: chipacabra_core::leftovers::LeftoverRisk::Safe,
+                detail_message: None,
+                reason_message: None,
+            },
+        )],
         unmanaged: vec![crate::UnmanagedView {
             name: "Loose App".to_owned(),
             reason: "no source".to_owned(),
+            reason_message: chipacabra_core::i18n::TextMessage::new(
+                "reason.otherDefault",
+                "no source",
+            ),
             version: Some("1.0".to_owned()),
             publisher: Some("Loose Corp".to_owned()),
             install_path: Some("/Applications/Loose.app".to_owned()),
@@ -149,7 +160,7 @@ fn maps_updates_to_camel_case_views() {
     assert_eq!(json["upToDate"][0]["source"], "7zip.7zip");
     assert_eq!(json["upToDate"][0]["key"], "uptodate:winget:7zip.7zip");
     assert_eq!(json["unmanaged"][0]["publisher"], "Loose Corp");
-    assert_eq!(json["errors"][0], "one rule failed");
+    assert_eq!(json["errors"][0]["fallback"], "one rule failed");
     assert_eq!(json["leftovers"][0]["kind"], "brokenShortcut");
     assert_eq!(json["leftovers"][0]["name"], "Gone");
 }

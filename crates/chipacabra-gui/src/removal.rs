@@ -10,15 +10,13 @@ use providers::{provider_command, provider_uninstall_plan};
 
 use std::path::PathBuf;
 
-use chipacabra_core::leftovers;
-use chipacabra_core::model::AppUpdate;
-use chipacabra_core::oplog::OperationLog;
 #[cfg(not(target_os = "macos"))]
 use chipacabra_core::uninstall;
 #[cfg(any(not(target_os = "macos"), test))]
 use chipacabra_core::uninstall::UninstallOutcome;
 #[cfg(target_os = "macos")]
 use chipacabra_core::uninstall::macos::{self as mac_uninstall, CleanupOutcome};
+use chipacabra_core::{i18n::TextMessage, leftovers, model::AppUpdate, oplog::OperationLog};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -166,12 +164,17 @@ pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String
                         log.record(&format!("warning: {warning}"));
                     }
                 }
+                let detail = format!("removed {count} item(s)");
                 let entry = chipacabra_core::state::HistoryEntry::new(
                     "cleanup",
                     &outcome.name,
                     None,
                     true,
-                    format!("removed {count} item(s)"),
+                    detail.clone(),
+                )
+                .with_detail_message(
+                    TextMessage::new("history.detail.cleanupRemoved", detail)
+                        .with_param("count", count.to_string()),
                 );
                 let _ = chipacabra_core::state::append_history(&entry);
                 Ok(LeftoverSummary {
@@ -192,7 +195,8 @@ pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String
                     None,
                     false,
                     error.clone(),
-                );
+                )
+                .with_detail_message(TextMessage::new("", error.clone()));
                 let _ = chipacabra_core::state::append_history(&entry);
                 Err(error)
             }
@@ -214,6 +218,8 @@ pub(crate) struct PortablePlanView {
     bundle_path: Option<String>,
     /// Uninstall method.
     method: String,
+    /// Keyed translation of the uninstall method.
+    method_message: TextMessage,
     /// Native command preview.
     command: Option<String>,
     /// There is no selectable leftover checklist outside macOS.
@@ -222,6 +228,8 @@ pub(crate) struct PortablePlanView {
     admin_required: bool,
     /// General notes.
     notes: Vec<String>,
+    /// Keyed translations of the general notes.
+    note_messages: Vec<TextMessage>,
     /// Whether leftovers are cleaned up automatically after uninstalling.
     auto_cleanup: bool,
 }
@@ -244,6 +252,13 @@ pub(crate) fn portable_plan(update: &AppUpdate) -> Result<PortablePlanView, Stri
     } else {
         "Install directory cleanup"
     };
+    let note =
+        "The uninstaller runs and leftover files and shortcuts are cleaned up automatically.";
+    let method_key = if command.is_some() {
+        "uninstall.method.windowsUninstaller"
+    } else {
+        "uninstall.method.installDirCleanup"
+    };
     Ok(PortablePlanView {
         name: update.app.name.clone(),
         bundle_id: None,
@@ -254,13 +269,12 @@ pub(crate) fn portable_plan(update: &AppUpdate) -> Result<PortablePlanView, Stri
             .as_ref()
             .map(|path| path.display().to_string()),
         method: method.to_owned(),
+        method_message: TextMessage::new(method_key, method),
         command,
         items: Vec::new(),
         admin_required: false,
-        notes: vec![
-            "The uninstaller runs and leftover files and shortcuts are cleaned up automatically."
-                .to_owned(),
-        ],
+        notes: vec![note.to_owned()],
+        note_messages: vec![TextMessage::new("uninstall.note.autoCleanup", note)],
         auto_cleanup: true,
     })
 }
@@ -274,17 +288,22 @@ fn wsl_plan(update: &AppUpdate, distro: &str) -> Result<serde_json::Value, Strin
             .as_deref()
             .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
         let command = chipacabra_core::wsl::uninstall_plan_for(distro, update)?;
+        let method = format!("WSL package ({manager})");
+        let note = format!("The package is removed inside the {distro} distribution.");
         let plan = PortablePlanView {
             name: update.app.name.clone(),
             bundle_id: None,
             bundle_path: Some(format!("WSL {distro}")),
-            method: format!("WSL package ({manager})"),
+            method: method.clone(),
+            method_message: TextMessage::new("uninstall.method.wslPackage", method)
+                .with_param("manager", manager),
             command: Some(command),
             items: Vec::new(),
             admin_required: false,
-            notes: vec![format!(
-                "The package is removed inside the {distro} distribution."
-            )],
+            notes: vec![note.clone()],
+            note_messages: vec![
+                TextMessage::new("uninstall.note.wslPackage", note).with_param("distro", distro),
+            ],
             auto_cleanup: false,
         };
         serde_json::to_value(plan)
@@ -435,16 +454,22 @@ pub(crate) async fn uninstall_app(
                     log.record(&format!("ok {name}"));
                     summary.log_path = Some(log.path().display().to_string());
                 }
+                let detail = format!(
+                    "removed {} path(s), {} registry key(s)",
+                    summary.removed_paths.len(),
+                    summary.removed_registry_keys.len()
+                );
                 let entry = chipacabra_core::state::HistoryEntry::new(
                     "uninstall",
                     &summary.name,
                     None,
                     true,
-                    format!(
-                        "removed {} path(s), {} registry key(s)",
-                        summary.removed_paths.len(),
-                        summary.removed_registry_keys.len()
-                    ),
+                    detail.clone(),
+                )
+                .with_detail_message(
+                    TextMessage::new("history.detail.removedPaths", detail)
+                        .with_param("paths", summary.removed_paths.len().to_string())
+                        .with_param("keys", summary.removed_registry_keys.len().to_string()),
                 );
                 let _ = chipacabra_core::state::append_history(&entry);
                 Ok(summary)
@@ -459,7 +484,8 @@ pub(crate) async fn uninstall_app(
                     None,
                     false,
                     error.clone(),
-                );
+                )
+                .with_detail_message(TextMessage::new("", error.clone()));
                 let _ = chipacabra_core::state::append_history(&entry);
                 Err(error)
             }

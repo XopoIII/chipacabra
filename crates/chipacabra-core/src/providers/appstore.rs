@@ -18,7 +18,11 @@ use crate::providers::process::run;
 use crate::providers::{Provider, ProviderCheck, ProviderError, macos_version};
 use crate::version::AppVersion;
 
+mod batch;
 mod install;
+mod multi;
+
+pub use multi::AppStoreEvent;
 
 /// Timeout for one lookup request.
 const TIMEOUT: Duration = Duration::from_secs(30);

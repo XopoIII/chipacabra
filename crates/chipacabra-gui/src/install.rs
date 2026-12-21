@@ -10,6 +10,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{AppState, load_profile, resolve_profile, tray, update_key};
 
+#[cfg(target_os = "macos")]
+mod appstore;
+
 /// Progress event emitted before each installation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +104,10 @@ pub(crate) async fn install_updates(
 
 /// Installs updates one by one, logging and emitting progress events.
 fn install_selected(profile: &Profile, updates: &[AppUpdate], app: &AppHandle) -> InstallSummary {
+    #[cfg(target_os = "macos")]
+    if updates.iter().any(|update| update.provider == "appstore") {
+        return appstore::install_selected(profile, updates, app);
+    }
     let mut log = OperationLog::create().ok();
     let summary = install_with(
         profile,
@@ -111,33 +118,131 @@ fn install_selected(profile: &Profile, updates: &[AppUpdate], app: &AppHandle) -
             InstallEvent::Progress(progress) => {
                 let _ = app.emit("install-progress", progress);
             }
-            InstallEvent::Result(result) => {
-                let entry = chipacabra_core::state::HistoryEntry::new(
-                    "install",
-                    &result.name,
-                    Some(&result.package),
-                    result.ok,
-                    if result.ok {
-                        "updated".to_owned()
-                    } else {
-                        result
-                            .error
-                            .clone()
-                            .unwrap_or_else(|| "update failed".to_owned())
-                    },
-                );
-                let _ = chipacabra_core::state::append_history(&entry);
-                if result.ok {
-                    forget_cached_update(app, &result.key);
-                }
-                let _ = app.emit("install-result", result);
-            }
+            InstallEvent::Result(result) => record_install_result(app, result),
         },
     );
     InstallSummary {
         succeeded: summary.succeeded,
         failed: summary.failed,
         log_path: log.as_ref().map(|log| log.path().display().to_string()),
+    }
+}
+
+/// Records history and emits the result event for one finished installation.
+fn record_install_result(app: &AppHandle, result: InstallResult) {
+    let message = if result.ok {
+        chipacabra_core::i18n::TextMessage::new("history.detail.updated", "updated")
+    } else if let Some(error) = &result.error {
+        chipacabra_core::i18n::TextMessage::new("", error.clone())
+    } else {
+        chipacabra_core::i18n::TextMessage::new("activity.updateFailed", "update failed")
+    };
+    let entry = chipacabra_core::state::HistoryEntry::new(
+        "install",
+        &result.name,
+        Some(&result.package),
+        result.ok,
+        if result.ok {
+            "updated".to_owned()
+        } else {
+            result
+                .error
+                .clone()
+                .unwrap_or_else(|| "update failed".to_owned())
+        },
+    )
+    .with_detail_message(message);
+    let _ = chipacabra_core::state::append_history(&entry);
+    if result.ok {
+        forget_cached_update(app, &result.key);
+    }
+    let _ = app.emit("install-result", result);
+}
+
+/// Shared progress, log and result state for one installation run.
+struct InstallState {
+    total: usize,
+    position: usize,
+    succeeded: usize,
+    failed: usize,
+    log: Option<OperationLog>,
+}
+
+impl InstallState {
+    fn new(total: usize) -> Self {
+        let mut log = OperationLog::create().ok();
+        if let Some(log) = log.as_mut() {
+            log.record(&format!("start installing {total} update(s)"));
+        }
+        Self {
+            total,
+            position: 0,
+            succeeded: 0,
+            failed: 0,
+            log,
+        }
+    }
+
+    fn log_line(&mut self, message: &str) {
+        if let Some(log) = self.log.as_mut() {
+            log.record(message);
+        }
+    }
+
+    fn announce(&mut self, app: &AppHandle, update: &AppUpdate) {
+        let label = format!("{} ({})", update.app.name, update.package);
+        let _ = app.emit(
+            "install-progress",
+            InstallProgress {
+                done: self.position,
+                total: self.total,
+                name: update.app.name.clone(),
+                package: update.package.clone(),
+                key: update_key(update),
+            },
+        );
+        self.log_line(&format!(
+            "{}/{} installing {label}",
+            self.position + 1,
+            self.total
+        ));
+        self.position += 1;
+    }
+
+    fn finish(
+        &mut self,
+        app: &AppHandle,
+        update: &AppUpdate,
+        result: Result<(), String>,
+        detect_blockers: bool,
+    ) {
+        let label = format!("{} ({})", update.app.name, update.package);
+        match &result {
+            Ok(()) => self.log_line(&format!("ok {label}")),
+            Err(message) => self.log_line(&format!("failed {label}: {message}")),
+        }
+        let outcome = result_for(update, result, detect_blockers);
+        if outcome.ok {
+            self.succeeded += 1;
+        } else {
+            self.failed += 1;
+        }
+        record_install_result(app, outcome);
+    }
+
+    fn into_summary(mut self) -> InstallSummary {
+        self.log_line(&format!(
+            "finished: {} succeeded, {} failed",
+            self.succeeded, self.failed
+        ));
+        InstallSummary {
+            succeeded: self.succeeded,
+            failed: self.failed,
+            log_path: self
+                .log
+                .as_ref()
+                .map(|log| log.path().display().to_string()),
+        }
     }
 }
 
@@ -191,15 +296,20 @@ where
                 if let Some(log) = log.as_mut() {
                     log.record(&format!("ok {label}"));
                 }
-                notify(InstallEvent::Result(result_for(update, Ok(()))));
+                notify(InstallEvent::Result(result_for(update, Ok(()), false)));
             }
             Err(error) => {
                 failed += 1;
+                let detect_blockers = error_allows_blockers(&error);
                 let message = error.to_string();
                 if let Some(log) = log.as_mut() {
                     log.record(&format!("failed {label}: {message}"));
                 }
-                notify(InstallEvent::Result(result_for(update, Err(message))));
+                notify(InstallEvent::Result(result_for(
+                    update,
+                    Err(message),
+                    detect_blockers,
+                )));
             }
         }
     }
@@ -213,14 +323,27 @@ where
     }
 }
 
+/// Whether a failed update can plausibly be fixed by closing processes.
+pub(super) fn error_allows_blockers(error: &ProviderError) -> bool {
+    matches!(error, ProviderError::CommandFailed { .. })
+}
+
 /// Builds the result payload for one update.
-fn result_for(update: &AppUpdate, result: Result<(), String>) -> InstallResult {
+fn result_for(
+    update: &AppUpdate,
+    result: Result<(), String>,
+    detect_blockers: bool,
+) -> InstallResult {
     let (ok, error, blockers) = match result {
         Ok(()) => (true, None, Vec::new()),
         Err(message) => (
             false,
             Some(message),
-            chipacabra_core::blockers::detect(update),
+            if detect_blockers {
+                chipacabra_core::blockers::detect(update)
+            } else {
+                Vec::new()
+            },
         ),
     };
     InstallResult {

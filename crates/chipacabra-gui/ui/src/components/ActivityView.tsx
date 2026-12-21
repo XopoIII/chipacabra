@@ -2,7 +2,9 @@ import { For, Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import Clock from "lucide-solid/icons/clock";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import { t } from "../i18n";
 import type { Activity, InspectorTarget } from "../types";
+import { activityDetail } from "../utils";
 
 export function ActivityView(props: {
   items: Activity[];
@@ -20,15 +22,15 @@ export function ActivityView(props: {
             <span class="empty-badge neutral">
               <Clock class="icon-svg" aria-hidden="true" />
             </span>
-            <span class="empty-title">No recent activity</span>
-            <span class="empty-desc">
-              Installs, uninstalls, skipped versions and cleanups will appear here.
-            </span>
+            <span class="empty-title">{t("activity.emptyTitle")}</span>
+            <span class="empty-desc">{t("activity.emptyDesc")}</span>
           </div>
         }
       >
         <div class="section-bar">
-          <span class="section-label">Recent operations ({props.items.length})</span>
+          <span class="section-label">
+            {t("activity.recentOperations", { count: props.items.length })}
+          </span>
           <Show when={props.logPath}>
             {(path) => (
               <button
@@ -36,7 +38,7 @@ export function ActivityView(props: {
                 type="button"
                 onClick={() => props.onRevealPath(path())}
               >
-                Reveal log
+                {t("activity.revealLog")}
               </button>
             )}
           </Show>
@@ -70,7 +72,9 @@ export function ActivityView(props: {
                       <span
                         class={`row-sub-line${item.ok ? "" : " activity-detail-failed"}`}
                       >
-                        <span class={item.ok ? "row-sub-text" : undefined}>{item.detail}</span>
+                        <span class={item.ok ? "row-sub-text" : undefined}>
+                          {activityDetail(item)}
+                        </span>
                       </span>
                     </span>
                   </button>

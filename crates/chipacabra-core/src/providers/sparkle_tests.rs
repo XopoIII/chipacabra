@@ -1,4 +1,4 @@
-use super::{latest_applicable, parse_appcast, verify_signature};
+use super::{MAX_DOWNLOAD_BYTES, Sparkle, latest_applicable, parse_appcast, verify_signature};
 use crate::version::AppVersion;
 use base64::Engine as _;
 use ed25519_dalek::{Signer as _, SigningKey};
@@ -110,4 +110,40 @@ fn parses_ghostty_full_release_notes_link() {
         items[0].link.as_deref(),
         Some("https://ghostty.org/docs/install/release-notes/1-4-0")
     );
+}
+
+#[test]
+fn downloads_archives_larger_than_ureq_default_limit() {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+    use std::thread;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("listener binds");
+    let address = listener.local_addr().expect("local address");
+    let size = 12 * 1024 * 1024usize;
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("client connects");
+        let mut request = [0_u8; 4096];
+        let _ = stream.read(&mut request);
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n"
+        )
+        .expect("headers write");
+        let chunk = vec![7_u8; 64 * 1024];
+        let mut remaining = size;
+        while remaining > 0 {
+            let take = remaining.min(chunk.len());
+            stream.write_all(&chunk[..take]).expect("body writes");
+            remaining -= take;
+        }
+    });
+    let url = format!("http://{address}/app.zip");
+    let bytes = Sparkle::download(&url, Some(size as u64)).expect("large download succeeds");
+    assert_eq!(bytes.len(), size);
+    server.join().expect("server finishes");
+
+    let error = Sparkle::download("http://127.0.0.1:9/app.zip", Some(MAX_DOWNLOAD_BYTES + 1))
+        .expect_err("oversized archive is rejected");
+    assert!(error.to_string().contains("larger than"));
 }

@@ -44,7 +44,7 @@ use check::{collect, split_inventory, split_skipped};
 pub use learn::{
     LearnError, LearnResult, PackageCandidate, UnmanagedApp, learn_github, learn_package,
     parse_repo_ref, preview_github, search_github, search_winget, unmanaged_apps,
-    unmanaged_apps_with_updates, unmanaged_details, unmanaged_reason,
+    unmanaged_apps_with_updates, unmanaged_details, unmanaged_reason, unmanaged_reason_message,
 };
 pub use remove::uninstall_update;
 #[cfg(test)]

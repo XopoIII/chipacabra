@@ -3,6 +3,7 @@ import ArrowRight from "lucide-solid/icons/arrow-right";
 import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
+import { t } from "../i18n";
 import type {
   CheckProgress,
   GroupMode,
@@ -16,6 +17,7 @@ import type {
 import {
   displayVersion,
   keyOf,
+  progressLabel,
   providerChipClass,
   providerLabel,
   versionBump,
@@ -51,7 +53,7 @@ function UpdateRow(props: {
         type="button"
         role="checkbox"
         aria-checked={props.checked ? "true" : "false"}
-        aria-label={`Select ${props.update.name}`}
+        aria-label={t("update.selectAria", { name: props.update.name })}
         disabled={props.busy || props.disableCheck}
         onClick={props.onToggleCheck}
       >
@@ -81,7 +83,7 @@ function UpdateRow(props: {
               {providerLabel(props.update)}
             </span>
             <Show when={bump() === "major"}>
-              <span class="chip warn">major</span>
+              <span class="chip warn">{t("update.major")}</span>
             </Show>
             <span class="ver-pair">
               <span class="ver-old">{displayVersion(props.update.version)}</span>
@@ -104,20 +106,23 @@ function UpdateRow(props: {
           <button
             class="btn btn-sm"
             type="button"
-            aria-label={`Update ${props.update.name}`}
+            aria-label={t("update.updateAria", { name: props.update.name })}
             disabled={props.busy}
             onClick={props.onQuickUpdate}
           >
-            Update
+            {t("update.update")}
           </button>
           <button
             class="btn btn-ghost btn-sm"
             type="button"
-            aria-label={`Skip ${props.update.name} ${displayVersion(props.update.available)}`}
+            aria-label={t("update.skipAria", {
+              name: props.update.name,
+              version: displayVersion(props.update.available),
+            })}
             disabled={props.busy}
             onClick={props.onSkip}
           >
-            <Show when={props.skipping} fallback="Skip">
+            <Show when={props.skipping} fallback={t("update.skip")}>
               <span class="spinner" aria-hidden="true">
                 <LoaderCircle class="icon-svg" />
               </span>
@@ -190,13 +195,13 @@ export function UpdatesView(props: {
       <Show when={props.phase === "checking"}>
         <div class="scan-card">
           <div class="scan-head">
-            <span class="scan-title">Scanning installed packages</span>
+            <span class="scan-title">{t("updates.scanning")}</span>
             <span class="scan-percent">{props.checkProgress.percent}%</span>
           </div>
           <div
             class="progress-track"
             role="progressbar"
-            aria-label="Checking progress"
+            aria-label={t("updates.checkingProgressAria")}
             aria-valuemin="0"
             aria-valuemax="100"
             aria-valuenow={props.checkProgress.percent}
@@ -206,7 +211,7 @@ export function UpdatesView(props: {
               style={{ width: `${props.checkProgress.percent}%` }}
             />
           </div>
-          <span class="scan-stage-label">{props.checkProgress.label}…</span>
+          <span class="scan-stage-label">{progressLabel(props.checkProgress)}…</span>
           <Show when={props.checkStages.length > 0}>
             <div class="scan-log">
               <For each={props.checkStages.slice(-5)}>
@@ -216,7 +221,7 @@ export function UpdatesView(props: {
                       index() === props.checkStages.slice(-5).length - 1 ? " active" : ""
                     }`}
                   >
-                    <span>{stage.label}</span>
+                    <span>{progressLabel(stage)}</span>
                     <span class="mono">{stage.percent}%</span>
                   </div>
                 )}
@@ -230,7 +235,7 @@ export function UpdatesView(props: {
         <Show when={props.hostFiltered.length > 0}>
           <div class="section-bar">
             <span class="section-label">
-              Host updates ({props.hostFiltered.length})
+              {t("updates.hostUpdates", { count: props.hostFiltered.length })}
             </span>
             <button
               class="btn btn-sm"
@@ -238,7 +243,7 @@ export function UpdatesView(props: {
               disabled={props.busy}
               onClick={props.onToggleAllVisible}
             >
-              {props.allVisibleSelected ? "Clear selection" : "Select all"}
+              {props.allVisibleSelected ? t("updates.clearSelection") : t("updates.selectAll")}
             </button>
           </div>
 
@@ -285,7 +290,7 @@ export function UpdatesView(props: {
 
         <Show when={props.wslGroups.length > 0}>
           <div class="section-bar">
-            <span class="section-label">WSL2 distributions</span>
+            <span class="section-label">{t("updates.wslDistributions")}</span>
           </div>
           <For each={props.wslGroups}>
             {(group) => {
@@ -316,8 +321,11 @@ export function UpdatesView(props: {
                       onClick={() => props.onInstallWslGroup(group)}
                     >
                       {selectedInGroup() > 0
-                        ? `Update ${selectedInGroup()} in ${group.distro}`
-                        : `Update all in ${group.distro}`}
+                        ? t("updates.updateInDistro", {
+                            count: selectedInGroup(),
+                            distro: group.distro,
+                          })
+                        : t("updates.updateAllInDistro", { distro: group.distro })}
                     </button>
                   </div>
                   <Show when={expanded()}>
@@ -345,7 +353,7 @@ export function UpdatesView(props: {
                 <span class={`group-caret${props.skippedOpen ? " open" : ""}`}>
                   <ChevronRight class="icon-svg" aria-hidden="true" />
                 </span>
-                <span class="group-title">Skipped updates</span>
+                <span class="group-title">{t("updates.skipped")}</span>
                 <span class="group-count">{props.skipped.length}</span>
               </button>
             </div>
@@ -381,14 +389,17 @@ export function UpdatesView(props: {
                           type="button"
                           disabled={props.busy}
                           aria-busy={restoring() ? "true" : "false"}
-                          aria-label={`Restore ${update.name} ${displayVersion(update.available)}`}
+                          aria-label={t("update.restoreAria", {
+                            name: update.name,
+                            version: displayVersion(update.available),
+                          })}
                           onClick={() => props.onRestoreSkipped(update)}
                         >
-                          <Show when={restoring()} fallback="Restore">
+                          <Show when={restoring()} fallback={t("update.restore")}>
                             <span class="spinner" aria-hidden="true">
                               <LoaderCircle class="icon-svg" />
                             </span>
-                            Restoring…
+                            {t("update.restoring")}
                           </Show>
                         </button>
                       </div>
@@ -412,10 +423,8 @@ export function UpdatesView(props: {
             <span class="empty-badge">
               <Check class="icon-svg" aria-hidden="true" />
             </span>
-            <span class="empty-title">Everything is up to date</span>
-            <span class="empty-desc">
-              All managed applications are running their latest available release.
-            </span>
+            <span class="empty-title">{t("updates.emptyTitle")}</span>
+            <span class="empty-desc">{t("updates.emptyDesc")}</span>
           </div>
         </Show>
 
@@ -428,9 +437,9 @@ export function UpdatesView(props: {
           }
         >
           <div class="empty-state">
-            <span class="empty-title">No matching updates</span>
+            <span class="empty-title">{t("updates.noMatchingTitle")}</span>
             <span class="empty-desc">
-              Nothing matches “{props.query.trim()}”.
+              {t("updates.noMatchingDesc", { query: props.query.trim() })}
             </span>
           </div>
         </Show>

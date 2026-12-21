@@ -1,3 +1,10 @@
+import type { TextMessage } from "./i18n";
+
+export type { TextMessage } from "./i18n";
+
+/** A plain string or a structured backend message translated by the UI. */
+export type LocalizedText = string | TextMessage;
+
 export type ThemeMode = "system" | "dark" | "light";
 
 export type NavTab = "updates" | "apps" | "cleanup" | "activity";
@@ -63,6 +70,8 @@ export type LeftoverView = {
   reason?: string | null;
   sizeBytes?: number | null;
   risk?: string | null;
+  detailMessage?: TextMessage;
+  reasonMessage?: TextMessage;
 };
 
 export type QuarantineEntry = {
@@ -90,6 +99,7 @@ export type LeftoverSummary = {
 export type UnmanagedView = {
   name: string;
   reason: string;
+  reasonMessage?: TextMessage;
   version?: string | null;
   publisher?: string | null;
   installPath?: string | null;
@@ -155,10 +165,10 @@ export type CheckView = {
   updates: UpdateView[];
   skipped?: UpdateView[];
   upToDate?: UpToDateView[];
-  errors: string[];
+  errors: LocalizedText[];
   leftovers?: LeftoverView[];
   unmanaged?: UnmanagedView[];
-  syncError?: string | null;
+  syncError?: string | TextMessage | null;
   checkId?: number;
   wslPending?: boolean;
 };
@@ -166,6 +176,7 @@ export type CheckView = {
 export type CheckProgress = {
   label: string;
   percent: number;
+  message?: TextMessage;
 };
 
 export type WslCheckProgress = CheckProgress & {
@@ -199,6 +210,17 @@ export type BlockedUpdate = {
   name: string;
   blockers: BlockerView[];
   closeError: string | null;
+};
+
+export type FailedUpdate = {
+  key: string;
+  name: string;
+  error: string;
+};
+
+export type TouchIdStatus = {
+  available: boolean;
+  enabled: boolean;
 };
 
 export type WslGroup = {
@@ -236,11 +258,13 @@ export type LeftoverItem = {
   path: string | null;
   kind: string;
   label: string;
+  labelMessage?: TextMessage;
   size: number;
   risky: boolean;
   enabled: boolean;
   requiresAdmin: boolean;
   note: string | null;
+  noteMessage?: TextMessage;
 };
 
 export type UninstallPlan = {
@@ -248,10 +272,12 @@ export type UninstallPlan = {
   bundleId: string | null;
   bundlePath: string | null;
   method: string;
+  methodMessage?: TextMessage;
   command: string | null;
   items: LeftoverItem[];
   adminRequired: boolean;
   notes: string[];
+  noteMessages?: TextMessage[];
   autoCleanup?: boolean;
 };
 
@@ -259,9 +285,11 @@ export type Activity = {
   id: number;
   name: string;
   ok: boolean;
-  detail: string;
-  tooltip: string;
+  detail: LocalizedText;
+  tooltip: LocalizedText;
   timestamp?: number;
+  /** Original history row used to re-render its text when the language changes. */
+  history?: HistoryEntry;
 };
 
 export type HistoryEntry = {
@@ -271,19 +299,25 @@ export type HistoryEntry = {
   package?: string | null;
   ok: boolean;
   detail: string;
+  detailMessage?: TextMessage;
 };
 
 export type DoctorCheck = {
   id: string;
   label: string;
+  labelMessage?: TextMessage;
   status: string;
   detail: string;
+  detailMessage?: TextMessage;
 };
 
 export type DoctorFixReport = {
   fixed: string[];
+  fixedMessages?: TextMessage[];
   manual: string[];
+  manualMessages?: TextMessage[];
   failed: string[];
+  failedMessages?: TextMessage[];
   shouldRecheck: boolean;
   openSettings: boolean;
   checks: DoctorCheck[];

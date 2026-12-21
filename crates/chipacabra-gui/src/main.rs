@@ -16,9 +16,11 @@ mod commands;
 mod doctor_fix;
 mod github;
 mod install;
+mod messages;
 mod removal;
 mod shell;
 mod sync_cmd;
+mod touch_id;
 mod tray;
 mod views;
 
@@ -31,8 +33,8 @@ use chipacabra_core::ops;
 use tauri::{AppHandle, Emitter, State};
 
 pub(crate) use views::{
-    CheckProgress, CheckView, UnmanagedView, UpToDateView, UpdateView, up_to_date_as_update,
-    up_to_date_key, update_key,
+    CheckProgress, CheckView, LeftoverListView, UnmanagedView, UpToDateView, UpdateView,
+    up_to_date_as_update, up_to_date_key, update_key,
 };
 
 /// Cached results from the last check, used to resolve selected and up-to-date packages.
@@ -113,7 +115,7 @@ async fn check_updates(
         tauri::async_runtime::spawn_blocking(move || {
             let sync_error = match chipacabra_core::gist_sync::auto_sync(&path) {
                 Ok(_) => None,
-                Err(error) => Some(error.to_string()),
+                Err(error) => Some(messages::gist_sync_error_message(&error)),
             };
             let profile = load_profile(&path)?;
             let report = ops::check_host_with_progress(&profile, |label, percent| {
@@ -122,6 +124,7 @@ async fn check_updates(
                     CheckProgress {
                         label: label.to_owned(),
                         percent,
+                        message: messages::progress_message(label),
                     },
                 );
             });
@@ -188,6 +191,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             sync_cmd::github_sync_now,
             sync_cmd::github_sync_disconnect,
             sync_cmd::github_sync_delete,
+            commands::system_locale,
+            touch_id::touch_id_status,
+            touch_id::enable_touch_id,
             commands::operation_history,
             commands::quarantine_list,
             commands::undo_quarantine,

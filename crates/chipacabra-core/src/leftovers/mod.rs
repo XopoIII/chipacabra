@@ -73,6 +73,12 @@ pub struct Leftover {
     /// How safe it is to remove the item.
     #[serde(default)]
     pub risk: LeftoverRisk,
+    /// Keyed description for localized GUI presentations.
+    #[serde(skip)]
+    pub detail_message: Option<crate::i18n::TextMessage>,
+    /// Keyed reason for localized GUI presentations.
+    #[serde(skip)]
+    pub reason_message: Option<crate::i18n::TextMessage>,
 }
 
 /// Result of cleaning one leftover.
@@ -184,9 +190,26 @@ fn orphan_leftover(app: &InstalledApp) -> Leftover {
         .location
         .clone()
         .or_else(|| app.install.executable.clone());
-    let detail = missing.map_or_else(
-        || "Uninstall entry left behind; its files are gone".to_owned(),
-        |path| format!("Uninstall entry left behind; {} is gone", path.display()),
+    let reason_text = "The uninstall entry remains but its recorded files no longer exist";
+    let reason_message = crate::i18n::TextMessage::new("leftover.reason.orphanedApp", reason_text);
+    let (detail, detail_message) = missing.map_or_else(
+        || {
+            (
+                "Uninstall entry left behind; its files are gone".to_owned(),
+                crate::i18n::TextMessage::new(
+                    "leftover.detail.uninstallEntry",
+                    "Uninstall entry left behind; its files are gone",
+                ),
+            )
+        },
+        |path| {
+            let path_text = path.display().to_string();
+            let detail = format!("Uninstall entry left behind; {path_text} is gone");
+            let message =
+                crate::i18n::TextMessage::new("leftover.detail.uninstallEntryPath", detail.clone())
+                    .with_param("path", path_text);
+            (detail, message)
+        },
     );
     Leftover {
         id: format!("registry:{}", app.entry_id),
@@ -194,9 +217,11 @@ fn orphan_leftover(app: &InstalledApp) -> Leftover {
         name: app.name.clone(),
         detail,
         path: app.install.location.clone(),
-        reason: "The uninstall entry remains but its recorded files no longer exist".to_owned(),
+        reason: reason_text.to_owned(),
         size_bytes: 0,
         risk: LeftoverRisk::Safe,
+        detail_message: Some(detail_message),
+        reason_message: Some(reason_message),
     }
 }
 

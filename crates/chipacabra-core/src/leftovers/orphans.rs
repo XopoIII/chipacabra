@@ -187,17 +187,26 @@ fn scan_macos(apps: &[InstalledApp]) -> Vec<Leftover> {
                 continue;
             }
             let detail = format!("No installed application owns {}", path.display());
+            let reason =
+                format!("Folder name looks like bundle id {bundle}, which no installed app uses");
+            let path_text = path.display().to_string();
             items.push(Leftover {
                 id: format!("orphandata:{}", path.display()),
                 kind: LeftoverKind::OrphanedData,
                 name: bundle.clone(),
-                detail,
-                reason: format!(
-                    "Folder name looks like bundle id {bundle}, which no installed app uses"
-                ),
+                detail: detail.clone(),
+                reason: reason.clone(),
                 size_bytes: path_size(&path),
                 path: Some(path),
                 risk: LeftoverRisk::Review,
+                detail_message: Some(
+                    crate::i18n::TextMessage::new("leftover.detail.orphanData", detail)
+                        .with_param("path", path_text),
+                ),
+                reason_message: Some(
+                    crate::i18n::TextMessage::new("leftover.reason.orphanData", reason)
+                        .with_param("bundle", bundle),
+                ),
             });
         }
     }
@@ -261,17 +270,26 @@ fn scan_windows(apps: &[InstalledApp]) -> Vec<Leftover> {
                 continue;
             }
             let detail = format!("No installed application owns {}", path.display());
+            let reason =
+                format!("Folder name looks like bundle id {bundle}, which no installed app uses");
+            let path_text = path.display().to_string();
             items.push(Leftover {
                 id: format!("orphandata:{}", path.display()),
                 kind: LeftoverKind::OrphanedData,
                 name: bundle.clone(),
-                detail,
-                reason: format!(
-                    "Folder name looks like bundle id {bundle}, which no installed app uses"
-                ),
+                detail: detail.clone(),
+                reason: reason.clone(),
                 size_bytes: path_size(&path),
                 path: Some(path),
                 risk: LeftoverRisk::Review,
+                detail_message: Some(
+                    crate::i18n::TextMessage::new("leftover.detail.orphanData", detail)
+                        .with_param("path", path_text),
+                ),
+                reason_message: Some(
+                    crate::i18n::TextMessage::new("leftover.reason.orphanData", reason)
+                        .with_param("bundle", bundle),
+                ),
             });
         }
     }

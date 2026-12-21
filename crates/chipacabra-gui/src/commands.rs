@@ -201,12 +201,23 @@ pub(crate) async fn operation_history() -> Result<Vec<chipacabra_core::state::Hi
     Ok(chipacabra_core::state::load_history())
 }
 
+/// Returns the preferred system locale as a BCP 47 tag, when the OS reports one.
+#[tauri::command]
+pub(crate) fn system_locale() -> Option<String> {
+    sys_locale::get_locale()
+}
+
 /// Runs environment diagnostics for the footer indicator.
 #[tauri::command]
-pub(crate) async fn doctor_checks() -> Result<Vec<chipacabra_core::doctor::Check>, String> {
-    tauri::async_runtime::spawn_blocking(chipacabra_core::doctor::inspect)
-        .await
-        .map_err(|error| format!("doctor task failed: {error}"))
+pub(crate) async fn doctor_checks() -> Result<Vec<crate::messages::DoctorCheckView>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        chipacabra_core::doctor::inspect()
+            .iter()
+            .map(crate::messages::doctor_check_view)
+            .collect()
+    })
+    .await
+    .map_err(|error| format!("doctor task failed: {error}"))
 }
 
 /// Result of saving a GitHub source and checking only that application.

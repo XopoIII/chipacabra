@@ -22,24 +22,41 @@ pub struct UnmanagedApp {
 
 /// Explains why an installed application has no update source.
 pub fn unmanaged_reason(app: &InstalledApp) -> String {
+    unmanaged_reason_message(app).fallback
+}
+
+/// Explains why an installed application has no update source as a translatable message.
+pub fn unmanaged_reason_message(app: &InstalledApp) -> crate::i18n::TextMessage {
     let name = app.name.to_lowercase();
     if name.contains("realtek") {
-        return "Realtek component: update the driver through Windows Update or your PC manufacturer's support site."
-            .to_owned();
+        return crate::i18n::TextMessage::new(
+            "reason.realtek",
+            "Realtek component: update the driver through Windows Update or your PC manufacturer's support site.",
+        );
     }
     if name.contains("nvidia") {
-        return "NVIDIA component: update drivers through NVIDIA App (Microsoft Store) or nvidia.com/drivers; FrameView and SDK ship with the driver."
-            .to_owned();
+        return crate::i18n::TextMessage::new(
+            "reason.nvidia",
+            "NVIDIA component: update drivers through NVIDIA App (Microsoft Store) or nvidia.com/drivers; FrameView and SDK ship with the driver.",
+        );
     }
     if name.contains("intel") {
-        return "Intel component: update through Intel Driver & Support Assistant, Windows Update or your PC manufacturer's support site."
-            .to_owned();
+        return crate::i18n::TextMessage::new(
+            "reason.intel",
+            "Intel component: update through Intel Driver & Support Assistant, Windows Update or your PC manufacturer's support site.",
+        );
     }
     if app.entry_id.as_str().contains("steam app") {
-        return "Steam content: updates are delivered automatically by Steam.".to_owned();
+        return crate::i18n::TextMessage::new(
+            "reason.steam",
+            "Steam content: updates are delivered automatically by Steam.",
+        );
     }
     if name.contains("microsoft edge") {
-        return "Microsoft Edge updates itself through the browser's built-in updater.".to_owned();
+        return crate::i18n::TextMessage::new(
+            "reason.edge",
+            "Microsoft Edge updates itself through the browser's built-in updater.",
+        );
     }
     if name.contains("office")
         || name.contains("microsoft 365")
@@ -51,25 +68,37 @@ pub fn unmanaged_reason(app: &InstalledApp) -> String {
         || name.contains("subsystem for linux update")
         || name.contains("xbox service")
     {
-        return "Component updated by Windows Update, Microsoft Office Click-to-Run or the Visual Studio Installer."
-            .to_owned();
+        return crate::i18n::TextMessage::new(
+            "reason.office",
+            "Component updated by Windows Update, Microsoft Office Click-to-Run or the Visual Studio Installer.",
+        );
     }
     #[cfg(windows)]
     {
         if app.source == crate::model::InstallSource::AppxPackage {
-            return "Microsoft Store app: updates are delivered by the Store.".to_owned();
+            return crate::i18n::TextMessage::new(
+                "reason.msStore",
+                "Microsoft Store app: updates are delivered by the Store.",
+            );
         }
-        "Not listed by winget or the Microsoft Store and no profile rule matches this application. Use Find source to search for a source."
-            .to_owned()
+        crate::i18n::TextMessage::new(
+            "reason.windowsDefault",
+            "Not listed by winget or the Microsoft Store and no profile rule matches this application. Use Find source to search for a source.",
+        )
     }
     #[cfg(target_os = "macos")]
     {
-        "No Homebrew, Mac App Store or Sparkle source metadata and no profile rule matches this application."
-            .to_owned()
+        crate::i18n::TextMessage::new(
+            "reason.macosDefault",
+            "No Homebrew, Mac App Store or Sparkle source metadata and no profile rule matches this application.",
+        )
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        "No provider covers this application and no profile rule matches it.".to_owned()
+        crate::i18n::TextMessage::new(
+            "reason.otherDefault",
+            "No provider covers this application and no profile rule matches it.",
+        )
     }
 }
 

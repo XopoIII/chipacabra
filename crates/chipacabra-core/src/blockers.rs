@@ -193,6 +193,9 @@ fn parse_ps_output(text: &str, root: &Path, self_pid: u32) -> Vec<Blocker> {
             continue;
         }
         let comm = comm.trim();
+        if comm.contains("/Contents/PlugIns/") || comm.contains("/Contents/XPCServices/") {
+            continue;
+        }
         let inside = comm
             .strip_prefix(root)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
@@ -309,6 +312,8 @@ mod tests {
   102 /Applications/KritaOther.app/Contents/MacOS/krita
   103 /usr/bin/other
   104 /Applications/Krita.app
+  105 /Applications/Krita.app/Contents/PlugIns/Finder.appex/Contents/MacOS/Finder
+  106 /Applications/Krita.app/Contents/XPCServices/Helper.xpc/Contents/MacOS/Helper
 ";
         let blockers = parse_ps_output(text, std::path::Path::new("/Applications/Krita.app"), 100);
         assert_eq!(

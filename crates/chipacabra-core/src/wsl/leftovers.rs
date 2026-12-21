@@ -48,6 +48,16 @@ fn build_leftover(
         ResidualKind::ConfigFiles => LeftoverKind::WslResidualConfig,
         ResidualKind::Orphaned => LeftoverKind::WslOrphanedPackage,
     };
+    let detail = format!("WSL {distro} ({}) · {}", manager.as_str(), kind.detail());
+    let reason = format!(
+        "WSL {distro}: {} reports {package} as {}",
+        manager.as_str(),
+        kind.detail()
+    );
+    let (detail_key, reason_key) = match kind {
+        ResidualKind::ConfigFiles => ("leftover.detail.wslConfig", "leftover.reason.wslConfig"),
+        ResidualKind::Orphaned => ("leftover.detail.wslOrphan", "leftover.reason.wslOrphan"),
+    };
     Leftover {
         id: format!(
             "wsl:{distro}:{}:{}:{package}",
@@ -56,16 +66,22 @@ fn build_leftover(
         ),
         kind: leftover_kind,
         name: package.to_owned(),
-        detail: format!("WSL {distro} ({}) · {}", manager.as_str(), kind.detail()),
+        detail: detail.clone(),
         path: None,
-        reason: format!(
-            "WSL {distro}: {} reports {} as {}",
-            manager.as_str(),
-            package,
-            kind.detail()
-        ),
+        reason: reason.clone(),
         size_bytes: 0,
         risk: LeftoverRisk::Safe,
+        detail_message: Some(
+            crate::i18n::TextMessage::new(detail_key, detail)
+                .with_param("distro", distro)
+                .with_param("manager", manager.as_str()),
+        ),
+        reason_message: Some(
+            crate::i18n::TextMessage::new(reason_key, reason)
+                .with_param("distro", distro)
+                .with_param("manager", manager.as_str())
+                .with_param("package", package),
+        ),
     }
 }
 

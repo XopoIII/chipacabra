@@ -133,5 +133,6 @@ scripts/                  # проверки и помощники репози�
   перечисления.
 - Файлы профиля (`apps.toml`) и прочее машинно-локальное состояние не коммитятся.
 - Артефакты проекта пишутся на английском; на других языках — только зеркала переводов
-  (`README.<lang>.md`, `docs/<lang>/`, `site/i18n/<lang>.mjs`, `site/content/<lang>/`).
+  (`README.<lang>.md`, `docs/<lang>/`, `site/i18n/<lang>.mjs`, `site/content/<lang>/`)
+  и каталоги локализации настольного GUI в `crates/chipacabra-gui/ui/src/i18n/`.
 - `PLAN.md`, `AGENTS.md` и прочие рабочие заметки не коммитятся.

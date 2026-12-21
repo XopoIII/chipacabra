@@ -129,5 +129,6 @@ scripts/                  # repository checks and helpers
 - Profile files (`apps.toml`) and other machine-local state are never committed.
 - Project artifacts are written in English; only translated mirrors
   (`README.<lang>.md`, `docs/<lang>/`, `site/i18n/<lang>.mjs`, `site/content/<lang>/`)
-  use other languages.
+  and the desktop GUI translation catalogs under
+  `crates/chipacabra-gui/ui/src/i18n/` use other languages.
 - Do not commit `PLAN.md`, `AGENTS.md`, or other working notes.

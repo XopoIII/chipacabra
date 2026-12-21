@@ -6,6 +6,37 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.9.2 - 2026-12-21
+
+### Desktop GUI
+
+- Added English, Russian and Simplified Chinese localization for the GUI. The default
+  follows the OS locale (English fallback), and Settings offers System / English / Russian
+  / Simplified Chinese with immediate, persisted switching. Backend progress, diagnostics,
+  history, cleanup and provider errors are keyed messages; raw tool/OS output stays
+  verbatim.
+- Added macOS Touch ID for administrator prompts. Settings can enable `pam_tid.so` in
+  `/etc/pam.d/sudo_local`; privileged operations then authenticate via `sudo` with Touch ID
+  and fall back to the password prompt.
+- Selected Mac App Store updates now run as one privileged batch with a single
+  password/Touch ID prompt while keeping per-app progress, results and history.
+- Failed updates stay listed with a summary banner showing each error and actions to retry
+  failed items or open Activity; provider error banners gained **Check again**.
+- The Inspector starts on the overview and no longer auto-selects the first row when
+  switching tabs.
+- Orphaned root-owned launchd autostart entries request administrator rights during cleanup,
+  and false blocker prompts for download failures or app extensions are suppressed.
+
+### Providers and reliability
+
+- Mac App Store package capture now links the newest `.pkg` as soon as the download starts,
+  tracks its inode/size/mtime, validates the archive, polls briefly for the short-lived
+  receipt and falls back to the installed MAS receipt if needed.
+- Sparkle downloads are no longer limited to 10 MiB; archives up to 512 MiB are accepted
+  using the appcast length, fixing Keka and similar large updates.
+- Documented the localization, Touch ID and App Store behavior in `docs/gui.md` and
+  `docs/development.md` (with Russian and Chinese mirrors).
+
 ## v0.9.1 - 2026-12-21
 
 ### Documentation and GUI polish
