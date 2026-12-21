@@ -48,12 +48,14 @@ fn outdated_items(
     output: &Output,
     label: &str,
 ) -> Result<Vec<host_npm::NpmOutdated>, ProviderError> {
-    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let text = crate::text::decode_console(&output.stdout).into_owned();
     if text.trim().is_empty() {
         if output.status.success() {
             return Ok(Vec::new());
         }
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let stderr = crate::text::decode_console(&output.stderr)
+            .trim()
+            .to_owned();
         if stderr.is_empty() {
             return Ok(Vec::new());
         }
@@ -110,7 +112,7 @@ pub(crate) fn check(distro: &str) -> EcosystemCheck {
 
 /// Builds inventory rows from `npm ls -g --json` output for one environment.
 fn installed_from_output(target: Option<&str>, output: &Output) -> Vec<InstalledPackage> {
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     host_npm::parse_installed(&text)
         .into_iter()
         .map(|(package, version)| InstalledPackage {
@@ -201,11 +203,5 @@ pub(crate) fn uninstall(distro: &str, update: &AppUpdate) -> Result<(), Provider
 
 /// Command preview for one npm uninstall.
 pub(crate) fn preview(update: &AppUpdate) -> Option<String> {
-    let target = update
-        .app
-        .meta
-        .ecosystem_target
-        .as_deref()
-        .map_or_else(String::new, |version| format!(" (Node {version})"));
-    Some(format!("npm uninstall -g {}{target}", update.package))
+    Some(format!("npm uninstall -g {}", update.package))
 }

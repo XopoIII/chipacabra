@@ -5,9 +5,15 @@ import {
   cliCommandForUpdate,
   compactPath,
   displayVersion,
+  firstErrorLine,
   formatBytes,
+  formatElapsed,
+  formatInstallStage,
   formatResetTime,
+  formatSpeed,
   initials,
+  installProgressFraction,
+  isElevationCancelled,
   keyOf,
   leftoverGroupTitle,
   leftoverKindLabel,
@@ -237,5 +243,92 @@ describe("utils", () => {
       detail: "Blocked by app (pid 42)",
       tooltip: "err",
     });
+  });
+
+  it("formats install stages, download speeds and overall install progress", () => {
+    expect(formatSpeed(-5)).toBe("0 B/s");
+    expect(formatSpeed(1536)).toBe("1.5 KB/s");
+
+    expect(formatInstallStage(null)).toBe("");
+    const base = {
+      done: 0,
+      total: 2,
+      name: "App",
+      package: "App.App",
+      key: "winget:App.App",
+      downloaded: null,
+      totalBytes: null,
+      bytesPerSecond: null,
+    };
+    expect(formatInstallStage({ ...base, stage: "preparing" })).toBe("Preparing");
+    expect(formatInstallStage({ ...base, stage: "verifying" })).toBe("Verifying");
+    expect(formatInstallStage({ ...base, stage: "installing" })).toBe("Installing");
+    expect(formatInstallStage({ ...base, stage: "custom" })).toBe("custom");
+    expect(formatInstallStage({ ...base, stage: "downloading" })).toBe("Downloading…");
+    expect(
+      formatInstallStage({
+        ...base,
+        stage: "downloading",
+        downloaded: 2048,
+        totalBytes: 4096,
+        bytesPerSecond: 1024,
+      }),
+    ).toBe("Downloading 2.0 KB / 4.0 KB · 1.0 KB/s");
+    expect(
+      formatInstallStage({
+        ...base,
+        stage: "downloading",
+        downloaded: 2048,
+        totalBytes: null,
+        bytesPerSecond: 0,
+      }),
+    ).toBe("Downloading 2.0 KB");
+    expect(
+      formatInstallStage({ ...base, stage: "downloading", detail: "Retrying" }),
+    ).toBe("Downloading · Retrying");
+    expect(formatInstallStage({ ...base, stage: "verifying", detail: "Hash" })).toBe(
+      "Verifying · Hash",
+    );
+
+    const progress = { done: 0, total: 2, name: "App", package: "App.App", key: "winget:App.App" };
+    expect(installProgressFraction(null, null)).toBe(0);
+    expect(installProgressFraction({ ...progress, total: 0 }, null)).toBe(0);
+    expect(installProgressFraction(progress, null)).toBe(0);
+    expect(
+      installProgressFraction(progress, { ...base, key: "other", stage: "installing" }),
+    ).toBe(0);
+    expect(installProgressFraction(progress, { ...base, stage: "verifying" })).toBeCloseTo(0.475);
+    expect(installProgressFraction(progress, { ...base, stage: "installing" })).toBeCloseTo(0.49);
+    expect(installProgressFraction(progress, { ...base, stage: "downloading" })).toBeCloseTo(0.025);
+    expect(installProgressFraction(progress, { ...base, stage: "preparing" })).toBe(0);
+    expect(
+      installProgressFraction(progress, {
+        ...base,
+        stage: "downloading",
+        downloaded: 100,
+        totalBytes: 200,
+      }),
+    ).toBeCloseTo(0.25);
+    expect(
+      installProgressFraction(progress, {
+        ...base,
+        stage: "downloading",
+        downloaded: 300,
+        totalBytes: 200,
+      }),
+    ).toBeCloseTo(0.5);
+    expect(installProgressFraction({ ...progress, done: 2 }, null)).toBe(1);
+
+    expect(isElevationCancelled("elevation cancelled: administrator")).toBe(true);
+    expect(isElevationCancelled("Error: elevation cancelled")).toBe(true);
+    expect(isElevationCancelled("disk full")).toBe(false);
+
+    expect(firstErrorLine("first line\nsecond line")).toBe("first line");
+    expect(firstErrorLine("\n\n  second line  ")).toBe("second line");
+    expect(firstErrorLine("")).toBe("");
+    expect(formatElapsed(0)).toBe("0:00");
+    expect(formatElapsed(-5)).toBe("0:00");
+    expect(formatElapsed(65)).toBe("1:05");
+    expect(formatElapsed(3661)).toBe("1:01:01");
   });
 });

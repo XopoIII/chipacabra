@@ -125,9 +125,13 @@ impl System for RealSystem {
                     other => UninstallError::Unavailable(other.to_string()),
                 }
             })?;
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let stderr = crate::text::decode_console(&output.stderr)
+            .trim()
+            .to_owned();
         let stderr = if stderr.is_empty() {
-            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+            crate::text::decode_console(&output.stdout)
+                .trim()
+                .to_owned()
         } else {
             stderr
         };

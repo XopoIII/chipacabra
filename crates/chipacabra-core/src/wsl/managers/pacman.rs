@@ -10,11 +10,11 @@ use super::{PackageResidual, ResidualKind};
 /// Lists outdated packages reported by `pacman -Qu`.
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
     let output = run_wsl(distro, &[], "pacman", &["-Qu"], CHECK_TIMEOUT)?;
-    let updates = parse_query(&String::from_utf8_lossy(&output.stdout));
+    let updates = parse_query(&crate::text::decode_console(&output.stdout));
     if output.status.success() || !updates.is_empty() {
         return Ok(updates);
     }
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stderr = crate::text::decode_console(&output.stderr);
     if stderr.trim().is_empty() {
         // `pacman -Qu` exits non-zero with no rows when everything is current.
         Ok(Vec::new())
@@ -75,9 +75,12 @@ pub(super) fn clean_residual(distro: &str, package: &str) -> Result<(), Provider
 pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
     let output = run_wsl(distro, &[], "pacman", &["-Qtdq"], CHECK_TIMEOUT)?;
     if output.status.success() {
-        return Ok(parse_orphans(&String::from_utf8_lossy(&output.stdout)));
+        return Ok(parse_orphans(&crate::text::decode_console(&output.stdout)));
     }
-    if String::from_utf8_lossy(&output.stderr).trim().is_empty() {
+    if crate::text::decode_console(&output.stderr)
+        .trim()
+        .is_empty()
+    {
         return Ok(Vec::new());
     }
     Err(command_label("pacman -Qtdq", &output))

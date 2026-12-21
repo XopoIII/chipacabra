@@ -174,7 +174,7 @@ impl Provider for MsStore {
             ) else {
                 return ProviderCheck::default();
             };
-            let text = String::from_utf8_lossy(&output.stdout);
+            let text = crate::text::decode_console(&output.stdout);
             let updates = parse_rows(&text)
                 .into_iter()
                 .map(|row| {
@@ -228,7 +228,9 @@ impl Provider for MsStore {
                 Err(ProviderError::CommandFailed {
                     program: "winget".to_owned(),
                     status: output.status.to_string(),
-                    stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                    stderr: crate::text::decode_console(&output.stderr)
+                        .trim()
+                        .to_owned(),
                 })
             }
         }

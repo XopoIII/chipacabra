@@ -205,7 +205,7 @@ fn scan_windows() -> Vec<Leftover> {
         if !output.status.success() {
             continue;
         }
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = crate::text::decode_console(&output.stdout);
         for (name, command) in parse_run_values(&text) {
             let Some(exe) = run_executable(&command) else {
                 continue;
@@ -227,7 +227,7 @@ fn scan_windows() -> Vec<Leftover> {
                 risk: LeftoverRisk::Safe,
                 detail_message: Some(
                     crate::i18n::TextMessage::new("leftover.detail.autostartRun", detail)
-                        .with_param("key", key.clone())
+                        .with_param("key", key)
                         .with_param("name", name.clone())
                         .with_param("program", program.clone()),
                 ),
@@ -409,7 +409,7 @@ fn clean_task(task_name: &str) -> Result<LeftoverOutcome, String> {
     } else {
         Err(format!(
             "cannot delete scheduled task {task_name}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            crate::text::decode_console(&output.stderr).trim()
         ))
     }
 }
@@ -465,7 +465,7 @@ fn clean_windows(id: &str) -> Result<LeftoverOutcome, String> {
     } else {
         Err(format!(
             "cannot delete autostart value {name}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            crate::text::decode_console(&output.stderr).trim()
         ))
     }
 }

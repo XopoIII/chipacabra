@@ -78,7 +78,7 @@ fn detect_in(root: &Path) -> Vec<Blocker> {
         Ok(output) if output.status.success() => output,
         _ => return Vec::new(),
     };
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     parse_ps_output(&text, root, std::process::id())
 }
 
@@ -163,7 +163,7 @@ fn detect_in(root: &Path) -> Vec<Blocker> {
         Ok(output) if output.status.success() => output,
         _ => return Vec::new(),
     };
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     parse_ps_lines(&text, std::process::id())
 }
 
@@ -272,7 +272,9 @@ fn close_one(pid: &str) -> Result<(), String> {
     if output.status.success() {
         Ok(())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+        Err(crate::text::decode_console(&output.stderr)
+            .trim()
+            .to_owned())
     }
 }
 
@@ -285,7 +287,9 @@ fn close_one(pid: &str) -> Result<(), String> {
     if output.status.success() {
         Ok(())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+        Err(crate::text::decode_console(&output.stderr)
+            .trim()
+            .to_owned())
     }
 }
 

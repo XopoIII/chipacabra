@@ -1,12 +1,19 @@
 //! Batched App Store installations under one administrator prompt.
 
+use std::time::Instant;
+
 use chipacabra_core::config::Profile;
+use chipacabra_core::journal::ActiveBatch;
 use chipacabra_core::model::AppUpdate;
+use chipacabra_core::oplog::OperationLog;
 use chipacabra_core::ops;
 use chipacabra_core::providers::appstore::{AppStore, AppStoreEvent};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
-use super::{InstallState, InstallSummary};
+use super::{
+    InstallProgress, InstallSummary, error_allows_blockers, record_install_result, result_for,
+};
+use crate::update_key;
 
 /// A single update or all selected App Store updates in one batch.
 enum Job {
@@ -145,4 +152,116 @@ fn mark_started(
     }
     started[index] = true;
     state.announce(app, update);
+}
+/// Shared progress, log, journal and result state for macOS App Store batches.
+#[cfg(target_os = "macos")]
+pub(crate) struct InstallState {
+    total: usize,
+    position: usize,
+    succeeded: usize,
+    failed: usize,
+    log: Option<OperationLog>,
+    journal: ActiveBatch,
+    item_started: Instant,
+}
+
+#[cfg(target_os = "macos")]
+impl InstallState {
+    /// Creates the state for a run of `total` updates.
+    pub(crate) fn new(total: usize) -> Self {
+        let mut log = OperationLog::create().ok();
+        if let Some(log) = log.as_mut() {
+            log.record(&format!("start installing {total} update(s)"));
+        }
+        let journal = ActiveBatch::new(
+            "install",
+            log.as_ref().map(|log| log.path().display().to_string()),
+            total,
+        );
+        let _ = journal.save();
+        Self {
+            total,
+            position: 0,
+            succeeded: 0,
+            failed: 0,
+            log,
+            journal,
+            item_started: Instant::now(),
+        }
+    }
+
+    fn log_line(&mut self, message: &str) {
+        if let Some(log) = self.log.as_mut() {
+            log.record(message);
+        }
+    }
+
+    /// Announces an item and emits its progress event.
+    pub(crate) fn announce(&mut self, app: &AppHandle, update: &AppUpdate) {
+        let label = format!("{} ({})", update.app.name, update.package);
+        let _ = app.emit(
+            "install-progress",
+            InstallProgress {
+                done: self.position,
+                total: self.total,
+                name: update.app.name.clone(),
+                package: update.package.clone(),
+                key: update_key(update),
+            },
+        );
+        self.log_line(&format!(
+            "{}/{} installing {label}",
+            self.position + 1,
+            self.total
+        ));
+        self.position += 1;
+        self.item_started = Instant::now();
+        self.journal.current = Some(label);
+        let _ = self.journal.save();
+    }
+
+    /// Finishes one item with its outcome.
+    pub(crate) fn finish(
+        &mut self,
+        app: &AppHandle,
+        update: &AppUpdate,
+        result: Result<(), String>,
+        detect_blockers: bool,
+    ) {
+        let label = format!("{} ({})", update.app.name, update.package);
+        let elapsed_ms = u64::try_from(self.item_started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let seconds = elapsed_ms / 1000;
+        match &result {
+            Ok(()) => self.log_line(&format!("ok {label} ({seconds}s)")),
+            Err(message) => self.log_line(&format!("failed {label}: {message} ({seconds}s)")),
+        }
+        let outcome = result_for(update, result, detect_blockers, elapsed_ms);
+        if outcome.ok {
+            self.succeeded += 1;
+        } else {
+            self.failed += 1;
+        }
+        self.journal.current = None;
+        self.journal.completed = self.journal.completed.saturating_add(1);
+        let _ = self.journal.save();
+        record_install_result(app, Some(update), outcome);
+    }
+
+    /// Finishes the run, clears the journal and returns its summary.
+    pub(crate) fn into_summary(mut self) -> InstallSummary {
+        self.log_line(&format!(
+            "finished: {} succeeded, {} failed",
+            self.succeeded, self.failed
+        ));
+        let log_path = self
+            .log
+            .as_ref()
+            .map(|log| log.path().display().to_string());
+        ActiveBatch::clear();
+        InstallSummary {
+            succeeded: self.succeeded,
+            failed: self.failed,
+            log_path,
+        }
+    }
 }

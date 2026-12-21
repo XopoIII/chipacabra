@@ -74,31 +74,51 @@ pub struct CheckReport {
 /// Returns [`ProviderError`] when no provider knows the update or the
 /// installation command fails.
 pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderError> {
+    let mut ignore = crate::progress::ignore;
+    install_with_progress(profile, update, &mut ignore)
+}
+
+/// Installs one update while reporting its download and installation phases.
+///
+/// # Errors
+/// Returns [`ProviderError`] when no provider knows the update or the
+/// installation command fails.
+pub fn install_with_progress(
+    profile: &Profile,
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
+    progress(crate::progress::ProgressEvent::stage(
+        crate::progress::InstallStage::Preparing,
+    ));
     match update.provider.as_str() {
         #[cfg(windows)]
-        "winget" => Winget::default().update(update),
+        "winget" => Winget::default().update_with_progress(update, progress),
         #[cfg(windows)]
-        "scoop" => Scoop.update(update),
+        "scoop" => Scoop.update_with_progress(update, progress),
         #[cfg(windows)]
-        "chocolatey" => Chocolatey.update(update),
+        "chocolatey" => Chocolatey.update_with_progress(update, progress),
         #[cfg(windows)]
-        "msstore" => MsStore::default().update(update),
+        "msstore" => MsStore::default().update_with_progress(update, progress),
         #[cfg(windows)]
-        "roblox" => Roblox::new().update(update),
+        "roblox" => Roblox::new().update_with_progress(update, progress),
         #[cfg(target_os = "macos")]
-        "brew" => Brew.update(update),
+        "brew" => Brew.update_with_progress(update, progress),
         #[cfg(target_os = "macos")]
-        "macports" => MacPorts.update(update),
+        "macports" => MacPorts.update_with_progress(update, progress),
         #[cfg(target_os = "macos")]
-        "appstore" => AppStore::new(cache::cache_dir()).update(update),
+        "appstore" => AppStore::new(cache::cache_dir()).update_with_progress(update, progress),
         #[cfg(target_os = "macos")]
-        "sparkle" => Sparkle::new(cache::cache_dir()).update(update),
-        "github" => github_provider(profile).update(update),
+        "sparkle" => Sparkle::new(cache::cache_dir()).update_with_progress(update, progress),
+        "github" => github_provider(profile).update_with_progress(update, progress),
         #[cfg(windows)]
-        "wsl" => Wsl.update(update),
+        "wsl" => Wsl.update_with_progress(update, progress),
         #[cfg(windows)]
-        "drivers" => Drivers.update(update),
+        "drivers" => Drivers.update_with_progress(update, progress),
         "npm" | "nvm" | "cargo" | "pip" | "pipx" | "gem" | "go" => {
+            progress(crate::progress::ProgressEvent::stage(
+                crate::progress::InstallStage::Installing,
+            ));
             crate::ecosystems::update_host(update)
         }
         other => Err(ProviderError::Unavailable(format!(

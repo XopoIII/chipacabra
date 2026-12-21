@@ -317,10 +317,14 @@ fn command_text(program: &str, args: &[&str]) -> Result<String, ProviderError> {
         return Err(ProviderError::CommandFailed {
             program: program.to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned(),
         });
     }
-    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let text = crate::text::decode_console(&output.stdout)
+        .trim()
+        .to_owned();
     if text.is_empty() {
         Err(ProviderError::Unavailable(format!(
             "{program}: empty output"
@@ -353,7 +357,9 @@ fn ensure_mas() -> Result<String, ProviderError> {
         return Err(ProviderError::CommandFailed {
             program: "brew install mas".to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned(),
         });
     }
     find_mas().ok_or_else(|| {
@@ -376,7 +382,9 @@ fn find_brew() -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let path = crate::text::decode_console(&output.stdout)
+        .trim()
+        .to_owned();
     (!path.is_empty()).then_some(path)
 }
 
@@ -397,7 +405,9 @@ fn find_mas() -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let path = crate::text::decode_console(&output.stdout)
+        .trim()
+        .to_owned();
     (!path.is_empty()).then_some(path)
 }
 

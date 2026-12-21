@@ -7,10 +7,9 @@
 mod assets;
 pub mod client;
 pub mod gist;
-#[cfg(not(target_os = "macos"))]
-use crate::providers::install::{TempInstaller, run_installer};
+mod update;
 
-use assets::{is_installer, select_asset, select_wsl_asset, verify_sha256};
+use assets::{is_installer, select_asset};
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -392,67 +391,16 @@ impl Provider for Github {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
-        let distro = update.scope.wsl_distro();
-        let rule = self
-            .rules
-            .iter()
-            .find(|rule| rule.id == update.package && rule.distro.as_deref() == distro)
-            .ok_or_else(|| {
-                ProviderError::Unavailable(format!("no github rule for {}", update.package))
-            })?;
-        let release = self.client.latest_release(&rule.id)?;
-        if let Some(distro) = distro {
-            let asset = select_wsl_asset(&release, rule.asset_pattern()).ok_or_else(|| {
-                ProviderError::Unavailable(format!(
-                    "github {}: no Linux installer asset for WSL",
-                    rule.id
-                ))
-            })?;
-            let bytes = self.client.download(asset)?;
-            let expected = rule.sha256.as_deref().or(asset.digest.as_deref());
-            if expected.is_none() {
-                return Err(ProviderError::Unavailable(format!(
-                    "github {}: WSL installs require a sha256 rule or asset digest",
-                    rule.id
-                )));
-            }
-            verify_sha256(&bytes, expected)?;
-            #[cfg(windows)]
-            {
-                return crate::wsl::install_github_asset(distro, &asset.name, &bytes, rule);
-            }
-            #[cfg(not(windows))]
-            {
-                let _ = distro;
-                return Err(ProviderError::Unsupported);
-            }
-        }
-        let asset = select_asset(&release, rule.asset_pattern()).ok_or_else(|| {
-            ProviderError::Unavailable(format!("github {}: no installer asset", rule.id))
-        })?;
+        let mut ignore = |_event: crate::progress::ProgressEvent| {};
+        update::install_update(self, update, &mut ignore)
+    }
 
-        let bytes = self.client.download(asset)?;
-        verify_sha256(&bytes, rule.sha256.as_deref().or(asset.digest.as_deref()))?;
-        #[cfg(target_os = "macos")]
-        {
-            let destination = update.app.meta.bundle_path.as_deref().or(update
-                .app
-                .install
-                .location
-                .as_deref());
-            crate::providers::mac_install::install_archive(
-                &asset.name,
-                &bytes,
-                destination,
-                update.app.meta.bundle_id.as_deref(),
-            )
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let installer = TempInstaller::create(&asset.name, &bytes)?;
-            crate::verify::verify_installer(installer.path())?;
-            run_installer(installer.path(), rule.silent_args.as_deref())
-        }
+    fn update_with_progress(
+        &self,
+        update: &AppUpdate,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
+        update::install_update(self, update, progress)
     }
 }
 

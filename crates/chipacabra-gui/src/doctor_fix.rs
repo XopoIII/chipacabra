@@ -133,7 +133,9 @@ fn apply_fix(check: &doctor::Check, profile_path: &std::path::Path, report: &mut
                 ));
             }
             Ok(output) => {
-                let err = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+                let err = chipacabra_core::text::decode_console(&output.stderr)
+                    .trim()
+                    .to_owned();
                 let error = if err.is_empty() {
                     "brew install mas failed".to_owned()
                 } else {

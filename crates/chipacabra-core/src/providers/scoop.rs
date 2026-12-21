@@ -145,7 +145,9 @@ pub fn uninstall(package: &str) -> Result<(), ProviderError> {
             Err(ProviderError::CommandFailed {
                 program: "scoop".to_owned(),
                 status: output.status.to_string(),
-                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                stderr: crate::text::decode_console(&output.stderr)
+                    .trim()
+                    .to_owned(),
             })
         }
     }
@@ -235,7 +237,7 @@ impl Provider for Scoop {
             let Ok(output) = run_scoop(&["status"], CHECK_TIMEOUT) else {
                 return ProviderCheck::default();
             };
-            let text = String::from_utf8_lossy(&output.stdout);
+            let text = crate::text::decode_console(&output.stdout);
             let updates = parse_status(&text)
                 .into_iter()
                 .map(|item| {
@@ -278,7 +280,9 @@ impl Provider for Scoop {
                 Err(ProviderError::CommandFailed {
                     program: "scoop".to_owned(),
                     status: output.status.to_string(),
-                    stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                    stderr: crate::text::decode_console(&output.stderr)
+                        .trim()
+                        .to_owned(),
                 })
             }
         }

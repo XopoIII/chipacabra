@@ -14,7 +14,10 @@
 mod checks;
 mod commands;
 mod doctor_fix;
+mod elevated_install;
+mod elevated_resume;
 mod github;
+mod helper;
 mod install;
 mod messages;
 mod removal;
@@ -144,6 +147,9 @@ async fn check_updates(
 
 /// Entry point of the GUI binary.
 fn main() {
+    if let Some(code) = helper::maybe_run_helper() {
+        std::process::exit(code);
+    }
     if let Err(error) = run() {
         eprintln!("chipacabra-gui: {error}");
         std::process::exit(1);
@@ -156,6 +162,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .manage(AppState::default())
         .manage(github::GithubLoginState::default())
         .setup(|app| {
+            let _ = chipacabra_core::journal::recover_interrupted();
             tray::setup(app.handle())?;
             Ok(())
         })
@@ -200,8 +207,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::doctor_checks,
             doctor_fix::doctor_fix,
             install::install_updates,
+            elevated_resume::resume_active_install,
             removal::plan_uninstall,
-            removal::uninstall_app,
+            removal::batch::plan_uninstall_batch,
+            removal::single::uninstall_app,
+            removal::batch::uninstall_apps,
             removal::clean_leftover
         ])
         .run(tauri::generate_context!())?;

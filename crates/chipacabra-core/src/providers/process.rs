@@ -4,10 +4,11 @@
 //! a bounded amount of text; a child flooding a pipe could block until the
 //! timeout kills it.
 
-use std::io::Read as _;
+use std::io::Read;
 use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wait_timeout::ChildExt;
 
@@ -16,6 +17,117 @@ use super::ProviderError;
 /// `CREATE_NO_WINDOW`: keeps child processes from flashing a console.
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Event delivered to an observed command while it is running.
+pub(crate) enum ProcessEvent<'a> {
+    /// A chunk arrived from stdout or stderr.
+    Output {
+        /// Raw bytes as read from the pipe.
+        bytes: &'a [u8],
+    },
+    /// The process produced no output for one polling interval.
+    Tick,
+}
+
+/// Runs a command while reporting output chunks and idle ticks.
+///
+/// `timeout` still bounds the whole run, exactly like [`run`].
+///
+/// # Errors
+/// Returns [`ProviderError`] when the command cannot be started or times out.
+pub(crate) fn run_observed<F>(
+    mut command: Command,
+    timeout: Duration,
+    mut observer: F,
+) -> Result<Output, ProviderError>
+where
+    F: FnMut(ProcessEvent<'_>),
+{
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let program = command.get_program().to_string_lossy().into_owned();
+    let mut child = command
+        .spawn()
+        .map_err(|error| ProviderError::Unavailable(format!("{program}: {error}")))?;
+    let (sender, receiver) = mpsc::channel::<(bool, Vec<u8>)>();
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let stdout_sender = sender.clone();
+    let stdout_thread = thread::spawn(move || pump(stdout_pipe, false, stdout_sender));
+    let stderr_thread = thread::spawn(move || pump(stderr_pipe, true, sender));
+    let started = Instant::now();
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let mut status = None;
+    loop {
+        let elapsed = started.elapsed();
+        if elapsed >= timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = stdout_thread.join();
+            let _ = stderr_thread.join();
+            return Err(ProviderError::Timeout);
+        }
+        let wait = Duration::from_millis(100).min(timeout.saturating_sub(elapsed));
+        match receiver.recv_timeout(wait) {
+            Ok((is_stderr, bytes)) => {
+                if is_stderr {
+                    stderr.extend_from_slice(&bytes);
+                } else {
+                    stdout.extend_from_slice(&bytes);
+                }
+                observer(ProcessEvent::Output { bytes: &bytes });
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                observer(ProcessEvent::Tick);
+                if status.is_none()
+                    && let Ok(Some(exited)) = child.try_wait()
+                {
+                    status = Some(exited);
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let status = match status {
+        Some(status) => status,
+        None => child.wait().map_err(|error| {
+            ProviderError::Unavailable(format!("{program}: waiting failed: {error}"))
+        })?,
+    };
+    let _ = stdout_thread.join();
+    let _ = stderr_thread.join();
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
+/// Copies one pipe into the observation channel until it closes.
+fn pump<R: Read>(pipe: Option<R>, stderr: bool, sender: mpsc::Sender<(bool, Vec<u8>)>) {
+    let Some(mut pipe) = pipe else {
+        return;
+    };
+    let mut buffer = [0u8; 8192];
+    loop {
+        match pipe.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => {
+                if sender.send((stderr, buffer[..read].to_vec())).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+}
 
 /// Runs a command with a timeout, capturing its output.
 ///

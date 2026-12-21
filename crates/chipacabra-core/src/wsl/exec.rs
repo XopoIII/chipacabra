@@ -115,9 +115,13 @@ fn command(distro: &str, env: &[(&str, &str)], program: &str, args: &[&str]) -> 
 
 /// Turns a failed command result into a provider error.
 pub(crate) fn failed(program: &str, output: &Output) -> ProviderError {
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    let stderr = crate::text::decode_console(&output.stderr)
+        .trim()
+        .to_owned();
     let detail = if stderr.is_empty() {
-        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned()
     } else {
         stderr
     };

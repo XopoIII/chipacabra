@@ -114,7 +114,7 @@ fn check_github_token() -> Check {
 fn check_tool(id: &str, label: &str, program: &str, args: &[&str], missing_warn: bool) -> Check {
     match crate::providers::process::run_command(program, args, TOOL_TIMEOUT) {
         Ok(output) if output.status.success() => {
-            let text = String::from_utf8_lossy(&output.stdout);
+            let text = crate::text::decode_console(&output.stdout);
             let version = text
                 .lines()
                 .map(str::trim)
@@ -123,7 +123,9 @@ fn check_tool(id: &str, label: &str, program: &str, args: &[&str], missing_warn:
             Check::new(id, label, "ok", version.to_owned())
         }
         Ok(output) => {
-            let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            let error = crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned();
             Check::new(
                 id,
                 label,

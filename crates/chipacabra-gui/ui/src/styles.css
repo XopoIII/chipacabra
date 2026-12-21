@@ -1456,6 +1456,33 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.status-install {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-progress {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.status-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.status-stage {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
 .install-bar-progress {
   width: 110px;
   flex-shrink: 0;
@@ -1464,6 +1491,8 @@ select:focus-visible {
 /* Notices & Alerts */
 
 .notice {
+  min-width: 0;
+  max-width: 100%;
   padding: 10px 12px;
   border-radius: 9px;
   font-size: 12px;
@@ -1559,18 +1588,32 @@ select:focus-visible {
 }
 
 .notice-list {
+  min-width: 0;
+  max-width: 100%;
   margin: 8px 0 0;
   padding: 0 0 0 22px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
   user-select: text;
   -webkit-user-select: text;
 }
 
+.notice-list li {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .failed-list {
+  max-height: 180px;
   margin-top: 2px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .notice-actions {

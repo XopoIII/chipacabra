@@ -34,6 +34,24 @@ fn run_pip(
     run_script(distro, &pip_body(args), timeout)
 }
 
+/// Runs a mutating pip command with PEP 668 support and old-pip fallback.
+fn run_pip_mutating(
+    distro: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<Option<Output>, ProviderError> {
+    let flagged = host_pip::with_break_system_packages(args);
+    let refs: Vec<&str> = flagged.iter().map(String::as_str).collect();
+    let output = run_pip(distro, &refs, timeout)?;
+    if output
+        .as_ref()
+        .is_some_and(|out| !out.status.success() && host_pip::unsupported_break_switch(out))
+    {
+        return run_pip(distro, args, timeout);
+    }
+    Ok(output)
+}
+
 /// Checks outdated pip distributions inside `distro`.
 pub(crate) fn check(distro: &str) -> EcosystemCheck {
     let args = [
@@ -52,7 +70,7 @@ pub(crate) fn check(distro: &str) -> EcosystemCheck {
             };
         }
     };
-    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let text = crate::text::decode_console(&output.stdout).into_owned();
     if !output.status.success() && text.trim().is_empty() {
         return EcosystemCheck {
             updates: Vec::new(),
@@ -91,7 +109,7 @@ pub(crate) fn installed(distro: &str) -> Vec<InstalledPackage> {
     let Ok(Some(output)) = run_pip(distro, &args, CHECK_TIMEOUT) else {
         return Vec::new();
     };
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     host_pip::parse_installed(&text)
         .into_iter()
         .map(|(name, version)| InstalledPackage {
@@ -115,7 +133,7 @@ pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderErr
         )));
     }
     let args = ["install", "--upgrade", "--disable-pip-version-check", name];
-    let Some(output) = run_pip(distro, &args, UPDATE_TIMEOUT)? else {
+    let Some(output) = run_pip_mutating(distro, &args, UPDATE_TIMEOUT)? else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/pip: pip is not available"
         )));
@@ -135,7 +153,7 @@ pub(crate) fn uninstall(distro: &str, update: &AppUpdate) -> Result<(), Provider
             "wsl {distro}/pip: invalid distribution name {name:?}"
         )));
     }
-    let Some(output) = run_pip(distro, &["uninstall", "-y", name], UPDATE_TIMEOUT)? else {
+    let Some(output) = run_pip_mutating(distro, &["uninstall", "-y", name], UPDATE_TIMEOUT)? else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/pip: pip is not available"
         )));
@@ -149,7 +167,10 @@ pub(crate) fn uninstall(distro: &str, update: &AppUpdate) -> Result<(), Provider
 
 /// Command preview for one pip uninstall.
 pub(crate) fn preview(update: &AppUpdate) -> Option<String> {
-    Some(format!("pip uninstall -y {}", update.package))
+    Some(format!(
+        "pip uninstall -y --break-system-packages {}",
+        update.package
+    ))
 }
 
 #[cfg(test)]

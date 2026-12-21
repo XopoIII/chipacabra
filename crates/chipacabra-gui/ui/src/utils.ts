@@ -8,6 +8,8 @@ import {
 } from "./i18n";
 import type {
   Activity,
+  InstallProgress,
+  InstallStageEvent,
   LeftoverKind,
   LocalizedText,
   PackageCandidate,
@@ -233,6 +235,97 @@ export function formatBytes(size: number): string {
     unit += 1;
   }
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
+}
+
+export function formatSpeed(bytesPerSecond: number): string {
+  return `${formatBytes(Math.max(0, Math.round(bytesPerSecond)))}/s`;
+}
+
+function stageLabel(stage: string): string {
+  switch (stage) {
+    case "preparing":
+      return t("status.stage.preparing");
+    case "downloading":
+      return t("status.stage.downloading");
+    case "verifying":
+      return t("status.stage.verifying");
+    case "installing":
+      return t("status.stage.installing");
+    default:
+      return stage;
+  }
+}
+
+/** Localized stage line shown next to the current update name. */
+export function formatInstallStage(stage: InstallStageEvent | null): string {
+  if (!stage) return "";
+  const label = stageLabel(stage.stage);
+  if (stage.detail) {
+    return t("status.stageDetail", { stage: label, detail: stage.detail });
+  }
+  if (stage.stage !== "downloading") return label;
+  if (stage.downloaded == null) return `${label}…`;
+  const amount = formatBytes(stage.downloaded);
+  const total = stage.totalBytes != null ? ` / ${formatBytes(stage.totalBytes)}` : "";
+  if (stage.bytesPerSecond != null && stage.bytesPerSecond > 0) {
+    return t("status.downloading", {
+      amount,
+      total,
+      speed: formatSpeed(stage.bytesPerSecond),
+    });
+  }
+  return t("status.downloadingNoSpeed", { amount, total });
+}
+
+/** Fraction (0..1) of the whole install batch represented by the current item. */
+export function installProgressFraction(
+  progress: InstallProgress | null,
+  stage: InstallStageEvent | null,
+): number {
+  if (!progress || progress.total <= 0) return 0;
+  let within = 0;
+  if (stage && stage.key === progress.key) {
+    if (
+      stage.stage === "downloading" &&
+      stage.downloaded != null &&
+      stage.totalBytes != null &&
+      stage.totalBytes > 0
+    ) {
+      within = Math.min(1, stage.downloaded / stage.totalBytes);
+    } else if (stage.stage === "verifying") {
+      within = 0.95;
+    } else if (stage.stage === "installing") {
+      within = 0.98;
+    } else if (stage.stage === "downloading") {
+      within = 0.05;
+    }
+  }
+  return Math.min(1, Math.max(0, (progress.done + within) / progress.total));
+}
+
+/** Whether a backend error means the single UAC prompt was declined. */
+export function isElevationCancelled(error: string): boolean {
+  return error.replace(/^Error:\s*/, "").startsWith("elevation cancelled");
+}
+
+/** First non-empty line of a multi-line error message. */
+export function firstErrorLine(error: string): string {
+  const line = error.split(/\r?\n/).find((part) => part.trim() !== "");
+  return (line ?? error).trim();
+}
+
+/** Formats elapsed seconds as m:ss or h:mm:ss. */
+export function formatElapsed(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  const paddedSeconds = String(remainder).padStart(2, "0");
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    const paddedMinutes = String(minutes % 60).padStart(2, "0");
+    return `${hours}:${paddedMinutes}:${paddedSeconds}`;
+  }
+  return `${minutes}:${paddedSeconds}`;
 }
 
 export function formatResetTime(resetAt?: number | null): string {

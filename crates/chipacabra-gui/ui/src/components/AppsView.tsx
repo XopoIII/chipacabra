@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import Box from "lucide-solid/icons/box";
+import Check from "lucide-solid/icons/check";
 import { t } from "../i18n";
 import type { AppsSubTab, InspectorTarget, UnmanagedView, UpToDateView } from "../types";
 import { displayVersion, providerChipClass, resolveText, upToDateKeyOf } from "../utils";
@@ -15,6 +16,10 @@ export function AppsView(props: {
   inspectorTarget: InspectorTarget | null;
   learning: string | null;
   busy: boolean;
+  selectedKeys: Set<string>;
+  allSelected: boolean;
+  onToggleAppCheck: (app: UpToDateView) => void;
+  onToggleAllApps: () => void;
   onFocusUpToDate: (app: UpToDateView) => void;
   onFocusUnmanaged: (app: UnmanagedView) => void;
   onFindSource: (name: string) => void;
@@ -67,6 +72,14 @@ export function AppsView(props: {
           <span class="section-label">
             {t("apps.upToDateSection", { count: props.upToDate.length })}
           </span>
+          <button
+            class="btn btn-sm"
+            type="button"
+            disabled={props.busy}
+            onClick={props.onToggleAllApps}
+          >
+            {props.allSelected ? t("apps.clearSelection") : t("apps.selectAll")}
+          </button>
         </div>
         <div class="list-stack">
           <For each={props.upToDate}>
@@ -74,8 +87,22 @@ export function AppsView(props: {
               const key = upToDateKeyOf(app);
               const focused = () =>
                 props.inspectorTarget?.kind === "upToDate" && props.inspectorTarget.key === key;
+              const checked = () => props.selectedKeys.has(key);
               return (
-                <div class={`item-row${focused() ? " focused" : ""}`}>
+                <div
+                  class={`item-row${focused() ? " focused" : ""}${checked() ? " checked" : ""}`}
+                >
+                  <button
+                    class={`row-check${checked() ? " checked" : ""}`}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked() ? "true" : "false"}
+                    aria-label={t("apps.selectAria", { name: app.name })}
+                    disabled={props.busy}
+                    onClick={() => props.onToggleAppCheck(app)}
+                  >
+                    <Check class="icon-svg" aria-hidden="true" />
+                  </button>
                   <button
                     class="row-body"
                     type="button"

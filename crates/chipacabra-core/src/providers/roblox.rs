@@ -292,9 +292,9 @@ fn release_url(version: &str) -> Option<String> {
     ))
 }
 
-/// Downloads an installer into memory.
+/// Downloads an installer into memory, reporting transfer progress.
 #[cfg(windows)]
-fn download(url: &str) -> Result<Vec<u8>, String> {
+fn download(url: &str, progress: crate::progress::ProgressSink<'_>) -> Result<Vec<u8>, String> {
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(DOWNLOAD_TIMEOUT))
         .build();
@@ -304,12 +304,10 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
         .header("User-Agent", "chipacabra")
         .call()
         .map_err(|error| format!("roblox download {url}: {error}"))?;
-    response
-        .body_mut()
-        .with_config()
-        .limit(DOWNLOAD_LIMIT)
-        .read_to_vec()
-        .map_err(|error| format!("roblox download {url}: {error}"))
+    crate::download::read_body_with_progress(response.body_mut(), DOWNLOAD_LIMIT, &mut |sample| {
+        progress(crate::progress::ProgressEvent::downloading(sample));
+    })
+    .map_err(|error| format!("roblox download {url}: {error}"))
 }
 
 /// Downloads the versioned installer, falling back to the direct CDN host when
@@ -318,16 +316,59 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
 fn download_installer(
     client_version_upload: &str,
     flavor: Flavor,
+    progress: crate::progress::ProgressSink<'_>,
 ) -> Result<Vec<u8>, ProviderError> {
     let primary = installer_url(client_version_upload, flavor);
-    match download(&primary) {
+    match download(&primary, &mut *progress) {
         Ok(bytes) => Ok(bytes),
         Err(primary_error) => {
             let fallback = installer_url_on(INSTALLER_FALLBACK_BASE, client_version_upload, flavor);
-            download(&fallback).map_err(|fallback_error| {
+            download(&fallback, progress).map_err(|fallback_error| {
                 ProviderError::Unavailable(format!("{primary_error}; {fallback_error}"))
             })
         }
+    }
+}
+
+/// Runs the Roblox installer for one update with progress reporting.
+fn install(
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
+    let flavor = flavor_from_package(&update.package).ok_or_else(|| {
+        ProviderError::Unavailable(format!("unknown roblox package {}", update.package))
+    })?;
+    #[cfg(windows)]
+    {
+        let agent = api_agent();
+        let deployment = latest_deployment(&agent, flavor)?;
+        progress(crate::progress::ProgressEvent::stage(
+            crate::progress::InstallStage::Downloading,
+        ));
+        let bytes = download_installer(&deployment.client_version_upload, flavor, &mut *progress)?;
+        let name = format!(
+            "{}-{}",
+            deployment.client_version_upload,
+            flavor.installer_name()
+        );
+        let installer = crate::providers::install::TempInstaller::create(&name, &bytes)?;
+        progress(crate::progress::ProgressEvent::stage(
+            crate::progress::InstallStage::Verifying,
+        ));
+        crate::verify::verify_installer(installer.path())?;
+        progress(crate::progress::ProgressEvent::stage(
+            crate::progress::InstallStage::Installing,
+        ));
+        crate::providers::install::run_installer(
+            installer.path(),
+            Some(&deployment.client_version_upload),
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (update, progress);
+        let _ = flavor;
+        Err(ProviderError::Unsupported)
     }
 }
 
@@ -355,31 +396,16 @@ impl Provider for Roblox {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
-        let flavor = flavor_from_package(&update.package).ok_or_else(|| {
-            ProviderError::Unavailable(format!("unknown roblox package {}", update.package))
-        })?;
-        #[cfg(windows)]
-        {
-            let agent = api_agent();
-            let deployment = latest_deployment(&agent, flavor)?;
-            let bytes = download_installer(&deployment.client_version_upload, flavor)?;
-            let name = format!(
-                "{}-{}",
-                deployment.client_version_upload,
-                flavor.installer_name()
-            );
-            let installer = crate::providers::install::TempInstaller::create(&name, &bytes)?;
-            crate::verify::verify_installer(installer.path())?;
-            crate::providers::install::run_installer(
-                installer.path(),
-                Some(&deployment.client_version_upload),
-            )
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = flavor;
-            Err(ProviderError::Unsupported)
-        }
+        let mut ignore = |_event: crate::progress::ProgressEvent| {};
+        install(update, &mut ignore)
+    }
+
+    fn update_with_progress(
+        &self,
+        update: &AppUpdate,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
+        install(update, progress)
     }
 }
 

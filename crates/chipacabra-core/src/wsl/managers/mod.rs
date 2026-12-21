@@ -195,7 +195,7 @@ pub(crate) fn detect(distro: &str) -> Result<Vec<PackageManager>, ProviderError>
     if !output.status.success() {
         return Err(super::exec::failed("package manager probe", &output));
     }
-    Ok(parse_probe(&String::from_utf8_lossy(&output.stdout)))
+    Ok(parse_probe(&crate::text::decode_console(&output.stdout)))
 }
 
 /// Maps probe output lines to managers in stable order.

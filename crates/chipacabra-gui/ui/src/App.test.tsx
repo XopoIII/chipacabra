@@ -571,6 +571,7 @@ describe("App (Obsidian Minimal)", () => {
     expect(invokeMap.install_updates).toHaveBeenCalledWith({
       profilePath: null,
       keys: ["wsl:Ubuntu:apt:curl"],
+      elevateMode: "auto",
     });
 
     // Arch pacman checkbox is disabled
@@ -1633,5 +1634,556 @@ describe("App (Obsidian Minimal)", () => {
 
     // Restore platform
     Object.defineProperty(navigator, "platform", { value: origPlatform, configurable: true });
+  });
+
+  it("shows download stages and network speed, handles cancelled elevation and keeps full history", async () => {
+    invokeMap.operation_history = () =>
+      Array.from({ length: 14 }, (_, index) => ({
+        timestamp: 1700000000 + index,
+        action: "install",
+        name: `App ${index}`,
+        package: `App.${index}`,
+        ok: true,
+        detail: "updated",
+      }));
+    let installCalls = 0;
+    let resolveInstall: ((value: unknown) => void) | undefined;
+    const installMock = vi.fn(() => {
+      installCalls += 1;
+      if (installCalls <= 2) {
+        return Promise.reject(
+          new Error("elevation cancelled: administrator authorisation was cancelled"),
+        );
+      }
+      return new Promise((resolve) => {
+        resolveInstall = resolve;
+      });
+    });
+    invokeMap.install_updates = installMock;
+
+    mountApp();
+    await flush();
+    click(byText(host, "button", "Select all"));
+    await flush();
+
+    click(byText(host, "button", "Update 2"));
+    await flush();
+    expect(host.textContent).toContain("Administrator rights were not granted");
+    click(byText(host, "button", "Dismiss"));
+    await flush();
+    expect(host.textContent).not.toContain("Administrator rights were not granted");
+
+    click(byText(host, "button", "Update 2"));
+    await flush();
+    expect(installCalls).toBe(2);
+    click(byText(host, "button", "Install without admin"));
+    await flush();
+    expect(installCalls).toBe(3);
+    expect(installMock).toHaveBeenLastCalledWith({
+      profilePath: null,
+      keys: ["winget:ZedIndustries.Zed", "npm:typescript@v22.0.0"],
+      elevateMode: "never",
+    });
+
+    const key = "winget:ZedIndustries.Zed";
+    const base = {
+      done: 0,
+      total: 2,
+      name: "Zed",
+      package: "ZedIndustries.Zed",
+      key,
+      downloaded: null,
+      totalBytes: null,
+      bytesPerSecond: null,
+    };
+    listeners.get("install-progress")?.({ payload: base });
+    await flush();
+    expect(host.querySelector(".status-progress")?.textContent).toBe("1/2");
+    expect(host.querySelector(".status-name")?.textContent).toBe("Zed");
+    expect(host.querySelector(".status-stage")?.textContent).toBe("Preparing");
+    listeners.get("install-stage")?.({ payload: { ...base, stage: "preparing" } });
+    await flush();
+    listeners.get("install-stage")?.({
+      payload: {
+        ...base,
+        stage: "downloading",
+        downloaded: 1048576,
+        totalBytes: 2097152,
+        bytesPerSecond: 1048576,
+      },
+    });
+    await flush();
+    expect(host.querySelector(".status-stage")?.textContent).toContain(
+      "Downloading 1.0 MB / 2.0 MB · 1.0 MB/s",
+    );
+    expect(host.querySelector<HTMLElement>(".progress-fill")?.style.width).toBe("25%");
+    listeners.get("install-stage")?.({ payload: { ...base, stage: "verifying" } });
+    await flush();
+    expect(host.querySelector(".status-stage")?.textContent).toContain("Verifying");
+    listeners.get("install-stage")?.({
+      payload: { ...base, stage: "downloading", detail: "Network timeout; retrying (2/3)" },
+    });
+    await flush();
+    expect(host.querySelector(".status-stage")?.textContent).toContain(
+      "Network timeout; retrying (2/3)",
+    );
+    listeners.get("install-stage")?.({ payload: { ...base, stage: "installing" } });
+    await flush();
+    expect(host.querySelector(".status-stage")?.textContent).toContain("Installing · 0:00");
+    listeners.get("install-result")?.({
+      payload: {
+        package: "ZedIndustries.Zed",
+        name: "Zed",
+        key,
+        ok: true,
+        error: null,
+        elapsedMs: 1000,
+      },
+    });
+    await flush();
+    expect(host.textContent).not.toContain("ZedIndustries.Zed");
+    expect(host.querySelector('button[aria-label="Select Zed"]')).toBeNull();
+    expect(
+      host.querySelector('button[aria-label="Select typescript"]')?.getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(host.querySelector(".status-stage")?.textContent).toContain("Preparing");
+    listeners.get("install-result")?.({
+      payload: {
+        package: "typescript",
+        name: "typescript",
+        key: "npm:typescript@v22.0.0",
+        ok: true,
+        error: null,
+        elapsedMs: 1000,
+      },
+    });
+    resolveInstall?.({ succeeded: 2, failed: 0, logPath: "/tmp/install.log" });
+    await flush();
+
+    click(byText(host, "button.nav-item", "Activity"));
+    await flush();
+    expect(host.textContent).toContain("App 0");
+    expect(host.querySelectorAll(".item-row").length).toBeGreaterThan(12);
+  });
+
+  it("batch uninstalls selected Apps with preview, progress, failure retry and backdrop closes", async () => {
+    const ghosttyPlan: UninstallPlan = {
+      name: "Ghostty",
+      bundleId: "com.mitchellh.ghostty",
+      bundlePath: "/Applications/Ghostty.app",
+      method: "brew",
+      command: "brew uninstall --cask ghostty",
+      items: [
+        {
+          id: "cache",
+          path: "~/Library/Caches/ghostty",
+          kind: "cache",
+          label: "Cache",
+          size: 4096,
+          risky: false,
+          enabled: true,
+          requiresAdmin: false,
+          note: null,
+        },
+        {
+          id: "shared",
+          path: "/Library/Shared/ghostty",
+          kind: "shared",
+          label: "Shared data",
+          size: 2048,
+          risky: true,
+          enabled: false,
+          requiresAdmin: true,
+          note: "Shared with helpers",
+        },
+      ],
+      adminRequired: true,
+      notes: ["Config stays in ~/.config/ghostty"],
+    };
+    const wslPlan: UninstallPlan = {
+      name: "Alacritty",
+      bundleId: null,
+      bundlePath: "WSL Ubuntu",
+      method: "WSL package (apt)",
+      methodMessage: {
+        key: "uninstall.method.wslPackage",
+        params: { manager: "apt" },
+        fallback: "WSL package (apt)",
+      },
+      command: "apt-get -y purge alacritty",
+      items: [],
+      adminRequired: false,
+      notes: ["WSL note"],
+      noteMessages: [
+        {
+          key: "uninstall.note.wslPackage",
+          params: { distro: "Ubuntu" },
+          fallback: "WSL note",
+        },
+      ],
+      autoCleanup: false,
+    };
+    const plans = [
+      { key: "uptodate:brew:ghostty", plan: ghosttyPlan },
+      { key: "uptodate:brew:alacritty", plan: wslPlan },
+    ];
+    invokeMap.check_updates = (): CheckView => ({
+      updates: [],
+      skipped: [],
+      upToDate: [
+        {
+          key: "uptodate:brew:ghostty",
+          name: "Ghostty",
+          version: "1.2.0",
+          provider: "brew",
+          source: "ghostty",
+        },
+        {
+          key: "uptodate:brew:alacritty",
+          name: "Alacritty",
+          version: "0.15.0",
+          provider: "brew",
+          source: "alacritty",
+        },
+      ],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      syncError: null,
+      checkId: 20,
+      wslPending: false,
+    });
+    invokeMap.plan_uninstall_batch = vi.fn((args) =>
+      Promise.resolve(
+        plans.filter((entry) => (args?.keys as string[]).includes(entry.key)),
+      ),
+    );
+    let resolveBatch: ((value: unknown) => void) | undefined;
+    const uninstallBatchMock = vi.fn(() => {
+      const promise = new Promise((resolve) => {
+        resolveBatch = resolve;
+      });
+      listeners.get("uninstall-progress")?.({ payload: { done: 0, total: 2, key: "uptodate:brew:ghostty", name: "Ghostty", package: "ghostty" } });
+      return promise;
+    });
+    invokeMap.uninstall_apps = uninstallBatchMock;
+
+    mountApp();
+    await flush();
+    click(byText(host, "button.nav-item", "Apps"));
+    await flush();
+
+    click(host.querySelector('button[aria-label="Select Ghostty"]'));
+    await flush();
+    expect(byText(host, "button", "Uninstall 1")).toBeTruthy();
+    click(host.querySelector('button[aria-label="Select Ghostty"]'));
+    await flush();
+    expect(byText(host, "button", "Uninstall 1")).toBeFalsy();
+    click(byText(host, "button", "Select all"));
+    await flush();
+    click(byText(host, "button", "Clear selection"));
+    await flush();
+    click(byText(host, "button", "Select all"));
+    await flush();
+    click(byText(host, "button", "Uninstall 2"));
+    await flush();
+
+    expect(invokeMap.plan_uninstall_batch).toHaveBeenCalledWith({
+      keys: ["uptodate:brew:ghostty", "uptodate:brew:alacritty"],
+    });
+    let modal = host.querySelector<HTMLElement>(".modal-card");
+    expect(modal?.textContent).toContain("Uninstall 2 applications?");
+    expect(modal?.textContent).toContain("Config stays in ~/.config/ghostty");
+    expect(modal?.textContent).toContain("The package is removed inside the Ubuntu distribution.");
+    const items = modal!.querySelectorAll<HTMLInputElement>('.plan-item input[type="checkbox"]');
+    items[0]!.click();
+    await flush();
+    click(byText(modal!, "button", "Select all"));
+    await flush();
+    click(byText(modal!, "button", "Clear"));
+    await flush();
+    click(byText(modal!, "button", "Select all"));
+    await flush();
+    click(byText(modal!, ".modal-footer button", "Cancel"));
+    await flush();
+    expect(host.querySelector(".modal-card")).toBeNull();
+
+    click(byText(host, "button", "Uninstall 2"));
+    await flush();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await flush();
+    expect(host.querySelector(".modal-card")).toBeNull();
+
+    click(byText(host, "button", "Uninstall 2"));
+    await flush();
+    click(host.querySelector('.modal-backdrop[aria-label="Batch uninstall preview"]'));
+    await flush();
+    expect(host.querySelector(".modal-card")).toBeNull();
+
+    click(byText(host, "button", "Uninstall 2"));
+    await flush();
+    modal = host.querySelector<HTMLElement>(".modal-card");
+    click(byText(modal!, ".modal-footer button", "Uninstall 2"));
+    await flush();
+    expect(uninstallBatchMock).toHaveBeenCalledWith({
+      keys: ["uptodate:brew:ghostty", "uptodate:brew:alacritty"],
+      selections: [
+        { key: "uptodate:brew:ghostty", selected: ["cache"] },
+        { key: "uptodate:brew:alacritty", selected: [] },
+      ],
+      elevateMode: "auto",
+    });
+    expect(host.querySelector(".status-text")?.textContent).toContain(
+      "Uninstalling 1 of 2 · Ghostty",
+    );
+    listeners.get("uninstall-result")?.({
+      payload: {
+        key: "uptodate:brew:ghostty",
+        name: "Ghostty",
+        ok: true,
+        error: null,
+        summary: {
+          key: "uptodate:brew:ghostty",
+          name: "Ghostty",
+          command: "brew uninstall --cask ghostty",
+          removedPaths: ["~/Library/Caches/ghostty"],
+          removedRegistryKeys: [],
+          forgottenReceipts: ["com.mitchellh.ghostty"],
+          stoppedServices: ["service"],
+          resetPermissions: true,
+          keptPaths: [],
+          warnings: ["minor warning"],
+          logPath: "/tmp/batch.log",
+        },
+      },
+    });
+    const failedAlacritty = {
+      payload: {
+        key: "uptodate:brew:alacritty",
+        name: "Alacritty",
+        ok: false,
+        error: "denied",
+        summary: null,
+      },
+    };
+    listeners.get("uninstall-result")?.(failedAlacritty);
+    listeners.get("uninstall-result")?.(failedAlacritty);
+    resolveBatch?.({ succeeded: 1, failed: 1, logPath: "/tmp/batch.log" });
+    await flush();
+    expect(host.textContent).toContain("Could not uninstall 1 application(s)");
+    expect(host.textContent).toContain("Alacritty — denied");
+    expect(host.textContent).not.toContain("Ghostty");
+
+    click(byText(host, "button", "Retry failed"));
+    await flush();
+    expect(invokeMap.plan_uninstall_batch).toHaveBeenLastCalledWith({
+      keys: ["uptodate:brew:alacritty"],
+    });
+    const retryModal = host.querySelector<HTMLElement>(".modal-card");
+    expect(retryModal?.textContent).toContain("Uninstall 1 applications?");
+    click(byText(retryModal!, ".modal-footer button", "Cancel"));
+    await flush();
+  });
+
+  it("batch uninstalls WSL and update selections and reports plan and confirmation failures", async () => {
+    invokeMap.check_updates = (): CheckView => ({
+      updates: SAMPLE_UPDATES,
+      skipped: [],
+      upToDate: [],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      checkId: 31,
+      wslPending: true,
+    });
+    invokeMap.check_wsl_updates = (args): CheckView => ({
+      updates: WSL_UPDATES,
+      skipped: [],
+      upToDate: [],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      checkId: (args?.checkId as number) ?? 31,
+      wslPending: false,
+    });
+    const simplePlan: UninstallPlan = {
+      name: "Item",
+      bundleId: null,
+      bundlePath: null,
+      method: "manual",
+      command: null,
+      items: [],
+      adminRequired: false,
+      notes: [],
+    };
+    const planBatch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("plan failed"))
+      .mockImplementation((args) =>
+        Promise.resolve(
+          ((args?.keys as string[]) ?? []).map((key) => ({ key, plan: simplePlan })),
+        ),
+      );
+    invokeMap.plan_uninstall_batch = planBatch;
+    invokeMap.uninstall_apps = vi.fn().mockRejectedValue(new Error("batch failed"));
+
+    mountApp();
+    await flush();
+    await flush();
+
+    click(byText(host, ".group-toggle", "Ubuntu"));
+    await flush();
+    click(host.querySelector('button[aria-label="Select curl"]'));
+    await flush();
+    click(byText(host, "button", "Select all"));
+    await flush();
+    click(byText(host, "button", "Uninstall 3"));
+    await flush();
+    expect(host.textContent).toContain("Could not uninstall application");
+    expect(planBatch).toHaveBeenLastCalledWith({
+      keys: ["winget:ZedIndustries.Zed", "npm:typescript@v22.0.0", "wsl:Ubuntu:apt:curl"],
+    });
+
+    click(byText(host, "button", "Uninstall 3"));
+    await flush();
+    const modal = host.querySelector<HTMLElement>(".modal-card");
+    expect(modal).toBeTruthy();
+    click(byText(modal!, ".modal-footer button", "Uninstall 3"));
+    await flush();
+    expect(host.textContent).toContain("batch failed");
+
+    click(byText(host, "button", "Uninstall 1 in Ubuntu"));
+    await flush();
+    let groupModal = host.querySelector<HTMLElement>(".modal-card");
+    expect(groupModal).toBeTruthy();
+    click(byText(groupModal!, ".modal-footer button", "Cancel"));
+    await flush();
+
+    click(host.querySelector('button[aria-label="Select curl"]'));
+    await flush();
+    click(byText(host, "button", "Uninstall all in Ubuntu"));
+    await flush();
+    groupModal = host.querySelector<HTMLElement>(".modal-card");
+    expect(groupModal).toBeTruthy();
+    click(byText(groupModal!, ".modal-footer button", "Cancel"));
+    await flush();
+
+    click(byText(host, "button", "Uninstall all in Arch"));
+    await flush();
+    groupModal = host.querySelector<HTMLElement>(".modal-card");
+    expect(groupModal).toBeTruthy();
+    click(byText(groupModal!, ".modal-footer button", "Cancel"));
+    await flush();
+  });
+
+  it("copies the GitHub device code and resumes an active install snapshot", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    invokeMap.github_status = () => ({ authenticated: false });
+    invokeMap.github_sync_info = () => ({ gistId: null, lastSync: null });
+    invokeMap.github_login_start = () => ({
+      userCode: "ABCD-1234",
+      verificationUri: "https://github.com/login/device",
+      expiresIn: 600,
+      interval: 5,
+    });
+    invokeMap.github_login_poll = () => new Promise(() => undefined);
+    invokeMap.github_login_cancel = vi.fn().mockResolvedValue(undefined);
+    invokeMap.resume_active_install = vi.fn().mockResolvedValue({
+      progress: {
+        done: 3,
+        total: 5,
+        name: "VS Build Tools",
+        package: "Microsoft.VisualStudio.2022.BuildTools",
+        key: "winget:Microsoft.VisualStudio.2022.BuildTools",
+      },
+      stage: {
+        done: 3,
+        total: 5,
+        name: "VS Build Tools",
+        package: "Microsoft.VisualStudio.2022.BuildTools",
+        key: "winget:Microsoft.VisualStudio.2022.BuildTools",
+        stage: "installing",
+        downloaded: null,
+        totalBytes: null,
+        bytesPerSecond: null,
+      },
+      logPath: "/tmp/resume.log",
+    });
+    const checkMock = vi.fn(() => ({
+      updates: [],
+      skipped: [],
+      upToDate: [],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      syncError: null,
+      checkId: 2,
+      wslPending: false,
+    }));
+    invokeMap.check_updates = checkMock;
+
+    vi.useFakeTimers();
+    mountApp();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(checkMock).not.toHaveBeenCalled();
+    expect(host.querySelector(".status-progress")?.textContent).toBe("4/5");
+    expect(host.querySelector(".status-name")?.textContent).toBe("VS Build Tools");
+    expect(host.querySelector(".status-stage")?.textContent).toBe("Installing · 0:00");
+    expect(host.querySelector(".action-bar-status")?.getAttribute("title")).toContain(
+      "/tmp/resume.log",
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(host.querySelector(".status-stage")?.textContent).toBe("Installing · 0:01");
+
+    listeners.get("install-batch-finished")?.({
+      payload: { succeeded: 1, failed: 0, logPath: "/tmp/resume.log" },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.querySelector(".status-stage")).toBeNull();
+    expect(checkMock).toHaveBeenCalled();
+    vi.useRealTimers();
+
+    click(host.querySelector('button[aria-label="Settings"]'));
+    await flush();
+    click(byText(host, "button", "Sign in with GitHub"));
+    await flush();
+    expect(host.textContent).toContain("ABCD-1234");
+    vi.useFakeTimers();
+    try {
+      click(byText(host, "button", "Copy code"));
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledWith("ABCD-1234");
+      expect(byText(host, "button", "Copied")).toBeTruthy();
+      vi.advanceTimersByTime(1500);
+      await Promise.resolve();
+      expect(byText(host, "button", "Copy code")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("falls back to a normal check when resuming fails", async () => {
+    invokeMap.resume_active_install = vi.fn().mockRejectedValue(new Error("no helper"));
+    const checkMock = vi.fn(() => ({
+      updates: [],
+      skipped: [],
+      upToDate: [],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      syncError: null,
+      checkId: 1,
+      wslPending: false,
+    }));
+    invokeMap.check_updates = checkMock;
+    mountApp();
+    await flush();
+    await flush();
+    expect(checkMock).toHaveBeenCalled();
   });
 });

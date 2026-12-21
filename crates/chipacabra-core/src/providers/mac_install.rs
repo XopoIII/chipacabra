@@ -87,7 +87,9 @@ fn install_zip(
         return Err(ProviderError::CommandFailed {
             program: "ditto -x -k".to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned(),
         });
     }
     let bundle = find_app(&extract, destination)?;
@@ -114,7 +116,9 @@ fn install_dmg(
         return Err(ProviderError::CommandFailed {
             program: "hdiutil attach".to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned(),
         });
     }
     let result =
@@ -141,7 +145,9 @@ fn install_pkg(archive: &Path) -> Result<(), ProviderError> {
         Err(ProviderError::CommandFailed {
             program: "installer -pkg".to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned(),
         })
     }
 }
@@ -241,7 +247,9 @@ fn install_bundle(bundle: &Path, destination: Option<&Path>) -> Result<(), Provi
         Ok(output) => Err(ProviderError::CommandFailed {
             program: "ditto".to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned(),
         }),
         Err(error) => Err(error),
     };

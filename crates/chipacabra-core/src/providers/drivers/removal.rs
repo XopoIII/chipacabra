@@ -105,7 +105,7 @@ fn find_installed_package(hardware_ids: &str) -> Result<Option<String>, String> 
         if !output.status.success() {
             continue;
         }
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = crate::text::decode_console(&output.stdout);
         if let Some(package) = parse_installed_package(&text)? {
             return Ok(Some(package));
         }

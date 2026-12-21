@@ -17,7 +17,7 @@ fn read_list(distro: &str) -> Result<Vec<host_pipx::PipxApp>, ProviderError> {
     if !output.status.success() && output.stdout.is_empty() {
         return Err(failed("pipx list", &output));
     }
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     host_pipx::parse_list(&text)
         .map_err(|error| ProviderError::Unavailable(format!("pipx list: invalid JSON: {error}")))
 }

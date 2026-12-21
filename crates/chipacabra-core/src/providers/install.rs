@@ -73,7 +73,9 @@ pub(crate) fn run_installer(path: &Path, silent_args: Option<&str>) -> Result<()
         Err(ProviderError::CommandFailed {
             program: path.display().to_string(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned(),
         })
     }
 }

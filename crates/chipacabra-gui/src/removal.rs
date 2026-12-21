@@ -1,14 +1,17 @@
 //! Uninstall preview and cleanup commands shared with the webview.
 
+pub(crate) mod batch;
 #[cfg(windows)]
 mod driver;
+mod helper;
 mod providers;
+pub(crate) mod single;
 #[cfg(target_os = "macos")]
 mod views;
 
 use providers::{provider_command, provider_uninstall_plan};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[cfg(not(target_os = "macos"))]
 use chipacabra_core::uninstall;
@@ -17,8 +20,8 @@ use chipacabra_core::uninstall::UninstallOutcome;
 #[cfg(target_os = "macos")]
 use chipacabra_core::uninstall::macos::{self as mac_uninstall, CleanupOutcome};
 use chipacabra_core::{i18n::TextMessage, leftovers, model::AppUpdate, oplog::OperationLog};
-use serde::Serialize;
-use tauri::{AppHandle, State};
+use serde::{Deserialize, Serialize};
+use tauri::State;
 
 #[cfg(target_os = "macos")]
 pub(crate) use views::UninstallPlanView;
@@ -26,7 +29,7 @@ pub(crate) use views::UninstallPlanView;
 use crate::{AppState, update_key};
 
 /// Summary of one uninstall run.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UninstallSummary {
     /// Update key of the application that was removed.
@@ -323,31 +326,41 @@ pub(crate) async fn plan_uninstall(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let update = cached_update(&state, &key)?;
+    tauri::async_runtime::spawn_blocking(move || plan_for_update(&update))
+        .await
+        .map_err(|error| format!("uninstall plan task failed: {error}"))?
+}
+
+/// Synchronous uninstall plan builder shared by single and batch previews.
+pub(super) fn plan_for_update(update: &AppUpdate) -> Result<serde_json::Value, String> {
     if let Some(distro) = update.scope.wsl_distro() {
-        return wsl_plan(&update, distro);
+        return wsl_plan(update, distro);
     }
-    if let Some(plan) = provider_uninstall_plan(&update) {
+    if let Some(plan) = provider_uninstall_plan(update) {
         return serde_json::to_value(plan)
             .map_err(|error| format!("cannot serialize uninstall plan: {error}"));
     }
     #[cfg(target_os = "macos")]
     {
-        let plan = tauri::async_runtime::spawn_blocking(move || mac_uninstall::plan(&update.app))
-            .await
-            .map_err(|error| format!("uninstall plan task failed: {error}"))?;
+        let plan = mac_uninstall::plan(&update.app);
         serde_json::to_value(UninstallPlanView::from(plan))
             .map_err(|error| format!("cannot serialize uninstall plan: {error}"))
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let plan = portable_plan(&update)?;
+        let plan = portable_plan(update)?;
         serde_json::to_value(plan)
             .map_err(|error| format!("cannot serialize uninstall plan: {error}"))
     }
 }
 
+/// Entry point for the elevated uninstall helper process.
+pub(crate) fn run_uninstall_helper(path: &Path) -> i32 {
+    helper::run_helper(path)
+}
+
 /// Runs the platform uninstall implementation and builds its summary.
-fn run_uninstall(
+pub(super) fn run_uninstall(
     update: &AppUpdate,
     selected: Option<Vec<String>>,
 ) -> Result<UninstallSummary, String> {
@@ -417,83 +430,4 @@ fn run_uninstall(
         let outcome = uninstall::uninstall(&update.app).map_err(|error| error.to_string())?;
         Ok(UninstallSummary::from_outcome(key, &name, outcome))
     }
-}
-
-/// Uninstalls one offered application and cleans up the selected leftovers.
-#[tauri::command]
-pub(crate) async fn uninstall_app(
-    key: String,
-    selected: Option<Vec<String>>,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<UninstallSummary, String> {
-    let update = cached_update(&state, &key)?;
-    let name = update.app.name.clone();
-    let summary_key = key.clone();
-    let summary = tauri::async_runtime::spawn_blocking(move || {
-        let mut log = OperationLog::create().ok();
-        if let Some(log) = log.as_mut() {
-            log.record(&format!("uninstalling {name} ({summary_key})"));
-        }
-        let result = run_uninstall(&update, selected);
-        match result {
-            Ok(mut summary) => {
-                if let Some(log) = log.as_mut() {
-                    if let Some(command) = &summary.command {
-                        log.record(&format!("command: {command}"));
-                    }
-                    for path in &summary.removed_paths {
-                        log.record(&format!("removed: {path}"));
-                    }
-                    for key in &summary.removed_registry_keys {
-                        log.record(&format!("removed registry: {key}"));
-                    }
-                    for warning in &summary.warnings {
-                        log.record(&format!("warning: {warning}"));
-                    }
-                    log.record(&format!("ok {name}"));
-                    summary.log_path = Some(log.path().display().to_string());
-                }
-                let detail = format!(
-                    "removed {} path(s), {} registry key(s)",
-                    summary.removed_paths.len(),
-                    summary.removed_registry_keys.len()
-                );
-                let entry = chipacabra_core::state::HistoryEntry::new(
-                    "uninstall",
-                    &summary.name,
-                    None,
-                    true,
-                    detail.clone(),
-                )
-                .with_detail_message(
-                    TextMessage::new("history.detail.removedPaths", detail)
-                        .with_param("paths", summary.removed_paths.len().to_string())
-                        .with_param("keys", summary.removed_registry_keys.len().to_string()),
-                );
-                let _ = chipacabra_core::state::append_history(&entry);
-                Ok(summary)
-            }
-            Err(error) => {
-                if let Some(log) = log.as_mut() {
-                    log.record(&format!("failed {name}: {error}"));
-                }
-                let entry = chipacabra_core::state::HistoryEntry::new(
-                    "uninstall",
-                    &name,
-                    None,
-                    false,
-                    error.clone(),
-                )
-                .with_detail_message(TextMessage::new("", error.clone()));
-                let _ = chipacabra_core::state::append_history(&entry);
-                Err(error)
-            }
-        }
-    })
-    .await
-    .map_err(|error| format!("uninstall task failed: {error}"))??;
-    let remaining = state.remove_uninstalled(&key)?;
-    crate::tray::set_count(&app, remaining);
-    Ok(summary)
 }

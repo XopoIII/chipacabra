@@ -86,8 +86,13 @@ impl Sparkle {
             .map_err(|error| ProviderError::Unavailable(format!("sparkle {feed_url}: {error}")))
     }
 
-    /// Downloads an enclosure into memory, bounded by its expected size.
-    fn download(url: &str, expected: Option<u64>) -> Result<Vec<u8>, ProviderError> {
+    /// Downloads an enclosure into memory, bounded by its expected size,
+    /// reporting transfer progress.
+    fn download(
+        url: &str,
+        expected: Option<u64>,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<Vec<u8>, ProviderError> {
         if expected.is_some_and(|length| length > MAX_DOWNLOAD_BYTES) {
             return Err(ProviderError::Unavailable(format!(
                 "sparkle download: archive is larger than the {} MiB limit",
@@ -104,12 +109,82 @@ impl Sparkle {
             .header("User-Agent", "chipacabra")
             .call()
             .map_err(|error| ProviderError::Unavailable(format!("sparkle download: {error}")))?;
-        response
-            .body_mut()
-            .with_config()
-            .limit(limit)
-            .read_to_vec()
-            .map_err(|error| ProviderError::Unavailable(format!("sparkle download: {error}")))
+        crate::download::read_body_with_progress(response.body_mut(), limit, &mut |sample| {
+            progress(crate::progress::ProgressEvent::downloading(sample))
+        })
+        .map_err(|error| ProviderError::Unavailable(format!("sparkle download: {error}")))
+    }
+
+    /// Installs one Sparkle update with stage reporting.
+    fn install_update(
+        &self,
+        update: &AppUpdate,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
+        let feed =
+            update.app.meta.sparkle_feed.as_deref().ok_or_else(|| {
+                ProviderError::Unavailable("sparkle: missing feed URL".to_owned())
+            })?;
+        let public_key = update
+            .app
+            .meta
+            .sparkle_public_key
+            .as_deref()
+            .ok_or_else(|| ProviderError::Unavailable("sparkle: missing public key".to_owned()))?;
+        let items = self.load_items(feed)?;
+        let item = items
+            .iter()
+            .find(|item| item.display_version() == update.available)
+            .or_else(|| latest_applicable(&items, macos_version().as_ref()))
+            .ok_or_else(|| {
+                ProviderError::Unavailable(format!(
+                    "sparkle {}: update {} not found in feed",
+                    update.app.name, update.available
+                ))
+            })?;
+        let signature = item.signature.as_deref().ok_or_else(|| {
+            ProviderError::Unavailable(format!(
+                "sparkle {}: enclosure has no EdDSA signature",
+                update.app.name
+            ))
+        })?;
+        progress(crate::progress::ProgressEvent::stage(
+            crate::progress::InstallStage::Downloading,
+        ));
+        let bytes = Self::download(&item.url, item.length, &mut *progress)?;
+        if let Some(expected) = item.length
+            && expected != bytes.len() as u64
+        {
+            return Err(ProviderError::Unavailable(format!(
+                "sparkle {}: download size {} does not match expected {expected}",
+                update.app.name,
+                bytes.len()
+            )));
+        }
+        progress(crate::progress::ProgressEvent::stage(
+            crate::progress::InstallStage::Verifying,
+        ));
+        verify_signature(public_key, signature, &bytes)?;
+        progress(crate::progress::ProgressEvent::stage(
+            crate::progress::InstallStage::Installing,
+        ));
+        let destination = update.app.meta.bundle_path.as_deref().or(update
+            .app
+            .install
+            .location
+            .as_deref());
+        let file_name = item
+            .url
+            .rsplit('/')
+            .next()
+            .filter(|name| !name.is_empty())
+            .unwrap_or("update.zip");
+        crate::providers::mac_install::install_archive(
+            file_name,
+            &bytes,
+            destination,
+            update.app.meta.bundle_id.as_deref(),
+        )
     }
 }
 
@@ -181,61 +256,16 @@ impl Provider for Sparkle {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
-        let feed =
-            update.app.meta.sparkle_feed.as_deref().ok_or_else(|| {
-                ProviderError::Unavailable("sparkle: missing feed URL".to_owned())
-            })?;
-        let public_key = update
-            .app
-            .meta
-            .sparkle_public_key
-            .as_deref()
-            .ok_or_else(|| ProviderError::Unavailable("sparkle: missing public key".to_owned()))?;
-        let items = self.load_items(feed)?;
-        let item = items
-            .iter()
-            .find(|item| item.display_version() == update.available)
-            .or_else(|| latest_applicable(&items, macos_version().as_ref()))
-            .ok_or_else(|| {
-                ProviderError::Unavailable(format!(
-                    "sparkle {}: update {} not found in feed",
-                    update.app.name, update.available
-                ))
-            })?;
-        let signature = item.signature.as_deref().ok_or_else(|| {
-            ProviderError::Unavailable(format!(
-                "sparkle {}: enclosure has no EdDSA signature",
-                update.app.name
-            ))
-        })?;
-        let bytes = Self::download(&item.url, item.length)?;
-        if let Some(expected) = item.length
-            && expected != bytes.len() as u64
-        {
-            return Err(ProviderError::Unavailable(format!(
-                "sparkle {}: download size {} does not match expected {expected}",
-                update.app.name,
-                bytes.len()
-            )));
-        }
-        verify_signature(public_key, signature, &bytes)?;
-        let destination = update.app.meta.bundle_path.as_deref().or(update
-            .app
-            .install
-            .location
-            .as_deref());
-        let file_name = item
-            .url
-            .rsplit('/')
-            .next()
-            .filter(|name| !name.is_empty())
-            .unwrap_or("update.zip");
-        crate::providers::mac_install::install_archive(
-            file_name,
-            &bytes,
-            destination,
-            update.app.meta.bundle_id.as_deref(),
-        )
+        let mut ignore = |_event: crate::progress::ProgressEvent| {};
+        self.install_update(update, &mut ignore)
+    }
+
+    fn update_with_progress(
+        &self,
+        update: &AppUpdate,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
+        self.install_update(update, progress)
     }
 }
 

@@ -52,6 +52,55 @@ pub(crate) fn run_pip(
     Ok(None)
 }
 
+/// Inserts `--break-system-packages` after the pip subcommand.
+///
+/// Debian and Ubuntu mark their system Python as externally managed (PEP 668)
+/// and pip refuses install/uninstall without this switch. Older pip versions
+/// do not know the flag, so callers retry without it when it is rejected.
+pub(crate) fn with_break_system_packages(args: &[&str]) -> Vec<String> {
+    let mut result = Vec::with_capacity(args.len() + 1);
+    if let Some((command, rest)) = args.split_first() {
+        result.push((*command).to_owned());
+        result.push("--break-system-packages".to_owned());
+        result.extend(rest.iter().map(|arg| (*arg).to_owned()));
+    }
+    result
+}
+
+/// Whether pip output says it does not understand `--break-system-packages`.
+pub(crate) fn unsupported_break_switch_text(text: &str) -> bool {
+    let lowered = text.to_ascii_lowercase();
+    lowered.contains("no such option: --break-system-packages")
+        || lowered.contains("unknown option: --break-system-packages")
+}
+
+/// Whether an output reports an unsupported `--break-system-packages` flag.
+pub(crate) fn unsupported_break_switch(output: &Output) -> bool {
+    let text = format!(
+        "{}\n{}",
+        crate::text::decode_console(&output.stdout),
+        crate::text::decode_console(&output.stderr)
+    );
+    unsupported_break_switch_text(&text)
+}
+
+/// Runs a mutating pip command, falling back for pip versions without PEP 668.
+fn run_pip_mutating(
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Result<Option<Output>, ProviderError> {
+    let flagged = with_break_system_packages(args);
+    let refs: Vec<&str> = flagged.iter().map(String::as_str).collect();
+    let output = run_pip(&refs, timeout)?;
+    if output
+        .as_ref()
+        .is_some_and(|out| !out.status.success() && unsupported_break_switch(out))
+    {
+        return run_pip(args, timeout);
+    }
+    Ok(output)
+}
+
 /// Whether a Python distribution name is safe to pass to pip.
 pub(crate) fn valid_name(name: &str) -> bool {
     !name.is_empty()
@@ -206,7 +255,7 @@ pub(crate) fn update(update: &AppUpdate) -> Result<(), ProviderError> {
             "pip: invalid distribution name {name:?}"
         )));
     }
-    let Some(output) = run_pip(
+    let Some(output) = run_pip_mutating(
         &["install", "--upgrade", "--disable-pip-version-check", name],
         UPDATE_TIMEOUT,
     )?
@@ -230,7 +279,7 @@ pub(crate) fn uninstall(update: &AppUpdate) -> Result<(), ProviderError> {
             "pip: invalid distribution name {name:?}"
         )));
     }
-    let Some(output) = run_pip(&["uninstall", "-y", name], UPDATE_TIMEOUT)? else {
+    let Some(output) = run_pip_mutating(&["uninstall", "-y", name], UPDATE_TIMEOUT)? else {
         return Err(ProviderError::Unavailable(
             "pip is not available".to_owned(),
         ));
@@ -244,12 +293,35 @@ pub(crate) fn uninstall(update: &AppUpdate) -> Result<(), ProviderError> {
 
 /// Command preview for uninstalling one pip distribution.
 pub(crate) fn uninstall_preview(update: &AppUpdate) -> Option<String> {
-    Some(format!("pip uninstall -y {}", update.package))
+    Some(format!(
+        "pip uninstall -y --break-system-packages {}",
+        update.package
+    ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_installed, parse_outdated};
+    use super::{
+        parse_installed, parse_outdated, unsupported_break_switch_text, with_break_system_packages,
+    };
+
+    #[test]
+    fn handles_pep668_break_system_packages_flag() {
+        assert_eq!(
+            with_break_system_packages(&["uninstall", "-y", "example"]),
+            ["uninstall", "--break-system-packages", "-y", "example"]
+        );
+        assert_eq!(with_break_system_packages(&[]), Vec::<String>::new());
+        assert!(unsupported_break_switch_text(
+            "ERROR: no such option: --break-system-packages"
+        ));
+        assert!(unsupported_break_switch_text(
+            "error: unknown option: --break-system-packages"
+        ));
+        assert!(!unsupported_break_switch_text(
+            "externally-managed-environment"
+        ));
+    }
 
     #[test]
     fn parses_pip_json_outputs() {

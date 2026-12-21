@@ -13,6 +13,7 @@ import {
   type TranslationKey,
 } from "./i18n";
 import type {
+  ActiveInstallSnapshot,
   Activity,
   AppsSubTab,
   BlockedUpdate,
@@ -27,8 +28,12 @@ import type {
   GroupMode,
   HistoryEntry,
   InspectorTarget,
+  BatchPlanItem,
+  BatchUninstallSelection,
+  InstallBatchFinished,
   InstallProgress,
   InstallResult,
+  InstallStageEvent,
   InstallSummary,
   LearnAppResult,
   LeftoverSummary,
@@ -47,6 +52,9 @@ import type {
   ThemeMode,
   TouchIdStatus,
   UndoReport,
+  UninstallBatchProgress,
+  UninstallBatchResult,
+  UninstallBatchSummary,
   UninstallPlan,
   UninstallSummary,
   Uninstalling,
@@ -62,10 +70,15 @@ import {
   activityTooltip,
   applyTheme,
   displayVersion,
+  firstErrorLine,
+  formatElapsed,
   formatInstallResultDetail,
+  formatInstallStage,
   formatLeftoverTooltip,
   formatUninstallTooltip,
   formatWarningDetail,
+  installProgressFraction,
+  isElevationCancelled,
   keyOf,
   mergeBy,
   packageKey,
@@ -79,6 +92,7 @@ import { ActivityView } from "./components/ActivityView";
 import { AppsView } from "./components/AppsView";
 import { CleanupView } from "./components/CleanupView";
 import {
+  BatchUninstallDialog,
   DoctorDialog,
   SettingsDialog,
   SourceDialog,
@@ -89,6 +103,8 @@ import { Inspector, type ResolvedInspector } from "./components/Inspector";
 import { Sidebar } from "./components/Sidebar";
 import { Toolbar } from "./components/Toolbar";
 import { UpdatesView } from "./components/UpdatesView";
+
+const ACTIVITY_LIMIT = 200;
 
 function App() {
   const initialTheme = readStoredTheme();
@@ -135,14 +151,25 @@ function App() {
   const [wslError, setWslError] = createSignal<string | null>(null);
 
   const [progress, setProgress] = createSignal<InstallProgress | null>(null);
+  const [installStage, setInstallStage] = createSignal<InstallStageEvent | null>(null);
+  const [stageStartedAt, setStageStartedAt] = createSignal<number | null>(null);
+  const [clockTick, setClockTick] = createSignal(Date.now());
   const [activity, setActivity] = createSignal<Activity[]>([]);
   const [checkError, setCheckError] = createSignal<string | null>(null);
   const [installError, setInstallError] = createSignal<string | null>(null);
+  const [elevationCancelled, setElevationCancelled] = createSignal<string[] | null>(null);
   const [uninstallError, setUninstallError] = createSignal<string | null>(null);
   const [leftoverError, setLeftoverError] = createSignal<string | null>(null);
   const [syncError, setSyncError] = createSignal<LocalizedText | null>(null);
   const [blocked, setBlocked] = createSignal<BlockedUpdate[]>([]);
   const [installFailures, setInstallFailures] = createSignal<FailedUpdate[]>([]);
+  const [uninstallFailures, setUninstallFailures] = createSignal<FailedUpdate[]>([]);
+  const [uninstallSelection, setUninstallSelection] = createSignal<Set<string>>(new Set());
+  const [pendingBatchPlan, setPendingBatchPlan] = createSignal<BatchPlanItem[] | null>(null);
+  const [batchPlanSelections, setBatchPlanSelections] = createSignal<Record<string, string[]>>({});
+  const [uninstallingBatch, setUninstallingBatch] = createSignal<UninstallBatchProgress | null>(
+    null,
+  );
 
   const [skippingKey, setSkippingKey] = createSignal<string | null>(null);
   const [restoringKey, setRestoringKey] = createSignal<string | null>(null);
@@ -190,15 +217,23 @@ function App() {
   let searchInput: HTMLInputElement | undefined;
   let nextActivityId = 1;
   let activeCheck = 0;
+  let lastStageMarker: string | null = null;
 
   const busy = createMemo(
     () =>
       phase() !== "ready" ||
       uninstalling() !== null ||
+      uninstallingBatch() !== null ||
       planLoading() ||
       cleaningLeftover() !== null ||
       skippingKey() !== null ||
       restoringKey() !== null,
+  );
+
+  const selectedAppKeys = createMemo(() =>
+    upToDate()
+      .filter((app) => uninstallSelection().has(upToDateKeyOf(app)))
+      .map(upToDateKeyOf),
   );
 
   const leftoverTotal = createMemo(() =>
@@ -333,6 +368,14 @@ function App() {
     () => updates().filter((update) => !update.wslDistro && selected().has(keyOf(update))).length,
   );
 
+  const allAppsSelected = createMemo(() => {
+    const visible = filteredUpToDate();
+    return (
+      visible.length > 0 &&
+      visible.every((app) => uninstallSelection().has(upToDateKeyOf(app)))
+    );
+  });
+
   const allVisibleSelected = createMemo(() => {
     const visible = hostFiltered();
     return visible.length > 0 && visible.every((update) => selected().has(keyOf(update)));
@@ -399,15 +442,30 @@ function App() {
     }
   });
 
+  const installStageLabel = createMemo(() => {
+    const stage = installStage();
+    const label = formatInstallStage(stage) || t("status.stage.preparing");
+    const started = stageStartedAt();
+    if (stage?.stage === "installing" && started !== null) {
+      const seconds = Math.max(0, Math.floor((clockTick() - started) / 1000));
+      return `${label} · ${formatElapsed(seconds)}`;
+    }
+    return label;
+  });
+
   const statusText = createMemo(() => {
     if (phase() === "checking") return t("status.checking", { percent: checkProgress().percent });
     if (phase() === "installing") {
       const current = progress();
       if (!current) return t("status.preparingInstall");
-      return t("status.installing", {
-        done: current.done + 1,
-        total: current.total,
-        name: current.name,
+      return `${current.done + 1}/${current.total} · ${current.name} · ${installStageLabel()}`;
+    }
+    const batch = uninstallingBatch();
+    if (batch) {
+      return t("status.uninstallingBatch", {
+        done: batch.done + 1,
+        total: batch.total,
+        name: batch.name,
       });
     }
     const removing = uninstalling();
@@ -417,7 +475,8 @@ function App() {
       installError() ||
       uninstallError() ||
       leftoverError() ||
-      installFailures().length > 0
+      installFailures().length > 0 ||
+      uninstallFailures().length > 0
     ) {
       return t("status.error");
     }
@@ -454,7 +513,9 @@ function App() {
   }
 
   function pushActivity(item: Omit<Activity, "id">) {
-    setActivity((previous) => [{ id: nextActivityId++, ...item }, ...previous].slice(0, 12));
+    setActivity((previous) =>
+      [{ id: nextActivityId++, ...item }, ...previous].slice(0, ACTIVITY_LIMIT),
+    );
   }
 
   function removeUpdates(shouldRemove: (update: UpdateView) => boolean) {
@@ -466,6 +527,25 @@ function App() {
     ) {
       setProviderFilter(null);
     }
+  }
+
+  function applyInstalledUpdate(update: UpdateView) {
+    const key = keyOf(update);
+    if (!update.wslDistro) {
+      const incoming = upToDateEntry(update);
+      const names = new Set([update.name, incoming.name]);
+      setUpToDate((previous) => [
+        ...previous.filter((app) => !names.has(app.name)),
+        incoming,
+      ]);
+    }
+    removeUpdates((candidate) => keyOf(candidate) === key);
+    setSelected(
+      (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== key)),
+    );
+    setInspectorTarget((previous) =>
+      previous?.kind === "update" && previous.key === key ? null : previous,
+    );
   }
 
   async function loadWslCheck(checkId: number, token: number) {
@@ -605,7 +685,6 @@ function App() {
   }
 
   let installInFlight = false;
-  let installSucceeded = new Set<string>();
 
   async function skipUpdate(update: UpdateView) {
     const key = keyOf(update);
@@ -684,7 +763,7 @@ function App() {
       const items: Activity[] = entries
         .slice()
         .reverse()
-        .slice(0, 12)
+        .slice(0, ACTIVITY_LIMIT)
         .map((entry) => ({
           id: nextActivityId++,
           name: entry.name,
@@ -697,6 +776,26 @@ function App() {
       setActivity((previous) => (previous.length > 0 ? previous : items));
     } catch {
       // History is optional.
+    }
+  }
+
+  async function resumeActiveInstall(): Promise<boolean> {
+    try {
+      const snapshot = await invoke<ActiveInstallSnapshot | null>("resume_active_install");
+      if (!snapshot) return false;
+      setPhase("installing");
+      setProgress(snapshot.progress);
+      setInstallStage(snapshot.stage);
+      lastStageMarker = snapshot.stage
+        ? `${snapshot.stage.key}:${snapshot.stage.stage}`
+        : null;
+      const now = Date.now();
+      setStageStartedAt(now);
+      setClockTick(now);
+      if (snapshot.logPath) setLogPath(snapshot.logPath);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -1096,47 +1195,39 @@ function App() {
     await installKeys(keys);
   }
 
-  async function installKeys(keys: string[]) {
+  async function installKeys(keys: string[], elevateMode: "auto" | "never" = "auto") {
     if (installInFlight) return;
     installInFlight = true;
     try {
-      installSucceeded = new Set<string>();
       setPhase("installing");
       setInstallError(null);
+      setElevationCancelled(null);
       setUninstallError(null);
       setInstallFailures([]);
       setProgress(null);
+      setInstallStage(null);
+      setStageStartedAt(null);
+      lastStageMarker = null;
       closeUninstallPlan();
+      closeBatchUninstall();
       try {
         const summary = await invoke<InstallSummary>("install_updates", {
           profilePath: null,
           keys,
+          elevateMode,
         });
         if (summary.logPath) setLogPath(summary.logPath);
       } catch (error) {
-        setInstallError(String(error));
-      }
-      setSelected(
-        (previous) =>
-          new Set([...previous].filter((selectedKey) => !installSucceeded.has(selectedKey))),
-      );
-      setPhase("ready");
-      if (installSucceeded.size > 0) {
-        const completed = updates().filter((update) => installSucceeded.has(keyOf(update)));
-        const completedHost = completed.filter((update) => !update.wslDistro);
-        if (completedHost.length > 0) {
-          const incoming = completedHost.map(upToDateEntry);
-          const names = new Set([
-            ...completedHost.map((update) => update.name),
-            ...incoming.map((entry) => entry.name),
-          ]);
-          setUpToDate((previous) => [
-            ...previous.filter((app) => !names.has(app.name)),
-            ...incoming,
-          ]);
+        const message = String(error);
+        if (isElevationCancelled(message)) {
+          setElevationCancelled(keys);
+        } else {
+          setInstallError(message);
         }
-        removeUpdates((update) => installSucceeded.has(keyOf(update)));
       }
+      setInstallStage(null);
+      setStageStartedAt(null);
+      setPhase("ready");
     } finally {
       installInFlight = false;
     }
@@ -1145,6 +1236,137 @@ function App() {
   function closeUninstallPlan() {
     setPendingPlan(null);
     setPlanSelected(new Set<string>());
+  }
+
+  function closeBatchUninstall() {
+    setPendingBatchPlan(null);
+    setBatchPlanSelections({});
+  }
+
+  async function openBatchUninstall(keys: string[]) {
+    if (keys.length === 0 || busy()) return;
+    setPlanLoading(true);
+    setPendingBatchPlan(null);
+    setBatchPlanSelections({});
+    setUninstallError(null);
+    try {
+      const plans = await invoke<BatchPlanItem[]>("plan_uninstall_batch", { keys });
+      const selections: Record<string, string[]> = {};
+      for (const entry of plans) {
+        selections[entry.key] = entry.plan.items
+          .filter((item) => item.enabled)
+          .map((item) => item.id);
+      }
+      setBatchPlanSelections(selections);
+      setPendingBatchPlan(plans);
+    } catch (error) {
+      const message = String(error);
+      setUninstallError(message);
+      pushActivity({
+        name: t("action.uninstallSelected"),
+        ok: false,
+        detail: message,
+        tooltip: message,
+      });
+    } finally {
+      setPlanLoading(false);
+    }
+  }
+
+  function toggleBatchPlanItem(key: string, id: string) {
+    setBatchPlanSelections((previous) => {
+      const current = previous[key] ?? [];
+      return {
+        ...previous,
+        [key]: current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+      };
+    });
+  }
+
+  function toggleAllBatchPlanItems(key: string, plan: UninstallPlan) {
+    setBatchPlanSelections((previous) => {
+      const current = previous[key] ?? [];
+      const allSelected = plan.items.every((item) => current.includes(item.id));
+      return {
+        ...previous,
+        [key]: allSelected ? [] : plan.items.map((item) => item.id),
+      };
+    });
+  }
+
+  function toggleAppSelection(app: UpToDateView) {
+    if (busy()) return;
+    const key = upToDateKeyOf(app);
+    setUninstallSelection((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function toggleAllApps() {
+    if (busy()) return;
+    const visible = filteredUpToDate();
+    setUninstallSelection((previous) => {
+      const next = new Set(previous);
+      if (allAppsSelected()) {
+        for (const app of visible) next.delete(upToDateKeyOf(app));
+      } else {
+        for (const app of visible) next.add(upToDateKeyOf(app));
+      }
+      return next;
+    });
+  }
+
+  function uninstallSelectedUpdates() {
+    const keys = updates()
+      .filter((update) => selected().has(keyOf(update)))
+      .map(keyOf);
+    void openBatchUninstall(keys);
+  }
+
+  function uninstallSelectedApps() {
+    void openBatchUninstall(selectedAppKeys());
+  }
+
+  function uninstallWslGroup(group: WslGroup) {
+    const chosen = group.updates.filter((update) => selected().has(keyOf(update)));
+    const keys = (chosen.length > 0 ? chosen : group.updates).map(keyOf);
+    void openBatchUninstall(keys);
+  }
+
+  async function confirmBatchUninstall() {
+    const pending = pendingBatchPlan();
+    if (!pending || pending.length === 0) return;
+    const selections: BatchUninstallSelection[] = pending.map((entry) => ({
+      key: entry.key,
+      selected: batchPlanSelections()[entry.key] ?? [],
+    }));
+    const keys = pending.map((entry) => entry.key);
+    closeBatchUninstall();
+    setUninstallingBatch({
+      done: 0,
+      total: pending.length,
+      key: pending[0]!.key,
+      name: pending[0]!.plan.name,
+      package: "",
+    });
+    setUninstallFailures([]);
+    setUninstallError(null);
+    try {
+      const summary = await invoke<UninstallBatchSummary>("uninstall_apps", {
+        keys,
+        selections,
+        elevateMode: "auto",
+      });
+      if (summary.logPath) setLogPath(summary.logPath);
+    } catch (error) {
+      setUninstallError(String(error));
+    } finally {
+      setUninstallingBatch(null);
+      void loadQuarantine();
+    }
   }
 
   async function openUninstallPlan(key: string, name: string) {
@@ -1212,6 +1434,9 @@ function App() {
       setSkipped((previous) => previous.filter((update) => keyOf(update) !== key));
       setUpToDate((previous) => previous.filter((app) => upToDateKeyOf(app) !== key));
       setSelected(
+        (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== key)),
+      );
+      setUninstallSelection(
         (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== key)),
       );
       void loadQuarantine();
@@ -1319,6 +1544,7 @@ function App() {
       else if (wslDetailsOpen()) setWslDetailsOpen(false);
       else if (sourceDialog().open) closeSourceDialog();
       else if (pendingPlan()) closeUninstallPlan();
+      else if (pendingBatchPlan()) closeBatchUninstall();
       else if (filterOpen()) setFilterOpen(false);
       else if (inspectorMobileOpen()) setInspectorMobileOpen(false);
       return;
@@ -1383,16 +1609,87 @@ function App() {
     }),
   );
   track(
+    listen<InstallBatchFinished>("install-batch-finished", (event) => {
+      setPhase("ready");
+      setProgress(null);
+      setInstallStage(null);
+      setStageStartedAt(null);
+      if (event.payload.logPath) setLogPath(event.payload.logPath);
+      void runCheck();
+    }),
+  );
+  track(
     listen<InstallProgress>("install-progress", (event) => {
       setProgress(event.payload);
+      setInstallStage(null);
+      lastStageMarker = null;
+      const now = Date.now();
+      setStageStartedAt(now);
+      setClockTick(now);
+    }),
+  );
+  track(
+    listen<InstallStageEvent>("install-stage", (event) => {
+      const payload = event.payload;
+      const marker = `${payload.key}:${payload.stage}`;
+      if (lastStageMarker !== marker) {
+        lastStageMarker = marker;
+        const now = Date.now();
+        setStageStartedAt(now);
+        setClockTick(now);
+      }
+      setInstallStage(payload);
+    }),
+  );
+  track(
+    listen<UninstallBatchProgress>("uninstall-progress", (event) => {
+      setUninstallingBatch(event.payload);
+    }),
+  );
+  track(
+    listen<UninstallBatchResult>("uninstall-result", (event) => {
+      const result = event.payload;
+      if (result.ok) {
+        const summary = result.summary;
+        const count =
+          (summary?.removedPaths.length ?? 0) +
+          (summary?.removedRegistryKeys.length ?? 0) +
+          (summary?.forgottenReceipts?.length ?? 0) +
+          (summary?.stoppedServices?.length ?? 0) +
+          Number(Boolean(summary?.resetPermissions));
+        pushActivity({
+          name: result.name,
+          ok: true,
+          detail: formatWarningDetail(t("activity.uninstalled"), summary?.warnings ?? []),
+          tooltip: formatUninstallTooltip(count, summary?.command ?? null, summary?.warnings ?? []),
+        });
+        if (summary?.logPath) setLogPath(summary.logPath);
+        removeUpdates((update) => keyOf(update) === result.key);
+        setSkipped((previous) => previous.filter((update) => keyOf(update) !== result.key));
+        setUpToDate((previous) => previous.filter((app) => upToDateKeyOf(app) !== result.key));
+        setSelected(
+          (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== result.key)),
+        );
+        setUninstallSelection(
+          (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== result.key)),
+        );
+      } else {
+        const message = result.error ?? t("activity.uninstallFailed");
+        setUninstallFailures((previous) => [
+          ...previous.filter((item) => item.key !== result.key),
+          { key: result.key, name: result.name, error: message },
+        ]);
+        pushActivity({ name: result.name, ok: false, detail: message, tooltip: message });
+      }
     }),
   );
   track(
     listen<InstallResult>("install-result", (event) => {
       const result = event.payload;
+      setInstallStage(null);
       if (result.ok) {
         const matched = updates().find((update) => keyOf(update) === result.key);
-        if (matched) installSucceeded.add(keyOf(matched));
+        if (matched) applyInstalledUpdate(matched);
         setBlocked((previous) => previous.filter((item) => item.key !== result.key));
         setInstallFailures((previous) => previous.filter((item) => item.key !== result.key));
       } else {
@@ -1428,8 +1725,13 @@ function App() {
     }),
   );
 
+  const clockTimer = setInterval(() => {
+    if (phase() === "installing") setClockTick(Date.now());
+  }, 1000);
+
   onCleanup(() => {
     disposed = true;
+    clearInterval(clockTimer);
     document.removeEventListener("keydown", handleKeyDown);
     for (const unlisten of unlisteners) unlisten();
   });
@@ -1439,7 +1741,9 @@ function App() {
     void loadDoctor();
     void loadTouchId();
     void loadQuarantine();
-    void runCheck();
+    void resumeActiveInstall().then((resumed) => {
+      if (!resumed) void runCheck();
+    });
   });
 
   const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
@@ -1449,12 +1753,24 @@ function App() {
         installError() ||
         uninstallError() ||
         leftoverError() ||
-        installFailures().length > 0,
+        installFailures().length > 0 ||
+        uninstallFailures().length > 0,
     );
 
   function retryFailedUpdates() {
     const keys = installFailures().map((item) => item.key);
     if (keys.length > 0) void installKeys(keys);
+  }
+
+  function retryFailedUninstalls() {
+    const keys = uninstallFailures().map((item) => item.key);
+    if (keys.length > 0) void openBatchUninstall(keys);
+  }
+
+  function continueWithoutAdmin() {
+    const keys = elevationCancelled();
+    setElevationCancelled(null);
+    if (keys && keys.length > 0) void installKeys(keys, "never");
   }
 
   return (
@@ -1557,8 +1873,8 @@ function App() {
                 <ul class="notice-list failed-list">
                   <For each={installFailures()}>
                     {(entry) => (
-                      <li>
-                        <strong>{entry.name}</strong> — {entry.error}
+                      <li title={entry.error}>
+                        <strong>{entry.name}</strong> — {firstErrorLine(entry.error)}
                       </li>
                     )}
                   </For>
@@ -1578,6 +1894,67 @@ function App() {
                     onClick={() => selectTab("activity")}
                   >
                     {t("banner.openActivity")}
+                  </button>
+                </span>
+              </span>
+            </div>
+          </Show>
+
+          <Show when={elevationCancelled()}>
+            <div class="notice warning">
+              <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
+              <span class="notice-body">
+                <span class="notice-title">{t("banner.elevationCancelledTitle")}</span>
+                <span class="notice-text">{t("banner.elevationCancelledText")}</span>
+                <span class="notice-actions">
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    disabled={busy()}
+                    onClick={() => continueWithoutAdmin()}
+                  >
+                    {t("banner.continueWithoutAdmin")}
+                  </button>
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    onClick={() => setElevationCancelled(null)}
+                  >
+                    {t("banner.dismiss")}
+                  </button>
+                </span>
+              </span>
+            </div>
+          </Show>
+
+          <Show when={uninstallFailures().length > 0}>
+            <div class="notice error">
+              <span class="notice-icon">
+                <TriangleAlert class="icon-svg" aria-hidden="true" />
+              </span>
+              <span class="notice-body">
+                <span class="notice-title">
+                  {t("banner.uninstallFailuresTitle", { count: uninstallFailures().length })}
+                </span>
+                <ul class="notice-list failed-list">
+                  <For each={uninstallFailures()}>
+                    {(entry) => (
+                      <li title={entry.error}>
+                        <strong>{entry.name}</strong> — {firstErrorLine(entry.error)}
+                      </li>
+                    )}
+                  </For>
+                </ul>
+                <span class="notice-actions">
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    disabled={busy()}
+                    onClick={() => retryFailedUninstalls()}
+                  >
+                    {t("banner.retryFailed")}
                   </button>
                 </span>
               </span>
@@ -1700,6 +2077,7 @@ function App() {
               expandedDistros={expandedDistros()}
               onToggleDistro={toggleDistro}
               onInstallWslGroup={installWslGroup}
+              onUninstallWslGroup={uninstallWslGroup}
               skipped={skipped()}
               skippedOpen={skippedOpen()}
               onToggleSkipped={() => setSkippedOpen((open) => !open)}
@@ -1733,6 +2111,10 @@ function App() {
               inspectorTarget={inspectorTarget()}
               learning={learning()}
               busy={busy()}
+              selectedKeys={uninstallSelection()}
+              allSelected={allAppsSelected()}
+              onToggleAppCheck={toggleAppSelection}
+              onToggleAllApps={toggleAllApps}
               onFocusUpToDate={(app) =>
                 focusInspector({ kind: "upToDate", key: upToDateKeyOf(app) })
               }
@@ -1785,12 +2167,31 @@ function App() {
                       : ""
               }`}
             />
-            <Show when={phase() === "installing" || uninstalling() !== null}>
+            <Show
+              when={
+                phase() === "installing" ||
+                uninstalling() !== null ||
+                uninstallingBatch() !== null
+              }
+            >
               <span class="spinner" aria-hidden="true">
                 <LoaderCircle class="icon-svg" />
               </span>
             </Show>
-            <span class="status-text">{statusText()}</span>
+            <Show
+              when={phase() === "installing" && progress()}
+              fallback={<span class="status-text">{statusText()}</span>}
+            >
+              {(current) => (
+                <span class="status-install">
+                  <span class="status-progress">
+                    {current().done + 1}/{current().total}
+                  </span>
+                  <span class="status-text status-name">{current().name}</span>
+                  <span class="status-stage">{installStageLabel()}</span>
+                </span>
+              )}
+            </Show>
           </span>
 
           <Show when={phase() === "installing" && progress()}>
@@ -1800,7 +2201,7 @@ function App() {
                   <span
                     class="progress-fill"
                     style={{
-                      width: `${Math.round(((current().done + 1) / Math.max(current().total, 1)) * 100)}%`,
+                      width: `${Math.round(installProgressFraction(current(), installStage()) * 100)}%`,
                     }}
                   />
                 </div>
@@ -1809,6 +2210,16 @@ function App() {
           </Show>
 
           <Show when={activeTab() === "updates"}>
+            <Show when={selected().size > 0}>
+              <button
+                class="btn btn-danger"
+                type="button"
+                disabled={busy()}
+                onClick={() => uninstallSelectedUpdates()}
+              >
+                {t("action.uninstallCount", { count: selected().size })}
+              </button>
+            </Show>
             <button
               class="btn btn-primary"
               type="button"
@@ -1820,6 +2231,17 @@ function App() {
                 : selectedCount() > 0
                   ? t("action.updateCount", { count: selectedCount() })
                   : t("action.update")}
+            </button>
+          </Show>
+
+          <Show when={activeTab() === "apps" && selectedAppKeys().length > 0}>
+            <button
+              class="btn btn-danger"
+              type="button"
+              disabled={busy()}
+              onClick={() => uninstallSelectedApps()}
+            >
+              {t("action.uninstallCount", { count: selectedAppKeys().length })}
             </button>
           </Show>
         </footer>
@@ -1938,6 +2360,16 @@ function App() {
         onToggleAll={toggleAllPlanItems}
         onConfirm={(plan, key) => void confirmUninstall(plan, key)}
         onClose={closeUninstallPlan}
+      />
+
+      <BatchUninstallDialog
+        pending={pendingBatchPlan()}
+        selections={batchPlanSelections()}
+        busy={busy()}
+        onToggleItem={toggleBatchPlanItem}
+        onToggleAll={toggleAllBatchPlanItems}
+        onConfirm={() => void confirmBatchUninstall()}
+        onClose={closeBatchUninstall}
       />
     </div>
   );

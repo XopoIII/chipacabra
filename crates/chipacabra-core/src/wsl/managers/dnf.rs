@@ -22,7 +22,7 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
     if code != Some(0) && code != Some(100) {
         return Err(command_label("dnf check-update", &output));
     }
-    let mut updates = parse_check_update(&String::from_utf8_lossy(&output.stdout));
+    let mut updates = parse_check_update(&crate::text::decode_console(&output.stdout));
     if updates.is_empty() {
         return Ok(updates);
     }
@@ -85,7 +85,7 @@ pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderEr
         // Older dnf builds may lack --unneeded; keep the check useful without it.
         return Ok(Vec::new());
     }
-    let mut names: Vec<String> = String::from_utf8_lossy(&output.stdout)
+    let mut names: Vec<String> = crate::text::decode_console(&output.stdout)
         .lines()
         .map(str::trim)
         .filter(|line| super::valid_package_name(line))
@@ -144,7 +144,9 @@ fn installed_versions(distro: &str) -> Result<BTreeMap<String, String>, Provider
     if !output.status.success() {
         return Err(command_label("rpm -qa", &output));
     }
-    Ok(parse_rpm_query(&String::from_utf8_lossy(&output.stdout)))
+    Ok(parse_rpm_query(&crate::text::decode_console(
+        &output.stdout,
+    )))
 }
 
 /// Parses `name.arch<TAB>version` rows.

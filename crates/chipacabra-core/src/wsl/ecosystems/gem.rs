@@ -34,7 +34,7 @@ pub(crate) fn check(distro: &str) -> EcosystemCheck {
             };
         }
     };
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     let items = host_gem::parse_outdated(&text);
     if !output.status.success() && items.is_empty() {
         return EcosystemCheck {
@@ -65,7 +65,7 @@ pub(crate) fn installed(distro: &str) -> Vec<InstalledPackage> {
     let Ok(Some(output)) = run_gem(distro, &["list", "--local"], CHECK_TIMEOUT) else {
         return Vec::new();
     };
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     host_gem::parse_installed(&text)
         .into_iter()
         .map(|(name, version)| InstalledPackage {

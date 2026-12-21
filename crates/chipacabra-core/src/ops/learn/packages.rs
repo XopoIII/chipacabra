@@ -44,7 +44,7 @@ pub fn search_winget(name: &str) -> Result<Vec<PackageCandidate>, LearnError> {
             std::time::Duration::from_secs(120),
         )
         .map_err(LearnError::Provider)?;
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = crate::text::decode_console(&output.stdout);
         let mut candidates = parse_search_table(&text);
         candidates.sort_by(|left, right| {
             package_score(query, right)

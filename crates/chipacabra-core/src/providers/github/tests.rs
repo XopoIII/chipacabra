@@ -1,10 +1,7 @@
-use super::assets::arch_preference;
+use super::assets::{arch_preference, select_wsl_asset, verify_sha256};
 use super::client::{Asset, Release, RepoInfo};
 use super::client::{format_reset, parse_latest_release, status_error};
-use super::{
-    build_preview, installed_version_for_release, release_date, select_asset, select_wsl_asset,
-    verify_sha256,
-};
+use super::{build_preview, installed_version_for_release, release_date, select_asset};
 use crate::providers::ProviderError;
 use crate::version::AppVersion;
 

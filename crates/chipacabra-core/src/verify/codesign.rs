@@ -40,8 +40,12 @@ fn run(program: &str, args: &[&str], path: &Path) -> Result<(), String> {
     if output.status.success() {
         return Ok(());
     }
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let stderr = crate::text::decode_console(&output.stderr)
+        .trim()
+        .to_owned();
+    let stdout = crate::text::decode_console(&output.stdout)
+        .trim()
+        .to_owned();
     let detail = if stderr.is_empty() { stdout } else { stderr };
     let name = Path::new(program)
         .file_name()

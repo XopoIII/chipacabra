@@ -85,7 +85,9 @@ pub(super) fn run(request: &Request<'_>) -> Result<(), ProviderError> {
         return Err(ProviderError::CommandFailed {
             program: "appstore update".to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned(),
         });
     }
     verify_installed_version(request.bundle, request.available)
@@ -147,7 +149,9 @@ fn user_temp_dir() -> PathBuf {
         Duration::from_secs(5),
     ) && output.status.success()
     {
-        let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let text = crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned();
         if !text.is_empty() {
             return PathBuf::from(text);
         }

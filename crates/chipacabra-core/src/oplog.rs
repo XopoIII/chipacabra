@@ -12,7 +12,8 @@ use crate::cache;
 pub struct OperationLog {
     path: PathBuf,
     file: File,
-    started: Instant,
+    started: Option<Instant>,
+    started_at: Option<u64>,
 }
 
 impl OperationLog {
@@ -22,6 +23,21 @@ impl OperationLog {
     /// Returns the I/O error when the logs directory or file cannot be created.
     pub fn create() -> std::io::Result<Self> {
         Self::in_dir(&logs_dir())
+    }
+
+    /// Reopens an existing operation log to append lines using the original
+    /// Unix start time for elapsed-second prefixes.
+    ///
+    /// # Errors
+    /// Returns the I/O error when the file cannot be opened for appending.
+    pub fn open_existing(path: &Path, started_at: u64) -> std::io::Result<Self> {
+        let file = OpenOptions::new().append(true).open(path)?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            file,
+            started: None,
+            started_at: Some(started_at),
+        })
     }
 
     /// Creates a log file inside `dir`.
@@ -38,7 +54,8 @@ impl OperationLog {
         Ok(Self {
             path,
             file,
-            started: Instant::now(),
+            started: Some(Instant::now()),
+            started_at: None,
         })
     }
 
@@ -49,7 +66,13 @@ impl OperationLog {
 
     /// Appends one line, prefixed with elapsed seconds, and flushes it.
     pub fn record(&mut self, message: &str) {
-        let elapsed = self.started.elapsed().as_secs();
+        let elapsed = match (self.started, self.started_at) {
+            (Some(started), _) => started.elapsed().as_secs(),
+            (None, Some(started_at)) => SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |now| now.as_secs().saturating_sub(started_at)),
+            (None, None) => 0,
+        };
         let _ = writeln!(self.file, "[{elapsed:>4}s] {message}");
         let _ = self.file.flush();
     }
@@ -79,5 +102,20 @@ mod tests {
         assert!(text.contains("done Example"));
         assert_eq!(text.lines().count(), 2);
         assert!(path.starts_with(std::env::temp_dir()));
+    }
+
+    #[test]
+    fn appends_to_an_existing_log_with_original_start_time() {
+        let dir =
+            std::env::temp_dir().join(format!("chipacabra-log-resume-{}", std::process::id()));
+        let path = dir.join("resume.log");
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(&path, "[   0s] start\n").expect("seed");
+        let mut log = OperationLog::open_existing(&path, 1).expect("opens");
+        log.record("resumed");
+        let text = std::fs::read_to_string(&path).expect("reads");
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(text.contains("start"));
+        assert!(text.contains("resumed"));
     }
 }

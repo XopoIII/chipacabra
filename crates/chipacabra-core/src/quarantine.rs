@@ -275,7 +275,7 @@ fn restore_registry(key: &str, export: &Path, report: &mut UndoReport) {
         Ok(output) if output.status.success() => report.restored_registry_keys.push(key.to_owned()),
         Ok(output) => report.warnings.push(format!(
             "cannot import registry key {key}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            crate::text::decode_console(&output.stderr).trim()
         )),
         Err(error) => report
             .warnings

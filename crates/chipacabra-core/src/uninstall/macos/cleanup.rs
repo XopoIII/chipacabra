@@ -349,7 +349,9 @@ fn current_uid() -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    let uid = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let uid = crate::text::decode_console(&output.stdout)
+        .trim()
+        .to_owned();
     (!uid.is_empty()).then_some(uid)
 }
 
@@ -402,7 +404,9 @@ fn run_brew(args: &[&str]) -> Result<(), UninstallError> {
     if output.status.success() {
         Ok(())
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let stderr = crate::text::decode_console(&output.stderr)
+            .trim()
+            .to_owned();
         Err(UninstallError::CommandFailed {
             program: "brew".to_owned(),
             status: output.status.to_string(),
@@ -456,7 +460,9 @@ fn run_admin(commands: &[String]) -> Result<(), String> {
     if output.status.success() {
         Ok(())
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let stderr = crate::text::decode_console(&output.stderr)
+            .trim()
+            .to_owned();
         Err(if stderr.is_empty() {
             format!("osascript exited with {}", output.status)
         } else {

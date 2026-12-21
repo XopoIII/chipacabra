@@ -284,6 +284,16 @@ impl GithubClient {
 
     /// Downloads an asset into memory.
     pub fn download(&self, asset: &Asset) -> Result<Vec<u8>, ProviderError> {
+        let mut ignore = |_event: crate::progress::ProgressEvent| {};
+        self.download_with_progress(asset, &mut ignore)
+    }
+
+    /// Downloads an asset into memory, reporting transfer progress.
+    pub fn download_with_progress(
+        &self,
+        asset: &Asset,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<Vec<u8>, ProviderError> {
         let mut response = self
             .agent
             .get(&asset.browser_download_url)
@@ -300,7 +310,10 @@ impl GithubClient {
                 &format!("github asset {}", asset.name),
             ));
         }
-        response.body_mut().read_to_vec().map_err(|error| {
+        crate::download::read_body_with_progress(response.body_mut(), u64::MAX, &mut |sample| {
+            progress(crate::progress::ProgressEvent::downloading(sample));
+        })
+        .map_err(|error| {
             ProviderError::Unavailable(format!("github asset {}: {error}", asset.name))
         })
     }

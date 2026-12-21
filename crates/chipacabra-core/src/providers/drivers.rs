@@ -125,9 +125,13 @@ impl Provider for Drivers {
             Err(error) => return ProviderCheck::failed(error),
         };
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            let stderr = crate::text::decode_console(&output.stderr)
+                .trim()
+                .to_owned();
             let detail = if stderr.is_empty() {
-                String::from_utf8_lossy(&output.stdout).trim().to_owned()
+                crate::text::decode_console(&output.stdout)
+                    .trim()
+                    .to_owned()
             } else {
                 stderr
             };
@@ -137,7 +141,7 @@ impl Provider for Drivers {
                 stderr: detail,
             });
         }
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = crate::text::decode_console(&output.stdout);
         match parse_updates(&text) {
             Ok(mut updates) => {
                 updates.sort_by(|left, right| {

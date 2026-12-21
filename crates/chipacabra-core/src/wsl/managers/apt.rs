@@ -19,7 +19,9 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
     if !output.status.success() {
         return Err(command_label("apt-get upgrade --simulate", &output));
     }
-    Ok(parse_upgradable(&String::from_utf8_lossy(&output.stdout)))
+    Ok(parse_upgradable(&crate::text::decode_console(
+        &output.stdout,
+    )))
 }
 
 /// Upgrades one installed package without prompts or conffile questions.
@@ -90,7 +92,7 @@ pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderEr
     if !status.status.success() {
         return Err(command_label("dpkg-query", &status));
     }
-    let mut residuals = parse_residual_configs(&String::from_utf8_lossy(&status.stdout));
+    let mut residuals = parse_residual_configs(&crate::text::decode_console(&status.stdout));
     let autoremove = run_wsl(
         distro,
         &[],
@@ -101,7 +103,7 @@ pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderEr
     if !autoremove.status.success() {
         return Err(command_label("apt-get autoremove --simulate", &autoremove));
     }
-    residuals.extend(parse_autoremove(&String::from_utf8_lossy(
+    residuals.extend(parse_autoremove(&crate::text::decode_console(
         &autoremove.stdout,
     )));
     residuals.sort_by(|left, right| {

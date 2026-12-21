@@ -149,6 +149,7 @@ export function UpdatesView(props: {
   expandedDistros: Set<string>;
   onToggleDistro: (distro: string) => void;
   onInstallWslGroup: (group: WslGroup) => void;
+  onUninstallWslGroup: (group: WslGroup) => void;
   skipped: UpdateView[];
   skippedOpen: boolean;
   onToggleSkipped: () => void;
@@ -327,6 +328,19 @@ export function UpdatesView(props: {
                           })
                         : t("updates.updateAllInDistro", { distro: group.distro })}
                     </button>
+                    <button
+                      class="btn btn-sm btn-danger"
+                      type="button"
+                      disabled={props.busy}
+                      onClick={() => props.onUninstallWslGroup(group)}
+                    >
+                      {selectedInGroup() > 0
+                        ? t("updates.uninstallInDistro", {
+                            count: selectedInGroup(),
+                            distro: group.distro,
+                          })
+                        : t("updates.uninstallAllInDistro", { distro: group.distro })}
+                    </button>
                   </div>
                   <Show when={expanded()}>
                     <div class="group-body">
@@ -413,6 +427,7 @@ export function UpdatesView(props: {
 
         <Show
           when={
+            props.phase !== "installing" &&
             props.updates.length === 0 &&
             props.skipped.length === 0 &&
             !props.wslChecking &&

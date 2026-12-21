@@ -25,7 +25,7 @@ fn read_installs(distro: &str) -> Result<Vec<host_cargo::CrateInstall>, Provider
     if !output.status.success() {
         return Err(failed("cargo metadata", &output));
     }
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     Ok(host_cargo::parse_crates_metadata(&text))
 }
 

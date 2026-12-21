@@ -25,7 +25,7 @@ pub(crate) fn versions(distro: &str) -> Result<Vec<String>, ProviderError> {
     if !output.status.success() {
         return Err(failed("nvm versions", &output));
     }
-    let mut versions: Vec<String> = String::from_utf8_lossy(&output.stdout)
+    let mut versions: Vec<String> = crate::text::decode_console(&output.stdout)
         .lines()
         .map(str::trim)
         .filter(|line| crate::ecosystems::nvm::valid_version(line))

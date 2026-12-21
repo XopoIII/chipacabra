@@ -1,6 +1,7 @@
-import { For, Show } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import CircleHelp from "lucide-solid/icons/circle-question-mark";
+import Copy from "lucide-solid/icons/copy";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
 import Monitor from "lucide-solid/icons/monitor";
 import Moon from "lucide-solid/icons/moon";
@@ -17,6 +18,7 @@ import {
   type LanguagePreference,
 } from "../i18n";
 import type {
+  BatchPlanItem,
   CheckProgress,
   DeviceLogin,
   DoctorCheck,
@@ -170,6 +172,12 @@ export function SettingsDialog(props: {
     return normalized
       ? t("settings.systemLanguage", { language: localeNativeName(normalized) })
       : t("settings.systemLanguageUnsupported", { language: systemLocaleTag() });
+  };
+  const [codeCopied, setCodeCopied] = createSignal(false);
+  const copyCode = (code: string) => {
+    void navigator.clipboard?.writeText(code);
+    setCodeCopied(true);
+    setTimeout(() => setCodeCopied(false), 1400);
   };
 
   return (
@@ -340,6 +348,19 @@ export function SettingsDialog(props: {
                         onClick={() => props.onOpenBrowser(login().verificationUri)}
                       >
                         {t("settings.openGithub")}
+                      </button>
+                      <button
+                        class="btn"
+                        type="button"
+                        aria-label={t("settings.copyCode")}
+                        onClick={() => copyCode(login().userCode)}
+                      >
+                        <span class="btn-icon">
+                          <Show when={codeCopied()} fallback={<Copy class="icon-svg" aria-hidden="true" />}>
+                            <Check class="icon-svg" aria-hidden="true" />
+                          </Show>
+                        </span>
+                        {codeCopied() ? t("common.copied") : t("settings.copyCode")}
                       </button>
                       <span class="settings-line muted mono">{login().verificationUri}</span>
                     </div>
@@ -1076,6 +1097,157 @@ export function UninstallDialog(props: {
           </div>
         );
       }}
+    </Show>
+  );
+}
+
+export function BatchUninstallDialog(props: {
+  pending: BatchPlanItem[] | null;
+  selections: Record<string, string[]>;
+  busy: boolean;
+  onToggleItem: (key: string, id: string) => void;
+  onToggleAll: (key: string, plan: UninstallPlan) => void;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const pending = () => props.pending ?? [];
+  const isWsl = (plan: UninstallPlan) => Boolean(plan.bundlePath?.startsWith("WSL "));
+  const planNote = (plan: UninstallPlan, note: string, index: number): string => {
+    const message: TextMessage | undefined = plan.noteMessages?.[index];
+    return message ? tMessage(message, note) : note;
+  };
+  return (
+    <Show when={props.pending && props.pending.length > 0}>
+      <div
+        class="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("uninstall.batchAria")}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) props.onClose();
+        }}
+      >
+        <div class="modal-card">
+          <div class="modal-head">
+            <div>
+              <div class="modal-title">
+                {t("uninstall.batchTitle", { count: pending().length })}
+              </div>
+            </div>
+          </div>
+          <div class="modal-body">
+            <For each={pending()}>
+              {(entry) => {
+                const plan = () => entry.plan;
+                const selected = () => props.selections[entry.key] ?? [];
+                const allSelected = () =>
+                  plan().items.length > 0 &&
+                  plan().items.every((item) => selected().includes(item.id));
+                return (
+                  <div class="group-card">
+                    <div class="group-head">
+                      <span class="group-toggle">
+                        <span class="group-title">{plan().name}</span>
+                        <Show when={plan().adminRequired}>
+                          <span class="chip">{t("common.admin")}</span>
+                        </Show>
+                      </span>
+                    </div>
+                    <div class="group-body">
+                      <div class="modal-subtitle mono">
+                        {resolveText(plan().methodMessage, plan().method)}
+                        {plan().bundlePath ? ` · ${plan().bundlePath}` : ""}
+                      </div>
+                      <Show when={plan().command}>
+                        {(cmd) => (
+                          <div class="cli-box">
+                            <span class="cli-code" title={cmd()}>
+                              {cmd()}
+                            </span>
+                          </div>
+                        )}
+                      </Show>
+                      <Show when={isWsl(plan())}>
+                        <p class="plan-note">{t("uninstall.batchWslNote")}</p>
+                      </Show>
+                      <Show when={plan().items.length > 0}>
+                        <div class="section-bar">
+                          <span class="section-label">
+                            {plural(plan().items.length, "uninstall.leftoversFound")}
+                          </span>
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            disabled={props.busy}
+                            onClick={() => props.onToggleAll(entry.key, plan())}
+                          >
+                            {allSelected() ? t("uninstall.clear") : t("uninstall.selectAll")}
+                          </button>
+                        </div>
+                        <div class="plan-list">
+                          <For each={plan().items}>
+                            {(item) => (
+                              <label class={`plan-item${item.risky ? " risky" : ""}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={selected().includes(item.id)}
+                                  disabled={props.busy}
+                                  onChange={() => props.onToggleItem(entry.key, item.id)}
+                                />
+                                <span class="plan-item-body">
+                                  <span class="plan-item-head">
+                                    <span class="plan-item-label">
+                                      {resolveText(item.labelMessage, item.label)}
+                                    </span>
+                                    <Show when={item.requiresAdmin}>
+                                      <span class="chip">{t("common.admin")}</span>
+                                    </Show>
+                                    <Show when={item.risky}>
+                                      <span class="chip warn">{t("common.shared")}</span>
+                                    </Show>
+                                    <span class="plan-item-size">{formatBytes(item.size)}</span>
+                                  </span>
+                                  <span class="plan-item-path" title={item.path ?? item.id}>
+                                    {item.path ?? item.id}
+                                  </span>
+                                </span>
+                              </label>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+                      <For each={plan().notes}>
+                        {(note, index) => (
+                          <p class="plan-note">{planNote(plan(), note, index())}</p>
+                        )}
+                      </For>
+                    </div>
+                  </div>
+                );
+              }}
+            </For>
+            <p class="plan-note warn">{t("uninstall.batchAdminNote")}</p>
+          </div>
+          <div class="modal-footer">
+            <button
+              class="btn btn-ghost"
+              type="button"
+              disabled={props.busy}
+              onClick={props.onClose}
+            >
+              {t("common.cancel")}
+            </button>
+            <button
+              class="btn btn-danger"
+              type="button"
+              disabled={props.busy}
+              onClick={props.onConfirm}
+            >
+              {t("uninstall.batchConfirm", { count: pending().length })}
+            </button>
+          </div>
+        </div>
+      </div>
     </Show>
   );
 }

@@ -4,15 +4,20 @@ use std::collections::BTreeSet;
 
 use crate::config::{AppRule, Profile};
 use crate::model::{AppUpdate, InstalledApp, Scope};
+use crate::progress::{InstallStage, ProgressEvent, ProgressSink};
 use crate::providers::process::run_command;
 use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
 
+use super::classify::{classify, failure_error, is_retryable};
 use super::{
-    CHECK_TIMEOUT, UPDATE_TIMEOUT, WingetRow, find_rule_app, match_inventory, parse_upgrade_table,
-    release_dates, upgrade_args, winget_release_date, winget_show_version,
+    CHECK_TIMEOUT, WingetRow, find_rule_app, match_inventory, parse_upgrade_table, release_dates,
+    winget_release_date, winget_show_version,
 };
+
+/// Number of attempts for a transient winget download failure.
+const UPDATE_ATTEMPTS: u32 = 3;
 
 /// The Windows Package Manager provider.
 ///
@@ -79,7 +84,7 @@ impl Winget {
             Ok(output) => output,
             Err(error) => return ProviderCheck::failed(error),
         };
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = crate::text::decode_console(&output.stdout);
         let rows: Vec<WingetRow> = parse_upgrade_table(&text)
             .into_iter()
             .filter(|row| self.offers(&row.id))
@@ -162,22 +167,36 @@ impl Provider for Winget {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
-        let args = upgrade_args(update);
-        let output = run_command("winget", &args, UPDATE_TIMEOUT)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            let detail = if stderr.is_empty() {
-                String::from_utf8_lossy(&output.stdout).trim().to_owned()
-            } else {
-                stderr
-            };
-            Err(ProviderError::CommandFailed {
-                program: "winget".to_owned(),
-                status: output.status.to_string(),
-                stderr: detail,
-            })
+        let mut ignore = |_event: ProgressEvent| {};
+        self.update_with_progress(update, &mut ignore)
+    }
+
+    fn update_with_progress(
+        &self,
+        update: &AppUpdate,
+        progress: ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
+        let mut attempt = 1;
+        loop {
+            if attempt > 1 {
+                progress(
+                    ProgressEvent::stage(InstallStage::Downloading).with_detail(format!(
+                        "Network timeout; retrying ({attempt}/{UPDATE_ATTEMPTS})"
+                    )),
+                );
+                let delay = u64::from(attempt - 1) * 2;
+                std::thread::sleep(std::time::Duration::from_secs(delay));
+            }
+            let output = super::progress::run_attempt(update, progress)?;
+            if output.status.success() {
+                return Ok(());
+            }
+            let kind = classify(&output);
+            if is_retryable(kind) && attempt < UPDATE_ATTEMPTS {
+                attempt += 1;
+                continue;
+            }
+            return Err(failure_error(&output, kind));
         }
     }
 }

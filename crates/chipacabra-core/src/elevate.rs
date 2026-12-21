@@ -81,7 +81,9 @@ fn run_script_windows(script: &str, timeout: Duration) -> Result<String, String>
         }
         return Err(result.error);
     }
-    let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    let detail = crate::text::decode_console(&output.stderr)
+        .trim()
+        .to_owned();
     if output.status.code() == Some(1223) {
         Err("administrator authorisation was cancelled".to_owned())
     } else if detail.is_empty() {
@@ -98,6 +100,117 @@ pub(crate) fn elevated_start_command(encoded_script: &str) -> String {
     format!(
         "try {{ $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-WindowStyle','Hidden','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded_script}') -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode }} catch {{ Write-Error $_.Exception.Message; exit 1223 }}"
     )
+}
+
+/// Failure while starting an elevated helper process.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ElevateError {
+    /// The user declined the UAC prompt.
+    #[error("administrator authorisation was cancelled")]
+    Cancelled,
+    /// The elevated process did not finish in time.
+    #[error("elevated process timed out")]
+    Timeout,
+    /// The elevated process could not be started or the helper failed.
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Starts `program` elevated with `args`, hidden, and waits for it to exit.
+///
+/// The whole call is one UAC prompt. The returned output belongs to the outer
+/// PowerShell process; the helper reports its own progress through files.
+///
+/// # Errors
+/// Returns [`ElevateError::Cancelled`] when UAC is declined,
+/// [`ElevateError::Timeout`] when the process outlives `timeout`, and
+/// [`ElevateError::Failed`] for other launch failures.
+pub fn run_program_elevated(
+    program: &std::path::Path,
+    args: &[String],
+    timeout: Duration,
+) -> Result<std::process::Output, ElevateError> {
+    #[cfg(windows)]
+    {
+        let outer = program_start_command(program, args);
+        let encoded = encode_utf16le(&outer);
+        let output = crate::providers::process::run_command(
+            "powershell.exe",
+            &[
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-EncodedCommand",
+                &encoded,
+            ],
+            timeout,
+        )
+        .map_err(|error| match error {
+            crate::providers::ProviderError::Timeout => ElevateError::Timeout,
+            other => ElevateError::Failed(format!("cannot start elevated helper: {other}")),
+        })?;
+        if output.status.code() == Some(1223) {
+            return Err(ElevateError::Cancelled);
+        }
+        Ok(output)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (program, args, timeout);
+        Err(ElevateError::Failed(
+            "elevation is only available on Windows".to_owned(),
+        ))
+    }
+}
+
+/// Builds the PowerShell command that starts `program` elevated with quoted
+/// arguments and waits for its exit code.
+#[cfg(windows)]
+fn program_start_command(program: &std::path::Path, args: &[String]) -> String {
+    let program_literal = program.to_string_lossy().replace('\'', "''");
+    let argument_list = args
+        .iter()
+        .map(|arg| quote_windows_arg(arg))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let argument_literal = argument_list.replace('\'', "''");
+    format!(
+        "try {{ $p = Start-Process -FilePath '{program_literal}' -ArgumentList '{argument_literal}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode }} catch {{ Write-Error $_.Exception.Message; exit 1223 }}"
+    )
+}
+
+/// Quotes one argument for a Windows command line inside PowerShell.
+#[cfg(windows)]
+fn quote_windows_arg(arg: &str) -> String {
+    let mut quoted = String::with_capacity(arg.len() + 2);
+    quoted.push('"');
+    let mut backslashes = 0usize;
+    for character in arg.chars() {
+        match character {
+            '\\' => backslashes += 1,
+            '"' => {
+                for _ in 0..=backslashes {
+                    quoted.push('\\');
+                }
+                backslashes = 0;
+                quoted.push('"');
+            }
+            other => {
+                while backslashes > 0 {
+                    quoted.push('\\');
+                    backslashes -= 1;
+                }
+                quoted.push(other);
+            }
+        }
+    }
+    while backslashes > 0 {
+        quoted.push('\\');
+        backslashes -= 1;
+    }
+    quoted.push('"');
+    quoted
 }
 
 /// Result JSON written by the elevated wrapper.
@@ -146,6 +259,23 @@ mod tests {
         let command = super::elevated_start_command("AAAA");
         assert!(command.contains("-Verb RunAs -WindowStyle Hidden"));
         assert!(command.contains("'-WindowStyle','Hidden','-NoProfile'"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn program_start_command_quotes_program_and_arguments() {
+        use super::{program_start_command, quote_windows_arg};
+        let command = program_start_command(
+            std::path::Path::new(r"C:\Program Files\App\app.exe"),
+            &[
+                "--elevated-install".to_owned(),
+                r"C:\Temp with spaces\job.json".to_owned(),
+            ],
+        );
+        assert!(command.contains("-Verb RunAs -WindowStyle Hidden"));
+        assert!(command.contains(r"-FilePath 'C:\Program Files\App\app.exe'"));
+        assert!(command.contains(r#""--elevated-install" "C:\Temp with spaces\job.json""#));
+        assert_eq!(quote_windows_arg(r"C:\a b"), r#""C:\a b""#);
     }
 
     #[cfg(not(windows))]

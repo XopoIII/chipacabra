@@ -209,9 +209,13 @@ pub(crate) fn run(job: &ElevatedJob, timeout: Duration) -> Result<ElevatedOutcom
     if let Some(outcome) = result {
         return Ok(outcome);
     }
-    let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    let detail = crate::text::decode_console(&output.stderr)
+        .trim()
+        .to_owned();
     let detail = if detail.is_empty() {
-        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned()
     } else {
         detail
     };

@@ -135,7 +135,7 @@ pub fn installed_app_packages() -> Vec<InstalledApp> {
         else {
             return Vec::new();
         };
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = crate::text::decode_console(&output.stdout);
         parse_installed(&text)
             .into_iter()
             .map(|installed| InstalledApp {
@@ -192,7 +192,9 @@ pub fn uninstall(package: &str) -> Result<(), ProviderError> {
             Err(ProviderError::CommandFailed {
                 program: "port uninstall".to_owned(),
                 status: output.status.to_string(),
-                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                stderr: crate::text::decode_console(&output.stderr)
+                    .trim()
+                    .to_owned(),
             })
         }
     }
@@ -223,7 +225,7 @@ impl Provider for MacPorts {
             else {
                 return ProviderCheck::default();
             };
-            let text = String::from_utf8_lossy(&output.stdout);
+            let text = crate::text::decode_console(&output.stdout);
             let updates = parse_outdated(&text)
                 .into_iter()
                 .map(|item| {
@@ -272,7 +274,9 @@ impl Provider for MacPorts {
                 Err(ProviderError::CommandFailed {
                     program: "port upgrade".to_owned(),
                     status: output.status.to_string(),
-                    stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                    stderr: crate::text::decode_console(&output.stderr)
+                        .trim()
+                        .to_owned(),
                 })
             }
         }

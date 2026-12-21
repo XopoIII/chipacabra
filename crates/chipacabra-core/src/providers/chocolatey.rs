@@ -305,7 +305,7 @@ impl Provider for Chocolatey {
             ) else {
                 return ProviderCheck::default();
             };
-            let text = String::from_utf8_lossy(&output.stdout);
+            let text = crate::text::decode_console(&output.stdout);
             let updates = parse_outdated(&text)
                 .into_iter()
                 .map(|item| {

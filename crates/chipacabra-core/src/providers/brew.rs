@@ -42,7 +42,7 @@ impl Provider for Brew {
         if !output.status.success() {
             return ProviderCheck::failed(failed_output("brew outdated", &output));
         }
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = crate::text::decode_console(&output.stdout);
         match parse_outdated(&text) {
             Ok(outdated) => ProviderCheck {
                 updates: build_updates(outdated, apps),
@@ -81,9 +81,13 @@ fn prepare_env(command: &mut Command) {
 
 /// Turns a non-zero command result into a provider error.
 fn failed_output(program: &str, output: &Output) -> ProviderError {
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    let stderr = crate::text::decode_console(&output.stderr)
+        .trim()
+        .to_owned();
     let detail = if stderr.is_empty() {
-        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned()
     } else {
         stderr
     };

@@ -165,7 +165,9 @@ mod macos {
         if !output.status.success() {
             return None;
         }
-        let token = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let token = crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned();
         (!token.is_empty()).then_some(token)
     }
 
@@ -190,7 +192,7 @@ mod macos {
         } else {
             Err(format!(
                 "cannot write Keychain: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
+                crate::text::decode_console(&output.stderr).trim()
             ))
         }
     }
@@ -203,13 +205,13 @@ mod macos {
             "cannot delete Keychain item",
         )?;
         if output.status.success()
-            || String::from_utf8_lossy(&output.stderr).contains("could not be found")
+            || crate::text::decode_console(&output.stderr).contains("could not be found")
         {
             Ok(())
         } else {
             Err(format!(
                 "cannot delete Keychain item: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
+                crate::text::decode_console(&output.stderr).trim()
             ))
         }
     }
@@ -266,7 +268,9 @@ public static class ChipCred {
         if !output.status.success() {
             return None;
         }
-        let token = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let token = crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned();
         (!token.is_empty()).then_some(token)
     }
 
@@ -282,7 +286,7 @@ public static class ChipCred {
         } else {
             Err(format!(
                 "cannot write Credential Manager: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
+                crate::text::decode_console(&output.stderr).trim()
             ))
         }
     }
@@ -296,7 +300,7 @@ public static class ChipCred {
         } else {
             Err(format!(
                 "cannot delete Credential Manager item: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
+                crate::text::decode_console(&output.stderr).trim()
             ))
         }
     }

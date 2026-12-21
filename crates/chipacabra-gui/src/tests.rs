@@ -298,11 +298,11 @@ fn serializes_install_events_in_camel_case() {
         ok: false,
         error: Some("denied".to_owned()),
         blockers: Vec::new(),
+        elapsed_ms: 1200,
     };
-    assert_eq!(
-        serde_json::to_value(&result).expect("result serializes")["error"],
-        "denied"
-    );
+    let result_json = serde_json::to_value(&result).expect("result serializes");
+    assert_eq!(result_json["error"], "denied");
+    assert_eq!(result_json["elapsedMs"], 1200);
 }
 
 #[test]
@@ -318,8 +318,11 @@ fn install_reports_progress_and_continues_after_failure() {
         &profile,
         &updates,
         None,
-        |_profile, update| {
+        |_profile, update, progress| {
             seen.push(update.package.clone());
+            progress(chipacabra_core::progress::ProgressEvent::stage(
+                chipacabra_core::progress::InstallStage::Downloading,
+            ));
             if update.package == "Second.Two" {
                 Err(ProviderError::Unavailable("installer failed".to_owned()))
             } else {
@@ -333,41 +336,47 @@ fn install_reports_progress_and_continues_after_failure() {
     assert_eq!(summary.succeeded, 1);
     assert_eq!(summary.failed, 1);
     assert!(summary.log_path.is_none());
+    assert_eq!(events.len(), 6);
     assert_eq!(
-        events,
-        [
-            InstallEvent::Progress(InstallProgress {
-                done: 0,
-                total: 2,
-                name: "First".to_owned(),
-                package: "First.One".to_owned(),
-                key: "winget:First.One".to_owned(),
-            }),
-            InstallEvent::Result(InstallResult {
-                package: "First.One".to_owned(),
-                name: "First".to_owned(),
-                key: "winget:First.One".to_owned(),
-                ok: true,
-                error: None,
-                blockers: Vec::new(),
-            }),
-            InstallEvent::Progress(InstallProgress {
-                done: 1,
-                total: 2,
-                name: "Second".to_owned(),
-                package: "Second.Two".to_owned(),
-                key: "winget:Second.Two".to_owned(),
-            }),
-            InstallEvent::Result(InstallResult {
-                package: "Second.Two".to_owned(),
-                name: "Second".to_owned(),
-                key: "winget:Second.Two".to_owned(),
-                ok: false,
-                error: Some("provider backend is not available: installer failed".to_owned()),
-                blockers: Vec::new(),
-            }),
-        ]
+        events[0],
+        InstallEvent::Progress(InstallProgress {
+            done: 0,
+            total: 2,
+            name: "First".to_owned(),
+            package: "First.One".to_owned(),
+            key: "winget:First.One".to_owned(),
+        })
     );
+    assert!(matches!(&events[1], InstallEvent::Stage(stage) if stage.stage == "downloading"));
+    match &events[2] {
+        InstallEvent::Result(result) => {
+            assert_eq!(result.package, "First.One");
+            assert!(result.ok);
+            assert_eq!(result.error, None);
+        }
+        other => panic!("unexpected event {other:?}"),
+    }
+    assert_eq!(
+        events[3],
+        InstallEvent::Progress(InstallProgress {
+            done: 1,
+            total: 2,
+            name: "Second".to_owned(),
+            package: "Second.Two".to_owned(),
+            key: "winget:Second.Two".to_owned(),
+        })
+    );
+    match &events[5] {
+        InstallEvent::Result(result) => {
+            assert_eq!(result.package, "Second.Two");
+            assert!(!result.ok);
+            assert_eq!(
+                result.error.as_deref(),
+                Some("provider backend is not available: installer failed")
+            );
+        }
+        other => panic!("unexpected event {other:?}"),
+    }
 }
 
 #[test]
@@ -400,7 +409,7 @@ fn install_with_no_updates_is_a_no_op() {
         &Profile::default(),
         &[],
         None,
-        |_, _| Ok(()),
+        |_, _, _| Ok(()),
         |_| notified += 1,
     );
     assert_eq!(summary.succeeded, 0);

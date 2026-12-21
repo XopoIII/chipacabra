@@ -48,7 +48,7 @@ pub(crate) fn bin_dirs() -> Vec<PathBuf> {
     if !output.status.success() {
         return Vec::new();
     }
-    parse_bin_dirs(&String::from_utf8_lossy(&output.stdout))
+    parse_bin_dirs(&crate::text::decode_console(&output.stdout))
 }
 
 /// Parses the main `mod` line from `go version -m <binary>`.
@@ -157,7 +157,7 @@ fn tools() -> Vec<GoTool> {
             if !output.status.success() {
                 continue;
             }
-            let Some(build) = parse_build_info(&String::from_utf8_lossy(&output.stdout)) else {
+            let Some(build) = parse_build_info(&crate::text::decode_console(&output.stdout)) else {
                 continue;
             };
             let name = tool_name(&path);

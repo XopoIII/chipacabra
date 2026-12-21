@@ -92,7 +92,9 @@ fn tools(distro: &str) -> Result<Vec<host_go::GoTool>, ProviderError> {
     if !output.status.success() && output.stdout.is_empty() {
         return Err(failed("go version -m", &output));
     }
-    Ok(parse_tools_output(&String::from_utf8_lossy(&output.stdout)))
+    Ok(parse_tools_output(&crate::text::decode_console(
+        &output.stdout,
+    )))
 }
 
 /// Checks Go tools inside `distro` against the module proxy.

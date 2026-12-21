@@ -105,6 +105,21 @@ pub trait Provider {
     fn update(&self, _update: &AppUpdate) -> Result<(), ProviderError> {
         Err(ProviderError::Unsupported)
     }
+
+    /// Installs one update while reporting download/install progress.
+    ///
+    /// Providers that do not stream a download simply announce that the
+    /// installation phase started.
+    fn update_with_progress(
+        &self,
+        update: &AppUpdate,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
+        progress(crate::progress::ProgressEvent::stage(
+            crate::progress::InstallStage::Installing,
+        ));
+        self.update(update)
+    }
 }
 
 /// Result of one provider check: what it found and what failed on the way.
@@ -196,6 +211,8 @@ pub(crate) fn macos_version() -> Option<AppVersion> {
     if !output.status.success() {
         return None;
     }
-    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let text = crate::text::decode_console(&output.stdout)
+        .trim()
+        .to_owned();
     (!text.is_empty()).then(|| AppVersion::parse(&text))
 }

@@ -57,9 +57,13 @@ pub(crate) fn run_tool(
 
 /// Builds a command failure error with stderr preferred over stdout.
 pub(crate) fn failed(program: &str, output: &Output) -> ProviderError {
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    let stderr = crate::text::decode_console(&output.stderr)
+        .trim()
+        .to_owned();
     let detail = if stderr.is_empty() {
-        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned()
     } else {
         stderr
     };
@@ -72,7 +76,7 @@ pub(crate) fn failed(program: &str, output: &Output) -> ProviderError {
 
 /// Captures stdout as text.
 pub(crate) fn stdout(output: &Output) -> String {
-    String::from_utf8_lossy(&output.stdout).into_owned()
+    crate::text::decode_console(&output.stdout).into_owned()
 }
 
 /// Finds an executable on `PATH`, honoring `PATHEXT` on Windows.

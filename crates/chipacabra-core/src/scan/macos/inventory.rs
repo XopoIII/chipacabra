@@ -34,7 +34,7 @@ fn tool_output(mut command: std::process::Command, timeout: Duration) -> Option<
     if !output.status.success() {
         return None;
     }
-    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    Some(crate::text::decode_console(&output.stdout).into_owned())
 }
 
 /// Runs a helper tool with arguments and returns its stdout when it succeeds.

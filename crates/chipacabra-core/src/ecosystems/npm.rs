@@ -189,7 +189,9 @@ fn run_outdated(env: &NpmEnv) -> Result<Vec<NpmOutdated>, ProviderError> {
         if output.status.success() {
             return Ok(Vec::new());
         }
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let stderr = crate::text::decode_console(&output.stderr)
+            .trim()
+            .to_owned();
         if stderr.is_empty() {
             return Ok(Vec::new());
         }

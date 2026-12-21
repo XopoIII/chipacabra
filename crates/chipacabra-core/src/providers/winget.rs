@@ -27,6 +27,8 @@ const DATE_WORKERS: usize = 8;
 /// Timeout for one installation; installers can be slow.
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 
+mod classify;
+mod progress;
 mod provider;
 pub use provider::Winget;
 
@@ -235,7 +237,7 @@ pub(crate) fn winget_show_version(
     if !output.status.success() {
         return None;
     }
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     let version = parse_show_version(&text)?;
     Some((version, parse_release_date(&text)))
 }
@@ -272,7 +274,7 @@ fn winget_release_date(id: &str, version: &str) -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    parse_release_date(&String::from_utf8_lossy(&output.stdout))
+    parse_release_date(&crate::text::decode_console(&output.stdout))
 }
 
 /// Extracts the latest valid `Release Date: YYYY-MM-DD` line from `winget show`.
@@ -339,7 +341,7 @@ pub(crate) fn managed_entry_ids(apps: &[InstalledApp]) -> BTreeSet<EntryId> {
         Ok(output) if output.status.success() => output,
         _ => return BTreeSet::new(),
     };
-    let names: BTreeSet<String> = parse_list_names(&String::from_utf8_lossy(&output.stdout))
+    let names: BTreeSet<String> = parse_list_names(&crate::text::decode_console(&output.stdout))
         .into_iter()
         .map(|name| normalize::coverage_key(&name))
         .collect();

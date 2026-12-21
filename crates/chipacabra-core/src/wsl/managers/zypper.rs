@@ -19,7 +19,7 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
     if !output.status.success() {
         return Err(command_label("zypper list-updates", &output));
     }
-    parse_list_updates(&String::from_utf8_lossy(&output.stdout))
+    parse_list_updates(&crate::text::decode_console(&output.stdout))
         .map_err(|reason| ProviderError::Unavailable(format!("zypper list-updates: {reason}")))
 }
 
@@ -72,7 +72,7 @@ pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderEr
     if !output.status.success() {
         return Ok(Vec::new());
     }
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = crate::text::decode_console(&output.stdout);
     let Ok(document) = roxmltree::Document::parse(&text) else {
         return Ok(Vec::new());
     };

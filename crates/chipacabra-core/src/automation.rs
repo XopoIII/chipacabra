@@ -164,8 +164,12 @@ fn run_helper(program: &str, args: &[&str]) -> Result<(), String> {
     if output.status.success() {
         Ok(())
     } else {
-        let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let error = crate::text::decode_console(&output.stderr)
+            .trim()
+            .to_owned();
+        let stdout = crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned();
         Err(if error.is_empty() { stdout } else { error })
     }
 }
@@ -249,7 +253,11 @@ pub fn enable_schedule(
             .filter(|output| output.status.success())
             .map_or_else(
                 || "501".to_owned(),
-                |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+                |output| {
+                    crate::text::decode_console(&output.stdout)
+                        .trim()
+                        .to_owned()
+                },
             );
         let path_text = path.to_string_lossy().into_owned();
         let domain = format!("gui/{uid}");
@@ -309,7 +317,11 @@ pub fn disable_schedule() -> Result<(), String> {
             .filter(|output| output.status.success())
             .map_or_else(
                 || "501".to_owned(),
-                |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+                |output| {
+                    crate::text::decode_console(&output.stdout)
+                        .trim()
+                        .to_owned()
+                },
             );
         let domain = format!("gui/{uid}");
         let _ = run_helper("launchctl", &["bootout", &domain, &path_text]);

@@ -164,7 +164,7 @@ fn decode_output(bytes: &[u8]) -> String {
             .collect();
         return String::from_utf16_lossy(&units);
     }
-    String::from_utf8_lossy(bytes).into_owned()
+    crate::text::decode_console(bytes).into_owned()
 }
 
 #[cfg(test)]
