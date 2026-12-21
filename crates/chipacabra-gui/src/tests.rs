@@ -93,6 +93,7 @@ fn maps_updates_to_camel_case_views() {
             "provider": "winget",
             "wslDistro": null,
             "manager": null,
+            "target": null,
             "name": "7-Zip",
             "version": "26.02",
             "available": "26.06",
@@ -154,11 +155,27 @@ fn maps_wsl_updates_to_distro_scoped_views() {
     assert_eq!(json["wslDistro"], "Ubuntu");
     assert_eq!(json["manager"], "apt");
     assert_eq!(json["icon"], serde_json::Value::Null);
-    assert_eq!(update_key(&wsl), "wsl:Ubuntu:curl");
+    assert_eq!(update_key(&wsl), "wsl:Ubuntu:apt:curl");
     assert_eq!(
         update_key(&update("7-Zip", "7zip.7zip", Some("1"), "2")),
         "winget:7zip.7zip"
     );
+}
+
+#[test]
+fn includes_ecosystem_targets_in_update_keys() {
+    let mut update = update("typescript", "typescript", Some("5.4.5"), "5.6.2");
+    update.provider = "npm".to_owned();
+    update.app.meta.ecosystem_target = Some("v20.11.0".to_owned());
+    let view = UpdateView::from(&update);
+    let json = serde_json::to_value(&view).expect("view serializes");
+    assert_eq!(json["target"], "v20.11.0");
+    assert_eq!(update_key(&update), "npm:typescript@v20.11.0");
+
+    let mut wsl = wsl_update("typescript", "Ubuntu", "typescript");
+    wsl.source = Some("npm".to_owned());
+    wsl.app.meta.ecosystem_target = Some("v20.11.0".to_owned());
+    assert_eq!(update_key(&wsl), "wsl:Ubuntu:npm:typescript@v20.11.0");
 }
 
 #[test]

@@ -3,8 +3,9 @@
 English · [Russian](ru/wsl.md) · [Chinese](zh/wsl.md)
 
 On Windows the `wsl` provider checks packages inside every registered WSL2 distribution.
-No profile rules are needed: distributions and package managers are discovered
-automatically.
+No profile rules are needed for OS packages or language ecosystems: distributions,
+package managers and ecosystem tools are discovered automatically. A GitHub Releases
+rule with `distro = "<name>"` can target one distribution explicitly.
 
 ## Discovery
 
@@ -13,10 +14,21 @@ automatically.
   included, sorted by name.
 - Inside each distribution a probe runs `command -v` for `apt-get`, `dnf`, `pacman` and
   `zypper`. Every installed manager is checked in a stable order.
+- Language ecosystems run as the distribution's default user from `$HOME`, with common
+  user paths (`~/.local/bin`, `~/.cargo/bin`, `~/go/bin`, `/usr/local/go/bin`,
+  `~/.npm-global/bin`) prepended to `PATH`. Windows interop binaries under `/mnt` and
+  project-local `node_modules` entries are ignored, project environment overrides
+  (`VIRTUAL_ENV`, `PYTHONPATH`, bundler variables, `GOWORK`) are removed, and `pip` only
+  uses a global base Python interpreter (virtual environments are skipped). The supported
+  ecosystems are global `npm` packages (the system npm plus every nvm-managed Node
+  version), `nvm` Node versions, `cargo install` binaries, global `pip` distributions,
+  `pipx` environments, Ruby gems and Go tools installed with `go install`.
+- Project checkouts and their local dependencies are never inspected or updated; git
+  repositories and virtual environments inside projects are left to their developer.
 
 ## Commands
 
-All commands run through `wsl.exe` as root, non-interactively, with `LC_ALL=C`:
+OS package managers run through `wsl.exe` as root, non-interactively, with `LC_ALL=C`:
 
 ```text
 wsl.exe -u root -d <distro> --exec env ...
@@ -29,13 +41,55 @@ wsl.exe -u root -d <distro> --exec env ...
 | `pacman` | `pacman -Qu` | Full `pacman -Syu --noconfirm`; partial Arch upgrades are unsupported, so one row upgrades the system. | `pacman -R --noconfirm <package>`. |
 | `zypper` | `zypper --xmlout --non-interactive list-updates` | `zypper --non-interactive --auto-agree-with-licenses update <package>`. | `zypper --non-interactive remove <package>`. |
 
+Ecosystem commands run as the default user through `sh` (bash for nvm) with
+`LC_ALL=C`:
+
+```text
+wsl.exe -d <distro> --exec env LC_ALL=C sh -c <script>
+```
+
+| Manager | Check | Update | Uninstall |
+| --- | --- | --- | --- |
+| `npm` | `npm outdated -g --depth=0 --json` for the system npm and for every nvm-managed Node version. | `npm install -g <package>@latest`. | `npm uninstall -g <package>`. |
+| `nvm` | Node version directories under `$NVM_DIR/versions/node`; compares each installed version with the newest LTS release from `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<old> <new>`, and switches `nvm alias default` when it pointed to the old version. | `nvm uninstall <version>`. |
+| `cargo` | Reads `$CARGO_HOME/.crates2.json` or `.crates.toml`; registry installs are compared with `crates.io`. Git sources are listed as installed but not checked automatically. | `cargo install --force <crate>` (or `--git <url>` for a git source). | `cargo uninstall <crate>`. |
+| `pip` | `python -m pip list --outdated --format=json` using a global base Python interpreter; virtual environments are skipped. | `python -m pip install --upgrade <distribution>`. | `python -m pip uninstall -y <distribution>`. |
+| `pipx` | `pipx list --json`; each main package is compared with its version on `pypi.org`. | `pipx upgrade <environment>`. | `pipx uninstall <environment>`. |
+| `gem` | `gem outdated`; installed versions come from `gem list --local`. | `gem update --no-document <gem>`. | `gem uninstall -aIx <gem>`. |
+| `go` | `go version -m` for every binary in `GOBIN` and `GOPATH/bin`; latest versions come from `proxy.golang.org`. | `go install <module>@latest`. | Removes the installed binary. |
+
+Only global installations are listed or changed. Repository checkouts, virtual
+environments, project `node_modules` and other project-local dependencies are never
+updated by chipacabra.
+
 Check queries time out after 180 seconds; one update times out after 15 minutes.
+
+## GitHub Releases inside WSL
+
+A GitHub rule with `distro = "<distribution>"` targets that distribution. Its `name`
+must match an installed ecosystem package discovered there (for example an npm package,
+crate, Python distribution, gem, Go tool or nvm-managed Node version). Host rules without
+`distro` keep working as before.
+
+- Without an explicit `asset` / `assets` pattern, Linux assets are preferred in this
+  order: `.deb`, `.rpm`, `.tar.gz`/`.tgz`/`.tar.xz`, `.zip`, `.AppImage`, `.sh`, with the
+  current CPU architecture preferred. An explicit pattern may select any asset name.
+- WSL installs require a matching SHA-256 from the rule's `sha256` or the asset digest
+  GitHub publishes; there is no platform signature check inside a generic Linux
+  distribution. The file is written to a temporary directory on Windows and removed after
+  the install.
+- As root inside the distribution: `.deb` is installed with `apt-get` (or `dpkg -i`),
+  `.rpm` with `dnf` (or `rpm -Uvh`), archives are extracted with `tar`/`unzip` into the
+  directory named by `silent_args` or `/usr/local`, `.sh` runs with `silent_args`, and
+  other files are installed as executables into `/usr/local/bin/<name>`.
+- GitHub-installed packages inside WSL are not removed automatically.
 
 ## Uninstall and leftovers
 
 WSL packages have an uninstall action in the GUI just like host applications. The
 preview shows the exact command that will run inside the distribution; no administrator
-prompt is needed on Windows because commands run as root inside WSL.
+prompt is needed on Windows because OS manager commands run as root inside WSL, while
+ecosystem commands run as the default user.
 
 Residual packages are listed in the **Leftovers** section next to Windows orphans:
 
@@ -57,12 +111,14 @@ as `leftover` lines with kind `wsl-config` or `wsl-orphan`.
 
 - A failing distribution or manager is recorded as a provider error; other
   distributions and managers still run and their updates are kept.
-- Package names are validated before being passed as a single non-option argument.
+- Package names and Linux paths are validated before being passed to shell commands.
 - In `cpc check` and the TUI, WSL updates use the provider label `wsl:<distro>`.
-- In the GUI they appear in a separate, collapsed-by-default section per distribution
-  with their own update action (`Update all in <distro>` or `Update N in <distro>`).
-  The main **Update** button, **Select all** and search filter treat them separately
-  from host applications.
-- WSL packages can be uninstalled from the GUI; the package is removed through its
-  package manager inside the distribution.
+- In the GUI they appear in a separate, collapsed-by-default section per distribution.
+  Each row shows its manager (`WSL · apt`, `WSL · npm`, ...) and variant target when
+  present (for example the nvm Node version), with its own update action
+  (`Update all in <distro>` or `Update N in <distro>`). The main **Update** button,
+  **Select all** and search filter treat them separately from host applications.
+- `pacman` rows stay locked because one row upgrades the whole distribution.
+- WSL packages can be uninstalled from the GUI; GitHub-installed WSL packages are
+  managed manually.
 - WSL support is Windows-only; on other platforms the provider is inert.

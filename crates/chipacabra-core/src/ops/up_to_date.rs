@@ -62,19 +62,23 @@ pub(super) fn up_to_date_apps(
 /// added is visible even when the app also came from a package manager.
 pub fn managed_app_source(profile: &Profile, app: &InstalledApp) -> (String, Option<String>) {
     let normalized = normalize::name(&app.name);
-    if let Some(rule) = profile
-        .apps
-        .iter()
-        .find(|rule| rule.provider == "github" && normalize::name(&rule.name) == normalized)
-    {
+    if let Some(rule) = profile.apps.iter().find(|rule| {
+        rule.provider == "github"
+            && rule.distro.is_none()
+            && normalize::name(&rule.name) == normalized
+    }) {
         return ("github".to_owned(), Some(rule.id.clone()));
     }
     if let Some(rule) = profile.apps.iter().find(|rule| {
         matches!(rule.provider.as_str(), "winget" | "msstore")
+            && rule.distro.is_none()
             && (normalize::name(&rule.name) == normalized
                 || normalize::coverage_key(&rule.name) == normalize::coverage_key(&app.name))
     }) {
         return (rule.provider.clone(), Some(rule.id.clone()));
+    }
+    if let Some(ecosystem) = &app.meta.ecosystem {
+        return (ecosystem.clone(), app.meta.ecosystem_package.clone());
     }
     platform_app_source(app)
 }

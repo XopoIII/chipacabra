@@ -26,17 +26,13 @@ impl Provider for Wsl {
         let Scope::Wsl { distro } = &update.scope else {
             return Err(ProviderError::Unsupported);
         };
-        let manager = update
-            .source
-            .as_deref()
-            .and_then(PackageManager::parse)
-            .ok_or_else(|| {
-                ProviderError::Unavailable(format!(
-                    "wsl {}: unknown package manager {:?}",
-                    update.app.name, update.source
-                ))
-            })?;
-        manager.update(distro, &update.package)
+        let manager = update.source.as_deref().ok_or_else(|| {
+            ProviderError::Unavailable(format!("wsl {}: missing package manager", update.app.name))
+        })?;
+        if let Some(package_manager) = PackageManager::parse(manager) {
+            return package_manager.update(distro, &update.package);
+        }
+        super::ecosystems::update(distro, manager, update)
     }
 }
 
@@ -67,11 +63,16 @@ fn check_distros() -> ProviderCheck {
                     .push(managers::context_error(&distro, manager, error)),
             }
         }
+        let ecosystems = super::ecosystems::check(&distro);
+        found.updates.extend(ecosystems.updates);
+        found.errors.extend(ecosystems.errors);
     }
     found.updates.sort_by(|left, right| {
         left.scope
             .cmp(&right.scope)
+            .then_with(|| left.source.cmp(&right.source))
             .then_with(|| left.package.cmp(&right.package))
+            .then_with(|| left.app.entry_id.cmp(&right.app.entry_id))
     });
     let (leftovers, leftover_errors) = super::leftovers::scan();
     found.leftovers.extend(leftovers);

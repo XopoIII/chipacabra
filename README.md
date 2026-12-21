@@ -41,10 +41,12 @@ desktop GUI.
   `.app` bundles found on disk, through Spotlight and `system_profiler`, plus Homebrew
   casks and formulae and installer receipts (`pkgutil`).
 - **Checks the providers you already use.** On Windows: `winget`, Scoop, Chocolatey, the
-  Microsoft Store (`winget --source msstore`), packages inside WSL2 distributions (`apt`,
-  `dnf`, `pacman`, `zypper`), Windows Update drivers and GitHub Releases. On macOS:
-  Homebrew, MacPorts, the Mac App Store (iTunes Search API), Sparkle appcasts and GitHub
-  Releases.
+  Microsoft Store (`winget --source msstore`), Windows Update drivers, GitHub Releases and
+  packages inside WSL2 distributions (`apt`, `dnf`, `pacman`, `zypper`, global npm
+  packages including every nvm Node version, Node via nvm, Cargo, pip/pipx, RubyGems, Go
+  tools and GitHub Releases rules). On macOS: Homebrew, MacPorts,
+  the Mac App Store (iTunes Search API), Sparkle appcasts, GitHub Releases and the same
+  language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`).
 - **Shows one update list.** Installed and available versions, release dates and release
   notes when the provider knows them, native application icons in the GUI, one action for
   the updates you select, skip-one-version and close-the-blocking-app retry. Apps no
@@ -100,9 +102,10 @@ at another profile file instead of `apps.toml`.
 
 Rules live in a private `apps.toml` (see [`configs/apps.example.toml`](configs/apps.example.toml));
 it describes your machines and is git-ignored. Providers that discover packages on their
-own (`winget`, `wsl`, `brew`, `appstore`, `sparkle`) need no rules; `github` rules map an
-installed app to a repository and optionally pin it, pick an asset, pass silent arguments
-or require a SHA-256:
+own (`winget`, `wsl`, `brew`, `appstore`, `sparkle`) and language ecosystems (`npm`,
+`nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`) need no rules; `github` rules map an
+installed app (or a WSL `distro` ecosystem package) to a repository and optionally pin
+it, pick an asset, pass silent arguments or require a SHA-256:
 
 ```toml
 [[apps]]
@@ -154,7 +157,8 @@ someone else's repository are executable input: treat them like code. See
 ## Status
 
 Early. The Windows and macOS scanners, the `winget`, `wsl`, `brew`, Mac App Store,
-Sparkle and GitHub Releases providers, the TUI and the Tauri/Solid GUI work. Builds are
+Sparkle and GitHub Releases providers, the language ecosystem providers (`npm`, `nvm`,
+`cargo`, `pip`, `pipx`, `gem`, `go`), the TUI and the Tauri/Solid GUI work. Builds are
 not code-signed or notarized yet and the GitHub releases carry no binaries; build from
 source.
 

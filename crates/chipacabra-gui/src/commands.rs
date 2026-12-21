@@ -349,18 +349,20 @@ pub(crate) async fn learn_package_app(
                 .partition(|update| profile.skips_update(update));
             let update = active_updates.into_iter().next();
             let skipped_update = skipped_updates.into_iter().next();
-            let up_to_date =
-                if check_error.is_none() && update.is_none() && skipped_update.is_none() {
-                    let key = chipacabra_core::scan::normalize::coverage_key(&name);
-                    apps.iter()
-                        .find(|app| chipacabra_core::scan::normalize::coverage_key(&app.name) == key)
-                        .map(|app| {
-                            let (provider, source) = ops::managed_app_source(&profile, app);
-                            UpToDateView::from_parts(app, provider, source)
-                        })
-                } else {
-                    None
-                };
+            let up_to_date = if check_error.is_none()
+                && update.is_none()
+                && skipped_update.is_none()
+            {
+                let key = chipacabra_core::scan::normalize::coverage_key(&name);
+                apps.iter()
+                    .find(|app| chipacabra_core::scan::normalize::coverage_key(&app.name) == key)
+                    .map(|app| {
+                        let (provider, source) = ops::managed_app_source(&profile, app);
+                        UpToDateView::from_parts(app, provider, source)
+                    })
+            } else {
+                None
+            };
             Ok::<_, String>((
                 saved_id,
                 provider,

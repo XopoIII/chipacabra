@@ -163,6 +163,7 @@ pub fn learn_package(
         assets: existing
             .as_ref()
             .map_or_else(std::collections::BTreeMap::new, |rule| rule.assets.clone()),
+        distro: None,
     };
     profile.upsert(rule);
     Ok(id.to_owned())

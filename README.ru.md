@@ -40,10 +40,13 @@
   macOS: `.app`-бандлы на диске, через Spotlight и `system_profiler`, а также Homebrew
   casks и формулы и чеки установщиков (`pkgutil`).
 - **Проверяет провайдеры, которые у вас уже есть.** На Windows: `winget`, Scoop,
-  Chocolatey, Microsoft Store (`winget --source msstore`), пакеты внутри дистрибутивов
-  WSL2 (`apt`, `dnf`, `pacman`, `zypper`), драйверы Windows Update и GitHub Releases. На
-  macOS: Homebrew, MacPorts, Mac App Store (iTunes Search API), Sparkle-апдкасты и GitHub
-  Releases.
+  Chocolatey, Microsoft Store (`winget --source msstore`), драйверы Windows Update,
+  GitHub Releases и пакеты внутри дистрибутивов WSL2 (`apt`, `dnf`, `pacman`, `zypper`,
+  глобальные npm-пакеты включая каждую версию Node из nvm, Node через nvm, Cargo,
+  pip/pipx, RubyGems, инструменты Go и правила GitHub Releases). На macOS:
+  Homebrew, MacPorts, Mac App Store (iTunes Search API), Sparkle-апдкасты, GitHub
+  Releases и те же языковые экосистемы (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`,
+  `go`).
 - **Показывает один список обновлений.** Установленная и новая версии, даты выхода и
   заметки о релизе, когда провайдер их знает, нативные иконки в GUI, одно действие для
   выбранных обновлений, пропуск одной версии и повтор после закрытия блокирующего
@@ -98,9 +101,10 @@ cpc learn "Krita" KDE/krita --asset=-setup.exe
 
 Правила хранятся в приватном `apps.toml` (пример — [`configs/apps.example.toml`](configs/apps.example.toml));
 он описывает ваши машины и игнорируется git. Провайдерам, которые находят пакеты сами
-(`winget`, `wsl`, `brew`, `appstore`, `sparkle`), правила не нужны; правила `github`
-сопоставляют приложение с репозиторием и при необходимости задают pin, маску ассета,
-тихие аргументы установки или SHA-256:
+(`winget`, `wsl`, `brew`, `appstore`, `sparkle`), и языковым экосистемам (`npm`, `nvm`,
+`cargo`, `pip`, `pipx`, `gem`, `go`) правила не нужны; правила `github` сопоставляют
+приложение (или пакет экосистемы в WSL с полем `distro`) с репозиторием и при
+необходимости задают pin, маску ассета, тихие аргументы установки или SHA-256:
 
 ```toml
 [[apps]]
@@ -152,7 +156,8 @@ chipacabra запускает установщики, поэтому по воз
 ## Статус
 
 Ранний этап. Работают сканеры Windows и macOS, провайдеры `winget`, `wsl`, `brew`,
-Mac App Store, Sparkle и GitHub Releases, TUI и GUI на Tauri/Solid. Сборки пока не
+Mac App Store, Sparkle и GitHub Releases, провайдеры языковых экосистем (`npm`, `nvm`,
+`cargo`, `pip`, `pipx`, `gem`, `go`), TUI и GUI на Tauri/Solid. Сборки пока не
 подписаны и не нотаризованы, а в GitHub-релизах нет бинарников — собирайте из исходников.
 
 ## Документация

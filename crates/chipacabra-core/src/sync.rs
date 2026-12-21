@@ -130,7 +130,7 @@ pub fn merge_profiles(
     let base_map = index(base);
     let local_map = index(local);
     let remote_map = index(remote);
-    let mut keys: Vec<(String, String)> = base_map
+    let mut keys: Vec<RuleKey> = base_map
         .keys()
         .chain(local_map.keys())
         .chain(remote_map.keys())
@@ -156,11 +156,15 @@ pub fn merge_profiles(
 }
 
 /// Merges one rule, recording conflicts with `key` context.
+/// Identity of one profile rule: name, provider and optional WSL distribution.
+type RuleKey = (String, String, Option<String>);
+
+/// Merges one rule, recording conflicts with `key` context.
 fn merge_rule(
     base: Option<&AppRule>,
     local: Option<&AppRule>,
     remote: Option<&AppRule>,
-    key: &(String, String),
+    key: &RuleKey,
     conflicts: &mut Vec<String>,
 ) -> Option<AppRule> {
     if local == remote {
@@ -172,15 +176,17 @@ fn merge_rule(
     if remote == base {
         return local.cloned();
     }
+    let label = match &key.2 {
+        Some(distro) => format!("{} ({}, {distro})", key.0, key.1),
+        None => format!("{} ({})", key.0, key.1),
+    };
     let (Some(local_rule), Some(remote_rule)) = (local, remote) else {
         conflicts.push(format!(
-            "{} ({}): removed on one side and edited on the other",
-            key.0, key.1
+            "{label}: removed on one side and edited on the other"
         ));
         return None;
     };
     let base_rule = base;
-    let label = format!("{} ({})", key.0, key.1);
     let field = |name: &str,
                  base: Option<&str>,
                  local: Option<&str>,
@@ -253,6 +259,7 @@ fn merge_rule(
         skip,
         auto,
         assets,
+        distro: key.2.clone(),
     })
 }
 
@@ -338,11 +345,18 @@ fn union_skip(
     skip
 }
 
-/// Indexes rules by their `(name, provider)` identity.
-fn index(profile: &Profile) -> BTreeMap<(String, String), AppRule> {
+/// Indexes rules by their `(name, provider, distro)` identity.
+fn index(profile: &Profile) -> BTreeMap<RuleKey, AppRule> {
     let mut map = BTreeMap::new();
     for rule in &profile.apps {
-        map.insert((rule.name.clone(), rule.provider.clone()), rule.clone());
+        map.insert(
+            (
+                rule.name.clone(),
+                rule.provider.clone(),
+                rule.distro.clone(),
+            ),
+            rule.clone(),
+        );
     }
     map
 }

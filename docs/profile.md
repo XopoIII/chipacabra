@@ -37,23 +37,34 @@ provider = "winget"
 id = "KDE.Krita"
 skip = ["6.0.0"]
 auto = true
+
+[[apps]]
+name = "gopls"
+provider = "github"
+id = "golang/tools"
+distro = "Ubuntu"
+asset = "linux-amd64.tar.gz"
+silent_args = "/usr/local"
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 ```
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `name` | yes | Display name of the installed application, as printed by `scan`. Matching is by normalized name. |
-| `provider` | yes | Provider identifier: `winget`, `msstore` or `github`. Other providers (`wsl`, `brew`, `appstore`, `sparkle`) work without profile rules. |
+| `name` | yes | Display name of the installed application, as printed by `scan` (or the package name inside a WSL distribution). Matching is by normalized name. |
+| `provider` | yes | Provider identifier: `winget`, `msstore` or `github`. Other providers (`wsl`, `brew`, `appstore`, `sparkle`) and language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`) work without profile rules. |
 | `id` | yes | Provider-specific identifier: the winget package id, Microsoft Store product id, or `owner/repo` for GitHub. |
 | `pin` | no | Pinned version. While set, updates for this rule are skipped. |
 | `asset` | no | Substring of the GitHub release asset name to install, for example `-setup.exe`. |
 | `assets` | no | Per-platform overrides, for example `assets = { "macos-aarch64" = "macos-arm64", "windows-x86_64" = "win-x64.exe" }`. The lookup tries `os-arch`, then `os`, then legacy `asset`. |
-| `silent_args` | no | Arguments passed to the installer for a silent install; split with Windows quoting rules. |
-| `sha256` | no | Expected SHA-256 of the downloaded asset, hex or prefixed with `sha256:`. |
+| `silent_args` | no | Arguments passed to the installer for a silent install; split with Windows quoting rules. For WSL archives this is the extraction directory (default `/usr/local`), and for `.sh` assets these are the script arguments. |
+| `sha256` | no | Expected SHA-256 of the downloaded asset, hex or prefixed with `sha256:`. Required for WSL installs unless GitHub publishes an asset digest. |
 | `skip` | no | Offered versions to skip until a different version is released; compared as versions (`v1.0` equals `1.0`). |
 | `auto` | no | `true` lets unattended runs (`cpc upgrade --auto`, `cpc auto --mode auto`) install this rule's updates. Default `false`. |
+| `distro` | no | WSL distribution the rule targets for GitHub Releases; absent means the Windows/macOS host. |
 
-A rule is identified by `name` + `provider`; saving the same pair replaces the rule.
-An example profile with comments is in [`configs/apps.example.toml`](../configs/apps.example.toml).
+A rule is identified by `name` + `provider` + `distro`; saving the same combination
+replaces the rule. An example profile with comments is in
+[`configs/apps.example.toml`](../configs/apps.example.toml).
 
 ## How rules are used
 
@@ -67,7 +78,9 @@ An example profile with comments is in [`configs/apps.example.toml`](../configs/
 - **`github`**: the provider only runs when at least one rule has `provider = "github"`.
   The rule's `name` must match an installed app; pinned rules are skipped. The release is
   compared with the installed version, and the newest release wins when the version is
-  newer or the installed version is unknown.
+  newer or the installed version is unknown. A rule without `distro` targets the host;
+  a rule with `distro = "<name>"` targets an installed ecosystem package inside that WSL
+  distribution.
 - **`brew`**: pinned formulae and casks reported by `brew outdated --json=v2 --greedy`
   are skipped; casks are matched to scanned `.app` bundles by compact name.
 - **Any provider**: `skip` withholds the listed offered versions, matched by rule name
@@ -89,6 +102,13 @@ applies. Without a pattern the provider prefers the current CPU architecture
 (`arm64`/`aarch64` or `x64`/`x86_64`, with universal builds accepted) and then the usual
 MSI/preferred macOS archive order. A synced rule can therefore carry both macOS and
 Windows assets without breaking either machine.
+For a rule with `distro`, asset selection uses Linux packages and archives (`.deb`,
+`.rpm`, `.tar.gz`/`.tgz`/`.tar.xz`, `.zip`, `.AppImage`, `.sh`) unless an explicit
+`asset`/`assets` pattern matches another file. The SHA-256 is mandatory for WSL installs
+(rule `sha256` or GitHub asset digest); the asset is then installed as root inside the
+distribution as described in [WSL2 updates](wsl.md). Generic Linux distributions have no
+platform signature check, so the checksum is the trust anchor.
+
 The SHA-256 comes from `sha256` in the rule or the asset digest GitHub publishes; the
 installer runs only when it matches. Then the file must pass platform signature
 verification before execution — see [Security and trust](security.md).
@@ -105,8 +125,8 @@ link, sync now, or disconnect the same Gist, and the GUI/CLI/TUI pull before che
 push after learned rules when sync is enabled. The Gist needs the `gist` token scope.
 
 The merge is a three-way merge against the last merged snapshot remembered per machine
-under `<cache>/chipacabra/profile-sync/`. Rules are identified by `name` + `provider`;
-additions on both machines are combined, fields changed on only one side are kept, and
+under `<cache>/chipacabra/profile-sync/`. Rules are identified by `name` + `provider` +
+`distro`; additions on both machines are combined, fields changed on only one side are kept, and
 deletions apply when the other side did not edit the rule. If both sides changed the
 same field differently, sync stops with a conflict list and leaves both files untouched.
 Skip lists from both sides are unioned; `auto` follows the usual one-sided merge.

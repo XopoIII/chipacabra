@@ -42,3 +42,14 @@ name = "7-Zip"
 provider = "winget"
 id = "7zip.7zip"
 auto = true
+
+[[apps]]
+# A GitHub Releases rule for an ecosystem package installed inside a WSL distribution.
+# Host rules omit `distro`. WSL installs require `sha256` or an asset digest.
+name = "gopls"
+provider = "github"
+id = "golang/tools"
+distro = "Ubuntu"
+asset = "linux-amd64.tar.gz"
+silent_args = "/usr/local"
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

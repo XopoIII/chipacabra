@@ -1,7 +1,8 @@
 use super::assets::arch_preference;
 use super::client::{Asset, Release, RepoInfo};
 use super::{
-    build_preview, installed_version_for_release, release_date, select_asset, verify_sha256,
+    build_preview, installed_version_for_release, release_date, select_asset, select_wsl_asset,
+    verify_sha256,
 };
 use crate::version::AppVersion;
 
@@ -243,5 +244,39 @@ fn prefers_asset_for_current_architecture() {
     assert_eq!(
         select_asset(&release, None).map(|asset| asset.name.as_str()),
         Some(names.0.as_str())
+    );
+}
+
+#[test]
+fn selects_linux_assets_for_wsl() {
+    let asset = |name: &str| Asset {
+        name: name.to_owned(),
+        browser_download_url: format!("https://example.invalid/{name}"),
+        digest: None,
+    };
+    let release = Release {
+        tag_name: "v1.0.0".to_owned(),
+        published_at: None,
+        body: None,
+        html_url: None,
+        assets: vec![
+            asset("app.exe"),
+            asset("app.tar.gz"),
+            asset("app.rpm"),
+            asset("app.deb"),
+            asset("app-portable.bin"),
+        ],
+    };
+    assert_eq!(
+        select_wsl_asset(&release, None).map(|asset| asset.name.as_str()),
+        Some("app.deb")
+    );
+    assert_eq!(
+        select_wsl_asset(&release, Some(".tar.gz")).map(|asset| asset.name.as_str()),
+        Some("app.tar.gz")
+    );
+    assert_eq!(
+        select_wsl_asset(&release, Some("-portable")).map(|asset| asset.name.as_str()),
+        Some("app-portable.bin")
     );
 }

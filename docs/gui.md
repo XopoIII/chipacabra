@@ -94,10 +94,12 @@ npm run test:coverage
 ## WSL section
 
 WSL2 updates are not mixed into the host list. They appear below it as a separate,
-collapsed-by-default section per distribution, with the package manager name, a counter
-and its own **Update N in <distro>** action. The main **Update** button and **Select all**
-only act on host applications. WSL packages can be uninstalled from the expanded list
-through a preview of the package-manager command. See [WSL2 updates](wsl.md).
+collapsed-by-default section per distribution, with the manager name(s), a counter and
+its own **Update N in <distro>** action. Rows show `WSL · <manager>` and the ecosystem
+variant target when present (for example the nvm Node version). The main **Update**
+button and **Select all** only act on host applications. WSL packages can be uninstalled
+from the expanded list through a preview of the package-manager or ecosystem command;
+GitHub-installed WSL packages are managed manually. See [WSL2 updates](wsl.md).
 
 ## Uninstall previews
 

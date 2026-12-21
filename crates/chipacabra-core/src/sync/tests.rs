@@ -13,6 +13,7 @@ fn rule(name: &str, provider: &str, id: &str) -> AppRule {
         skip: Vec::new(),
         auto: false,
         assets: std::collections::BTreeMap::new(),
+        distro: None,
     }
 }
 

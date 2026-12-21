@@ -128,7 +128,8 @@ pub fn unmanaged_apps_with_updates(
             let key = normalize::coverage_key(&app.name);
             let matched = rule_names.contains(&key)
                 || update_entry_ids.contains(app.entry_id.as_str())
-                || update_names.contains(&key);
+                || update_names.contains(&key)
+                || app.meta.ecosystem.is_some();
             #[cfg(target_os = "macos")]
             let covered = matched || macos_managed(app);
             #[cfg(windows)]
@@ -262,6 +263,7 @@ pub fn learn_github(
             .map_or_else(Vec::new, |rule| rule.skip.clone()),
         auto: existing.as_ref().is_some_and(|rule| rule.auto),
         assets,
+        distro: None,
     };
     profile.upsert(rule);
     Ok(LearnResult { repo, matched })

@@ -9,6 +9,7 @@ pub mod blockers;
 pub mod cache;
 pub mod config;
 pub mod doctor;
+pub(crate) mod ecosystems;
 #[cfg(windows)]
 pub(crate) mod elevate;
 pub mod gist_sync;

@@ -31,6 +31,7 @@ type UpdateView = {
   icon?: string | null;
   wslDistro?: string | null;
   manager?: string | null;
+  target?: string | null;
 };
 
 type UpToDateView = {
@@ -206,6 +207,18 @@ type WslGroup = {
   updates: UpdateView[];
 };
 
+function wslManagers(group: WslGroup): string {
+  const managers = new Set<string>();
+  for (const update of group.updates) {
+    if (update.manager) managers.add(update.manager);
+  }
+  return [...managers].sort().join(", ");
+}
+
+function providerLabel(update: UpdateView): string {
+  return update.target ? `${update.provider} · ${update.target}` : update.provider;
+}
+
 type InstallSummary = {
   succeeded: number;
   failed: number;
@@ -344,10 +357,12 @@ const TILE_COLORS = [
   "#f59e0b",
 ];
 
-const keyOf = (update: UpdateView) =>
-  update.wslDistro
-    ? `${update.provider}:${update.wslDistro}:${update.package}`
-    : `${update.provider}:${update.package}`;
+const keyOf = (update: UpdateView) => {
+  const target = update.target ? `@${update.target}` : "";
+  return update.wslDistro
+    ? `${update.provider}:${update.wslDistro}:${update.manager ?? ""}:${update.package}${target}`
+    : `${update.provider}:${update.package}${target}`;
+};
 
 function leftoverKindLabel(kind: LeftoverKind): string {
   switch (kind) {
@@ -507,6 +522,7 @@ function App() {
         update.provider,
         update.wslDistro ?? "",
         update.manager ?? "",
+        update.target ?? "",
         update.available,
         update.version ?? "",
       ]
@@ -1515,7 +1531,7 @@ function App() {
                         class="row-main"
                         type="button"
                         aria-pressed={isSelected() ? "true" : "false"}
-                        title={`${update.name} · ${update.provider}\n${update.version ?? "unknown"} → ${update.available}`}
+                        title={`${update.name} · ${providerLabel(update)}\n${update.version ?? "unknown"} → ${update.available}`}
                         onClick={() => toggle(update)}
                       >
                         <span
@@ -1533,7 +1549,7 @@ function App() {
                         </span>
                         <span class="row-text">
                           <span class="row-name">{update.name}</span>
-                          <span class="row-provider">{update.provider}</span>
+                          <span class="row-provider">{providerLabel(update)}</span>
                         </span>
                         <span class="version-group version-current-group">
                           <span class="version-current">{displayVersion(update.version)}</span>
@@ -1611,7 +1627,6 @@ function App() {
                     const expanded = () => expandedDistros().has(group.distro);
                     const selectedInGroup = () =>
                       group.updates.filter((update) => selected().has(keyOf(update))).length;
-                    const locked = () => group.updates[0]!.manager === "pacman";
                     return (
                       <div class="wsl-distro collapsible-item">
                         <div class="collapsible-head">
@@ -1624,7 +1639,7 @@ function App() {
                             <Caret open={expanded()} />
                             <span class="collapsible-badge">WSL</span>
                             <span class="wsl-name collapsible-name">{group.distro}</span>
-                            <span class="collapsible-meta">{group.updates[0]!.manager}</span>
+                            <span class="collapsible-meta">{wslManagers(group)}</span>
                             <span class="collapsible-count">{group.updates.length}</span>
                           </button>
                           <button
@@ -1654,7 +1669,7 @@ function App() {
                                       class="row-main"
                                       type="button"
                                       aria-pressed={isSelected() ? "true" : "false"}
-                                      disabled={locked()}
+                                      disabled={update.manager === "pacman"}
                                       title={`${update.name} · WSL ${group.distro}\n${update.version ?? "unknown"} → ${update.available}`}
                                       onClick={() => toggle(update)}
                                     >
@@ -1671,7 +1686,10 @@ function App() {
                                       </span>
                                       <span class="row-text">
                                         <span class="row-name">{update.name}</span>
-                                        <span class="row-provider">WSL · {update.manager}</span>
+                                        <span class="row-provider">
+                                          WSL · {update.manager}
+                                          {update.target ? ` · ${update.target}` : ""}
+                                        </span>
                                       </span>
                                       <span class="version-group version-current-group">
                                         <span class="version-current">
@@ -1812,7 +1830,7 @@ function App() {
                               </span>
                               <span class="row-text">
                                 <span class="row-name">{update.name}</span>
-                                <span class="row-provider">{update.provider}</span>
+                                <span class="row-provider">{providerLabel(update)}</span>
                               </span>
                               <span
                                 class="skipped-version"

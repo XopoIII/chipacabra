@@ -46,6 +46,8 @@ struct UpdateView {
     wsl_distro: Option<String>,
     /// Package manager inside WSL (`apt`, `dnf`, `pacman`, `zypper`).
     manager: Option<String>,
+    /// Variant of the package, such as an nvm-managed Node version.
+    target: Option<String>,
     /// Display name of the installed application.
     name: String,
     /// Installed version, when known.
@@ -73,6 +75,7 @@ impl From<&AppUpdate> for UpdateView {
             provider: update.provider.clone(),
             wsl_distro,
             manager,
+            target: update.app.meta.ecosystem_target.clone(),
             name: update.app.name.clone(),
             version: update.app.version.as_ref().map(ToString::to_string),
             available: update.available.clone(),
@@ -165,9 +168,21 @@ struct CheckView {
 
 /// Key used by the webview to identify one offered update.
 pub(crate) fn update_key(update: &AppUpdate) -> String {
+    let target = update
+        .app
+        .meta
+        .ecosystem_target
+        .as_deref()
+        .map(|target| format!("@{target}"))
+        .unwrap_or_default();
     match &update.scope {
-        Scope::Host => format!("{}:{}", update.provider, update.package),
-        Scope::Wsl { distro } => format!("{}:{distro}:{}", update.provider, update.package),
+        Scope::Host => format!("{}:{}{target}", update.provider, update.package),
+        Scope::Wsl { distro } => format!(
+            "{}:{distro}:{}:{}{target}",
+            update.provider,
+            update.source.as_deref().unwrap_or(""),
+            update.package
+        ),
     }
 }
 

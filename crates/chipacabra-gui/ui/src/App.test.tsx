@@ -28,6 +28,7 @@ type UpdateView = {
   icon?: string | null;
   wslDistro?: string | null;
   manager?: string | null;
+  target?: string | null;
 };
 
 type LeftoverView = {
@@ -1500,6 +1501,81 @@ describe("App", () => {
     expect(wslRows(ubuntu)).toHaveLength(0);
   });
 
+  it("shows ecosystem targets and keys in host and WSL rows", async () => {
+    const calls: string[][] = [];
+    const host: UpdateView = {
+      package: "typescript",
+      provider: "npm",
+      name: "typescript",
+      version: "5.9.2",
+      available: "7.1.2",
+      currentReleased: null,
+      availableReleased: null,
+      icon: null,
+      target: "v22.18.0",
+    };
+    const npmWsl: UpdateView = {
+      ...host,
+      provider: "wsl",
+      wslDistro: "Ubuntu",
+      manager: "npm",
+    };
+    const pipWsl: UpdateView = {
+      ...host,
+      package: "requests",
+      provider: "wsl",
+      name: "requests",
+      target: null,
+      wslDistro: "Ubuntu",
+      manager: "pip",
+    };
+    const noManager: UpdateView = {
+      ...host,
+      package: "odd",
+      provider: "wsl",
+      name: "odd",
+      target: undefined,
+      wslDistro: "Ubuntu",
+      manager: null,
+    };
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") {
+        return Promise.resolve(checkResult([host, npmWsl, pipWsl, noManager]));
+      }
+      if (command === "install_updates") {
+        calls.push((args as { keys: string[] }).keys);
+        return Promise.resolve({ succeeded: 0, failed: 0, logPath: null });
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+
+    const hostRow = rowByName(container, "typescript");
+    expect(hostRow.querySelector(".row-provider")?.textContent).toBe("npm · v22.18.0");
+    expect(mainButton(hostRow).title).toContain("npm · v22.18.0");
+    const ubuntu = wslGroup(container, "Ubuntu");
+    expect(ubuntu.querySelector(".collapsible-meta")?.textContent).toBe("npm, pip");
+    await click(wslToggle(ubuntu));
+    const ubuntuRows = wslRows(ubuntu);
+    expect(ubuntuRows.map((row) => row.querySelector(".row-provider")?.textContent)).toEqual([
+      "WSL · npm · v22.18.0",
+      "WSL · pip",
+      "WSL · ",
+    ]);
+
+    await click(mainButton(hostRow));
+    await click(primary(container));
+    expect(calls[0]).toEqual(["npm:typescript@v22.18.0"]);
+
+    await click(wslUpdateButton(ubuntu));
+    expect(calls[1]).toEqual([
+      "wsl:Ubuntu:npm:typescript@v22.18.0",
+      "wsl:Ubuntu:pip:requests",
+      "wsl:Ubuntu::odd",
+    ]);
+  });
+
   it("shows driver updates with an uninstall action", async () => {
     const driver: UpdateView = {
       package: "d1199072-9923-44f8-b64c-1e175eb8cf7f",
@@ -1546,7 +1622,7 @@ describe("App", () => {
         calls.push(args);
         return Promise.resolve({
           ...UNINSTALL_OK,
-          key: "wsl:Ubuntu:curl",
+          key: "wsl:Ubuntu:apt:curl",
           name: "curl",
           command: "wsl.exe -d Ubuntu -- apt-get -y purge curl",
           logPath: "C:\\logs\\operations-1.log",
@@ -1570,7 +1646,7 @@ describe("App", () => {
     expect(dialog.querySelector(".uninstall-note")?.textContent).toContain("Ubuntu");
     await click(must(dialog.querySelector<HTMLButtonElement>(".confirm-remove"), "confirm"));
     await settle();
-    expect(calls[0]).toEqual({ key: "wsl:Ubuntu:curl", selected: [] });
+    expect(calls[0]).toEqual({ key: "wsl:Ubuntu:apt:curl", selected: [] });
     expect(
       wslRows(wslGroup(container, "Ubuntu")).map(
         (item) => item.querySelector(".row-name")?.textContent,
@@ -1602,8 +1678,8 @@ describe("App", () => {
     await click(wslUpdateButton(ubuntu));
     await click(wslUpdateButton(arch));
     expect(calls.map((call) => call.keys)).toEqual([
-      ["wsl:Ubuntu:curl", "wsl:Ubuntu:htop"],
-      ["wsl:Arch:bash"],
+      ["wsl:Ubuntu:apt:curl", "wsl:Ubuntu:apt:htop"],
+      ["wsl:Arch:pacman:bash"],
     ]);
 
     await click(wslToggle(ubuntu));
@@ -1611,7 +1687,7 @@ describe("App", () => {
     expect(wslUpdateButton(ubuntu).textContent).toBe("Update 1 in Ubuntu");
     expect(primary(container).disabled).toBe(true);
     await click(wslUpdateButton(ubuntu));
-    expect(calls[2]?.keys).toEqual(["wsl:Ubuntu:curl"]);
+    expect(calls[2]?.keys).toEqual(["wsl:Ubuntu:apt:curl"]);
 
     await click(mainButton(rowByName(container, "7-Zip")));
     expect(primary(container).textContent).toBe("Update 1");
@@ -1636,19 +1712,19 @@ describe("App", () => {
     await click(wslUpdateButton(ubuntu));
     expect(mocks.invoke).toHaveBeenCalledWith("install_updates", {
       profilePath: null,
-      keys: ["wsl:Ubuntu:curl", "wsl:Ubuntu:htop"],
+      keys: ["wsl:Ubuntu:apt:curl", "wsl:Ubuntu:apt:htop"],
     });
     emit("install-result", {
       package: "curl",
       name: "curl",
-      key: "wsl:Ubuntu:curl",
+      key: "wsl:Ubuntu:apt:curl",
       ok: true,
       error: null,
     });
     emit("install-result", {
       package: "htop",
       name: "htop",
-      key: "wsl:Ubuntu:htop",
+      key: "wsl:Ubuntu:apt:htop",
       ok: true,
       error: null,
     });

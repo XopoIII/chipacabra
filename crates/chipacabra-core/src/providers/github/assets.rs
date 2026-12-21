@@ -129,6 +129,65 @@ pub(super) fn preference(name: &str) -> u8 {
     u8::from(!is_msi(name))
 }
 
+/// Selects an asset for an install inside a WSL distribution.
+///
+/// An explicit pattern may match any asset; without one, Linux packages and
+/// archives are preferred.
+pub(super) fn select_wsl_asset<'a>(
+    release: &'a Release,
+    pattern: Option<&str>,
+) -> Option<&'a Asset> {
+    match pattern {
+        Some(pattern) => release
+            .assets
+            .iter()
+            .filter(|asset| asset.name.contains(pattern))
+            .min_by_key(|asset| (arch_preference(&asset.name), asset.name.as_str())),
+        None => release
+            .assets
+            .iter()
+            .filter(|asset| is_linux_asset(&asset.name))
+            .min_by_key(|asset| {
+                (
+                    arch_preference(&asset.name),
+                    wsl_preference(&asset.name),
+                    asset.name.as_str(),
+                )
+            }),
+    }
+}
+
+/// Whether an asset is a Linux package or archive usable inside WSL.
+pub(super) fn is_linux_asset(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [
+        "deb", "rpm", "tar.gz", "tgz", "tar.xz", "zip", "appimage", "sh",
+    ]
+    .iter()
+    .any(|suffix| lower.strip_suffix(&format!(".{suffix}")).is_some())
+}
+
+/// Lower is better for automatic Linux asset selection.
+fn wsl_preference(name: &str) -> u8 {
+    let lower = name.to_ascii_lowercase();
+    let suffix = |value: &str| lower.strip_suffix(value).is_some();
+    if suffix(".deb") {
+        0
+    } else if suffix(".rpm") {
+        1
+    } else if suffix(".tar.gz") || suffix(".tgz") || suffix(".tar.xz") {
+        2
+    } else if suffix(".zip") {
+        3
+    } else if suffix(".appimage") {
+        4
+    } else if suffix(".sh") {
+        5
+    } else {
+        9
+    }
+}
+
 /// Checks a SHA-256 hash when one is known; `sha256:` prefixes are accepted.
 pub(super) fn verify_sha256(bytes: &[u8], expected: Option<&str>) -> Result<(), ProviderError> {
     let Some(expected) = expected else {

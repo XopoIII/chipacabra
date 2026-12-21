@@ -4,8 +4,9 @@
 > It scans what is actually installed (uninstall registry, install directories and AppX/MSIX
 > packages on Windows; `.app` bundles, Spotlight, `system_profiler`, Homebrew and `pkgutil`
 > receipts on macOS), checks the update sources you already use (`winget`, Scoop, Chocolatey, Microsoft Store,
-> WSL2 packages via apt/dnf/pacman/zypper, Homebrew, MacPorts, Mac App Store, Sparkle
-> appcasts and GitHub Releases),
+> language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`), WSL2 packages via
+> apt/dnf/pacman/zypper plus the same global ecosystems and GitHub Releases, Homebrew,
+> MacPorts, Mac App Store and Sparkle appcasts),
 > verifies every downloaded installer before running it, and applies the updates you select
 > from the CLI (`cpc`), the interactive TUI or the Tauri/Solid desktop GUI. It also removes
 > applications with their leftovers and cleans orphaned uninstall entries and broken
@@ -24,9 +25,11 @@ Key facts:
   Node.js 22.12+. It shows native icons, release dates, a provider filter, WSL2 sections
   and uninstall previews with leftover cleanup.
 - Profile (`apps.toml`) is private machine state and git-ignored; rules with fields
-  `name`, `provider` (`winget`, `msstore` or `github`), `id`, `pin`, `asset`, `silent_args`, `sha256`.
+  `name`, `provider` (`winget`, `msstore` or `github`), `id`, `pin`, `asset`, `silent_args`, `sha256`,
+  `distro` (GitHub rule targeting a WSL distribution).
 - Verification: SHA-256 plus Authenticode (`WinVerifyTrust`) on Windows; codesign + Gatekeeper
-  or Sparkle EdDSA signatures on macOS. Unverifiable downloads are refused.
+  or Sparkle EdDSA signatures on macOS; WSL GitHub assets require a matching SHA-256 or
+  asset digest. Unverifiable downloads are refused.
 - Builds are not code-signed or notarized and GitHub releases carry no binaries.
 - License: MIT OR Apache-2.0. No telemetry.
 
@@ -38,7 +41,7 @@ Docs:
 - [Profile](https://xopoiii.github.io/chipacabra/profile/): apps.toml schema and learn merging.
 - [Scanning and providers](https://xopoiii.github.io/chipacabra/providers/): scanners, providers, verification.
 - [Desktop GUI and uninstall](https://xopoiii.github.io/chipacabra/gui/): window, WSL sections, previews, Leftovers.
-- [WSL2 updates](https://xopoiii.github.io/chipacabra/wsl/): distros, managers, root upgrades.
+- [WSL2 updates](https://xopoiii.github.io/chipacabra/wsl/): distros, OS managers, global ecosystems, GitHub rules.
 - [Security and trust](https://xopoiii.github.io/chipacabra/security/): verification policy and reporting.
 - [Building and development](https://xopoiii.github.io/chipacabra/development/): tests, lint gates, rules.
 - [FAQ](https://xopoiii.github.io/chipacabra/faq/): platforms, releases, crates.io, leftovers.

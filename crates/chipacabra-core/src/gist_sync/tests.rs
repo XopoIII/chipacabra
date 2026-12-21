@@ -81,6 +81,7 @@ fn rule(name: &str, id: &str) -> AppRule {
         skip: Vec::new(),
         auto: false,
         assets: std::collections::BTreeMap::new(),
+        distro: None,
     }
 }
 

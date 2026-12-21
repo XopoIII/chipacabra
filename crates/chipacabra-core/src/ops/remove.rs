@@ -13,6 +13,9 @@ pub fn uninstall_update(update: &AppUpdate) -> Result<(), ProviderError> {
         "scoop" => crate::providers::scoop::uninstall(&update.package),
         "chocolatey" => crate::providers::chocolatey::uninstall(&update.package),
         "macports" => crate::providers::macports::uninstall(&update.package),
+        "npm" | "nvm" | "cargo" | "pip" | "pipx" | "gem" | "go" => {
+            crate::ecosystems::uninstall_host(update)
+        }
         _ => Err(ProviderError::Unsupported),
     }
 }
@@ -26,6 +29,7 @@ pub(super) fn provider_priority(provider: &str) -> u8 {
         "github" => 3,
         "wsl" => 4,
         "drivers" => 5,
+        "npm" | "nvm" | "cargo" | "pip" | "pipx" | "gem" | "go" => 6,
         _ => 9,
     }
 }

@@ -117,6 +117,7 @@ fn pinned_winget_packages_are_skipped() {
         skip: Vec::new(),
         auto: false,
         assets: std::collections::BTreeMap::new(),
+        distro: None,
     };
     profile.upsert(rule("7zip.7zip", Some("26.02")));
     profile.upsert(rule("Happ.Happ", None));

@@ -6,6 +6,8 @@ pub mod brew;
 pub mod chocolatey;
 #[cfg(windows)]
 pub mod drivers;
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod ecosystem;
 pub mod github;
 #[cfg(target_os = "macos")]
 pub mod mac_install;

@@ -20,7 +20,7 @@ crates.io 上的 crate 可能落后于仓库，尤其是打标签发布期间。
 
 ## 需要为每个应用写规则吗？
 
-不需要。`winget`、`wsl`、`brew`、`appstore` 和 `sparkle` 会自行发现更新。规则只用于 GitHub Releases 映射以及固定版本/静默参数。使用 `cpc learn` 创建 GitHub 规则。
+不需要。`winget`、`wsl`、`brew`、`appstore`、`sparkle` 以及语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）会自行发现更新，包括 WSL2 发行版内的包。规则只用于 GitHub Releases 映射（主机或带 `distro` 的 WSL 规则）以及固定版本/静默参数。使用 `cpc learn` 创建 GitHub 规则。
 
 ## 安装程序如何验证？
 
@@ -30,9 +30,9 @@ crates.io 上的 crate 可能落后于仓库，尤其是打标签发布期间。
 
 `learn` 会合并到同名同来源的现有 GitHub 规则：未提供的 `--asset` 或 `--silent-args` 保留原值，而 `pin` 和 `sha256` 始终保留。
 
-## 为什么 WSL 软件包不能从 GUI 卸载？
+## WSL 软件包如何卸载？
 
-WSL 软件包属于 Linux 发行版，通过其包管理器（`apt`、`dnf`、`pacman`、`zypper`）以 root 身份升级。GUI 单独显示它们并只提供更新；请到发行版内卸载。
+WSL 软件包属于 Linux 发行版，通过其包管理器（`apt`、`dnf`、`pacman`、`zypper`）以 root 身份或通过生态工具（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）以默认用户身份卸载。GUI 会显示将在发行版内运行的命令。只列出和更新全局包；项目仓库及本地依赖不会被改动。通过 GitHub 安装的 WSL 包需手动管理。
 
 ## 什么是 Leftovers？
 

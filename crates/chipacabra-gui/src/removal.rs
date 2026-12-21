@@ -281,7 +281,7 @@ fn wsl_plan(update: &AppUpdate, distro: &str) -> Result<serde_json::Value, Strin
             .source
             .as_deref()
             .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
-        let command = chipacabra_core::wsl::uninstall_plan(distro, manager, &update.package)?;
+        let command = chipacabra_core::wsl::uninstall_plan_for(distro, update)?;
         let plan = PortablePlanView {
             name: update.app.name.clone(),
             bundle_id: None,
@@ -365,12 +365,8 @@ fn run_uninstall(
     if let Some(distro) = update.scope.wsl_distro() {
         #[cfg(windows)]
         {
-            let manager = update
-                .source
-                .as_deref()
-                .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
-            let command = chipacabra_core::wsl::uninstall_plan(distro, manager, &update.package)?;
-            chipacabra_core::wsl::uninstall_package(distro, manager, &update.package)?;
+            let command = chipacabra_core::wsl::uninstall_plan_for(distro, update)?;
+            chipacabra_core::wsl::uninstall_update_for(distro, update)?;
             return Ok(UninstallSummary {
                 key,
                 name,

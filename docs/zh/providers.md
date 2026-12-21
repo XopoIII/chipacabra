@@ -19,6 +19,19 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 - Homebrew cask 和 formula、`pkgutil` 安装收据以及 App Store 收据为条目补充来源、cask token、App Store id 和 bundle id。
 - 条目身份为 `macos-app:<小写包路径>`。
 
+## 语言生态
+
+在 Windows 和 macOS 上，扫描器也会列出语言生态包；在 WSL2 内会对每个发行版检查相同的生态（见 [WSL2 更新](wsl.md)）。
+
+- 全局 `npm` 包，每个 nvm 管理的 Node 版本作为单独目标。
+- 通过 `nvm` 安装的 Node 版本（Unix nvm 和 nvm-windows），与最新 LTS 发布比较。
+- 通过 `cargo install` 安装的 crate，从 `$CARGO_HOME/.crates2.json` 或 `.crates.toml` 发现；注册表安装与 crates.io 比较，git 来源仅列出而不自动检查。
+- `pip` 的 Python 包和 `pipx` 的隔离应用（与 PyPI 比较），以及 WSL 内的 Python 包。
+- `gem` 的 Ruby gem 和通过 `go install` 安装的 Go 工具（与 `proxy.golang.org` 比较）。
+
+在 WSL2 内只检查全局安装：项目仓库、git 克隆、虚拟环境和项目本地 `node_modules` 永远不会被检查或更新。
+生态包在已是最新时显示在 **Up to date**，永远不会列为无来源；更新使用与其他来源相同的跳过/配置文件机制。
+
 ## 更新来源
 
 | 来源 | 平台 | 如何检查 | 如何更新 |
@@ -27,13 +40,20 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 | `scoop` | Windows | 从 `~/scoop/apps/*/current/manifest.json` 和 `$SCOOP_GLOBAL` 发现包，并用 `scoop status` 检查过期包；未安装 Scoop 时返回空结果。 | 通过 `cmd /C scoop` 执行 `scoop update <名称>` 和 `scoop uninstall <名称>`。 |
 | `chocolatey` | Windows | 从 Chocolatey `lib` 目录（`.nuspec`）发现包，并运行 `choco outdated -r --no-progress`；跳过固定版本的包。 | 通过一次 UAC 提权执行 `choco upgrade`/`uninstall`。 |
 | `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`，只保留 `msstore` 行（不做 UI 自动化）。 | `winget upgrade --id <id> --exact --source msstore --silent ...`。 |
-| `wsl` | Windows | 每个 WSL2 发行版、每个检测到的包管理器。见 [WSL2 更新](wsl.md)。 | 在发行版内以 root 非交互升级。 |
+| `wsl` | Windows | 每个 WSL2 发行版：全局系统包（`apt`、`dnf`、`pacman`、`zypper`）和全局语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）；跳过项目本地包。见 [WSL2 更新](wsl.md)。 | 在发行版内非交互升级：系统管理器以 root 运行，生态以默认用户运行。 |
+| `npm` | Windows、macOS | 对系统 npm 和每个 nvm 管理的 Node 版本运行 `npm outdated -g --depth=0 --json`。 | `npm install -g <包>@latest`；使用 `npm uninstall -g` 卸载。 |
+| `nvm` | Windows、macOS | 将已安装的 nvm Node 版本与 `nodejs.org/dist/index.json` 的最新 LTS 比较。 | `nvm install --reinstall-packages-from=<旧> <新>`，必要时更新 default 别名。 |
+| `cargo` | Windows、macOS | 读取 Cargo 元数据文件并将注册表 crate 与 crates.io 比较。 | `cargo install --force <crate>`（或 `--git <url>`）；使用 `cargo uninstall` 卸载。 |
+| `pip` | Windows、macOS | `pip list --outdated --format=json`，并回退到其他解释器。 | `pip install --upgrade <包>`；使用 `pip uninstall -y` 卸载。 |
+| `pipx` | Windows、macOS | `pipx list --json`，并为每个主包查询 PyPI 版本。 | `pipx upgrade <环境>`；使用 `pipx uninstall` 卸载。 |
+| `gem` | Windows、macOS | `gem outdated`；已安装版本来自 `gem list --local`。 | `gem update --no-document <gem>`；使用 `gem uninstall -aIx` 卸载。 |
+| `go` | Windows、macOS | 对 `GOBIN`/`GOPATH/bin` 中的二进制运行 `go version -m`；最新版本来自 `proxy.golang.org`。 | `go install <模块>@latest`；卸载会删除已安装的二进制。 |
 | `drivers` | Windows | Windows Update Agent COM API（`Microsoft.Update.Session`）搜索 Microsoft Update 提供的可见 `Type='Driver'` 更新；已安装版本通过 `Win32_PnPSignedDriver` 按设备名称匹配，不比已安装版本新的更新会被跳过。会从驱动标题解析可用版本；没有版本时显示 `latest` 和驱动发布日期。 | 通过一个提权的 PowerShell 辅助程序（UAC）使用 Windows Update Agent 下载并安装选中的更新；Windows 在安装时强制验证驱动签名。卸载驱动行会用 `pnputil /delete-driver ... /uninstall /force` 移除绑定的第三方 `oemNN.inf` 包；没有已安装包时则隐藏 Windows Update 中的提议。 |
 | `brew` | macOS | `brew outdated --json=v2 --greedy`；固定包被跳过；cask 按紧凑名称匹配 `.app` 包，未匹配的 cask/formula 成为合成条目。 | `brew upgrade --cask <token>` 或 `brew upgrade <名称>`，禁用自动更新、提示和分析并设置 `NONINTERACTIVE=1`。 |
 | `appstore` | macOS | 按 bundle id 查询公开的 iTunes Lookup API，使用 ETag 缓存并遵守最低 macOS 版本要求。 | `mas update <adam-id>` 并请求管理员权限；当 `mas` 下载后卡住时，保留已下载的包，以 root 安装并验证包版本。 |
 | `macports` | macOS | 通过 `port -q installed` 发现已安装端口，并用 `port -q outdated` 检查（`名称 已安装 < 可用`）；未安装 MacPorts 时返回空结果。 | 验证端口名后通过 `osascript`（`with administrator privileges`）以管理员身份运行 `port upgrade <名称>` 和 `port uninstall <名称>`。 |
 | `sparkle` | macOS | 从 `Info.plist` 读取 `SUFeedURL` 和 `SUPublicEDKey`，获取 appcast（ETag 缓存、重试和过期缓存回退），选择与本机 OS 版本、通道和硬件兼容的最新条目。 | 下载归档、验证 EdDSA 签名并安装归档。 |
-| `github` | 两者 | 配置文件规则将应用映射到仓库；向 GitHub API 请求最新发布并比较版本。 | 下载选中的包，检查 SHA-256，验证安装程序并静默运行。 |
+| `github` | 两者 | 配置文件规则将应用映射到仓库；向 GitHub API 请求最新发布并比较版本。带有 `distro` 的规则针对该 WSL 发行版内的生态包。 | 下载选中的包，检查 SHA-256，验证安装程序并静默运行。对于 WSL 规则，在必需的校验和检查后将 Linux 资源安装到发行版内。 |
 
 ### GitHub Releases 细节
 
@@ -43,10 +63,11 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 - 安装包选择只保留当前平台的安装程序：Windows 上为 `.exe`/`.msi`（优先 MSI），macOS 上按 `.dmg`/`.pkg`/`.zip` 顺序优先。当前 `os-arch` 或 `os` 的 `assets` 条目优先于旧的 `asset`；`learn --asset` 和 GUI 安装包选择器会把它保存到当前平台的 `assets`。
 - `silent_args` 按 Windows 引号规则拆分。
 - 下载的安装程序写入唯一的临时目录，安装结束或失败后删除。
+- 带有 `distro = "<发行版>"` 的规则针对该 WSL 发行版内已安装的生态包。未指定 `asset`/`assets` 模式时，Linux 资源按 `.deb`、`.rpm`、`.tar.gz`/`.tgz`/`.tar.xz`、`.zip`、`.AppImage`、`.sh` 顺序并优先 CPU 架构选择。WSL 安装需要规则中的 `sha256` 或 GitHub 资源摘要，并在发行版内以 root 身份安装（`.deb` 使用 `apt-get`/`dpkg`，`.rpm` 使用 `dnf`/`rpm`，归档解压到 `silent_args` 或 `/usr/local`，`.sh` 带 `silent_args` 运行，其他文件安装到 `/usr/local/bin`）。通过 GitHub 安装的 WSL 包不会自动卸载。
 
 ## 结果合并
 
-- 排序是确定性的：来源优先级（`brew`/`winget`，然后 `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`，然后 `sparkle`、`github`、`wsl`、`drivers`），然后按规范化应用名称、包 id、来源和条目标识排序。
+- 排序是确定性的：来源优先级（`brew`/`winget`，然后 `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`，然后 `sparkle`、`github`、`wsl`、`drivers`，然后是语言生态 `npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem` 和 `go`），然后按规范化应用名称、包 id、来源和条目标识排序。
 - 每个已安装应用只保留一个更新；优先级更高的来源获胜。
 - 来源检查会同时返回更新和部分错误。失败的 GitHub 规则或失败的 WSL 发行版会被记录，其余检查继续。
 - 为孤立清单条目报告的更新会被丢弃。
@@ -60,4 +81,5 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 - **macOS `.pkg`** —— `pkgutil --check-signature` 和 `spctl --assess --type install`。
 - **macOS 包和可执行文件** —— `codesign --verify --deep --strict` 和 `spctl --assess --type execute`；两者都需要，因为单独 `codesign` 会接受 ad-hoc 和自签名。
 - **Sparkle** —— 归档的 EdDSA 签名对照应用的 `SUPublicEDKey` 验证。
+- **WSL GitHub 资源** —— 必须提供与规则 `sha256` 或 GitHub 资源摘要匹配的值；普通 Linux 发行版没有平台签名校验，因此校验和是信任基础。
 - 在没有验证实现的平台上，下载会被拒绝而不是未经检查地运行。

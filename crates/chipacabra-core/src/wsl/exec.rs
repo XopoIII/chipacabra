@@ -24,6 +24,41 @@ pub(crate) fn run_wsl(
     timeout: Duration,
 ) -> Result<Output, ProviderError> {
     let command = command(distro, env, program, args);
+    run_command(command, timeout)
+}
+
+/// Runs a shell script inside `distro` as the default user.
+pub(crate) fn run_wsl_user_script(
+    distro: &str,
+    script: &str,
+    timeout: Duration,
+) -> Result<Output, ProviderError> {
+    let command = script_command(distro, None, script);
+    run_command(command, timeout)
+}
+
+/// Runs a bash script inside `distro` as the default user.
+pub(crate) fn run_wsl_user_bash_script(
+    distro: &str,
+    script: &str,
+    timeout: Duration,
+) -> Result<Output, ProviderError> {
+    let command = shell_command(distro, None, "bash", script);
+    run_command(command, timeout)
+}
+
+/// Runs a shell script inside `distro` as root.
+pub(crate) fn run_wsl_root_script(
+    distro: &str,
+    script: &str,
+    timeout: Duration,
+) -> Result<Output, ProviderError> {
+    let command = script_command(distro, Some("root"), script);
+    run_command(command, timeout)
+}
+
+/// Runs a prepared `wsl.exe` command on Windows.
+fn run_command(command: Command, timeout: Duration) -> Result<Output, ProviderError> {
     #[cfg(windows)]
     {
         crate::providers::process::run(command, timeout)
@@ -35,6 +70,29 @@ pub(crate) fn run_wsl(
             "WSL is only available on Windows".to_owned(),
         ))
     }
+}
+
+/// Builds a `wsl.exe ... sh -c <script>` invocation.
+fn script_command(distro: &str, user: Option<&str>, script: &str) -> Command {
+    shell_command(distro, user, "sh", script)
+}
+
+/// Builds a `wsl.exe ... <shell> -c <script>` invocation.
+fn shell_command(distro: &str, user: Option<&str>, shell: &str, script: &str) -> Command {
+    let mut command = Command::new("wsl.exe");
+    if let Some(user) = user {
+        command.arg("-u").arg(user);
+    }
+    command
+        .arg("-d")
+        .arg(distro)
+        .arg("--exec")
+        .arg("env")
+        .arg("LC_ALL=C")
+        .arg(shell)
+        .arg("-c")
+        .arg(script);
+    command
 }
 
 /// Builds the `wsl.exe` invocation for one Linux program.
@@ -72,7 +130,29 @@ pub(crate) fn failed(program: &str, output: &Output) -> ProviderError {
 
 #[cfg(test)]
 mod tests {
-    use super::command;
+    use super::{command, script_command};
+
+    #[test]
+    fn builds_a_user_script_invocation() {
+        let command = script_command("Ubuntu", None, "echo hi");
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "-d", "Ubuntu", "--exec", "env", "LC_ALL=C", "sh", "-c", "echo hi",
+            ]
+        );
+        let root = script_command("Ubuntu", Some("root"), "echo hi");
+        let root_args: Vec<String> = root
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(root_args[0], "-u");
+        assert_eq!(root_args[1], "root");
+    }
 
     #[test]
     fn builds_a_non_interactive_wsl_invocation() {

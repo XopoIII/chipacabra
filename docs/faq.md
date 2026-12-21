@@ -27,9 +27,10 @@ or build with `cargo build --release`.
 
 ## Do I need to write rules for every app?
 
-No. `winget`, `wsl`, `brew`, `appstore` and `sparkle` discover updates on their own.
-Rules are only needed for `github` Releases mappings and for pins/silent arguments. Use
-`cpc learn` to create GitHub rules.
+No. `winget`, `wsl`, `brew`, `appstore`, `sparkle` and the language ecosystems (`npm`,
+`nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`) discover updates on their own, including
+inside WSL2 distributions. Rules are only needed for `github` Releases mappings (host or
+a WSL `distro`) and for pins/silent arguments. Use `cpc learn` to create GitHub rules.
 
 ## How are installers verified?
 
@@ -45,9 +46,12 @@ deleted and refused. Full details are in [Security and trust](security.md).
 ## How are WSL packages uninstalled?
 
 WSL packages belong to a Linux distribution and are removed through its package
-manager (`apt`, `dnf`, `pacman`, `zypper`) as root. The preview shows the command that
-will run inside the distribution. Removed packages whose configuration files remain
-(apt `rc`) and orphaned dependencies are listed in Leftovers for cleanup.
+manager (`apt`, `dnf`, `pacman`, `zypper`) as root or through its ecosystem tool (`npm`,
+`nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`) as the default user. The preview shows the
+command that will run inside the distribution. Only global packages are listed or
+updated; project checkouts and local dependencies are left alone. GitHub-installed WSL
+packages are managed manually. Removed packages whose configuration files remain (apt
+`rc`) and orphaned dependencies are listed in Leftovers for cleanup.
 
 ## What are Leftovers?
 

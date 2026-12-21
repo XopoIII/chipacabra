@@ -42,7 +42,7 @@ npm run test:coverage
 
 ## WSL 区域
 
-WSL2 更新不会混入主机列表。它们显示在下方，按发行版分成默认折叠的单独区域，包含包管理器名称、计数器和自己的 **Update N in <distro>** 操作。主 **Update** 按钮和 **Select all** 只作用于主机应用。WSL 软件包无法从 GUI 卸载。见 [WSL2 更新](wsl.md)。
+WSL2 更新不会混入主机列表。它们显示在下方，按发行版分成默认折叠的单独区域，包含管理器名称、计数器和自己的 **Update N in <distro>** 操作。每行显示 `WSL · <管理器>`，存在变体目标时也会显示（例如 nvm Node 版本）。主 **Update** 按钮和 **Select all** 只作用于主机应用。WSL 软件包可以从展开列表中通过包管理器或生态命令预览来卸载；通过 GitHub 安装的 WSL 包需手动管理。见 [WSL2 更新](wsl.md)。
 
 ## 卸载预览
 

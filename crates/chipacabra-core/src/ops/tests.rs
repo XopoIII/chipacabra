@@ -129,6 +129,7 @@ fn lists_managed_apps_without_updates_as_up_to_date() {
             skip: Vec::new(),
             auto: false,
             assets: std::collections::BTreeMap::new(),
+            distro: None,
         }],
     };
     let tracked = scanned(InstallSource::WindowsRegistry, "Tracked");
@@ -160,6 +161,7 @@ fn reports_only_apps_no_provider_or_rule_covers() {
             skip: Vec::new(),
             auto: false,
             assets: std::collections::BTreeMap::new(),
+            distro: None,
         }],
     };
     let apps = vec![
@@ -196,6 +198,7 @@ fn learn_with_explicit_repo_preserves_other_fields() {
             skip: vec!["2.0".to_owned()],
             auto: false,
             assets: std::collections::BTreeMap::new(),
+            distro: None,
         }],
     };
     let result = learn_github(&mut profile, &[], "Krita", Some("KDE/krita"), None, None)

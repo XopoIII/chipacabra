@@ -56,7 +56,21 @@ pub(crate) struct ElevatedOutcome {
 
 /// PowerShell body that runs elevated and writes the JSON result.
 #[cfg(windows)]
-const SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
+const SCRIPT: &str = r#"function Remove-PathWithRetry {
+  param([string]$Path)
+  $deadline = (Get-Date).AddSeconds(12)
+  while ($true) {
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    try {
+      Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
+      return $true
+    } catch {
+      if ((Get-Date) -ge $deadline) { throw }
+      Start-Sleep -Milliseconds 500
+    }
+  }
+}
+$ErrorActionPreference = 'Stop'
 $jobPath = '__JOB__'
 $resultPath = '__RESULT__'
 $job = Get-Content -Raw -LiteralPath $jobPath | ConvertFrom-Json
@@ -71,17 +85,28 @@ $result = [ordered]@{
 try {
   if ($job.program) {
     $arguments = @($job.args | ForEach-Object { [string]$_ })
-    $output = & $job.program @arguments 2>&1 | Out-String
-    $code = $LASTEXITCODE
+    $code = $null
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      $output = & $job.program @arguments 2>&1 | Out-String
+      $code = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = $previousPreference
+    }
     if ($null -ne $code) { $result.code = [int]$code }
-    if ($code -ne 0) {
+    if ($null -eq $code -or $code -ne 0) {
       if ($job.msi -and $code -eq 1605) {
         $result.warnings += 'Windows Installer did not find the registered product; removed the files and uninstall entry directly'
       } elseif ($code -eq 3010) {
         $result.warnings += 'A restart is required to finish the uninstall'
       } else {
         $result.success = $false
-        $result.error = "exit code $code"
+        if ($null -eq $code) {
+          $result.error = 'program did not return an exit code'
+        } else {
+          $result.error = "exit code $code"
+        }
         if ($output.Trim()) { $result.error += ': ' + $output.Trim() }
       }
     }
@@ -101,8 +126,9 @@ try {
     foreach ($path in @($job.paths)) {
       if ($path -and (Test-Path -LiteralPath $path)) {
         try {
-          Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
-          $result.removed_paths += $path
+          if (Remove-PathWithRetry -Path $path) {
+            $result.removed_paths += $path
+          }
         } catch {
           $result.warnings += "cannot remove ${path}: $($_.Exception.Message)"
         }
@@ -389,5 +415,82 @@ mod tests {
     fn explains_common_msi_codes() {
         assert!(explain_msi_code(1605).is_some_and(|text| text.contains("not registered")));
         assert!(explain_msi_code(9999).is_none());
+    }
+
+    #[cfg(windows)]
+    fn run_script_direct(name: &str, job: &ElevatedJob) -> ElevatedOutcome {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let dir = std::env::temp_dir().join(format!(
+            "chipacabra-elevate-test-{name}-{}-{stamp}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir creates");
+        let job_path = dir.join("job.json");
+        let result_path = dir.join("result.json");
+        std::fs::write(&job_path, serde_json::to_vec(job).expect("job serializes"))
+            .expect("job writes");
+        let script = super::SCRIPT
+            .replace("__JOB__", &super::ps_literal(&job_path))
+            .replace("__RESULT__", &super::ps_literal(&result_path));
+        let encoded = encode_utf16le(&script);
+        crate::providers::process::run_command(
+            "powershell.exe",
+            &[
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-EncodedCommand",
+                &encoded,
+            ],
+            std::time::Duration::from_secs(30),
+        )
+        .expect("powershell runs");
+        let text = std::fs::read_to_string(&result_path).expect("result writes");
+        let outcome: ElevatedOutcome = serde_json::from_str(&text).expect("result parses");
+        let _ = std::fs::remove_dir_all(&dir);
+        outcome
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn elevated_script_ignores_stderr_when_uninstaller_succeeds() {
+        let job = ElevatedJob {
+            program: Some("cmd.exe".to_owned()),
+            args: vec![
+                "/d".to_owned(),
+                "/c".to_owned(),
+                "echo oops 1>&2 & exit /b 0".to_owned(),
+            ],
+            ..ElevatedJob::default()
+        };
+        let outcome = run_script_direct("stderr-zero", &job);
+        assert!(
+            outcome.success,
+            "stderr with exit code 0 must succeed: {outcome:?}"
+        );
+        assert_eq!(outcome.code, Some(0));
+        assert_eq!(outcome.error, "");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn elevated_script_reports_nonzero_exit_code_and_output() {
+        let job = ElevatedJob {
+            program: Some("cmd.exe".to_owned()),
+            args: vec![
+                "/d".to_owned(),
+                "/c".to_owned(),
+                "echo boom 1>&2 & exit /b 5".to_owned(),
+            ],
+            ..ElevatedJob::default()
+        };
+        let outcome = run_script_direct("stderr-error", &job);
+        assert!(!outcome.success);
+        assert_eq!(outcome.code, Some(5));
+        assert!(outcome.error.contains("exit code 5"));
+        assert!(outcome.error.contains("boom"));
     }
 }

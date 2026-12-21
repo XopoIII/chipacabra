@@ -6,12 +6,17 @@
 //! password prompt.
 
 mod distros;
+mod ecosystems;
 mod exec;
+mod github;
 mod leftovers;
 mod managers;
 mod provider;
 
+use crate::config::AppRule;
 use crate::leftovers::LeftoverOutcome;
+use crate::model::{AppUpdate, InstalledApp};
+use crate::providers::ProviderError;
 
 pub use provider::Wsl;
 
@@ -42,6 +47,65 @@ pub fn uninstall_package(distro: &str, manager: &str, package: &str) -> Result<(
     manager
         .uninstall(distro, package)
         .map_err(|error| error.to_string())
+}
+
+/// Builds the uninstall preview for one full WSL update row.
+///
+/// Handles both OS package managers and language ecosystems.
+///
+/// # Errors
+/// Returns an error when the manager is unknown or the package cannot be removed.
+pub fn uninstall_plan_for(distro: &str, update: &AppUpdate) -> Result<String, String> {
+    let manager = update
+        .source
+        .as_deref()
+        .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
+    if managers::PackageManager::parse(manager).is_some() {
+        return uninstall_plan(distro, manager, &update.package);
+    }
+    if manager == "github" {
+        return Err(format!(
+            "GitHub-installed packages in {distro} are not removed automatically"
+        ));
+    }
+    ecosystems::uninstall_preview(distro, manager, update)
+        .ok_or_else(|| format!("unknown WSL package manager {manager:?}"))
+}
+
+/// Uninstalls one full WSL update row through its OS manager or ecosystem.
+///
+/// # Errors
+/// Returns an error when the manager is unknown, the package is unsafe or the
+/// removal command fails.
+pub fn uninstall_update_for(distro: &str, update: &AppUpdate) -> Result<(), String> {
+    let manager = update
+        .source
+        .as_deref()
+        .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
+    if let Some(package_manager) = managers::PackageManager::parse(manager) {
+        if !managers::valid_package_name(&update.package) {
+            return Err(format!("invalid package name {:?}", update.package));
+        }
+        return package_manager
+            .uninstall(distro, &update.package)
+            .map_err(|error| error.to_string());
+    }
+    ecosystems::uninstall(distro, manager, update).map_err(|error| error.to_string())
+}
+
+/// Installed ecosystem packages inside one distribution, for GitHub rules.
+pub(crate) fn installed_apps_in(distro: &str) -> Vec<InstalledApp> {
+    ecosystems::installed_apps(distro)
+}
+
+/// Installs a verified GitHub release asset inside one WSL distribution.
+pub(crate) fn install_github_asset(
+    distro: &str,
+    asset_name: &str,
+    bytes: &[u8],
+    rule: &AppRule,
+) -> Result<(), ProviderError> {
+    github::install_asset(distro, asset_name, bytes, rule)
 }
 
 /// Cleans one WSL leftover package by its leftover id.

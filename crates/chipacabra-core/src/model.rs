@@ -106,6 +106,15 @@ pub struct AppMeta {
     /// `MacPorts` port name when the application belongs to a port.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub macports_port: Option<String>,
+    /// Language package ecosystem that owns this entry (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ecosystem: Option<String>,
+    /// Package identifier inside the ecosystem (npm package, crate, Python distribution, gem or Go module).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ecosystem_package: Option<String>,
+    /// Variant inside the ecosystem, such as the nvm-managed Node version directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ecosystem_target: Option<String>,
 }
 
 /// Serde helper that omits `false` flags.

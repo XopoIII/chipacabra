@@ -6,6 +6,19 @@ use super::PortablePlanView;
 
 /// Uninstall command preview for providers with their own removal command.
 pub(super) fn provider_uninstall_plan(update: &AppUpdate) -> Option<PortablePlanView> {
+    if let Some(command) = chipacabra_core::ops::uninstall_preview(update) {
+        return Some(PortablePlanView {
+            name: update.app.name.clone(),
+            bundle_id: None,
+            bundle_path: None,
+            method: format!("{} package", update.provider),
+            command: Some(command),
+            items: Vec::new(),
+            admin_required: false,
+            notes: vec!["The package is removed with its language package manager.".to_owned()],
+            auto_cleanup: false,
+        });
+    }
     let (method, command, admin_required, note) = match update.provider.as_str() {
         "scoop" => (
             "Scoop package",

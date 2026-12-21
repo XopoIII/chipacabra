@@ -21,5 +21,22 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     #[cfg(not(any(windows, target_os = "macos")))]
     let apps = Vec::new();
 
+    #[cfg(any(windows, target_os = "macos"))]
+    let apps = with_ecosystem_apps(apps);
+
     dedupe::dedupe(apps)
+}
+
+/// Adds host ecosystem packages that are not already present by display name.
+#[cfg(any(windows, target_os = "macos"))]
+fn with_ecosystem_apps(mut apps: Vec<InstalledApp>) -> Vec<InstalledApp> {
+    use std::collections::BTreeSet;
+
+    let mut names: BTreeSet<String> = apps.iter().map(|app| normalize::name(&app.name)).collect();
+    for app in crate::ecosystems::installed_host_apps() {
+        if names.insert(normalize::name(&app.name)) {
+            apps.push(app);
+        }
+    }
+    apps
 }

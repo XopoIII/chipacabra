@@ -16,6 +16,8 @@ use crate::providers::brew::Brew;
 use crate::providers::chocolatey::Chocolatey;
 #[cfg(windows)]
 use crate::providers::drivers::Drivers;
+#[cfg(any(windows, target_os = "macos"))]
+use crate::providers::ecosystem::EcosystemProvider;
 use crate::providers::github::Github;
 #[cfg(target_os = "macos")]
 use crate::providers::macports::MacPorts;
@@ -96,20 +98,6 @@ where
     F: FnMut(&str, u8),
 {
     let github = profile.apps.iter().any(|rule| rule.provider == "github");
-    #[cfg(windows)]
-    let provider_count = 6 + usize::from(github);
-    #[cfg(target_os = "macos")]
-    let provider_count = 4 + usize::from(github);
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let provider_count = usize::from(github);
-    let provider_count = provider_count.max(1);
-    let mut step = 0usize;
-    let next_percent = |index: usize| -> u8 {
-        let span = 74usize;
-        let value = 18 + index * span / provider_count;
-        u8::try_from(value.min(95)).unwrap_or(95)
-    };
-
     progress("Scanning installed applications", 4);
     let scanned = scan::installed_apps();
     progress("Looking for leftover files", 12);
@@ -119,49 +107,7 @@ where
         leftovers,
         ..CheckReport::default()
     };
-    #[cfg(windows)]
-    {
-        progress("Checking winget packages", next_percent(step));
-        step += 1;
-        collect(&Winget::new(profile), &apps, &mut report);
-        progress("Checking Scoop packages", next_percent(step));
-        step += 1;
-        collect(&Scoop, &apps, &mut report);
-        progress("Checking Chocolatey packages", next_percent(step));
-        step += 1;
-        collect(&Chocolatey, &apps, &mut report);
-        progress("Checking Microsoft Store packages", next_percent(step));
-        step += 1;
-        collect(&MsStore::new(profile), &apps, &mut report);
-        progress("Checking WSL2 packages", next_percent(step));
-        step += 1;
-        collect(&Wsl, &apps, &mut report);
-        progress("Checking Windows Update drivers", next_percent(step));
-        step += 1;
-        collect(&Drivers, &apps, &mut report);
-    }
-    #[cfg(target_os = "macos")]
-    {
-        progress("Checking Homebrew packages", next_percent(step));
-        step += 1;
-        collect(&Brew, &apps, &mut report);
-        progress("Checking MacPorts packages", next_percent(step));
-        step += 1;
-        collect(&MacPorts, &apps, &mut report);
-        progress("Checking the Mac App Store", next_percent(step));
-        step += 1;
-        let cache_dir = cache::cache_dir();
-        collect(&AppStore::new(cache_dir.clone()), &apps, &mut report);
-        progress("Checking Sparkle updates", next_percent(step));
-        step += 1;
-        collect(&Sparkle::new(cache_dir), &apps, &mut report);
-    }
-    if github {
-        progress("Checking GitHub releases", next_percent(step));
-        step += 1;
-        collect(&github_provider(profile), &apps, &mut report);
-    }
-    let _ = step;
+    run_provider_checks(profile, &apps, github, &mut report, &mut progress);
     progress("Combining results", 96);
     report.leftovers.sort_by(|left, right| {
         left.kind
@@ -189,6 +135,116 @@ where
     finish_skipped(profile, &apps, &mut report);
     progress("Finishing up", 100);
     report
+}
+
+/// Runs every provider stage, reporting progress through `progress`.
+fn run_provider_checks<F>(
+    profile: &Profile,
+    apps: &[InstalledApp],
+    github: bool,
+    report: &mut CheckReport,
+    progress: &mut F,
+) where
+    F: FnMut(&str, u8),
+{
+    #[cfg(any(windows, target_os = "macos"))]
+    let ecosystem_count = crate::ecosystems::HOST_ECOSYSTEMS.len();
+    #[cfg(windows)]
+    let provider_count = 6 + ecosystem_count + usize::from(github);
+    #[cfg(target_os = "macos")]
+    let provider_count = 4 + ecosystem_count + usize::from(github);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let provider_count = usize::from(github);
+    let mut runner = StageRunner {
+        progress,
+        step: 0,
+        provider_count: provider_count.max(1),
+    };
+    #[cfg(windows)]
+    {
+        runner.check(
+            "Checking winget packages",
+            &Winget::new(profile),
+            apps,
+            report,
+        );
+        runner.check("Checking Scoop packages", &Scoop, apps, report);
+        runner.check("Checking Chocolatey packages", &Chocolatey, apps, report);
+        runner.check(
+            "Checking Microsoft Store packages",
+            &MsStore::new(profile),
+            apps,
+            report,
+        );
+        runner.check("Checking WSL2 packages", &Wsl, apps, report);
+        runner.check("Checking Windows Update drivers", &Drivers, apps, report);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        runner.check("Checking Homebrew packages", &Brew, apps, report);
+        runner.check("Checking MacPorts packages", &MacPorts, apps, report);
+        let cache_dir = cache::cache_dir();
+        runner.check(
+            "Checking the Mac App Store",
+            &AppStore::new(cache_dir.clone()),
+            apps,
+            report,
+        );
+        runner.check(
+            "Checking Sparkle updates",
+            &Sparkle::new(cache_dir),
+            apps,
+            report,
+        );
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        const ECOSYSTEM_STAGES: [(&str, &str); 7] = [
+            ("npm", "Checking npm packages"),
+            ("nvm", "Checking Node.js versions"),
+            ("cargo", "Checking Cargo packages"),
+            ("pip", "Checking Python packages"),
+            ("pipx", "Checking pipx applications"),
+            ("gem", "Checking Ruby gems"),
+            ("go", "Checking Go tools"),
+        ];
+        for (ecosystem, label) in ECOSYSTEM_STAGES {
+            runner.check(label, &EcosystemProvider::new(ecosystem), apps, report);
+        }
+    }
+    if github {
+        runner.check(
+            "Checking GitHub releases",
+            &github_provider(profile),
+            apps,
+            report,
+        );
+    }
+}
+
+/// Reports progress for each provider stage in sequence.
+struct StageRunner<'a, F: FnMut(&str, u8)> {
+    progress: &'a mut F,
+    step: usize,
+    provider_count: usize,
+}
+
+impl<F: FnMut(&str, u8)> StageRunner<'_, F> {
+    /// Runs one provider stage with its label and approximate percentage.
+    fn check<P: Provider + ?Sized>(
+        &mut self,
+        label: &str,
+        provider: &P,
+        apps: &[InstalledApp],
+        report: &mut CheckReport,
+    ) {
+        let span = 74usize;
+        let value = 18 + self.step * span / self.provider_count;
+        let percent = u8::try_from(value.min(95)).unwrap_or(95);
+        self.step += 1;
+        (self.progress)(label, percent);
+        collect(provider, apps, report);
+    }
 }
 
 /// Splits skipped versions from offered updates and records coverage lists.
@@ -249,6 +305,9 @@ pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderErro
         "wsl" => Wsl.update(update),
         #[cfg(windows)]
         "drivers" => Drivers.update(update),
+        "npm" | "nvm" | "cargo" | "pip" | "pipx" | "gem" | "go" => {
+            crate::ecosystems::update_host(update)
+        }
         other => Err(ProviderError::Unavailable(format!(
             "unknown provider {other}"
         ))),
@@ -265,6 +324,11 @@ pub fn github_provider(profile: &Profile) -> Github {
         .collect();
     let token = crate::github_auth::resolve_token().map(|(token, _source)| token);
     Github::new(rules, cache::cache_dir(), token)
+}
+
+/// Command preview for uninstalling one language-ecosystem package.
+pub fn uninstall_preview(update: &AppUpdate) -> Option<String> {
+    crate::ecosystems::uninstall_preview(update)
 }
 
 /// Checks only winget and Microsoft Store rules for one application against
@@ -303,7 +367,11 @@ pub fn check_github_app(
     let rules = profile
         .apps
         .iter()
-        .filter(|rule| rule.provider == "github" && normalize::name(&rule.name) == normalized)
+        .filter(|rule| {
+            rule.provider == "github"
+                && rule.distro.is_none()
+                && normalize::name(&rule.name) == normalized
+        })
         .cloned()
         .collect();
     let token = crate::github_auth::resolve_token().map(|(token, _source)| token);

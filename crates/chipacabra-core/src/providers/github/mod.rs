@@ -7,33 +7,26 @@
 mod assets;
 pub mod client;
 pub mod gist;
+#[cfg(not(target_os = "macos"))]
+mod install;
 
-use assets::{is_installer, select_asset, verify_sha256};
+#[cfg(not(target_os = "macos"))]
+use install::{TempInstaller, run_installer};
+
+use assets::{is_installer, select_asset, select_wsl_asset, verify_sha256};
 
 use std::collections::BTreeMap;
-#[cfg(not(target_os = "macos"))]
-use std::path::Path;
 use std::path::PathBuf;
-#[cfg(not(target_os = "macos"))]
-use std::process::Command;
-#[cfg(not(target_os = "macos"))]
-use std::time::Duration;
 
 use serde::Serialize;
 
 use crate::config::AppRule;
 use crate::matching::{self, RepoMatch};
-use crate::model::{AppUpdate, InstalledApp};
-#[cfg(not(target_os = "macos"))]
-use crate::providers::process::{run, split_args};
+use crate::model::{AppUpdate, InstalledApp, Scope};
 use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::scan::normalize;
 use crate::version::AppVersion;
 use client::{GithubClient, Release, RepoInfo};
-
-/// Timeout for one installer, matching the winget provider.
-#[cfg(not(target_os = "macos"))]
-const INSTALL_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// The GitHub Releases provider.
 #[derive(Debug)]
@@ -271,18 +264,20 @@ fn build_preview(
     }
 }
 
-impl Provider for Github {
-    fn id(&self) -> &'static str {
-        "github"
-    }
-
-    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
+impl Github {
+    /// Checks one set of rules against an inventory in a single scope.
+    fn check_rules(
+        &self,
+        rules: &[AppRule],
+        apps: &[InstalledApp],
+        distro: Option<&str>,
+        found: &mut ProviderCheck,
+    ) {
         let inventory: BTreeMap<String, &InstalledApp> = apps
             .iter()
             .map(|app| (normalize::name(&app.name), app))
             .collect();
-        let mut found = ProviderCheck::default();
-        for rule in &self.rules {
+        for rule in rules {
             if rule.pin.is_some() {
                 continue;
             }
@@ -312,12 +307,15 @@ impl Provider for Github {
                 let available_released = release_date(&release);
                 let mut updated_app = (*app).clone();
                 updated_app.version = installed;
+                let scope = distro.map_or(Scope::Host, |distro| Scope::Wsl {
+                    distro: distro.to_owned(),
+                });
                 found.updates.push(AppUpdate {
                     app: updated_app,
                     package: rule.id.clone(),
                     available: release.tag_name,
                     provider: "github".to_owned(),
-                    source: None,
+                    source: distro.map(|_| "github".to_owned()),
                     current_released,
                     available_released,
                     release_notes: release
@@ -327,22 +325,82 @@ impl Provider for Github {
                         .filter(|body| !body.is_empty())
                         .map(str::to_owned),
                     release_url: release.html_url.clone(),
-                    scope: crate::model::Scope::Host,
+                    scope,
                 });
+            }
+        }
+    }
+}
+
+impl Provider for Github {
+    fn id(&self) -> &'static str {
+        "github"
+    }
+
+    fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
+        let mut found = ProviderCheck::default();
+        let host_rules: Vec<AppRule> = self
+            .rules
+            .iter()
+            .filter(|rule| rule.distro.is_none())
+            .cloned()
+            .collect();
+        self.check_rules(&host_rules, apps, None, &mut found);
+        #[cfg(windows)]
+        {
+            let mut by_distro: BTreeMap<String, Vec<AppRule>> = BTreeMap::new();
+            for rule in &self.rules {
+                if let Some(distro) = &rule.distro {
+                    by_distro
+                        .entry(distro.clone())
+                        .or_default()
+                        .push(rule.clone());
+                }
+            }
+            for (distro, rules) in by_distro {
+                let wsl_apps = crate::wsl::installed_apps_in(&distro);
+                self.check_rules(&rules, &wsl_apps, Some(&distro), &mut found);
             }
         }
         found
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
+        let distro = update.scope.wsl_distro();
         let rule = self
             .rules
             .iter()
-            .find(|rule| rule.id == update.package)
+            .find(|rule| rule.id == update.package && rule.distro.as_deref() == distro)
             .ok_or_else(|| {
                 ProviderError::Unavailable(format!("no github rule for {}", update.package))
             })?;
         let release = self.client.latest_release(&rule.id)?;
+        if let Some(distro) = distro {
+            let asset = select_wsl_asset(&release, rule.asset_pattern()).ok_or_else(|| {
+                ProviderError::Unavailable(format!(
+                    "github {}: no Linux installer asset for WSL",
+                    rule.id
+                ))
+            })?;
+            let bytes = self.client.download(asset)?;
+            let expected = rule.sha256.as_deref().or(asset.digest.as_deref());
+            if expected.is_none() {
+                return Err(ProviderError::Unavailable(format!(
+                    "github {}: WSL installs require a sha256 rule or asset digest",
+                    rule.id
+                )));
+            }
+            verify_sha256(&bytes, expected)?;
+            #[cfg(windows)]
+            {
+                return crate::wsl::install_github_asset(distro, &asset.name, &bytes, rule);
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = distro;
+                return Err(ProviderError::Unsupported);
+            }
+        }
         let asset = select_asset(&release, rule.asset_pattern()).ok_or_else(|| {
             ProviderError::Unavailable(format!("github {}: no installer asset", rule.id))
         })?;
@@ -369,78 +427,6 @@ impl Provider for Github {
             crate::verify::verify_installer(installer.path())?;
             run_installer(installer.path(), rule.silent_args.as_deref())
         }
-    }
-}
-
-/// A downloaded installer in its own temporary directory, removed on drop.
-#[cfg(not(target_os = "macos"))]
-struct TempInstaller {
-    dir: PathBuf,
-    path: PathBuf,
-}
-
-#[cfg(not(target_os = "macos"))]
-impl TempInstaller {
-    /// Creates a unique temporary directory and writes the installer into it.
-    fn create(name: &str, bytes: &[u8]) -> Result<Self, ProviderError> {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos());
-        let dir = std::env::temp_dir().join(format!("chipacabra-{}-{stamp}", std::process::id()));
-        std::fs::create_dir_all(&dir).map_err(|error| {
-            ProviderError::Unavailable(format!("cannot create temp dir: {error}"))
-        })?;
-        let file_name = Path::new(name)
-            .file_name()
-            .map_or_else(|| "installer.exe".into(), std::ffi::OsStr::to_os_string);
-        let path = dir.join(file_name);
-        std::fs::write(&path, bytes).map_err(|error| {
-            let _ = std::fs::remove_dir_all(&dir);
-            ProviderError::Unavailable(format!("cannot write installer: {error}"))
-        })?;
-        Ok(Self { dir, path })
-    }
-
-    /// Path of the written installer.
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-impl Drop for TempInstaller {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-/// Runs the downloaded installer, silently.
-#[cfg(not(target_os = "macos"))]
-fn run_installer(path: &Path, silent_args: Option<&str>) -> Result<(), ProviderError> {
-    let is_msi = path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("msi"));
-    let command = if is_msi {
-        let mut command = Command::new("msiexec");
-        command.arg("/i").arg(path).arg("/qn");
-        command
-    } else {
-        let mut command = Command::new(path);
-        if let Some(args) = silent_args {
-            command.args(split_args(args));
-        }
-        command
-    };
-
-    let output = run(command, INSTALL_TIMEOUT)?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(ProviderError::CommandFailed {
-            program: path.display().to_string(),
-            status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-        })
     }
 }
 

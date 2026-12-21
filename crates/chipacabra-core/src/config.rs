@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::AppUpdate;
+use crate::model::{AppUpdate, Scope};
 use crate::scan::normalize;
 use crate::version::AppVersion;
 
@@ -51,6 +51,19 @@ pub struct AppRule {
     /// Per-platform asset substrings keyed by `os-arch`, `os` or similar.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub assets: BTreeMap<String, String>,
+    /// WSL distribution targeted by the rule; absent means the host system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distro: Option<String>,
+}
+
+/// Whether a rule with `distro` applies to an update in `scope`.
+fn scope_matches(distro: Option<&str>, scope: &Scope) -> bool {
+    match scope {
+        Scope::Host => distro.is_none(),
+        Scope::Wsl {
+            distro: update_distro,
+        } => distro.is_none_or(|value| value == update_distro.as_str()),
+    }
 }
 
 /// Serde helper that omits `false` flags.
@@ -162,11 +175,11 @@ impl Profile {
         })
     }
 
-    /// Finds a rule by application name and provider.
+    /// Finds a host rule by application name and provider.
     pub fn find(&self, name: &str, provider: &str) -> Option<&AppRule> {
         self.apps
             .iter()
-            .find(|rule| rule.name == name && rule.provider == provider)
+            .find(|rule| rule.name == name && rule.provider == provider && rule.distro.is_none())
     }
 
     /// Whether `update`'s offered version is skipped by a profile rule.
@@ -177,6 +190,7 @@ impl Profile {
         let offered = AppVersion::parse(&update.available);
         self.apps.iter().any(|rule| {
             rule.provider == update.provider
+                && scope_matches(rule.distro.as_deref(), &update.scope)
                 && (normalize::name(&rule.name) == normalize::name(&update.app.name)
                     || rule.id.eq_ignore_ascii_case(&update.package))
                 && rule
@@ -191,6 +205,7 @@ impl Profile {
         self.apps.iter().any(|rule| {
             rule.auto
                 && rule.provider == update.provider
+                && scope_matches(rule.distro.as_deref(), &update.scope)
                 && (normalize::name(&rule.name) == normalize::name(&update.app.name)
                     || rule.id.eq_ignore_ascii_case(&update.package))
         })
@@ -201,21 +216,29 @@ impl Profile {
     /// Existing rule fields are preserved; a new rule is created for
     /// provider-discovered updates.
     pub fn skip_update(&mut self, update: &AppUpdate) {
-        let mut rule = self
-            .find(&update.app.name, &update.provider)
-            .cloned()
-            .unwrap_or_else(|| AppRule {
-                name: update.app.name.clone(),
-                provider: update.provider.clone(),
-                id: update.package.clone(),
-                pin: None,
-                asset: None,
-                silent_args: None,
-                sha256: None,
-                skip: Vec::new(),
-                auto: false,
-                assets: BTreeMap::new(),
-            });
+        let distro = update.scope.wsl_distro();
+        let existing = self
+            .apps
+            .iter()
+            .find(|rule| {
+                rule.name == update.app.name
+                    && rule.provider == update.provider
+                    && rule.distro.as_deref() == distro
+            })
+            .cloned();
+        let mut rule = existing.unwrap_or_else(|| AppRule {
+            name: update.app.name.clone(),
+            provider: update.provider.clone(),
+            id: update.package.clone(),
+            pin: None,
+            asset: None,
+            silent_args: None,
+            sha256: None,
+            skip: Vec::new(),
+            auto: false,
+            assets: BTreeMap::new(),
+            distro: distro.map(str::to_owned),
+        });
         if rule.id.is_empty() {
             rule.id.clone_from(&update.package);
         }
@@ -233,6 +256,7 @@ impl Profile {
         let mut changed = false;
         for rule in &mut self.apps {
             if rule.provider == update.provider
+                && scope_matches(rule.distro.as_deref(), &update.scope)
                 && (normalize::name(&rule.name) == normalize::name(&update.app.name)
                     || rule.id.eq_ignore_ascii_case(&update.package))
             {
@@ -259,13 +283,13 @@ impl Profile {
         changed
     }
 
-    /// Inserts a rule, replacing an existing rule with the same name and provider.
+    /// Inserts a rule, replacing an existing rule with the same name, provider and scope.
     pub fn upsert(&mut self, rule: AppRule) {
-        if let Some(existing) = self
-            .apps
-            .iter_mut()
-            .find(|existing| existing.name == rule.name && existing.provider == rule.provider)
-        {
+        if let Some(existing) = self.apps.iter_mut().find(|existing| {
+            existing.name == rule.name
+                && existing.provider == rule.provider
+                && existing.distro == rule.distro
+        }) {
             *existing = rule;
         } else {
             self.apps.push(rule);
@@ -274,178 +298,4 @@ impl Profile {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::BTreeMap;
-
-    use super::{AppRule, Profile};
-    use crate::model::AppUpdate;
-
-    fn rule(name: &str) -> AppRule {
-        AppRule {
-            name: name.to_owned(),
-            provider: "github".to_owned(),
-            id: "owner/repo".to_owned(),
-            pin: None,
-            asset: Some("-setup.exe".to_owned()),
-            silent_args: Some("/S".to_owned()),
-            sha256: None,
-            skip: Vec::new(),
-            auto: false,
-            assets: BTreeMap::new(),
-        }
-    }
-
-    #[test]
-    fn parses_a_minimal_profile() {
-        let profile: Profile = toml::from_str(
-            r#"
-            [[apps]]
-            name = "7-Zip"
-            provider = "winget"
-            id = "7zip.7zip"
-            "#,
-        )
-        .expect("profile should parse");
-
-        assert_eq!(profile.apps.len(), 1);
-        assert_eq!(profile.apps[0].provider, "winget");
-        assert_eq!(profile.apps[0].pin, None);
-        assert_eq!(profile.apps[0].asset, None);
-    }
-
-    #[test]
-    fn round_trips_through_a_file() {
-        let dir = std::env::temp_dir().join(format!("chipacabra-profile-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir creates");
-        let path = dir.join("apps.toml");
-        let mut profile = Profile::default();
-        profile.upsert(rule("Krita"));
-
-        profile.save(&path).expect("profile saves");
-        let loaded = Profile::load(&path).expect("profile loads");
-
-        assert_eq!(loaded.apps.len(), 1);
-        assert_eq!(loaded.apps[0].asset.as_deref(), Some("-setup.exe"));
-        std::fs::remove_dir_all(dir).expect("temp dir cleans up");
-    }
-
-    #[test]
-    fn finds_a_rule_by_name_and_provider() {
-        let mut profile = Profile::default();
-        profile.upsert(rule("Krita"));
-        assert!(profile.find("Krita", "github").is_some());
-        assert!(profile.find("Krita", "winget").is_none());
-    }
-
-    #[test]
-    fn upsert_replaces_the_same_name_and_provider() {
-        let mut profile = Profile::default();
-        profile.upsert(rule("Krita"));
-        let mut replacement = rule("Krita");
-        replacement.id = "other/repo".to_owned();
-        profile.upsert(replacement);
-
-        assert_eq!(profile.apps.len(), 1);
-        assert_eq!(profile.apps[0].id, "other/repo");
-    }
-
-    fn update(name: &str, provider: &str, package: &str, available: &str) -> AppUpdate {
-        use crate::model::{
-            AppMeta, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
-        };
-        AppUpdate {
-            app: InstalledApp {
-                entry_id: EntryId::new(package),
-                name: name.to_owned(),
-                publisher: None,
-                version: Some(crate::version::AppVersion::parse("1.0")),
-                reported_versions: ReportedVersions::default(),
-                source: InstallSource::PackageManager,
-                install: InstallInfo::default(),
-                uninstall: None,
-                meta: AppMeta::default(),
-            },
-            package: package.to_owned(),
-            available: available.to_owned(),
-            provider: provider.to_owned(),
-            source: None,
-            current_released: None,
-            available_released: None,
-            release_notes: None,
-            release_url: None,
-            scope: Scope::Host,
-        }
-    }
-
-    #[test]
-    fn skipped_versions_are_withheld_until_another_version() {
-        let mut profile = Profile::default();
-        let first = update("Krita", "winget", "KDE.Krita", "6.0");
-        profile.skip_update(&first);
-        assert!(profile.skips_update(&first));
-        assert!(!profile.skips_update(&update("Krita", "winget", "KDE.Krita", "6.1")));
-        assert_eq!(profile.apps[0].skip, vec!["6.0".to_owned()]);
-
-        assert_eq!(profile.unskip_package("kde.krita"), 1);
-        assert!(!profile.skips_update(&first));
-    }
-
-    #[test]
-    fn unskip_update_removes_only_the_restored_version() {
-        let mut profile = Profile::default();
-        let first = update("Krita", "github", "owner/repo", "6.0");
-        let second = update("Krita", "github", "owner/repo", "6.1");
-        profile.skip_update(&first);
-        profile.skip_update(&second);
-        assert!(profile.unskip_update(&first));
-        assert!(!profile.skips_update(&first));
-        assert!(profile.skips_update(&second));
-        assert_eq!(profile.apps[0].skip, vec!["6.1".to_owned()]);
-        assert!(!profile.unskip_update(&first));
-    }
-
-    #[test]
-    fn auto_flag_allows_only_matching_rules_and_providers() {
-        let krita = update("Krita", "winget", "KDE.Krita", "6.0");
-        let mut profile = Profile::default();
-        assert!(!profile.allows_auto(&krita));
-        let mut rule = rule("Krita");
-        rule.provider = "winget".to_owned();
-        rule.id = "KDE.Krita".to_owned();
-        rule.auto = true;
-        profile.upsert(rule);
-        assert!(profile.allows_auto(&krita));
-        assert!(!profile.allows_auto(&update("Krita", "brew", "krita", "6.0")));
-        assert!(!profile.allows_auto(&update("Other", "winget", "Other.App", "2.0")));
-    }
-
-    #[test]
-    fn skipping_preserves_existing_rule_fields() {
-        let mut profile = Profile::default();
-        profile.upsert(rule("Krita"));
-        profile.skip_update(&update("Krita", "github", "owner/repo", "6.0"));
-        assert_eq!(profile.apps.len(), 1);
-        assert_eq!(profile.apps[0].id, "owner/repo");
-        assert_eq!(profile.apps[0].asset.as_deref(), Some("-setup.exe"));
-        assert_eq!(profile.apps[0].skip, vec!["6.0".to_owned()]);
-    }
-
-    #[test]
-    fn selects_assets_by_platform_and_round_trips_map() {
-        use super::{platform_key, platform_os};
-        let mut rule = rule("Krita");
-        rule.asset = Some("legacy-asset".to_owned());
-        assert_eq!(rule.asset_pattern(), Some("legacy-asset"));
-        rule.assets
-            .insert(platform_os().to_owned(), "os-asset".to_owned());
-        assert_eq!(rule.asset_pattern(), Some("os-asset"));
-        rule.assets
-            .insert(platform_key(), "exact-arch-asset".to_owned());
-        assert_eq!(rule.asset_pattern(), Some("exact-arch-asset"));
-
-        let profile = Profile { apps: vec![rule] };
-        let text = toml::to_string_pretty(&profile).expect("serializes");
-        let parsed: Profile = toml::from_str(&text).expect("parses");
-        assert_eq!(parsed.apps[0].asset_pattern(), Some("exact-arch-asset"));
-    }
-}
+mod tests;

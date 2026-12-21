@@ -33,6 +33,27 @@ several providers are merged into one deterministic list.
   entries with provenance, cask tokens, App Store ids and bundle identifiers.
 - Entry identity is `macos-app:<lowercased bundle path>`.
 
+## Language ecosystems
+
+On Windows and macOS the scanner also includes packages from language ecosystems; inside
+WSL2 the same ecosystems are checked per distribution (see [WSL2 updates](wsl.md)).
+
+- Global `npm` packages, including every nvm-managed Node version as a separate target.
+- Node versions installed through `nvm` (Unix nvm and nvm-windows), compared with the
+  newest LTS release.
+- Crates installed with `cargo install`, discovered from `$CARGO_HOME/.crates2.json` or
+  `.crates.toml`; registry installs are compared with crates.io, git sources are listed
+  but not checked automatically.
+- Python distributions from `pip` and isolated applications from `pipx` (compared with
+  PyPI), plus Python packages inside WSL.
+- Ruby gems from `gem` and Go tools installed with `go install` (compared with
+  `proxy.golang.org`).
+
+Inside WSL2 only global installations are checked: project checkouts, git repositories,
+virtual environments and project-local `node_modules` are never inspected or updated.
+Ecosystem packages are shown in **Up to date** when current and are never reported as
+unmanaged; updates use the same skip/profile machinery as other providers.
+
 ## Providers
 
 | Provider | Platform | How it checks | How it updates |
@@ -41,13 +62,20 @@ several providers are merged into one deterministic list.
 | `scoop` | Windows | Discovers packages from `~/scoop/apps/*/current/manifest.json` and `$SCOOP_GLOBAL`; checks `scoop status` for outdated packages. Unavailable Scoop is treated as no packages. | `scoop update <name>` and `scoop uninstall <name>` through `cmd /C scoop`. |
 | `chocolatey` | Windows | Discovers packages from the Chocolatey `lib` directory (`.nuspec`) and runs `choco outdated -r --no-progress`; pinned packages are skipped. | `choco upgrade`/`uninstall` run elevated through one UAC prompt. |
 | `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, keeping only `msstore` rows (no UI automation). | `winget upgrade --id <id> --exact --source msstore --silent ...`. |
-| `wsl` | Windows | Every WSL2 distribution, every detected package manager. See [WSL2 updates](wsl.md). | Non-interactive root upgrade inside the distribution. |
+| `wsl` | Windows | Every WSL2 distribution: global OS packages (`apt`, `dnf`, `pacman`, `zypper`) and global language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`); project-local packages are skipped. See [WSL2 updates](wsl.md). | Non-interactive upgrade inside the distribution: OS managers as root, ecosystems as the default user. |
+| `npm` | Windows, macOS | `npm outdated -g --depth=0 --json` for the system npm and every nvm-managed Node version. | `npm install -g <package>@latest`; uninstalls with `npm uninstall -g`. |
+| `nvm` | Windows, macOS | Compares installed nvm Node versions with the newest LTS from `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<old> <new>` and updates the default alias when needed. |
+| `cargo` | Windows, macOS | Reads Cargo metadata files and compares registry crates with crates.io. | `cargo install --force <crate>` (or `--git <url>`); uninstalls with `cargo uninstall`. |
+| `pip` | Windows, macOS | `pip list --outdated --format=json` with interpreter fallbacks. | `pip install --upgrade <distribution>`; uninstalls with `pip uninstall -y`. |
+| `pipx` | Windows, macOS | `pipx list --json` plus PyPI version lookups for each main package. | `pipx upgrade <environment>`; uninstalls with `pipx uninstall`. |
+| `gem` | Windows, macOS | `gem outdated`; installed versions come from `gem list --local`. | `gem update --no-document <gem>`; uninstalls with `gem uninstall -aIx`. |
+| `go` | Windows, macOS | `go version -m` for binaries in `GOBIN`/`GOPATH/bin`; latest versions come from `proxy.golang.org`. | `go install <module>@latest`; uninstall removes the installed binary. |
 | `drivers` | Windows | Windows Update Agent COM API (`Microsoft.Update.Session`) searches visible `Type='Driver'` updates served through Microsoft Update; installed versions come from `Win32_PnPSignedDriver` by device name, and updates not newer than the installed version are skipped. Driver titles are parsed for offered versions; when a title has no version, the row shows `latest` with the driver release date. | Downloads and installs the selected update through Windows Update Agent in one elevated PowerShell helper (UAC); Windows enforces driver signature verification at install time. Uninstalling a driver row removes a bound third-party `oemNN.inf` package with `pnputil /delete-driver ... /uninstall /force`, or hides the Windows Update offer when no installed package exists. |
 | `brew` | macOS | `brew outdated --json=v2 --greedy`; pinned packages are skipped; casks match `.app` bundles by compact name, unmatched casks/formulae become synthesized entries. | `brew upgrade --cask <token>` or `brew upgrade <name>` with auto-update, hints and analytics disabled and `NONINTERACTIVE=1`. |
 | `appstore` | macOS | Public iTunes Lookup API by bundle id, with ETag caching and the minimum macOS version respected. | `mas update <adam-id>` with an administrator prompt; when `mas` hangs after downloading, the downloaded package is kept, installed as root and the bundle version verified. |
 | `macports` | macOS | Discovers installed ports with `port -q installed` and checks `port -q outdated` (`name installed < available`). Missing MacPorts yields no packages. | `port upgrade <name>` and `port uninstall <name>` as administrator through `osascript` (`with administrator privileges`), after validating the port name. |
 | `sparkle` | macOS | Reads `SUFeedURL` and `SUPublicEDKey` from `Info.plist`, fetches the appcast (ETag cache, retries and stale-cache fallback) and picks the latest item compatible with this Mac's OS version, channel and hardware. | Downloads the enclosure, verifies its EdDSA signature and installs the archive. |
-| `github` | Both | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. |
+| `github` | Both | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. Rules with `distro` target ecosystem packages inside that WSL distribution. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. For WSL rules a Linux asset is installed inside the distribution after the required checksum check. |
 
 ### GitHub Releases details
 
@@ -66,12 +94,21 @@ several providers are merged into one deterministic list.
 - `silent_args` are split with Windows quoting rules.
 - Downloaded installers are written to a unique temporary directory that is removed when
   the install finishes or fails.
+- Rules with `distro = "<distribution>"` target an installed ecosystem package inside that
+  WSL distribution. Without an explicit `asset`/`assets` pattern, Linux assets are chosen
+  in `.deb`, `.rpm`, `.tar.gz`/`.tgz`/`.tar.xz`, `.zip`, `.AppImage`, `.sh` order with
+  CPU-architecture preference. WSL installs require a `sha256` rule or GitHub asset digest
+  and install as root inside the distribution (`.deb` via `apt-get`/`dpkg`, `.rpm` via
+  `dnf`/`rpm`, archives extracted into `silent_args` or `/usr/local`, `.sh` run with
+  `silent_args`, other files installed into `/usr/local/bin`). GitHub-installed WSL
+  packages are not removed automatically.
 
 ## Merging results
 
 - Sorting is deterministic: provider priority (`brew`/`winget`, then
   `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`, then `sparkle`, `github`, `wsl`,
-  `drivers`), then normalized app name, package id, provider and entry id.
+  `drivers`, then the language ecosystems `npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem` and
+  `go`), then normalized app name, package id, provider and entry id.
 - WSL checks and driver searches continue on partial errors; a failing leftover scan is
   reported like any other provider error while its updates are kept.
 - One update is kept per installed application; the higher-priority provider wins.
@@ -92,4 +129,7 @@ Every downloaded installer is checked before execution; see
   `spctl --assess --type execute`; both are required because `codesign` alone accepts
   ad-hoc and self-signed signatures.
 - **Sparkle** — the archive's EdDSA signature against the app's `SUPublicEDKey`.
+- **WSL GitHub assets** — a matching SHA-256 from the rule or GitHub asset digest is
+  mandatory; generic Linux distributions have no platform signature check, so the
+  checksum is the trust anchor.
 - On platforms without verification, downloads are refused rather than run unchecked.
