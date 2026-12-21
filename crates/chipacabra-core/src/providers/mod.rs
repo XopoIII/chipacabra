@@ -9,11 +9,14 @@ pub mod drivers;
 #[cfg(any(windows, target_os = "macos"))]
 pub(crate) mod ecosystem;
 pub mod github;
+#[cfg(not(target_os = "macos"))]
+pub(crate) mod install;
 #[cfg(target_os = "macos")]
 pub mod mac_install;
 pub mod macports;
 pub mod msstore;
 pub(crate) mod process;
+pub mod roblox;
 pub mod scoop;
 #[cfg(target_os = "macos")]
 pub mod sparkle;

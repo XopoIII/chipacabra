@@ -8,10 +8,7 @@ mod assets;
 pub mod client;
 pub mod gist;
 #[cfg(not(target_os = "macos"))]
-mod install;
-
-#[cfg(not(target_os = "macos"))]
-use install::{TempInstaller, run_installer};
+use crate::providers::install::{TempInstaller, run_installer};
 
 use assets::{is_installer, select_asset, select_wsl_asset, verify_sha256};
 

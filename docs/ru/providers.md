@@ -19,7 +19,9 @@ chipacabra делит работу на две части: сканер стро
   нераскрытые имена `ms-resource:` заменяются идентификатором пакета.
 - Версии исполняемых файлов сначала читаются через `pelite`, с запасным вариантом
   `GetFileVersionInfo`. Строковые версии важнее фиксированных, потому что
-  `VS_FIXEDFILEINFO` часто устаревает.
+  `VS_FIXEDFILEINFO` часто устаревает. Записи Roblox, у которых `DisplayIcon` указывает
+  на бутстраппер, берут метаданные и версию из соседнего продуктового бинарника
+  `Roblox*Beta.exe`.
 - Записи, все пути установки которых исчезли, помечаются осиротевшими и становятся
   остатками для очистки, а не кандидатами на обновление.
 
@@ -61,7 +63,8 @@ chipacabra делит работу на две части: сканер стро
 
 | Провайдер | Платформа | Как проверяет | Как обновляет |
 | --- | --- | --- | --- |
-| `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`, разбор таблицы и сопоставление с инвентарём; зафиксированные id скрыты; даты выхода — из параллельных `winget show`. | `winget upgrade --id <id> --exact [--source <source>] --silent` с флагами согласий и без интерактива. |
+| `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`, разбор таблицы и сопоставление с инвентарём; зафиксированные id и пакеты Roblox (версия которых — версия бутстраппера) скрыты; даты выхода — из параллельных `winget show`. | `winget upgrade --id <id> --exact [--source <source>] --silent` с флагами согласий и без интерактива. |
+| `roblox` | Windows | Находит Roblox Player и Studio по папкам установки `Roblox\Versions\version-*` и читает установленную версию из `Roblox*Beta.exe`; запрашивает `clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer` или `WindowsStudio64` (`channel/LIVE`) для текущего деплоя и ссылается на подходящую страницу release notes. | Скачивает версионный установщик с `setup.rbxcdn.com`, проверяет Authenticode и запускает его с `version-<hash>`. |
 | `scoop` | Windows | Находит пакеты в `~/scoop/apps/*/current/manifest.json` и `$SCOOP_GLOBAL`; проверяет устаревшие через `scoop status`. Если Scoop не установлен — пустой результат. | `scoop update <имя>` и `scoop uninstall <имя>` через `cmd /C scoop`. |
 | `chocolatey` | Windows | Находит пакеты в каталоге `lib` Chocolatey (`.nuspec`) и запускает `choco outdated -r --no-progress`; закреплённые пакеты пропускаются. | `choco upgrade`/`uninstall` выполняются с повышением прав через один запрос UAC. |
 | `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, оставляя только строки `msstore` (без UI-автоматизации). | `winget upgrade --id <id> --exact --source msstore --silent ...`. |
@@ -108,7 +111,7 @@ chipacabra делит работу на две части: сканер стро
 
 ## Объединение результатов
 
-- Сортировка детерминирована: приоритет провайдера (`brew`/`winget`, затем
+- Сортировка детерминирована: приоритет провайдера (`roblox`/`brew`/`winget`, затем
   `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`, затем `sparkle`, `github`, `wsl`,
   `drivers`, затем языковые экосистемы `npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem` и
   `go`), затем нормализованное имя приложения, id пакета, провайдер и id записи.

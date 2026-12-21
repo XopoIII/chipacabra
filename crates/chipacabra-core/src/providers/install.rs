@@ -8,17 +8,17 @@ use crate::providers::ProviderError;
 use crate::providers::process::{run, split_args};
 
 /// Timeout for one installer, matching the winget provider.
-pub(super) const INSTALL_TIMEOUT: Duration = Duration::from_mins(15);
+pub(crate) const INSTALL_TIMEOUT: Duration = Duration::from_mins(15);
 
 /// A downloaded installer in its own temporary directory, removed on drop.
-pub(super) struct TempInstaller {
+pub(crate) struct TempInstaller {
     dir: PathBuf,
     path: PathBuf,
 }
 
 impl TempInstaller {
     /// Creates a unique temporary directory and writes the installer into it.
-    pub(super) fn create(name: &str, bytes: &[u8]) -> Result<Self, ProviderError> {
+    pub(crate) fn create(name: &str, bytes: &[u8]) -> Result<Self, ProviderError> {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_nanos());
@@ -38,7 +38,7 @@ impl TempInstaller {
     }
 
     /// Path of the written installer.
-    pub(super) fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 }
@@ -50,7 +50,7 @@ impl Drop for TempInstaller {
 }
 
 /// Runs the downloaded installer, silently.
-pub(super) fn run_installer(path: &Path, silent_args: Option<&str>) -> Result<(), ProviderError> {
+pub(crate) fn run_installer(path: &Path, silent_args: Option<&str>) -> Result<(), ProviderError> {
     let is_msi = path
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("msi"));

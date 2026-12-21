@@ -40,8 +40,9 @@ desktop GUI.
   64- and 32-bit views), common install directories and AppX/MSIX packages. On macOS:
   `.app` bundles found on disk, through Spotlight and `system_profiler`, plus Homebrew
   casks and formulae and installer receipts (`pkgutil`).
-- **Checks the providers you already use.** On Windows: `winget`, Scoop, Chocolatey, the
-  Microsoft Store (`winget --source msstore`), Windows Update drivers, GitHub Releases and
+- **Checks the providers you already use.** On Windows: `winget`, Roblox Player and
+  Studio (`roblox`), Scoop, Chocolatey, the Microsoft Store (`winget --source msstore`),
+  Windows Update drivers, GitHub Releases and
   packages inside WSL2 distributions (`apt`, `dnf`, `pacman`, `zypper`, global npm
   packages including every nvm Node version, Node via nvm, Cargo, pip/pipx, RubyGems, Go
   tools and GitHub Releases rules). On macOS: Homebrew, MacPorts,
@@ -102,7 +103,7 @@ at another profile file instead of `apps.toml`.
 
 Rules live in a private `apps.toml` (see [`configs/apps.example.toml`](configs/apps.example.toml));
 it describes your machines and is git-ignored. Providers that discover packages on their
-own (`winget`, `wsl`, `brew`, `appstore`, `sparkle`) and language ecosystems (`npm`,
+own (`winget`, `roblox`, `wsl`, `brew`, `appstore`, `sparkle`) and language ecosystems (`npm`,
 `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`) need no rules; `github` rules map an
 installed app (or a WSL `distro` ecosystem package) to a repository and optionally pin
 it, pick an asset, pass silent arguments or require a SHA-256:
@@ -156,7 +157,7 @@ someone else's repository are executable input: treat them like code. See
 
 ## Status
 
-Early. The Windows and macOS scanners, the `winget`, `wsl`, `brew`, Mac App Store,
+Early. The Windows and macOS scanners, the `winget`, `roblox`, `wsl`, `brew`, Mac App Store,
 Sparkle and GitHub Releases providers, the language ecosystem providers (`npm`, `nvm`,
 `cargo`, `pip`, `pipx`, `gem`, `go`), the TUI and the Tauri/Solid GUI work. Builds are
 not code-signed or notarized yet and the GitHub releases carry no binaries; build from

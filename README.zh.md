@@ -32,7 +32,7 @@
 ## 功能
 
 - **扫描真正安装的内容。** Windows 上：Uninstall 注册表（HKLM/HKCU，64 位和 32 位视图）、常见安装目录以及 AppX/MSIX 包。macOS 上：磁盘上的 `.app` 包、Spotlight 和 `system_profiler` 的结果，以及 Homebrew cask、formula 和安装收据（`pkgutil`）。
-- **检查你已经在用的更新来源。** Windows 上：`winget`、Scoop、Chocolatey、Microsoft Store（`winget --source msstore`）、Windows Update 驱动、GitHub Releases，以及 WSL2 发行版内的软件包（`apt`、`dnf`、`pacman`、`zypper`、包括每个 nvm Node 版本的全局 npm 包、通过 nvm 安装的 Node、Cargo、pip/pipx、RubyGems、Go 工具和 GitHub Releases 规则）。macOS 上：Homebrew、MacPorts、Mac App Store（iTunes Search API）、Sparkle appcast、GitHub Releases，以及相同的语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）。
+- **检查你已经在用的更新来源。** Windows 上：`winget`、Roblox Player 和 Studio（`roblox`）、Scoop、Chocolatey、Microsoft Store（`winget --source msstore`）、Windows Update 驱动、GitHub Releases，以及 WSL2 发行版内的软件包（`apt`、`dnf`、`pacman`、`zypper`、包括每个 nvm Node 版本的全局 npm 包、通过 nvm 安装的 Node、Cargo、pip/pipx、RubyGems、Go 工具和 GitHub Releases 规则）。macOS 上：Homebrew、MacPorts、Mac App Store（iTunes Search API）、Sparkle appcast、GitHub Releases，以及相同的语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）。
 - **只显示一个更新列表。** 显示已安装版本和可用版本、来源已知时的发布日期和更新说明、GUI 中的原生应用图标，并对选中的更新只执行一次操作，还支持跳过一个版本以及在关闭阻塞应用后重试。没有来源覆盖的应用会单独列出，并提供 **Find source** / `cpc learn` 流程。
 - **按需定时运行。** `cpc schedule enable --at 03:30 --mode notify` 每天检查并发送系统通知；`--mode auto` 只安装标记了 `auto = true` 的规则，并照常验证签名/SHA。`cpc doctor` 检查工具、令牌、缓存、上次检查和计划任务；`cpc history` 显示操作历史。
 - **运行前验证每个安装程序。** Windows 上做 SHA-256 和 Authenticode 验证；macOS 上做 codesign、Gatekeeper 和 Sparkle EdDSA 签名验证。无法验证的文件会被拒绝并说明原因。
@@ -69,7 +69,7 @@ cpc learn "Krita" KDE/krita --asset=-setup.exe
 
 ## 配置文件
 
-规则保存在私有的 `apps.toml` 中（示例见 [`configs/apps.example.toml`](configs/apps.example.toml)）；它描述你的机器，已被 git 忽略。能够自行发现软件包的来源（`winget`、`wsl`、`brew`、`appstore`、`sparkle`）和语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）不需要规则；`github` 规则将已安装的应用（或带有 `distro` 的 WSL 生态包）映射到仓库，并可选地固定版本、选择安装包、传入静默参数或要求 SHA-256：
+规则保存在私有的 `apps.toml` 中（示例见 [`configs/apps.example.toml`](configs/apps.example.toml)）；它描述你的机器，已被 git 忽略。能够自行发现软件包的来源（`winget`、`roblox`、`wsl`、`brew`、`appstore`、`sparkle`）和语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）不需要规则；`github` 规则将已安装的应用（或带有 `distro` 的 WSL 生态包）映射到仓库，并可选地固定版本、选择安装包、传入静默参数或要求 SHA-256：
 
 ```toml
 [[apps]]
@@ -103,7 +103,7 @@ chipacabra 会运行安装程序，因此其能力等同于下载器。每个下
 
 ## 状态
 
-早期阶段。Windows 和 macOS 扫描器、`winget`、`wsl`、`brew`、Mac App Store、Sparkle 和 GitHub Releases 来源、语言生态来源（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）、TUI 以及 Tauri/Solid GUI 均可工作。构建产物尚未代码签名或公证，GitHub 发布也不附带二进制文件——请从源码构建。
+早期阶段。Windows 和 macOS 扫描器、`winget`、`roblox`、`wsl`、`brew`、Mac App Store、Sparkle 和 GitHub Releases 来源、语言生态来源（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）、TUI 以及 Tauri/Solid GUI 均可工作。构建产物尚未代码签名或公证，GitHub 发布也不附带二进制文件——请从源码构建。
 
 ## 文档
 

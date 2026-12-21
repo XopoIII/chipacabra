@@ -19,6 +19,8 @@ several providers are merged into one deterministic list.
   unresolved `ms-resource:` names fall back to the package identity.
 - Executable versions come from `pelite` first, with a `GetFileVersionInfo` fallback.
   String versions beat fixed versions because `VS_FIXEDFILEINFO` is often stale.
+  Roblox entries whose `DisplayIcon` points at the bootstrapper use the sibling
+  `Roblox*Beta.exe` product binary for executable metadata and version.
 - Entries whose recorded install paths are all gone are marked orphaned and become
   cleanup leftovers rather than update candidates.
 
@@ -58,7 +60,8 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 
 | Provider | Platform | How it checks | How it updates |
 | --- | --- | --- | --- |
-| `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`, parsed into rows and matched to the inventory; pinned ids are hidden; release dates come from parallel `winget show` calls. | `winget upgrade --id <id> --exact [--source <source>] --silent` with agreement and no-interactivity flags. |
+| `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`, parsed into rows and matched to the inventory; pinned ids and Roblox packages (versioned by their bootstrapper) are hidden; release dates come from parallel `winget show` calls. | `winget upgrade --id <id> --exact [--source <source>] --silent` with agreement and no-interactivity flags. |
+| `roblox` | Windows | Finds Roblox Player and Studio by their `Roblox\Versions\version-*` install folders and reads the installed version from `Roblox*Beta.exe`; asks `clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer` or `WindowsStudio64` (`channel/LIVE`) for the current deployment and links the matching release notes page. | Downloads the versioned installer from `setup.rbxcdn.com`, verifies Authenticode and runs it with `version-<hash>`. |
 | `scoop` | Windows | Discovers packages from `~/scoop/apps/*/current/manifest.json` and `$SCOOP_GLOBAL`; checks `scoop status` for outdated packages. Unavailable Scoop is treated as no packages. | `scoop update <name>` and `scoop uninstall <name>` through `cmd /C scoop`. |
 | `chocolatey` | Windows | Discovers packages from the Chocolatey `lib` directory (`.nuspec`) and runs `choco outdated -r --no-progress`; pinned packages are skipped. | `choco upgrade`/`uninstall` run elevated through one UAC prompt. |
 | `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, keeping only `msstore` rows (no UI automation). | `winget upgrade --id <id> --exact --source msstore --silent ...`. |
@@ -105,7 +108,7 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 
 ## Merging results
 
-- Sorting is deterministic: provider priority (`brew`/`winget`, then
+- Sorting is deterministic: provider priority (`roblox`/`brew`/`winget`, then
   `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`, then `sparkle`, `github`, `wsl`,
   `drivers`, then the language ecosystems `npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem` and
   `go`), then normalized app name, package id, provider and entry id.

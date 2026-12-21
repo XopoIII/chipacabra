@@ -20,6 +20,8 @@ use crate::providers::macports::MacPorts;
 #[cfg(windows)]
 use crate::providers::msstore::MsStore;
 #[cfg(windows)]
+use crate::providers::roblox::Roblox;
+#[cfg(windows)]
 use crate::providers::scoop::Scoop;
 #[cfg(target_os = "macos")]
 use crate::providers::sparkle::Sparkle;
@@ -81,6 +83,8 @@ pub fn install(profile: &Profile, update: &AppUpdate) -> Result<(), ProviderErro
         "chocolatey" => Chocolatey.update(update),
         #[cfg(windows)]
         "msstore" => MsStore::default().update(update),
+        #[cfg(windows)]
+        "roblox" => Roblox::new().update(update),
         #[cfg(target_os = "macos")]
         "brew" => Brew.update(update),
         #[cfg(target_os = "macos")]

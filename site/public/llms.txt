@@ -3,7 +3,7 @@
 > chipacabra is a personal-first software updater for Windows and macOS, written in Rust.
 > It scans what is actually installed (uninstall registry, install directories and AppX/MSIX
 > packages on Windows; `.app` bundles, Spotlight, `system_profiler`, Homebrew and `pkgutil`
-> receipts on macOS), checks the update sources you already use (`winget`, Scoop, Chocolatey, Microsoft Store,
+> receipts on macOS), checks the update sources you already use (`winget`, Roblox Player and Studio via `roblox`, Scoop, Chocolatey, Microsoft Store,
 > language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`), WSL2 packages via
 > apt/dnf/pacman/zypper plus the same global ecosystems and GitHub Releases, Homebrew,
 > MacPorts, Mac App Store and Sparkle appcasts),

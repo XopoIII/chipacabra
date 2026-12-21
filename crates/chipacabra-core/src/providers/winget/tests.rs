@@ -138,6 +138,15 @@ fn pinned_winget_packages_are_skipped() {
 }
 
 #[test]
+fn skips_roblox_bootstrapper_packages() {
+    let profile = Profile::default();
+    let provider = super::Winget::new(&profile);
+    assert!(!provider.offers("Roblox.Roblox"));
+    assert!(!provider.offers("roblox.robloxstudio"));
+    assert!(provider.offers("7zip.7zip"));
+}
+
+#[test]
 fn parses_release_dates_from_winget_show() {
     use super::parse_show_version;
 

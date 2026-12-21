@@ -136,7 +136,8 @@ pub fn unmanaged_apps_with_updates(
             let covered = matched
                 || winget_managed.contains(&app.entry_id)
                 || app.meta.scoop_package.is_some()
-                || app.meta.chocolatey_package.is_some();
+                || app.meta.chocolatey_package.is_some()
+                || crate::providers::roblox::covers(app);
             #[cfg(not(any(windows, target_os = "macos")))]
             let covered = matched;
             !covered

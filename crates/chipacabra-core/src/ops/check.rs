@@ -23,6 +23,8 @@ use crate::providers::macports::MacPorts;
 #[cfg(windows)]
 use crate::providers::msstore::MsStore;
 #[cfg(windows)]
+use crate::providers::roblox::Roblox;
+#[cfg(windows)]
 use crate::providers::scoop::Scoop;
 #[cfg(target_os = "macos")]
 use crate::providers::sparkle::Sparkle;
@@ -161,7 +163,7 @@ fn run_provider_checks<F>(
     #[cfg(any(windows, target_os = "macos"))]
     let ecosystem_count = crate::ecosystems::HOST_ECOSYSTEMS.len();
     #[cfg(windows)]
-    let provider_count = 6 + ecosystem_count + usize::from(github);
+    let provider_count = 7 + ecosystem_count + usize::from(github);
     #[cfg(target_os = "macos")]
     let provider_count = 4 + ecosystem_count + usize::from(github);
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -179,6 +181,7 @@ fn run_provider_checks<F>(
             apps,
             report,
         );
+        runner.check("Checking Roblox updates", &Roblox::new(), apps, report);
         runner.check("Checking Scoop packages", &Scoop, apps, report);
         runner.check("Checking Chocolatey packages", &Chocolatey, apps, report);
         runner.check(
@@ -246,7 +249,7 @@ fn run_host_provider_checks<F>(
     #[cfg(any(windows, target_os = "macos"))]
     let ecosystem_count = crate::ecosystems::HOST_ECOSYSTEMS.len();
     #[cfg(windows)]
-    let provider_count = 5 + ecosystem_count + usize::from(github);
+    let provider_count = 6 + ecosystem_count + usize::from(github);
     #[cfg(target_os = "macos")]
     let provider_count = 4 + ecosystem_count + usize::from(github);
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -264,6 +267,7 @@ fn run_host_provider_checks<F>(
             apps,
             report,
         );
+        runner.check("Checking Roblox updates", &Roblox::new(), apps, report);
         runner.check("Checking Scoop packages", &Scoop, apps, report);
         runner.check("Checking Chocolatey packages", &Chocolatey, apps, report);
         runner.check(

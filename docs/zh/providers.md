@@ -9,7 +9,7 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 - **Uninstall 注册表**，位于 HKLM 和 HKCU，包含原生和 `WOW6432Node` 两个视图。带有 `SystemComponent`、`ParentKeyName`、补丁 `ReleaseType` 或空名称的条目会被跳过。条目标识是规范化的注册表键路径；MSI 产品代码会保留用于卸载和 `learn`。
 - **安装目录**（`Program Files`、`%LocalAppData%`）用于发现没有卸载条目的应用。
 - **AppX/MSIX 包**从每用户的 AppModel 仓库和每个包的 `AppxManifest.xml` 读取；framework 和 resource 包被跳过，未解析的 `ms-resource:` 名称回退为包标识。
-- 可执行文件版本优先用 `pelite` 读取，失败时回退到 `GetFileVersionInfo`。字符串版本优先于固定版本，因为 `VS_FIXEDFILEINFO` 经常过时。
+- 可执行文件版本优先用 `pelite` 读取，失败时回退到 `GetFileVersionInfo`。字符串版本优先于固定版本，因为 `VS_FIXEDFILEINFO` 经常过时。`DisplayIcon` 指向引导程序的 Roblox 条目会使用同目录的 `Roblox*Beta.exe` 产品二进制获取元数据和版本。
 - 所有记录的安装路径都消失的条目会被标记为孤立条目，成为待清理残留，而不再作为更新候选。
 
 ## macOS 清单
@@ -36,7 +36,8 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 
 | 来源 | 平台 | 如何检查 | 如何更新 |
 | --- | --- | --- | --- |
-| `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`，解析表格并与清单匹配；固定的 id 被隐藏；发布日期来自并行的 `winget show` 调用。 | `winget upgrade --id <id> --exact [--source <source>] --silent`，带协议和无交互标志。 |
+| `winget` | Windows | `winget upgrade --include-unknown --disable-interactivity`，解析表格并与清单匹配；固定的 id 和 Roblox 包（winget 按引导程序为其定版本）被隐藏；发布日期来自并行的 `winget show` 调用。 | `winget upgrade --id <id> --exact [--source <source>] --silent`，带协议和无交互标志。 |
+| `roblox` | Windows | 通过 `Roblox\Versions\version-*` 安装目录发现 Roblox Player 和 Studio，并从 `Roblox*Beta.exe` 读取已安装版本；向 `clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer` 或 `WindowsStudio64`（`channel/LIVE`）查询当前部署并链接对应版本的发布说明页面。 | 从 `setup.rbxcdn.com` 下载对应版本的安装程序，验证 Authenticode 后以 `version-<hash>` 参数运行。 |
 | `scoop` | Windows | 从 `~/scoop/apps/*/current/manifest.json` 和 `$SCOOP_GLOBAL` 发现包，并用 `scoop status` 检查过期包；未安装 Scoop 时返回空结果。 | 通过 `cmd /C scoop` 执行 `scoop update <名称>` 和 `scoop uninstall <名称>`。 |
 | `chocolatey` | Windows | 从 Chocolatey `lib` 目录（`.nuspec`）发现包，并运行 `choco outdated -r --no-progress`；跳过固定版本的包。 | 通过一次 UAC 提权执行 `choco upgrade`/`uninstall`。 |
 | `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`，只保留 `msstore` 行（不做 UI 自动化）。 | `winget upgrade --id <id> --exact --source msstore --silent ...`。 |
@@ -67,7 +68,7 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 
 ## 结果合并
 
-- 排序是确定性的：来源优先级（`brew`/`winget`，然后 `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`，然后 `sparkle`、`github`、`wsl`、`drivers`，然后是语言生态 `npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem` 和 `go`），然后按规范化应用名称、包 id、来源和条目标识排序。
+- 排序是确定性的：来源优先级（`roblox`/`brew`/`winget`，然后 `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`，然后 `sparkle`、`github`、`wsl`、`drivers`，然后是语言生态 `npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem` 和 `go`），然后按规范化应用名称、包 id、来源和条目标识排序。
 - 每个已安装应用只保留一个更新；优先级更高的来源获胜。
 - 来源检查会同时返回更新和部分错误。失败的 GitHub 规则或失败的 WSL 发行版会被记录，其余检查继续。
 - 为孤立清单条目报告的更新会被丢弃。

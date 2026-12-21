@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
 
 use crate::model::{
-    EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, UninstallInfo,
+    EntryId, ExeMeta, InstallInfo, InstallSource, InstalledApp, ReportedVersions, UninstallInfo,
 };
 use crate::scan::normalize;
 use crate::scan::windows::exe;
@@ -60,11 +60,24 @@ fn read_entry(parent: &Key, parent_path: &str, subkey: &str) -> Option<Installed
     let product_code = product_code(subkey);
     let location =
         string(&key, "InstallLocation").map(|location| PathBuf::from(location.trim_matches('"')));
-    let executable = string(&key, "DisplayIcon").and_then(|icon| executable_from_icon(&icon));
+    let (executable, roblox_product) =
+        match string(&key, "DisplayIcon").and_then(|icon| executable_from_icon(&icon)) {
+            Some(path) => {
+                let (path, replaced) = product_executable(path);
+                (Some(path), replaced)
+            }
+            None => (None, false),
+        };
     let exe = executable
         .as_deref()
         .filter(|path| path.is_file())
-        .and_then(exe::read_exe_meta);
+        .and_then(exe::read_exe_meta)
+        .map(|mut meta| {
+            if roblox_product {
+                normalize_meta_versions(&mut meta);
+            }
+            meta
+        });
 
     let installer = string(&key, "DisplayVersion");
     let executable_version = exe.as_ref().and_then(|meta| {
@@ -223,12 +236,59 @@ fn executable_from_icon(raw: &str) -> Option<PathBuf> {
         .then(|| PathBuf::from(path))
 }
 
+/// Roblox registers its bootstrapper as `DisplayIcon`; the actual product
+/// binary is the sibling `Roblox*Beta.exe` in the same version directory.
+fn product_executable(path: PathBuf) -> (PathBuf, bool) {
+    let replacement = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| {
+            if name.eq_ignore_ascii_case("RobloxPlayerInstaller.exe") {
+                Some("RobloxPlayerBeta.exe")
+            } else if name.eq_ignore_ascii_case("RobloxStudioInstaller.exe") {
+                Some("RobloxStudioBeta.exe")
+            } else {
+                None
+            }
+        });
+    let Some(replacement) = replacement else {
+        return (path, false);
+    };
+    let candidate = path.with_file_name(replacement);
+    if candidate.is_file() {
+        (candidate, true)
+    } else {
+        (path, false)
+    }
+}
+
+/// Converts `0, 740, 19, 7400003` style versions to dot-separated form.
+fn normalize_meta_versions(meta: &mut ExeMeta) {
+    for value in [&mut meta.file_version, &mut meta.product_version] {
+        if let Some(raw) = value.as_deref()
+            && raw.contains(',')
+        {
+            let parts: Vec<&str> = raw
+                .split(',')
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .collect();
+            if !parts.is_empty() {
+                *value = Some(parts.join("."));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
-    use super::{executable_from_icon, is_orphaned, product_code};
-    use crate::model::UninstallInfo;
+    use super::{
+        executable_from_icon, is_orphaned, normalize_meta_versions, product_code,
+        product_executable,
+    };
+    use crate::model::{ExeMeta, UninstallInfo};
     use std::path::Path;
 
     #[test]
@@ -252,6 +312,38 @@ mod tests {
             Some(PathBuf::from(r"C:\App\app.exe"))
         );
         assert_eq!(executable_from_icon(r"C:\App\icon.ico"), None);
+    }
+
+    #[test]
+    fn prefers_the_roblox_product_binary_over_the_bootstrapper() {
+        let root =
+            std::env::temp_dir().join(format!("chipacabra-roblox-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("temp dir");
+        let installer = root.join("RobloxStudioInstaller.exe");
+        let product = root.join("RobloxStudioBeta.exe");
+        std::fs::write(&installer, b"").expect("installer file");
+        let (chosen, replaced) = product_executable(installer.clone());
+        assert_eq!(chosen, installer);
+        assert!(!replaced);
+        std::fs::write(&product, b"").expect("product file");
+        let (chosen, replaced) = product_executable(installer);
+        assert_eq!(chosen, product);
+        assert!(replaced);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn normalizes_comma_separated_versions() {
+        let mut meta = ExeMeta {
+            product_name: None,
+            company_name: None,
+            file_description: None,
+            file_version: Some("1.2.3".to_owned()),
+            product_version: Some("0, 740, 19, 7400003".to_owned()),
+        };
+        normalize_meta_versions(&mut meta);
+        assert_eq!(meta.product_version.as_deref(), Some("0.740.19.7400003"));
+        assert_eq!(meta.file_version.as_deref(), Some("1.2.3"));
     }
 
     #[test]

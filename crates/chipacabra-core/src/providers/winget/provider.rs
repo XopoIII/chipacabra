@@ -49,6 +49,12 @@ impl Winget {
         !self.pinned.contains(&id.to_lowercase())
     }
 
+    /// Whether a discovered row may be offered; pinned packages and Roblox
+    /// bootstrapper packages (handled by the Roblox provider) are skipped.
+    pub(super) fn offers(&self, id: &str) -> bool {
+        self.allows(id) && !crate::providers::roblox::is_winget_package(id)
+    }
+
     /// Checks only explicit profile rules for one application name.
     pub fn check_for_app(&self, apps: &[InstalledApp], name: &str) -> ProviderCheck {
         let key = normalize::coverage_key(name);
@@ -76,7 +82,7 @@ impl Winget {
         let text = String::from_utf8_lossy(&output.stdout);
         let rows: Vec<WingetRow> = parse_upgrade_table(&text)
             .into_iter()
-            .filter(|row| self.allows(&row.id))
+            .filter(|row| self.offers(&row.id))
             .collect();
         let dates = release_dates(&rows);
         let updates = match_inventory(rows, apps)
@@ -104,7 +110,10 @@ impl Winget {
             .map(|update| update.package.to_ascii_lowercase())
             .collect();
         for rule in rules {
-            if rule.pin.is_some() || existing.contains(&rule.id.to_ascii_lowercase()) {
+            if rule.pin.is_some()
+                || existing.contains(&rule.id.to_ascii_lowercase())
+                || crate::providers::roblox::is_winget_package(&rule.id)
+            {
                 continue;
             }
             let Some(app) = find_rule_app(apps, &rule.name) else {

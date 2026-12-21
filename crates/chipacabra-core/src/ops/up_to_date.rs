@@ -109,6 +109,9 @@ fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
 /// Windows packages without a GitHub rule are tracked through their manager.
 #[cfg(windows)]
 fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
+    if let Some((provider, source)) = crate::providers::roblox::managed_source(app) {
+        return (provider.to_owned(), Some(source));
+    }
     if let Some(package) = &app.meta.scoop_package {
         return ("scoop".to_owned(), Some(package.clone()));
     }

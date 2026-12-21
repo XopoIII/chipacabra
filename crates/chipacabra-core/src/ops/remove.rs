@@ -23,7 +23,7 @@ pub fn uninstall_update(update: &AppUpdate) -> Result<(), ProviderError> {
 /// Lower number wins when several providers offer an update for one app.
 pub(super) fn provider_priority(provider: &str) -> u8 {
     match provider {
-        "brew" | "winget" => 0,
+        "roblox" | "brew" | "winget" => 0,
         "scoop" | "chocolatey" | "macports" | "msstore" | "appstore" => 1,
         "sparkle" => 2,
         "github" => 3,
