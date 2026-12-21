@@ -132,6 +132,7 @@ pub(crate) fn get_text(url: &str, timeout: Duration) -> Result<String, String> {
 }
 
 /// Quotes a value as one POSIX shell word.
+#[cfg(any(windows, test))]
 pub(crate) fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
