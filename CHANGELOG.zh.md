@@ -4,6 +4,22 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.7.0 - 2026-12-21
+
+### 来源与无来源应用
+
+- **No update source** 现在在所有提供程序运行后计算，并排除已出现在更新、已跳过或已是最新列表中的应用；可识别 `PowerShell` / `PowerShell 7.6.x` 之类的规范化重名，忽略无来源 ARP 条目，并过滤内置 Microsoft AppX 组件。
+- 修复 `winget` 表格在宽列坍缩为单个空格时的解析（恢复 Google Chrome 等行），并修复带 Available 列的 `winget list` 解析。
+- `winget` 和 `msstore` 显式配置规则现在通过 `winget show` 检查包，并可管理未出现在 `winget upgrade` 表格中的应用。
+- **Find source** 同时搜索 GitHub、winget 和 Microsoft Store 包，显示来源与版本候选，保存所选规则并立即检查应用；即使 GitHub 搜索失败，包候选仍然可用。
+- 无来源的驱动和系统组件行会说明更新方式：Windows Update、OEM/Intel/NVIDIA 工具、Microsoft Store、Steam、Office Click-to-Run 或 Edge 更新器。
+
+### Desktop GUI 与 Windows
+
+- **No update source** 现在与 WSL、Up to date、Skipped、Leftovers 和 Activity 一样可折叠。
+- 底部诊断、刷新和设置按钮统一为 32x32、相同图标、悬停样式和 8px 间距；底部内边距保持对称。
+- 修复 Windows 构建/开发问题：`providers::macports` 在所有平台可用且 macOS 辅助函数按 cfg 限制，`lucide-solid` 在 Windows 上为 Vite/Solid 输出 file URL，残留自启动扫描使用 `map_or_else`。
+
 ## v0.6.0 - 2026-12-20
 
 ### 更新来源与扫描

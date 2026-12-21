@@ -6,6 +6,35 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.7.0 - 2026-12-21
+
+### Sources and unmanaged apps
+
+- **No update source** is computed after every provider runs and excludes apps
+  present in updates, skipped or up-to-date lists; it also matches normalized duplicate
+  names such as `PowerShell` / `PowerShell 7.6.x`, ignores source-less ARP entries and
+  filters inbox Microsoft AppX components.
+- Fixed `winget` table parsing when wide columns collapse to single spaces (restoring
+  rows such as Google Chrome) and fixed `winget list` parsing with an Available column.
+- Explicit `winget` and `msstore` profile rules now check packages with `winget show`
+  and manage apps that the winget upgrade table does not discover.
+- **Find source** searches winget and Microsoft Store packages alongside GitHub, shows
+  package candidates with source and version, saves the selected rule and checks the app
+  immediately; package candidates stay visible when GitHub search fails.
+- Unmanaged driver and OS-component rows explain how to update them through Windows
+  Update, OEM/Intel/NVIDIA tools, Microsoft Store, Steam, Office Click-to-Run or the Edge
+  updater.
+
+### Desktop GUI and Windows runtime
+
+- **No update source** is now a collapsible section matching WSL, Up to date, Skipped,
+  Leftovers and Activity.
+- Footer diagnostics, refresh and settings buttons share the same 32x32 size, icon
+  size, hover style and 8px spacing; footer padding is symmetric.
+- Fixed Windows build/dev issues: `providers::macports` is enabled on all platforms with
+  macOS-only helpers gated, `lucide-solid` emits a Windows file URL for Vite/Solid, and
+  leftover autostart scanning uses `map_or_else`.
+
 ## v0.6.0 - 2026-12-20
 
 ### Providers and scanning

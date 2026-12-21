@@ -11,7 +11,7 @@
 > applications with their leftovers and cleans orphaned uninstall entries and broken
 > shortcuts.
 
-Version: 0.6.0. Last verified: 2026-12-20.
+Version: 0.7.0. Last verified: 2026-12-21.
 
 Key facts:
 
@@ -24,7 +24,7 @@ Key facts:
   Node.js 22.12+. It shows native icons, release dates, a provider filter, WSL2 sections
   and uninstall previews with leftover cleanup.
 - Profile (`apps.toml`) is private machine state and git-ignored; rules with fields
-  `name`, `provider` (`winget` or `github`), `id`, `pin`, `asset`, `silent_args`, `sha256`.
+  `name`, `provider` (`winget`, `msstore` or `github`), `id`, `pin`, `asset`, `silent_args`, `sha256`.
 - Verification: SHA-256 plus Authenticode (`WinVerifyTrust`) on Windows; codesign + Gatekeeper
   or Sparkle EdDSA signatures on macOS. Unverifiable downloads are refused.
 - Builds are not code-signed or notarized and GitHub releases carry no binaries.
