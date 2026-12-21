@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+#[cfg(target_os = "macos")]
+use crate::cache;
 use crate::config::Profile;
 use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::Provider;

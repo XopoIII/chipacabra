@@ -2067,8 +2067,10 @@ function App() {
                             {leftoverKindLabel(item.kind)}
                           </span>
                           <span class="leftover-name">{item.name}</span>
-                          <Show when={(item.sizeBytes ?? 0) > 0}>
-                            <span class="leftover-size">{formatBytes(item.sizeBytes ?? 0)}</span>
+                          <Show when={item.sizeBytes}>
+                            {(size) => (
+                              <span class="leftover-size">{formatBytes(size())}</span>
+                            )}
                           </Show>
                           <Show when={item.risk && item.risk !== "safe"}>
                             <span class="leftover-risk">{item.risk}</span>

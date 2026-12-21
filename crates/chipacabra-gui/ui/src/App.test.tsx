@@ -491,6 +491,12 @@ describe("App", () => {
 
     emit("wsl-check-progress", {
       checkId: 7,
+      label: "Inspecting WSL2 distribution Ubuntu",
+      percent: 12,
+    });
+    await settle();
+    emit("wsl-check-progress", {
+      checkId: 7,
       label: "Checking Ubuntu: npm packages",
       percent: 30,
     });
@@ -535,6 +541,155 @@ describe("App", () => {
       ),
     );
     expect(container.querySelector(".wsl-progress-dialog")).toBeNull();
+  });
+
+  it("merges skipped, up-to-date, leftover and unmanaged WSL2 background results", async () => {
+    const existingLeftover: LeftoverView = {
+      id: "shortcut:c:\\old.lnk",
+      kind: "brokenShortcut",
+      name: "Old Shortcut",
+      detail: "missing",
+      path: "C:\\old.lnk",
+      sizeBytes: 2048,
+    };
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          updates: [UPDATES[0]!],
+          skipped: [UPDATES[1]!],
+          upToDate: [
+            {
+              name: "Existing",
+              version: "1.0",
+              provider: "sparkle",
+              source: null,
+              icon: null,
+            },
+          ],
+          errors: [],
+          leftovers: [existingLeftover],
+          unmanaged: [{ name: "Existing unmanaged", reason: "old reason" }],
+          checkId: 3,
+          wslPending: true,
+        });
+      }
+      if (command === "check_wsl_updates") {
+        return Promise.resolve({
+          updates: [WSL_UPDATES[0]!],
+          skipped: [WSL_UPDATES[1]!],
+          upToDate: [
+            {
+              name: "Existing",
+              version: "2.0",
+              provider: "wsl",
+              source: "apt",
+              icon: null,
+            },
+          ],
+          errors: [],
+          leftovers: [
+            {
+              id: "wsl:Ubuntu:apt:config:old",
+              kind: "wslResidualConfig",
+              name: "old",
+              detail: "leftover",
+              path: null,
+            },
+          ],
+          unmanaged: [{ name: "Existing unmanaged", reason: "new reason" }],
+          checkId: 3,
+          wslPending: false,
+        });
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+
+    expect(container.querySelector(".skipped-section .collapsible-count")?.textContent).toBe("2");
+    expect(container.querySelector(".up-to-date-section .collapsible-count")?.textContent).toBe("1");
+    expect(container.querySelector(".leftover-toggle .collapsible-count")?.textContent).toBe("2");
+    expect(container.querySelector(".unmanaged-section .collapsible-count")?.textContent).toBe("1");
+    await click(
+      must(container.querySelector<HTMLButtonElement>(".up-to-date-toggle"), "up to date toggle"),
+    );
+    const row = must(container.querySelector<HTMLElement>(".up-to-date-row"), "up to date row");
+    expect(row.querySelector(".row-name")?.textContent).toBe("Existing");
+    expect(row.querySelector(".row-provider")?.textContent).toBe("wsl \u00b7 apt");
+    expect(row.querySelector(".up-to-date-version")?.textContent).toBe("2.0");
+    await click(must(container.querySelector<HTMLButtonElement>(".leftover-toggle"), "leftovers"));
+    expect(
+      Array.from(container.querySelectorAll<HTMLElement>(".leftover-size")).map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["2.0 KB"]);
+  });
+
+  it("reports background WSL2 failures in the detailed progress dialog", async () => {
+    const wslGate = deferred<CheckView>();
+    mocks.invoke.mockImplementation((command: string) => {
+      if (command === "check_updates") {
+        return Promise.resolve({
+          ...checkResult(UPDATES),
+          checkId: 9,
+          wslPending: true,
+        });
+      }
+      if (command === "check_wsl_updates") return wslGate.promise;
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".footer-loader"), "loader"));
+    expect(container.querySelector(".wsl-progress-dialog")).not.toBeNull();
+
+    wslGate.reject("wsl offline");
+    await settle();
+    expect(container.querySelector(".footer-loader")).toBeNull();
+    const dialog = must(
+      container.querySelector<HTMLElement>(".wsl-progress-dialog"),
+      "progress dialog",
+    );
+    expect(dialog.querySelector(".uninstall-title")?.textContent).toBe("WSL2 check failed");
+    expect(dialog.querySelector(".wsl-progress-label")?.textContent).toBe("WSL2 check failed");
+    expect(dialog.querySelector(".wsl-progress-percent")?.textContent).toBe("100%");
+    expect(dialog.querySelector(".notice.error .notice-text")?.textContent).toBe("wsl offline");
+    await click(dialog);
+    expect(container.querySelector(".wsl-progress-dialog")).not.toBeNull();
+    await click(must(container.querySelector<HTMLElement>(".uninstall-overlay"), "overlay"));
+    expect(container.querySelector(".wsl-progress-dialog")).toBeNull();
+  });
+
+  it("ignores stale WSL2 background failures after a refresh", async () => {
+    const firstWsl = deferred<CheckView>();
+    const secondWsl = deferred<CheckView>();
+    let checks = 0;
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === "check_updates") {
+        checks += 1;
+        return Promise.resolve({
+          ...checkResult(checks === 1 ? UPDATES : []),
+          checkId: checks,
+          wslPending: true,
+        });
+      }
+      if (command === "check_wsl_updates") {
+        const { checkId } = args as { checkId: number };
+        return checkId === 1 ? firstWsl.promise : secondWsl.promise;
+      }
+      return Promise.reject(new Error(`unexpected command ${command}`));
+    });
+    const { container } = mount();
+    await settle();
+    await click(must(container.querySelector<HTMLButtonElement>(".ghost-button"), "refresh"));
+    await settle();
+    firstWsl.reject("stale failure");
+    await settle();
+    expect(container.querySelector(".footer-loader")).not.toBeNull();
+    expect(statusText(container)).toBe("Checking WSL2 packages");
+    secondWsl.resolve({ ...checkResult([]), checkId: 2, wslPending: false });
+    await settle();
+    expect(container.querySelector(".footer-loader")).toBeNull();
   });
 
   it("ignores stale WSL2 background results after a refresh", async () => {
@@ -585,6 +740,7 @@ describe("App", () => {
     await settle();
     expect(container.querySelectorAll(".wsl-distro")).toHaveLength(0);
     expect(container.querySelector(".footer-loader")).not.toBeNull();
+    expect(statusText(container)).toBe("Checking WSL2 packages");
 
     secondWsl.resolve({
       ...checkResult([WSL_UPDATES[0]!]),
@@ -1244,7 +1400,18 @@ describe("App", () => {
     };
     mocks.invoke.mockImplementation((command: string) => {
       if (command === "check_updates") {
-        return Promise.resolve(checkResult([versioned, githubUpdate]));
+        return Promise.resolve({
+          ...checkResult([versioned, githubUpdate]),
+          upToDate: [
+            {
+              name: "Existing",
+              version: "1.0",
+              provider: "sparkle",
+              source: null,
+              icon: null,
+            },
+          ],
+        });
       }
       if (command === "install_updates") return installGate.promise;
       return Promise.reject(new Error(`unexpected command ${command}`));
@@ -1278,12 +1445,13 @@ describe("App", () => {
       container.querySelectorAll<HTMLElement>(".up-to-date-row"),
     );
     expect(upToDateRows.map((row) => row.querySelector(".row-name")?.textContent)).toEqual([
+      "Existing",
       "7-Zip 26.06 (x64)",
       "Krita",
     ]);
-    expect(upToDateRows[0]?.querySelector(".row-provider")?.textContent).toBe("winget");
-    expect(upToDateRows[0]?.querySelector(".up-to-date-version")?.textContent).toBe("26.06");
-    expect(upToDateRows[1]?.querySelector(".row-provider")?.textContent).toBe("github · KDE/krita");
+    expect(upToDateRows[1]?.querySelector(".row-provider")?.textContent).toBe("winget");
+    expect(upToDateRows[1]?.querySelector(".up-to-date-version")?.textContent).toBe("26.06");
+    expect(upToDateRows[2]?.querySelector(".row-provider")?.textContent).toBe("github · KDE/krita");
     expect(statusText(container)).toBe("Everything is up to date");
   });
 
