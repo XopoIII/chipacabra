@@ -2,205 +2,107 @@
 
 [English](README.md) · Русский · [简体中文](README.zh.md)
 
-[![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/)
+[![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/ru/)
+[![Version](https://img.shields.io/badge/version-0.9.1-61afef?style=flat-square)](CHANGELOG.ru.md)
+[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
-**Персональный апдейтер для Windows и macOS.** Сканирует то, что реально установлено,
+**Персональный апдейтер для Windows и macOS.** Сканирует реально установленное ПО,
 проверяет привычные источники обновлений, верифицирует каждый установщик перед запуском
-и ставит выбранные обновления из CLI, интерактивного TUI или настольного GUI.
+и ставит обновления из CLI (`cpc`), интерактивного TUI или настольного GUI.
 
 > [!NOTE]
 > Личный проект [@Xopoiii](https://github.com/Xopoiii), сделанный в первую очередь для
-> своих машин. Обещаний поддержки, обязательств по роадмапу и подписанных публичных
-> релизов пока нет. Используйте осторожно.
-
-## Скриншоты
+> своих машин. Без обещаний поддержки и пока без подписанных бинарников — собирайте из
+> исходников и используйте осторожно.
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" width="285" alt="Список обновлений">
-  <img src="docs/screenshots/search.png" width="285" alt="Поиск рядом с фильтром">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/overview-light.png">
+    <img src="docs/screenshots/overview-dark.png" width="820" alt="Настольный GUI chipacabra — обновления и инспектор">
+  </picture>
   <br>
-  <sub>Список обновлений · Поиск рядом с фильтром</sub>
-</p>
-<p align="center">
-  <img src="docs/screenshots/wsl2.png" width="285" alt="Обновления пакетов WSL2">
-  <img src="docs/screenshots/leftovers.png" width="285" alt="Очистка остатков">
-  <br>
-  <sub>Обновления WSL2 · Очистка остатков</sub>
-</p>
-<p align="center">
-  <img src="docs/screenshots/loading.png" width="570" alt="Прогресс проверки">
-  <br>
-  <sub>Полноширинный прогресс проверки с этапами и процентом</sub>
+  <sub>Трёхпанельный GUI (One Dark / One Light) с нативными иконками, заметками о релизах и инспектором пакетов</sub>
 </p>
 
-## Что умеет
+<details>
+<summary>Больше скриншотов — светлая тема, WSL2, очистка, приложения</summary>
+<br>
+<p align="center">
+  <img src="docs/screenshots/overview-light.png" width="48%" alt="Светлая тема">
+  <img src="docs/screenshots/wsl2.png" width="48%" alt="Обновления дистрибутивов WSL2">
+  <br>
+  <sub>Светлая тема · Дистрибутивы WSL2 (<code>apt</code>, <code>pacman</code>, глобальные экосистемы)</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/cleanup.png" width="48%" alt="Очистка остатков">
+  <img src="docs/screenshots/apps.png" width="48%" alt="Приложения и поиск источников">
+  <br>
+  <sub>Очистка с карантином и откатом · Актуальные и неуправляемые приложения (<code>Find source</code>)</sub>
+</p>
+</details>
 
-- **Сканирует то, что реально установлено.** На Windows: реестр Uninstall (HKLM/HKCU,
-  64- и 32-битные представления), типовые каталоги установки и пакеты AppX/MSIX. На
-  macOS: `.app`-бандлы на диске, через Spotlight и `system_profiler`, а также Homebrew
-  casks и формулы и чеки установщиков (`pkgutil`).
-- **Проверяет провайдеры, которые у вас уже есть.** На Windows: `winget`, Roblox Player и
-  Studio (`roblox`), Scoop, Chocolatey, Microsoft Store (`winget --source msstore`),
-  драйверы Windows Update,
-  GitHub Releases и пакеты внутри дистрибутивов WSL2 (`apt`, `dnf`, `pacman`, `zypper`,
-  глобальные npm-пакеты включая каждую версию Node из nvm, Node через nvm, Cargo,
-  pip/pipx, RubyGems, инструменты Go и правила GitHub Releases). На macOS:
-  Homebrew, MacPorts, Mac App Store (iTunes Search API), Sparkle-апдкасты, GitHub
-  Releases и те же языковые экосистемы (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`,
-  `go`).
-- **Показывает один список обновлений.** Установленная и новая версии, даты выхода и
-  заметки о релизе, когда провайдер их знает, нативные иконки в GUI, одно действие для
-  выбранных обновлений, пропуск одной версии и повтор после закрытия блокирующего
-  приложения. Приложения без источника попадают в отдельный список с действием
-  «Найти источник» (`cpc learn`).
-- **Работает по расписанию, когда попросите.** `cpc schedule enable --at 03:30 --mode
-  notify` ежедневно проверяет и шлёт системное уведомление; `--mode auto` ставит только
-  правила с `auto = true` после обычных проверок подписи/SHA. `cpc doctor` показывает
-  инструменты, токен, кэш, последнюю проверку и планировщик; `cpc history` — историю
-  операций.
-- **Проверяет каждый установщик перед запуском.** SHA-256 и Authenticode на Windows;
-  codesign, Gatekeeper и EdDSA-подписи Sparkle на macOS. Всё, что не удалось проверить,
-  отклоняется с указанием причины.
-- **Убирает остатки после удаления безопасно.** Удаляет приложение и его следы (ключ
-  реестра, каталог установки внутри безопасного корня, временные файлы, ярлыки) в
-  карантин с `manifest.json` и экспортом `.reg`; `cpc undo` восстанавливает последнюю
-  очистку. Осиротевшие записи удаления, битые ярлыки, WSL-пакеты и автозапуск на
-  отсутствующие программы получают причину, размер и уровень риска (`cpc leftovers`).
+## Главное
+
+- **Реальный инвентарь и провайдеры** — сканирует установленные программы на Windows и
+  macOS и проверяет `winget`, `roblox`, Scoop, Chocolatey, Microsoft Store, драйверы
+  Windows Update, Homebrew, MacPorts, Mac App Store, Sparkle, GitHub Releases,
+  дистрибутивы WSL2 и глобальные языковые экосистемы (`npm`, `nvm`, `cargo`, `pip`,
+  `pipx`, `gem`, `go`). См. [Сканирование, провайдеры и проверка](docs/ru/providers.md) и
+  [Обновления WSL2](docs/ru/wsl.md).
+- **Проверка каждого установщика** — SHA-256 и Authenticode на Windows; codesign,
+  Gatekeeper и Sparkle EdDSA на macOS. Непроверяемые файлы отклоняются.
+  См. [Безопасность и доверие](docs/ru/security.md).
+- **Безопасное удаление и очистка** — превью остатков перед удалением, перенос в карантин
+  с откатом (`cpc undo`), поиск осиротевших записей, битых ярлыков, автозапуска и
+  остатков WSL (`cpc leftovers`).
+- **Автоматизация и синхронизация** — ежедневное расписание (`cpc schedule`), диагностика
+  (`cpc doctor`), история операций (`cpc history`) и синхронизация приватного `apps.toml`
+  через файл или приватный GitHub Gist (`cpc sync`).
 
 ## Быстрый старт
 
-Нужен Rust 1.98 или новее. Из чекаута:
+Нужен **Rust 1.98+** (и **Node.js 22.12+** для настольного GUI).
 
 ```sh
-cargo build --release
-./target/release/cpc --help
-```
-
-Или установить команду `cpc` из исходников:
-
-```sh
+# Установка CLI (`cpc`) из исходников
 cargo install --path crates/chipacabra-cli
+
+cpc scan                  # список установленных приложений
+cpc check                 # проверить все провайдеры
+cpc tui                   # интерактивный апдейтер
+cpc upgrade --all         # поставить доступные обновления
+cpc learn "Krita"         # найти и добавить источник (GitHub / менеджер пакетов)
 ```
 
-`cargo install chipacabra-cli` тоже работает через crates.io, но опубликованный крейт
-может отставать от репозитория. Подробности — в [FAQ](docs/ru/faq.md).
+**Настольный GUI** (Tauri v2 + SolidJS 2):
 
 ```sh
-cpc scan                                # список установленных приложений
-cpc check                               # обновления от всех настроенных провайдеров
-cpc tui                                 # выбрать и поставить обновления в интерактиве
-cpc upgrade --id 7zip.7zip              # поставить одно обновление
-cpc upgrade --all                       # поставить все предложенные обновления
-cpc learn "Krita"                       # найти репозиторий приложения на GitHub
-cpc learn "Krita" KDE/krita --asset=-setup.exe
+cd crates/chipacabra-gui/ui && npm install && cd ..
+./ui/node_modules/.bin/tauri dev     # Windows: ui\node_modules\.bin\tauri.cmd dev
 ```
 
-Из чекаута так же работает `cargo run -- <команда>`. `--profile <путь>` указывает на
-другой файл профиля вместо `apps.toml`.
-
-## Профиль
-
-Правила хранятся в приватном `apps.toml` (пример — [`configs/apps.example.toml`](configs/apps.example.toml));
-он описывает ваши машины и игнорируется git. Провайдерам, которые находят пакеты сами
-(`winget`, `roblox`, `wsl`, `brew`, `appstore`, `sparkle`), и языковым экосистемам (`npm`, `nvm`,
-`cargo`, `pip`, `pipx`, `gem`, `go`) правила не нужны; правила `github` сопоставляют
-приложение (или пакет экосистемы в WSL с полем `distro`) с репозиторием и при
-необходимости задают pin, маску ассета, тихие аргументы установки или SHA-256:
-
-```toml
-[[apps]]
-name = "ripgrep"
-provider = "github"
-id = "BurntSushi/ripgrep"
-asset = "-x86_64-pc-windows-msvc.zip"
-```
-
-Полная схема и правила слияния в `learn` — в разделе [Профиль](docs/ru/profile.md).
-
-## Настольный GUI
-
-GUI на Tauri v2 + SolidJS следует светлой/тёмной теме системы и визуально опирается на
-меню «Пуск» Windows 11. Обновления показаны строками с установленной и новой версией,
-датами выхода и нативными иконками; обновления внутри WSL2-дистрибутивов вынесены в
-отдельную свёрнутую секцию для каждого дистрибутива со своей кнопкой обновления.
-Удаление сначала показывает превью всех остатков: на Windows — команду деинсталлятора
-и план очистки, на macOS — кэши, настройки, контейнеры, launch agents/daemons, чеки
-установщиков, временные файлы и разрешения приватности. Осиротевшие записи удаления и
-битые ярлыки показаны в секции Leftovers для очистки. Приложение также живёт в системном
-трее / меню-баре со счётчиком обновлений и пунктом **Quit chipacabra**; закрытие окна
-скрывает его туда.
-
-Нужен Node.js 22.12 или новее:
-
-```sh
-cd crates/chipacabra-gui/ui
-npm install
-cd ..
-./ui/node_modules/.bin/tauri dev        # разработка (macOS / Linux / Git Bash)
-./ui/node_modules/.bin/tauri build      # .app в target/release/bundle/macos
-```
-
-На Windows в cmd или PowerShell используйте `ui\node_modules\.bin\tauri.cmd dev`. На
-macOS окно использует нативный overlay-titlebar. Профиль GUI читается из локального
-`apps.toml`, если он есть, иначе из
-`~/Library/Application Support/dev.chipacabra.gui/apps.toml` (удобно для бандла,
-запущенного из Finder). Полный обзор — в [GUI и удаление](docs/ru/gui.md).
-
-## Безопасность
-
-chipacabra запускает установщики, поэтому по возможностям он сравним с загрузчиком.
-Каждый скачанный установщик обязан пройти SHA-256 (когда контрольная сумма известна), а
-затем проверку платформенной подписи; непроверяемые файлы удаляются и отклоняются.
-Профиль из чужого репозитория — это исполняемый ввод, относитесь к нему как к коду.
-См. [Безопасность и доверие](docs/ru/security.md) и [`SECURITY.md`](SECURITY.md).
-
-## Статус
-
-Ранний этап. Работают сканеры Windows и macOS, провайдеры `winget`, `roblox`, `wsl`, `brew`,
-Mac App Store, Sparkle и GitHub Releases, провайдеры языковых экосистем (`npm`, `nvm`,
-`cargo`, `pip`, `pipx`, `gem`, `go`), TUI и GUI на Tauri/Solid. Сборки пока не
-подписаны и не нотаризованы, а в GitHub-релизах нет бинарников — собирайте из исходников.
+Приватные правила машины хранятся в git-игнорируемом `apps.toml` (пример —
+[`configs/apps.example.toml`](configs/apps.example.toml)).
 
 ## Документация
 
-Полная документация на английском, русском и упрощённом китайском:
-<https://xopoiii.github.io/chipacabra/>, а также в репозитории:
+Полная документация на английском, русском и упрощённом китайском опубликована на
+**[xopoiii.github.io/chipacabra/ru/](https://xopoiii.github.io/chipacabra/ru/)**:
 
-- [Оглавление документации](docs/ru/README.md)
-- [CLI и TUI](docs/ru/cli.md)
-- [Профиль (`apps.toml`)](docs/ru/profile.md)
-- [Сканирование, провайдеры и проверка](docs/ru/providers.md)
-- [GUI и удаление](docs/ru/gui.md)
-- [Обновления WSL2](docs/ru/wsl.md)
-- [Безопасность и доверие](docs/ru/security.md)
-- [Сборка и разработка](docs/ru/development.md)
-- [FAQ](docs/ru/faq.md)
-- [История изменений](CHANGELOG.ru.md)
-- [Заметки к релизу](RELEASE_NOTES.ru.md)
+| Раздел | Содержание |
+| --- | --- |
+| [CLI и TUI](docs/ru/cli.md) | Команды `cpc`, флаги, клавиши TUI, расписание, логи |
+| [GUI и удаление](docs/ru/gui.md) | Обзор окна, Inspector, Settings/Gist-синхронизация, превью удаления, Leftovers |
+| [Профиль (`apps.toml`)](docs/ru/profile.md) | Схема правил, пины, выбор ассетов, слияние `learn` |
+| [Провайдеры и проверка](docs/ru/providers.md) | Сканеры, поддерживаемые провайдеры, проверка подписей и SHA-256 |
+| [Обновления WSL2](docs/ru/wsl.md) | Поиск дистрибутивов, пакетные менеджеры, экосистемы в WSL, правила GitHub |
+| [Безопасность и доверие](docs/ru/security.md) | Политика верификации, модель угроз, [`SECURITY.md`](SECURITY.md) |
+| [Сборка и разработка](docs/ru/development.md) | Структура проекта, сборка, тесты, гейты линтеров |
+| [FAQ](docs/ru/faq.md) | Платформы, релизы, crates.io, частые вопросы |
 
-## Сборка
-
-Нужен Rust 1.98 или новее:
-
-```sh
-cargo build
-cargo test
-```
-
-GUI, его тесты и все гейты линтеров описаны в
-[Сборке и разработке](docs/ru/development.md).
-
-## Структура
-
-```
-crates/chipacabra-core    # сканирование, матчинг, провайдеры, профиль
-crates/chipacabra-cli     # бинарник `cpc`
-crates/chipacabra-gui     # хост Tauri v2 + фронтенд SolidJS 2 в `ui/`
-configs/apps.example.toml # пример профиля; настоящий apps.toml остаётся приватным
-docs/                     # документация (en, ru, zh)
-site/                     # сайт документации (Astro Starlight)
-```
+Также: [Оглавление документации](docs/ru/README.md) · [История изменений](CHANGELOG.ru.md) · [Заметки к релизу](RELEASE_NOTES.ru.md)
 
 ## Лицензия
 
-MIT OR Apache-2.0. См. `LICENSE-MIT` и `LICENSE-APACHE`.
+Двойная лицензия: [MIT](LICENSE-MIT) или [Apache-2.0](LICENSE-APACHE).

@@ -33,7 +33,7 @@ const BRANCH = 'main';
 const LOCALES = ['en', 'ru', 'zh'];
 const LOCALE_PREFIX = { en: '', ru: 'ru', zh: 'zh' };
 const README = { en: 'README.md', ru: 'README.ru.md', zh: 'README.zh.md' };
-const LINK = /(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const LINK = /(!?)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
 /** Navigation and index labels; `site/i18n/<locale>.mjs` holds all three languages. */
 const LABELS = { en, ru, zh };
@@ -176,9 +176,20 @@ function rewriteLinks(page) {
       continue;
     }
     output.push(
-      line.replace(LINK, (whole, bang, text, target) =>
-        `${bang}[${text}](${resolveLink(page.source, target, Boolean(bang))})`,
-      ),
+      line
+        .replace(LINK, (whole, bang, text, target) => {
+          const rewrittenText = text.replace(LINK, (_w, b, t, u) =>
+            `${b}[${t}](${resolveLink(page.source, u, Boolean(b))})`,
+          );
+          return `${bang}[${rewrittenText}](${resolveLink(page.source, target, Boolean(bang))})`;
+        })
+        .replace(
+          /(<(?:img|source)\b[^>]*?\b(?:src|srcset)=["'])([^"']+)(["'])/gi,
+          (whole, before, target, after) => {
+            const resolved = resolveLink(page.source, target.trim(), true);
+            return `${before}${resolved}${after}`;
+          },
+        ),
     );
   }
   page.body = output.join('\n');

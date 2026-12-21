@@ -4,6 +4,15 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.9.1 - 2026-12-21
+
+### 文档与 GUI 细节
+
+- 使用新版三栏 GUI 的高分辨率截图替换旧截图（`overview-dark`、`overview-light`、`wsl2`、`cleanup`、`apps`）。
+- 精简并更新 `README.md`、`README.ru.md` 和 `README.zh.md`，加入自适应浅色/深色主题的主图、可折叠截图画廊以及指向 `docs/` 与文档站的简洁目录表。
+- 更新 `scripts/build-docs-site.mjs`，在构建文档站时正确重写 HTML `<img src>` / `<source srcset>` 以及嵌套徽章链接。
+- 更新 GUI 侧边栏中的版本标识以匹配当前版本。
+
 ## v0.9.0 - 2026-12-21
 
 ### 桌面 GUI 重构

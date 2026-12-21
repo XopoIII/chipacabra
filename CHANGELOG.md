@@ -6,6 +6,19 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.9.1 - 2026-12-21
+
+### Documentation and GUI polish
+
+- Replaced outdated screenshots with high-DPI captures of the redesigned three-pane GUI
+  (`overview-dark`, `overview-light`, `wsl2`, `cleanup`, `apps`).
+- Compacted `README.md`, `README.ru.md` and `README.zh.md` with theme-aware hero preview,
+  collapsible gallery and a concise documentation table pointing details to `docs/` and
+  the Starlight site.
+- Updated `scripts/build-docs-site.mjs` to rewrite HTML `<img src>` / `<source srcset>`
+  and nested badge links cleanly during documentation site builds.
+- Updated the sidebar version badge in the GUI to match the current release.
+
 ## v0.9.0 - 2026-12-21
 
 ### Desktop GUI redesign
