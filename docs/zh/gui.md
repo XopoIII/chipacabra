@@ -28,15 +28,16 @@ npm run test:coverage
 
 ## 窗口
 
-- 单个无边框、不透明窗口（默认 580×680，最小 480×520），使用纯色 `#f3f3f3`/`#202020` 背景和系统浅色/深色变量。故意关闭透明度：它会牺牲文字的次像素抗锯齿。macOS 上窗口使用原生 overlay 标题栏。
-- 视觉参考是 Windows 11 开始菜单。顶栏显示 `chipacabra` 和一个按需展开搜索框的搜索按钮；来源过滤菜单位于全选旁边。
-- 更新是固定网格的水平列表：原生/字母图标、名称、来源、已安装版本及发布日期、箭头、可用版本及发布日期和卸载按钮。`+` 之后的构建元数据在行中隐藏但仍保留在提示中。来源知道日期时显示日期（`YYYY-MM-DD`）。
-- 两列的 Activity 列表记录安装、卸载和残留清理；底部显示状态和一个强调样式的 **Update N** 按钮。失败的更新留在列表中并可重试。
-- 每行有一个 **Skip** 操作，将提供的版本加入规则的 `skip` 列表。来源提供发布说明（GitHub、Sparkle、App Store）时还会显示 **i** 按钮，打开发布说明、日期和链接。若安装因进程运行而失败，通知会指出阻塞进程并提供 **Close & retry**。
-- **No update source** 区域列出没有任何来源可更新的已安装应用；`?` 按钮解释为什么没有来源，**Find source** 打开 GitHub 仓库选择器。对话框显示按匹配度排序的候选（描述、星标、语言、最后推送时间、archived/fork 标记）以及 GitHub 链接或 `owner/repo` 输入框。选择仓库后会预览最新发布版和当前平台兼容的安装包；可选的安装包下拉框会把显式选择的包保存到当前 `os-arch` 的 `assets` 中（自动选择不固定安装包）。只有验证通过后，**Add source** 才通过 `learn` 写入规则。
-- 启动时 Activity 列表从 `history.json`（`cpc history`）加载；底部诊断徽标汇总 `cpc doctor` 结果，点击后打开面板显示每项检查的状态、详情和 **Check again** 按钮，提供方检查错误也会列出详情。
-- 底部齿轮按钮打开 **Settings**。**GitHub** 区域支持 OAuth Device Flow 登录（显示一次性代码并打开 GitHub）或粘贴个人访问令牌，显示登录名和 API 剩余配额，并可退出。令牌保存在系统钥匙串中，不会进入配置文件或同步文件。下方的 **Sync across machines** 区域可启用私有 GitHub Gist、通过 Gist id/URL 关联已有 Gist、执行 **Sync now** 或断开连接。已连接的 Gist 显示链接、上次同步时间和规则计数；**Delete Gist** 是带确认的独立操作，会删除 GitHub 上的 Gist。冲突逐行显示。启用后应用会在检查前拉取，并在 `learn` 和修改跳过版本后推送；拉取失败显示 **Profile sync failed** 通知且不会阻塞更新列表。
-- 残留行显示检测原因、大致大小和风险标记（review 项）；区域标题显示将释放的总空间。隔离区有记录时底部会出现 **Undo** 按钮，用于恢复最近一次清理（`cpc undo`）。
+- 单个不透明桌面窗口（默认 960×660，最小 600×520），采用 Obsidian Minimal 主题（深色 `#0e0e13` / 浅色 `#f4f4f8`），并在 **Settings** 中提供 **System / Dark / Light** 切换。故意关闭透明度以保留 WebView2 的次像素文字抗锯齿。macOS 上窗口使用原生 overlay 标题栏与可拖拽区域。
+- 三栏布局：左侧 **Navigation rail** 显示 **Updates**、**Apps**、**Cleanup** 与 **Activity** 的实时计数（以及 WSL2 后台扫描进度、**Undo cleanup**、**Doctor** 和 **Settings**）；中间工作区包含统一工具栏（实时搜索、来源过滤、平铺/按来源分组、刷新）与底部操作栏；右侧 **Inspector** 面板在窗口窄于 840 px 时自动切换为滑出抽屉。
+- 键盘快捷键：`/` 或 `⌘K`/`Ctrl+K` 聚焦搜索，`1`–`4` 切换分区，`⌘R`/`Ctrl+R` 刷新检查，`Esc` 关闭弹窗、菜单或滑出面板。
+- 点击行会在 **Inspector** 中展示详情而不改变勾选状态；复选框用于批量安装主机更新，每行还提供快捷 **Update** 与 **Skip** 操作。版本号采用等宽字体和等宽数字，`+` 后的构建元数据在行中隐藏并在 Inspector 中保留，主版本升级（major）会高亮提示。
+- **Inspector** 展示来自 `chipacabra-core` 的完整元数据：发布者、来源与可一键复制的 package ID、发现方式、bundle ID、带 **Reveal in file manager** 的安装路径、原始版本、可复制的 `cpc update` CLI 命令，以及内联发布说明与 **Open release page** 按钮。待更新应用和 **Up to date** 应用均可从 Inspector 卸载。
+- **Apps** 分区通过分段筛选（`All` / `Up to date` / `No source`）统一展示已最新和无更新来源的应用。无来源应用会说明原因并提供 **Find source**，支持包管理器候选、按匹配度排序的 GitHub 仓库及手动 URL/`owner/repo` 预览与平台安装包选择。仅在验证通过后 **Add source** 才通过 `learn` 写入规则。
+- **Cleanup** 分区列出检测到的残留项、原因、大致大小、风险标记及可释放总空间；清理后进入隔离区并在左侧栏显示 **Undo cleanup**（`cpc undo`）。
+- **Activity** 启动时从 `history.json`（`cpc history`）加载，记录安装、卸载、跳过版本和清理操作，可在 Inspector 查看详情并提供 **Reveal log**。若因进程运行导致安装失败，横幅会标出阻塞进程并提供 **Close & retry**。
+- 点击左侧栏 **Doctor** 打开 **Environment diagnostics**，显示每项 `cpc doctor` 检查状态、详情与 **Check again**；提供方错误以可展开警告条显示。
+- **Settings** 包含 **Appearance**（System / Dark / Light）、**GitHub**（OAuth Device Flow 登录、个人访问令牌、登录名与 API 配额、退出；令牌仅存于系统钥匙串）和 **Sync across machines**（启用或关联私有 GitHub Gist、**Sync now**、**Disconnect** 以及需确认的 **Delete Gist**）。启用后在检查前拉取、在 `learn` 和修改跳过版本后推送；拉取失败显示 **Profile sync failed** 通知且不阻塞更新列表。
 - 应用驻留在系统托盘/菜单栏中并显示实时更新计数：macOS/Linux 面板在图标标题中显示数字，Windows 在工具提示中显示，所有平台的菜单项为 **Check for updates (N)**。左键单击图标会打开并聚焦窗口；菜单包含 **Open chipacabra**、**Check for updates** 和 **Quit chipacabra**。关闭窗口会将其隐藏到托盘而不是退出；请使用托盘菜单中的 **Quit chipacabra** 退出。
 - 配置文件首先读取本地 `apps.toml`，否则在 macOS 上读取 `~/Library/Application Support/dev.chipacabra.gui/apps.toml`。
 

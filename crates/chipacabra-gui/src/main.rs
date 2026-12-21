@@ -13,183 +13,35 @@
 
 mod checks;
 mod commands;
+mod doctor_fix;
 mod github;
 mod install;
 mod removal;
+mod shell;
 mod sync_cmd;
 mod tray;
+mod views;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chipacabra_core::config::Profile;
-use chipacabra_core::model::{AppUpdate, InstalledApp, Scope};
+use chipacabra_core::model::AppUpdate;
 use chipacabra_core::ops;
-use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
-/// Cached updates from the last check, used to resolve selected packages.
+pub(crate) use views::{
+    CheckProgress, CheckView, UnmanagedView, UpToDateView, UpdateView, up_to_date_as_update,
+    up_to_date_key, update_key,
+};
+
+/// Cached results from the last check, used to resolve selected and up-to-date packages.
 #[derive(Debug, Default)]
 pub(crate) struct AppState {
     updates: Mutex<Vec<AppUpdate>>,
     skipped: Mutex<Vec<AppUpdate>>,
+    up_to_date: Mutex<Vec<ops::UpToDateApp>>,
     check_generation: Mutex<u64>,
-}
-
-/// One update as sent to the webview.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct UpdateView {
-    /// Provider-specific package id.
-    package: String,
-    /// Provider identifier, for example `winget` or `brew`.
-    provider: String,
-    /// WSL distribution name when the update is inside WSL2.
-    wsl_distro: Option<String>,
-    /// Package manager inside WSL (`apt`, `dnf`, `pacman`, `zypper`).
-    manager: Option<String>,
-    /// Variant of the package, such as an nvm-managed Node version.
-    target: Option<String>,
-    /// Display name of the installed application.
-    name: String,
-    /// Installed version, when known.
-    version: Option<String>,
-    /// Version the provider offers.
-    available: String,
-    /// Release date of the installed version (`YYYY-MM-DD`), when known.
-    current_released: Option<String>,
-    /// Release date of the offered version (`YYYY-MM-DD`), when known.
-    available_released: Option<String>,
-    /// Release notes of the offered version, when the provider publishes them.
-    release_notes: Option<String>,
-    /// Link to the offered release's page or notes, when known.
-    release_url: Option<String>,
-    /// PNG application icon as a data URL, when one could be extracted.
-    icon: Option<String>,
-}
-
-impl From<&AppUpdate> for UpdateView {
-    fn from(update: &AppUpdate) -> Self {
-        let wsl_distro = update.scope.wsl_distro().map(str::to_owned);
-        let manager = wsl_distro.as_ref().and_then(|_| update.source.clone());
-        Self {
-            package: update.package.clone(),
-            provider: update.provider.clone(),
-            wsl_distro,
-            manager,
-            target: update.app.meta.ecosystem_target.clone(),
-            name: update.app.name.clone(),
-            version: update.app.version.as_ref().map(ToString::to_string),
-            available: update.available.clone(),
-            current_released: update.current_released.clone(),
-            available_released: update.available_released.clone(),
-            release_notes: update.release_notes.clone(),
-            release_url: update.release_url.clone(),
-            icon: update
-                .scope
-                .is_host()
-                .then(|| chipacabra_core::icon::icon_data_url(&update.app))
-                .flatten(),
-        }
-    }
-}
-
-/// Managed application with no available update, sent to the webview.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct UpToDateView {
-    /// Display name of the installed application.
-    name: String,
-    /// Installed version, when known.
-    version: Option<String>,
-    /// Provider covering the application.
-    provider: String,
-    /// Provider-specific package id or repository, when known.
-    source: Option<String>,
-    /// PNG application icon as a data URL, when one could be extracted.
-    icon: Option<String>,
-}
-
-impl UpToDateView {
-    pub(crate) fn from_parts(app: &InstalledApp, provider: String, source: Option<String>) -> Self {
-        Self {
-            name: app.name.clone(),
-            version: app.version.as_ref().map(ToString::to_string),
-            provider,
-            source,
-            icon: chipacabra_core::icon::icon_data_url(app),
-        }
-    }
-}
-
-impl From<&ops::UpToDateApp> for UpToDateView {
-    fn from(item: &ops::UpToDateApp) -> Self {
-        Self::from_parts(&item.app, item.provider.clone(), item.source.clone())
-    }
-}
-
-/// Progress event emitted while a check is running.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CheckProgress {
-    /// Current stage label, for example `Checking winget packages`.
-    label: String,
-    /// Approximate completion percentage from 0 to 100.
-    percent: u8,
-}
-
-/// One installed application without an update source.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct UnmanagedView {
-    /// Display name of the application.
-    name: String,
-    /// Why no source covers it.
-    reason: String,
-}
-
-/// Result of one check.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CheckView {
-    /// Updates offered by the providers.
-    updates: Vec<UpdateView>,
-    /// Updates withheld because the offered version was skipped.
-    skipped: Vec<UpdateView>,
-    /// Managed applications with no active or skipped update.
-    up_to_date: Vec<UpToDateView>,
-    /// Provider errors that did not stop the check.
-    errors: Vec<String>,
-    /// Orphaned uninstall entries and broken shortcuts available for cleanup.
-    leftovers: Vec<chipacabra_core::leftovers::Leftover>,
-    /// Installed applications no provider or rule can update, with reasons.
-    unmanaged: Vec<UnmanagedView>,
-    /// Failure of the automatic profile sync, when Gist sync is configured.
-    sync_error: Option<String>,
-    /// Identifier used to discard stale background WSL2 results.
-    check_id: u64,
-    /// Whether a follow-up WSL2 background check is pending.
-    wsl_pending: bool,
-}
-
-/// Key used by the webview to identify one offered update.
-pub(crate) fn update_key(update: &AppUpdate) -> String {
-    let target = update
-        .app
-        .meta
-        .ecosystem_target
-        .as_deref()
-        .map(|target| format!("@{target}"))
-        .unwrap_or_default();
-    match &update.scope {
-        Scope::Host => format!("{}:{}{target}", update.provider, update.package),
-        Scope::Wsl { distro } => format!(
-            "{}:{distro}:{}:{}{target}",
-            update.provider,
-            update.source.as_deref().unwrap_or(""),
-            update.package
-        ),
-    }
 }
 
 /// Resolves the profile path requested by the webview.
@@ -257,28 +109,31 @@ async fn check_updates(
     let check_id = state.next_check_id()?;
     let wsl_pending = cfg!(windows);
     let tray_app = app.clone();
-    let (updates, skipped_updates, view) = tauri::async_runtime::spawn_blocking(move || {
-        let sync_error = match chipacabra_core::gist_sync::auto_sync(&path) {
-            Ok(_) => None,
-            Err(error) => Some(error.to_string()),
-        };
-        let profile = load_profile(&path)?;
-        let report = ops::check_host_with_progress(&profile, |label, percent| {
-            let _ = app.emit(
-                "check-progress",
-                CheckProgress {
-                    label: label.to_owned(),
-                    percent,
-                },
-            );
-        });
-        let _ = chipacabra_core::state::CheckSnapshot::from_report(&report).save();
-        let view = checks::check_view(&report, sync_error, check_id, wsl_pending);
-        Ok::<_, String>((report.updates, report.skipped, view))
-    })
-    .await
-    .map_err(|error| format!("check task failed: {error}"))??;
-    if let Some(count) = state.replace_results(check_id, updates, skipped_updates)? {
+    let (updates, skipped_updates, up_to_date_apps, view) =
+        tauri::async_runtime::spawn_blocking(move || {
+            let sync_error = match chipacabra_core::gist_sync::auto_sync(&path) {
+                Ok(_) => None,
+                Err(error) => Some(error.to_string()),
+            };
+            let profile = load_profile(&path)?;
+            let report = ops::check_host_with_progress(&profile, |label, percent| {
+                let _ = app.emit(
+                    "check-progress",
+                    CheckProgress {
+                        label: label.to_owned(),
+                        percent,
+                    },
+                );
+            });
+            let _ = chipacabra_core::state::CheckSnapshot::from_report(&report).save();
+            let view = checks::check_view(&report, sync_error, check_id, wsl_pending);
+            Ok::<_, String>((report.updates, report.skipped, report.up_to_date, view))
+        })
+        .await
+        .map_err(|error| format!("check task failed: {error}"))??;
+    if let Some(count) =
+        state.replace_results(check_id, updates, skipped_updates, up_to_date_apps)?
+    {
         tray::set_count(&tray_app, count);
     }
     Ok(view)
@@ -325,6 +180,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             github::github_login_token,
             github::github_logout,
             github::github_open_browser,
+            shell::open_url,
+            shell::reveal_path,
             sync_cmd::github_sync_info,
             sync_cmd::github_sync_enable,
             sync_cmd::github_sync_link,
@@ -335,6 +192,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::quarantine_list,
             commands::undo_quarantine,
             commands::doctor_checks,
+            doctor_fix::doctor_fix,
             install::install_updates,
             removal::plan_uninstall,
             removal::uninstall_app,

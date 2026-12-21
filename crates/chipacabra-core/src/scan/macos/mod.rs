@@ -150,6 +150,7 @@ fn is_hidden(path: &Path) -> bool {
 fn read_bundle(bundle: &Path) -> Option<InstalledApp> {
     let contents = bundle.join("Contents");
     let info = read_info_plist(&contents.join("Info.plist"));
+    let sparkle_feed = sparkle_feed_for(&info);
     let name = info
         .display_name
         .or(info.name)
@@ -187,7 +188,7 @@ fn read_bundle(bundle: &Path) -> Option<InstalledApp> {
         uninstall: None,
         meta: AppMeta {
             bundle_id: info.bundle_id,
-            sparkle_feed: info.sparkle_feed,
+            sparkle_feed,
             sparkle_public_key: info.sparkle_public_key,
             bundle_version: info.bundle_version,
             bundle_path: Some(bundle.to_path_buf()),
@@ -260,6 +261,32 @@ fn is_user_facing(app: &InstalledApp) -> bool {
         .is_some_and(|id| id.starts_with("com.apple."));
     !(is_apple && app.meta.adam_id.is_none() && app.source != InstallSource::MacAppStore)
 }
+
+/// Sparkle feed for apps that select it in code instead of `SUFeedURL`.
+///
+/// Ghostty implements `SPUUpdaterDelegate.feedURLString` and keeps
+/// `SUPublicEDKey` in its bundle, so Sparkle still verifies updates but the
+/// scanner has no feed URL in `Info.plist`.
+fn sparkle_feed_for(info: &PlistInfo) -> Option<String> {
+    if let Some(feed) = info.sparkle_feed.clone() {
+        return Some(feed);
+    }
+    let public_key = info.sparkle_public_key.as_deref()?;
+    if public_key.is_empty() {
+        return None;
+    }
+    let bundle_id = info.bundle_id.as_deref()?;
+    KNOWN_SPARKLE_FEEDS
+        .iter()
+        .find(|(id, _)| id.eq_ignore_ascii_case(bundle_id))
+        .map(|(_, feed)| (*feed).to_owned())
+}
+
+/// Apps whose Sparkle feed URL is provided by their updater delegate.
+const KNOWN_SPARKLE_FEEDS: &[(&str, &str)] = &[(
+    "com.mitchellh.ghostty",
+    "https://release.files.ghostty.org/appcast.xml",
+)];
 
 /// Fields read from an `Info.plist`.
 #[derive(Debug, Default, PartialEq, Eq)]

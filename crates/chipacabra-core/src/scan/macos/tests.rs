@@ -60,6 +60,69 @@ fn reads_fields_from_an_info_plist() {
     std::fs::remove_dir_all(root).expect("temp cleans up");
 }
 
+const GHOSTTY_INFO: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+<key>CFBundleDisplayName</key>
+<string>Ghostty</string>
+<key>CFBundleIdentifier</key>
+<string>com.mitchellh.ghostty</string>
+<key>CFBundleShortVersionString</key>
+<string>1.4.0</string>
+<key>CFBundleVersion</key>
+<string>18457</string>
+<key>SUPublicEDKey</key>
+<string>wsNcGf5hirwtdXMVnYoxRIX/SqZQLMOsYlD3q3imeok=</string>
+</dict>
+</plist>"#;
+
+#[test]
+fn supplies_ghostty_sparkle_feed_when_plist_omits_it() {
+    let root = temp_root("ghostty-sparkle");
+    write_bundle(&root, "Ghostty.app", Some(GHOSTTY_INFO));
+    let apps = installed_apps_in(std::slice::from_ref(&root));
+    assert_eq!(apps.len(), 1);
+    assert_eq!(
+        apps[0].meta.sparkle_feed.as_deref(),
+        Some("https://release.files.ghostty.org/appcast.xml")
+    );
+    assert_eq!(
+        apps[0].meta.sparkle_public_key.as_deref(),
+        Some("wsNcGf5hirwtdXMVnYoxRIX/SqZQLMOsYlD3q3imeok=")
+    );
+    std::fs::remove_dir_all(root).expect("temp cleans up");
+}
+
+#[test]
+fn does_not_override_an_explicit_sparkle_feed() {
+    let explicit = GHOSTTY_INFO.replace(
+        "<key>SUPublicEDKey</key>",
+        "<key>SUFeedURL</key>\n<string>https://example.invalid/ghostty.xml</string>\n<key>SUPublicEDKey</key>",
+    );
+    let root = temp_root("explicit-sparkle");
+    write_bundle(&root, "Ghostty.app", Some(&explicit));
+    let apps = installed_apps_in(std::slice::from_ref(&root));
+    assert_eq!(
+        apps[0].meta.sparkle_feed.as_deref(),
+        Some("https://example.invalid/ghostty.xml")
+    );
+    std::fs::remove_dir_all(root).expect("temp cleans up");
+}
+
+#[test]
+fn ignores_known_feed_without_a_public_key() {
+    let unsigned = GHOSTTY_INFO.replace(
+        "<key>SUPublicEDKey</key>\n<string>wsNcGf5hirwtdXMVnYoxRIX/SqZQLMOsYlD3q3imeok=</string>",
+        "",
+    );
+    let root = temp_root("ghostty-no-key");
+    write_bundle(&root, "Ghostty.app", Some(&unsigned));
+    let apps = installed_apps_in(std::slice::from_ref(&root));
+    assert!(apps[0].meta.sparkle_feed.is_none());
+    std::fs::remove_dir_all(root).expect("temp cleans up");
+}
+
 #[test]
 fn falls_back_to_bundle_name_and_ignores_garbage() {
     let root = temp_root("fallback");

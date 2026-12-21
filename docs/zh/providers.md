@@ -17,6 +17,7 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 - `/Applications`、`~/Applications` 和 Setapp 目录下的 `.app` 包（最多向下三层，跳过隐藏目录），并由 `system_profiler SPApplicationsDataType` 和 Spotlight（`mdfind`）补充。
 - 包元数据来自 `Info.plist`（XML 或二进制）；辅助包、更新器和组件会被过滤掉，系统副本让位于用户应用副本。
 - Homebrew cask 和 formula、`pkgutil` 安装收据以及 App Store 收据为条目补充来源、cask token、App Store id 和 bundle id。
+- 在代码中选择 Sparkle feed 而不使用 `SUFeedURL` 的应用，在存在 `SUPublicEDKey` 时按 bundle id 匹配；Ghostty（`com.mitchellh.ghostty`）使用官方稳定 appcast `https://release.files.ghostty.org/appcast.xml`。
 - 条目身份为 `macos-app:<小写包路径>`。
 
 ## 语言生态
@@ -53,14 +54,14 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 | `brew` | macOS | `brew outdated --json=v2 --greedy`；固定包被跳过；cask 按紧凑名称匹配 `.app` 包，未匹配的 cask/formula 成为合成条目。 | `brew upgrade --cask <token>` 或 `brew upgrade <名称>`，禁用自动更新、提示和分析并设置 `NONINTERACTIVE=1`。 |
 | `appstore` | macOS | 按 bundle id 查询公开的 iTunes Lookup API，使用 ETag 缓存并遵守最低 macOS 版本要求。 | `mas update <adam-id>` 并请求管理员权限；当 `mas` 下载后卡住时，保留已下载的包，以 root 安装并验证包版本。 |
 | `macports` | macOS | 通过 `port -q installed` 发现已安装端口，并用 `port -q outdated` 检查（`名称 已安装 < 可用`）；未安装 MacPorts 时返回空结果。 | 验证端口名后通过 `osascript`（`with administrator privileges`）以管理员身份运行 `port upgrade <名称>` 和 `port uninstall <名称>`。 |
-| `sparkle` | macOS | 从 `Info.plist` 读取 `SUFeedURL` 和 `SUPublicEDKey`，获取 appcast（ETag 缓存、重试和过期缓存回退），选择与本机 OS 版本、通道和硬件兼容的最新条目。 | 下载归档、验证 EdDSA 签名并安装归档。 |
+| `sparkle` | macOS | 从 `Info.plist` 读取 `SUFeedURL` 和 `SUPublicEDKey`（以及 Ghostty 等由 delegate 提供的已知 feed），获取 appcast（ETag 缓存、重试和过期缓存回退），选择与本机 OS 版本、通道和硬件兼容的最新条目。 | 下载归档、验证 EdDSA 签名并安装归档。 |
 | `github` | 两者 | 配置文件规则将应用映射到仓库；向 GitHub API 请求最新发布并比较版本。带有 `distro` 的规则针对该 WSL 发行版内的生态包。 | 下载选中的包，检查 SHA-256，验证安装程序并静默运行。对于 WSL 规则，在必需的校验和检查后将 Linux 资源安装到发行版内。 |
 
 ### GitHub Releases 细节
 
 - 仓库元数据、发布和仓库搜索都缓存在 `<cache>/chipacabra/github`，通过 `ETag` 重新验证。使用 `cpc auth login` 登录或设置 `GITHUB_TOKEN`/`GH_TOKEN` 可提高请求限额。
 - 发布日期：`available_released` 来自 `published_at`；已安装版本的发布日期会尽力通过 `v<版本>` 和 `<版本>` 标签查找。
-- 发布说明（`release_notes`）来自发布的 `body`；`release_url` 是其 `html_url`。Sparkle 从 appcast 条目的 `<description>` 和 `<link>` 填充，App Store 从 `releaseNotes` 和 `trackViewUrl` 填充。
+- 发布说明（`release_notes`）来自发布的 `body`；`release_url` 是其 `html_url`。Sparkle 从 appcast 条目的 `<description>` 和 `<link>` 或 `<sparkle:fullReleaseNotesLink>` 填充，App Store 从 `releaseNotes` 和 `trackViewUrl` 填充。
 - 安装包选择只保留当前平台的安装程序：Windows 上为 `.exe`/`.msi`（优先 MSI），macOS 上按 `.dmg`/`.pkg`/`.zip` 顺序优先。当前 `os-arch` 或 `os` 的 `assets` 条目优先于旧的 `asset`；`learn --asset` 和 GUI 安装包选择器会把它保存到当前平台的 `assets`。
 - `silent_args` 按 Windows 引号规则拆分。
 - 下载的安装程序写入唯一的临时目录，安装结束或失败后删除。

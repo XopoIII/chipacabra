@@ -34,54 +34,51 @@ npm run test:coverage
 
 ## The window
 
-- One opaque window (580×680 by default, minimum 480×520) with a solid
-  `#f3f3f3`/`#202020` ground and system light/dark variables; the content is a flat
-  monolith with no inner rounded card or footer divider, and no custom close button.
-  Transparency is off on purpose: it costs subpixel text antialiasing. On macOS the
-  window uses a native overlay titlebar with a draggable strip.
-- Visual reference is the Windows 11 Start menu. A search button sits left of the
-  provider filter menu next to Select all; pressing it expands a search input below the
-  section controls. While checking, a full-width progress bar shows the real stage
-  (system-specific: winget/WSL/drivers on Windows, Homebrew/App Store/Sparkle on macOS)
-  with an approximate percentage.
-- Updates are a horizontal list laid out as a fixed grid: native/monogram icon, name,
-  provider, installed version with release date, arrow, available version with release
-  date, and an uninstall button. Build metadata after `+` is hidden in the row and kept
-  in the tooltip. Dates appear when the provider knows them (`YYYY-MM-DD`).
-- A two-column Activity list records installs, uninstalls and leftover cleanups; the
-  footer shows the status and one accent **Update N** button. Failed updates stay in the
-  list and can be retried.
-- Each row has a **Skip** action that adds the offered version to the rule's `skip`
-  list. Rows whose provider publishes notes (GitHub, Sparkle, App Store) also show an
-  **i** button opening release notes, date and link. When an install fails because a
-  process is running, a notice names the blocker and offers **Close & retry**.
-- A **No update source** section lists installed apps no provider can update, with a
-  `?` button explaining why there is no source and a **Find source** button. Find source
-  opens a GitHub picker with ranked candidates (description, stars, language, last push,
-  archived/fork badges) and a field for a GitHub URL or `owner/repo`. Choosing a
-  repository previews the latest release and compatible installers for the current
-  platform; an optional installer dropdown stores an explicit asset in `assets` for the
-  current `os-arch` (automatic stays unpinned). **Add source** writes the rule via
-  `learn` only after the repository and release are validated.
-- On start the Activity list is seeded from `history.json` (`cpc history`), and the
-  footer diagnostics badge summarizes `cpc doctor` results. Click it to open a panel with
-  every check, its status and details, plus **Check again**; provider check errors are
-  listed with their details too.
-- The footer gear button opens **Settings**. Its **GitHub** section signs in through
-  OAuth Device Flow (shows the one-time code and opens GitHub) or accepts a personal
-  access token, shows the signed-in login and API quota, and signs out. Tokens are kept
-  in the OS keychain, never in the profile or sync file.
-  The **Sync across machines** section below it enables a private GitHub Gist, links an
-  existing Gist id or URL, runs **Sync now**, or disconnects locally. The linked Gist
-  shows its URL and the time and rule counts of the last sync; **Delete Gist** is a
-  separate confirmed action that removes the Gist on GitHub. Conflicts are listed line
-  by line. When enabled, the app pulls before checks and pushes after learned rules and
-  skip changes; a failed pull appears as a **Profile sync failed** notice without
-  blocking the update list.
-- Leftover rows show the detection reason, approximate size and risk badge (review
-  items); the section header shows the total space that will be freed. While the
-  quarantine has entries the footer gets an **Undo** button, restoring the latest
-  cleanup (`cpc undo`).
+- One opaque desktop window (960×660 by default, minimum 600×520) with an Obsidian
+  Minimal theme (`#0e0e13` dark / `#f4f4f8` light) and a System / Dark / Light selector
+  in **Settings**. Transparency stays off on purpose so WebView2 keeps subpixel text
+  antialiasing. On macOS the window uses a native overlay titlebar with a draggable
+  strip.
+- Three-pane layout: a left **Navigation rail** with live counters for **Updates**,
+  **Apps**, **Cleanup** and **Activity** (plus WSL2 background scan status, **Undo
+  cleanup**, **Doctor** and **Settings**), a central workspace with a unified toolbar
+  (live filter, provider filter, flat/provider grouping and refresh) and bottom action
+  bar, and a right **Inspector** panel that folds into a slide-over drawer below 840 px.
+- Keyboard shortcuts: `/` or `⌘K`/`Ctrl+K` focuses search, `1`–`4` switches sections,
+  `⌘R`/`Ctrl+R` refreshes, and `Esc` closes open dialogs, popovers or the slide-over
+  inspector.
+- Clicking a row focuses it in the **Inspector** without toggling selection; checkboxes
+  select host rows for batch installation, while each host row also exposes quick
+  **Update** and **Skip** actions. Versions are rendered in monospace with tabular
+  numbers, build metadata after `+` hidden in the row and shown in the Inspector, and
+  major bumps highlighted.
+- The **Inspector** displays rich package details from `chipacabra-core`: publisher,
+  provider and package ID (one-click copy), discovery source, bundle ID, install path
+  with **Reveal in file manager**, raw versions when build metadata is present, a
+  copyable `cpc update` CLI command, and inline release notes with **Open release page**.
+  Both pending updates and **Up to date** apps can be uninstalled from the Inspector.
+- **Apps** combines **Up to date** and **No update source** applications behind a
+  segmented filter (`All` / `Up to date` / `No source`). Unmanaged apps explain why no
+  source covers them and offer **Find source**, opening a picker with package manager
+  candidates, ranked GitHub repositories and a manual URL/`owner/repo` preview with
+  optional platform asset selection. **Add source** writes the rule via `learn` only
+  after validation.
+- **Cleanup** lists detected leftovers with detection reason, approximate size, risk
+  tag and total reclaimable space; cleaning moves items to quarantine and reveals
+  **Undo cleanup** in the navigation rail (`cpc undo`).
+- **Activity** is seeded on start from `history.json` (`cpc history`) and records
+  installs, uninstalls, skipped versions and cleanups with selectable details and a
+  **Reveal log** shortcut. When an install fails because a process is running, a banner
+  names the blocker and offers **Close & retry**.
+- Clicking **Doctor** in the rail opens **Environment diagnostics** with every
+  `cpc doctor` check, status and **Check again**; provider check errors appear in an
+  expandable warning banner.
+- **Settings** groups **Appearance** (System / Dark / Light), **GitHub** (OAuth Device
+  Flow login, personal access token, signed-in login and API quota, sign out; tokens
+  stay in the OS keychain) and **Sync across machines** (enable or link a private
+  GitHub Gist, **Sync now**, **Disconnect** and confirmed **Delete Gist**). When
+  enabled, the app pulls before checks and pushes after learned rules and skip changes;
+  a failed pull shows a **Profile sync failed** notice without blocking updates.
 - The app lives in the system tray / menu bar with a live update counter: the icon title
   shows the number on macOS/Linux panels, the tooltip on Windows, and the menu item reads
   **Check for updates (N)** everywhere. Left-clicking the icon opens and focuses the

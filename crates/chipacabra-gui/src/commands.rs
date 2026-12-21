@@ -278,7 +278,11 @@ pub(crate) async fn learn_app(
                 if check_error.is_none() && update.is_none() && skipped_update.is_none() {
                     apps.iter().find(|app| app.name == name).map(|app| {
                         let (provider, source) = ops::managed_app_source(&profile, app);
-                        UpToDateView::from_parts(app, provider, source)
+                        ops::UpToDateApp {
+                            app: app.clone(),
+                            provider,
+                            source,
+                        }
                     })
                 } else {
                     None
@@ -289,6 +293,7 @@ pub(crate) async fn learn_app(
         .map_err(|error| format!("learn task failed: {error}"))??;
     let update_view = update.as_ref().map(UpdateView::from);
     let skipped_view = skipped_update.as_ref().map(UpdateView::from);
+    let up_to_date_view = up_to_date.as_ref().map(UpToDateView::from);
     let remaining = {
         let mut cached = state
             .updates
@@ -311,12 +316,15 @@ pub(crate) async fn learn_app(
         }
         cached.len()
     };
+    if let Some(item) = up_to_date {
+        state.upsert_up_to_date(item);
+    }
     crate::tray::set_count(&app, remaining);
     Ok(LearnAppResult {
         repo,
         update: update_view,
         skipped: skipped_view,
-        up_to_date,
+        up_to_date: up_to_date_view,
         check_error,
     })
 }
@@ -358,7 +366,11 @@ pub(crate) async fn learn_package_app(
                     .find(|app| chipacabra_core::scan::normalize::coverage_key(&app.name) == key)
                     .map(|app| {
                         let (provider, source) = ops::managed_app_source(&profile, app);
-                        UpToDateView::from_parts(app, provider, source)
+                        ops::UpToDateApp {
+                            app: app.clone(),
+                            provider,
+                            source,
+                        }
                     })
             } else {
                 None
@@ -376,6 +388,7 @@ pub(crate) async fn learn_package_app(
         .map_err(|error| format!("learn task failed: {error}"))??;
     let update_view = update.as_ref().map(UpdateView::from);
     let skipped_view = skipped_update.as_ref().map(UpdateView::from);
+    let up_to_date_view = up_to_date.as_ref().map(UpToDateView::from);
     let remaining = {
         let mut cached = state
             .updates
@@ -400,12 +413,15 @@ pub(crate) async fn learn_package_app(
         }
         cached.len()
     };
+    if let Some(item) = up_to_date {
+        state.upsert_up_to_date(item);
+    }
     crate::tray::set_count(&app, remaining);
     Ok(LearnAppResult {
         repo: saved_id,
         update: update_view,
         skipped: skipped_view,
-        up_to_date,
+        up_to_date: up_to_date_view,
         check_error,
     })
 }

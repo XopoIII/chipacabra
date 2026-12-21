@@ -33,6 +33,9 @@ several providers are merged into one deterministic list.
   components are filtered out, and system copies lose to user application copies.
 - Homebrew casks and formulae, `pkgutil` installer receipts and App Store receipts enrich
   entries with provenance, cask tokens, App Store ids and bundle identifiers.
+- Apps that select their Sparkle feed in code instead of `SUFeedURL` are matched by bundle
+  id when `SUPublicEDKey` is present; Ghostty (`com.mitchellh.ghostty`) uses its official
+  stable appcast at `https://release.files.ghostty.org/appcast.xml`.
 - Entry identity is `macos-app:<lowercased bundle path>`.
 
 ## Language ecosystems
@@ -77,7 +80,7 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 | `brew` | macOS | `brew outdated --json=v2 --greedy`; pinned packages are skipped; casks match `.app` bundles by compact name, unmatched casks/formulae become synthesized entries. | `brew upgrade --cask <token>` or `brew upgrade <name>` with auto-update, hints and analytics disabled and `NONINTERACTIVE=1`. |
 | `appstore` | macOS | Public iTunes Lookup API by bundle id, with ETag caching and the minimum macOS version respected. | `mas update <adam-id>` with an administrator prompt; when `mas` hangs after downloading, the downloaded package is kept, installed as root and the bundle version verified. |
 | `macports` | macOS | Discovers installed ports with `port -q installed` and checks `port -q outdated` (`name installed < available`). Missing MacPorts yields no packages. | `port upgrade <name>` and `port uninstall <name>` as administrator through `osascript` (`with administrator privileges`), after validating the port name. |
-| `sparkle` | macOS | Reads `SUFeedURL` and `SUPublicEDKey` from `Info.plist`, fetches the appcast (ETag cache, retries and stale-cache fallback) and picks the latest item compatible with this Mac's OS version, channel and hardware. | Downloads the enclosure, verifies its EdDSA signature and installs the archive. |
+| `sparkle` | macOS | Reads `SUFeedURL` and `SUPublicEDKey` from `Info.plist` (plus known delegate-supplied feeds such as Ghostty's), fetches the appcast (ETag cache, retries and stale-cache fallback) and picks the latest item compatible with this Mac's OS version, channel and hardware. | Downloads the enclosure, verifies its EdDSA signature and installs the archive. |
 | `github` | Both | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. Rules with `distro` target ecosystem packages inside that WSL distribution. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. For WSL rules a Linux asset is installed inside the distribution after the required checksum check. |
 
 ### GitHub Releases details
@@ -89,7 +92,8 @@ unmanaged; updates use the same skip/profile machinery as other providers.
   date is looked up best-effort by trying `v<version>` and `<version>` tags.
 - Release notes (`release_notes`) come from the release `body`; `release_url` is the
   release's `html_url`. Sparkle fills them from the appcast item's `<description>` and
-  `<link>`, App Store from `releaseNotes` and `trackViewUrl`.
+  `<link>` or `<sparkle:fullReleaseNotesLink>`, App Store from `releaseNotes` and
+  `trackViewUrl`.
 - Asset selection keeps only installers for the current platform: `.exe`/`.msi` on
   Windows (MSI preferred), `.dmg`/`.pkg`/`.zip` on macOS in that preference order. A
   profile `assets` entry for the current `os-arch` or `os` wins, then legacy `asset`;

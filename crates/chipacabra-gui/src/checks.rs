@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::{
     AppState, CheckView, UnmanagedView, UpToDateView, UpdateView, load_profile, resolve_profile,
-    tray,
+    tray, up_to_date_as_update, up_to_date_key, update_key,
 };
 
 /// Builds the webview view from one check report.
@@ -26,10 +26,7 @@ pub(crate) fn check_view(
         unmanaged: report
             .unmanaged
             .iter()
-            .map(|app| UnmanagedView {
-                name: app.name.clone(),
-                reason: ops::unmanaged_reason(app),
-            })
+            .map(|app| UnmanagedView::from_app(app, ops::unmanaged_reason(app)))
             .collect(),
         leftovers: report.leftovers.clone(),
         sync_error,
@@ -58,6 +55,7 @@ impl AppState {
         check_id: u64,
         updates: Vec<AppUpdate>,
         skipped: Vec<AppUpdate>,
+        up_to_date: Vec<ops::UpToDateApp>,
     ) -> Result<Option<usize>, String> {
         let generation = self
             .check_generation
@@ -74,8 +72,13 @@ impl AppState {
             .skipped
             .lock()
             .map_err(|_| "skipped update cache is poisoned".to_owned())?;
+        let mut up_to_date_cache = self
+            .up_to_date
+            .lock()
+            .map_err(|_| "up-to-date cache is poisoned".to_owned())?;
         *cached = updates;
         *skipped_cache = skipped;
+        *up_to_date_cache = up_to_date;
         Ok(Some(cached.len()))
     }
 
@@ -85,6 +88,7 @@ impl AppState {
         check_id: u64,
         updates: &[AppUpdate],
         skipped: &[AppUpdate],
+        up_to_date: &[ops::UpToDateApp],
     ) -> Result<Option<usize>, String> {
         let generation = self
             .check_generation
@@ -101,9 +105,81 @@ impl AppState {
             .skipped
             .lock()
             .map_err(|_| "skipped update cache is poisoned".to_owned())?;
+        let mut up_to_date_cache = self
+            .up_to_date
+            .lock()
+            .map_err(|_| "up-to-date cache is poisoned".to_owned())?;
         cached.extend(updates.iter().cloned());
         skipped_cache.extend(skipped.iter().cloned());
+        up_to_date_cache.extend(up_to_date.iter().cloned());
         Ok(Some(cached.len()))
+    }
+
+    /// Resolves a cached update, skipped update or up-to-date app for uninstall.
+    pub(crate) fn find_uninstall_target(&self, key: &str) -> Result<AppUpdate, String> {
+        {
+            let cached = self
+                .updates
+                .lock()
+                .map_err(|_| "update cache is poisoned".to_owned())?;
+            if let Some(found) = cached.iter().find(|update| update_key(update) == key) {
+                return Ok(found.clone());
+            }
+        }
+        {
+            let skipped = self
+                .skipped
+                .lock()
+                .map_err(|_| "skipped update cache is poisoned".to_owned())?;
+            if let Some(found) = skipped.iter().find(|update| update_key(update) == key) {
+                return Ok(found.clone());
+            }
+        }
+        let up_to_date = self
+            .up_to_date
+            .lock()
+            .map_err(|_| "up-to-date cache is poisoned".to_owned())?;
+        up_to_date
+            .iter()
+            .find(|item| {
+                up_to_date_key(
+                    &item.provider,
+                    item.source.as_deref(),
+                    item.app.entry_id.as_str(),
+                ) == key
+            })
+            .map(up_to_date_as_update)
+            .ok_or_else(|| "unknown application; run a check first".to_owned())
+    }
+
+    /// Removes an uninstalled entry from all caches and returns the remaining update count.
+    pub(crate) fn remove_uninstalled(&self, key: &str) -> Result<usize, String> {
+        let mut cached = self
+            .updates
+            .lock()
+            .map_err(|_| "update cache is poisoned".to_owned())?;
+        cached.retain(|update| update_key(update) != key);
+        if let Ok(mut skipped) = self.skipped.lock() {
+            skipped.retain(|update| update_key(update) != key);
+        }
+        if let Ok(mut up_to_date) = self.up_to_date.lock() {
+            up_to_date.retain(|item| {
+                up_to_date_key(
+                    &item.provider,
+                    item.source.as_deref(),
+                    item.app.entry_id.as_str(),
+                ) != key
+            });
+        }
+        Ok(cached.len())
+    }
+
+    /// Stores a newly learned up-to-date app so it can be inspected or uninstalled.
+    pub(crate) fn upsert_up_to_date(&self, item: ops::UpToDateApp) {
+        if let Ok(mut up_to_date) = self.up_to_date.lock() {
+            up_to_date.retain(|existing| existing.app.name != item.app.name);
+            up_to_date.push(item);
+        }
     }
 }
 
@@ -147,7 +223,12 @@ pub(crate) async fn check_wsl_updates(
     })
     .await
     .map_err(|error| format!("WSL2 check task failed: {error}"))??;
-    let count = state.append_wsl_results(check_id, &report.updates, &report.skipped)?;
+    let count = state.append_wsl_results(
+        check_id,
+        &report.updates,
+        &report.skipped,
+        &report.up_to_date,
+    )?;
     if let Some(count) = count {
         merge_snapshot(&report);
         tray::set_count(&tray_app, count);

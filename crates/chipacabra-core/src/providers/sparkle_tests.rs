@@ -87,3 +87,27 @@ fn parses_release_notes_and_link() {
         Some("https://example.invalid/releases/2.0")
     );
 }
+
+#[test]
+fn parses_ghostty_full_release_notes_link() {
+    let xml = r#"<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+      <channel><item>
+        <sparkle:version>18457</sparkle:version>
+        <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
+        <sparkle:minimumSystemVersion>13.0.0</sparkle:minimumSystemVersion>
+        <sparkle:fullReleaseNotesLink>https://ghostty.org/docs/install/release-notes/1-4-0</sparkle:fullReleaseNotesLink>
+        <enclosure url="https://release.files.ghostty.org/1.4.0/Ghostty.dmg"
+          type="application/octet-stream" length="34084491"
+          sparkle:edSignature="x613fIeyASKH+gIkQCCHyFGVsAm7PNvM5O6mxjCHcESxGaOJ7kljsBbBbEZQHGSmINVpxNgpFt+D47CWWrdmCA=="/>
+      </item></channel></rss>"#;
+    let items = parse_appcast(xml).expect("appcast parses");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].display_version(), "1.4.0");
+    assert_eq!(items[0].minimum_os.as_deref(), Some("13.0.0"));
+    assert!(items[0].signature.is_some());
+    assert_eq!(items[0].length, Some(34_084_491));
+    assert_eq!(
+        items[0].link.as_deref(),
+        Some("https://ghostty.org/docs/install/release-notes/1-4-0")
+    );
+}

@@ -343,7 +343,8 @@ fn parse_appcast(xml: &str) -> Result<Vec<AppcastItem>, String> {
             .find(|child| child.is_element() && child.tag_name().name() == "link")
             .and_then(|link| link.text().map(str::trim))
             .filter(|text| !text.is_empty())
-            .map(str::to_owned);
+            .map(str::to_owned)
+            .or_else(|| sparkle_child(node, "fullReleaseNotesLink").and_then(node_text));
         items.push(AppcastItem {
             version,
             short_version,

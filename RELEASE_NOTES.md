@@ -3,33 +3,41 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.8.1
+## chipacabra v0.9.0
 
-Background WSL2 checking with a detailed progress window, smoother post-update lists
-and more reliable Windows updates and uninstall cleanup.
+A redesigned desktop GUI, a Roblox provider, automatic Ghostty updates and clearer
+GitHub source previews.
 
-### WSL2 and GUI
+### Desktop GUI redesign
 
-- WSL2 checks now run in the background after the host application list loads, so the
-  window is immediately usable and does not wait for WSL2 packages. Stale background
-  results are discarded when a refresh starts.
-- The footer shows a rotating WSL2 progress loader, even when Windows animations are
-  disabled, with the current stage and percentage. Clicking it opens a detailed progress
-  dialog with stage history and errors.
-- Successfully updated host applications move directly into **Up to date** with their new
-  version, display name and source instead of disappearing until the next refresh.
+- New three-pane window (960×660 default, 600×520 minimum) with a navigation rail,
+  unified toolbar, bottom action bar and right-hand Inspector that slides over below
+  840 px; System / Dark / Light themes.
+- Modular SolidJS interface with rich Inspector details: publisher, provider/package
+  ID copy, discovery source, bundle ID, install path with Reveal in file manager, raw
+  versions, copyable `cpc` command and release notes with an Open release page link.
+- **Apps** combines **Up to date** and **No update source** with segmented filters;
+  uninstall previews now work for up-to-date and skipped apps as well as pending
+  updates. Added Environment diagnostics **Fix all**, keyboard shortcuts and safer
+  URL/path shell commands.
+- **Cleanup** groups leftovers by kind with total reclaimable space, risk labels and
+  inline delete; fixed scroll clipping for long leftover lists.
+- WSL2 background checks merge skipped, up-to-date, leftover and unmanaged results and
+  surface progress failures in the detailed progress dialog.
 
-### Windows updates and uninstall
+### Providers and sources
 
-- Elevated Windows uninstalls no longer report failure when the uninstaller writes to
-  stderr but exits with code 0, and registry cleanup treats an already-removed key as
-  success; path cleanup retries briefly for asynchronous NSIS uninstallers.
-- Elevated PowerShell helpers launch hidden, so uninstall and package-manager updates no
-  longer flash a console window.
-- Chocolatey MSI updates (including `nodejs`/`nodejs.install`) pass Restart Manager
-  properties so Windows Installer does not stall for up to a minute waiting to restart
-  processes it cannot restart. The footer also shows an animated spinner while updates or
-  uninstalls are running.
+- **Roblox** provider for Windows Player and Studio: reads the installed product binary
+  version, queries Roblox's LIVE client-version API, downloads the matching versioned
+  installer from `setup.rbxcdn.com` and verifies Authenticode before running it.
+  `winget` skips Roblox bootstrapper packages.
+- **Ghostty** on macOS is recognized as a Sparkle app even though it selects its feed
+  in code: when `SUPublicEDKey` is present, chipacabra uses the official stable appcast
+  `https://release.files.ghostty.org/appcast.xml`. Appcast parsing also supports
+  `sparkle:fullReleaseNotesLink`.
+- GitHub repository previews treat a missing `/releases/latest` (HTTP 404) as a
+  repository without published releases and show an actionable warning instead of an
+  HTTP 404 error.
 
 ### Important
 

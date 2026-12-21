@@ -91,10 +91,12 @@ fn maps_updates_to_camel_case_views() {
         serde_json::json!({
             "package": "7zip.7zip",
             "provider": "winget",
+            "source": "winget",
             "wslDistro": null,
             "manager": null,
             "target": null,
             "name": "7-Zip",
+            "publisher": null,
             "version": "26.02",
             "available": "26.06",
             "currentReleased": null,
@@ -102,6 +104,12 @@ fn maps_updates_to_camel_case_views() {
             "releaseNotes": null,
             "releaseUrl": null,
             "icon": null,
+            "installPath": null,
+            "executablePath": null,
+            "bundleId": null,
+            "installSource": "Package Manager",
+            "installerVersion": null,
+            "executableVersion": null,
         })
     );
 
@@ -123,6 +131,10 @@ fn maps_updates_to_camel_case_views() {
         unmanaged: vec![crate::UnmanagedView {
             name: "Loose App".to_owned(),
             reason: "no source".to_owned(),
+            version: Some("1.0".to_owned()),
+            publisher: Some("Loose Corp".to_owned()),
+            install_path: Some("/Applications/Loose.app".to_owned()),
+            icon: None,
         }],
         sync_error: None,
         check_id: 1,
@@ -135,6 +147,8 @@ fn maps_updates_to_camel_case_views() {
     assert_eq!(json["skipped"][0]["name"], "Old");
     assert_eq!(json["upToDate"][0]["name"], "7-Zip");
     assert_eq!(json["upToDate"][0]["source"], "7zip.7zip");
+    assert_eq!(json["upToDate"][0]["key"], "uptodate:winget:7zip.7zip");
+    assert_eq!(json["unmanaged"][0]["publisher"], "Loose Corp");
     assert_eq!(json["errors"][0], "one rule failed");
     assert_eq!(json["leftovers"][0]["kind"], "brokenShortcut");
     assert_eq!(json["leftovers"][0]["name"], "Gone");
@@ -189,7 +203,7 @@ fn app_state_ignores_stale_wsl_and_host_checks() {
     let host = vec![update("7-Zip", "7zip.7zip", Some("1"), "2")];
     assert_eq!(
         state
-            .replace_results(first, host, Vec::new())
+            .replace_results(first, host, Vec::new(), Vec::new())
             .expect("host results replace"),
         Some(1)
     );
@@ -198,13 +212,13 @@ fn app_state_ignores_stale_wsl_and_host_checks() {
     let wsl = vec![wsl_update("curl", "Ubuntu", "curl")];
     assert_eq!(
         state
-            .append_wsl_results(first, &wsl, &[])
+            .append_wsl_results(first, &wsl, &[], &[])
             .expect("stale WSL results are ignored"),
         None
     );
     assert_eq!(
         state
-            .replace_results(first, Vec::new(), Vec::new())
+            .replace_results(first, Vec::new(), Vec::new(), Vec::new())
             .expect("stale host results are ignored"),
         None
     );
@@ -214,13 +228,14 @@ fn app_state_ignores_stale_wsl_and_host_checks() {
                 second,
                 vec![update("Krita", "KDE.krita", Some("1"), "2")],
                 Vec::new(),
+                Vec::new(),
             )
             .expect("current host results replace"),
         Some(1)
     );
     assert_eq!(
         state
-            .append_wsl_results(second, &wsl, &[])
+            .append_wsl_results(second, &wsl, &[], &[])
             .expect("current WSL results append"),
         Some(2)
     );
@@ -380,4 +395,51 @@ fn install_with_no_updates_is_a_no_op() {
     assert_eq!(summary.succeeded, 0);
     assert_eq!(summary.failed, 0);
     assert_eq!(notified, 0);
+}
+
+#[test]
+fn resolves_and_removes_up_to_date_and_skipped_uninstall_targets() {
+    let state = AppState::default();
+    let check_id = state.next_check_id().expect("check id");
+    let skipped = update("Pinned", "Pinned.App", Some("1.0"), "2.0");
+    let current = update("Ghostty", "ghostty", Some("1.2.0"), "1.2.0");
+    let up_to_date = chipacabra_core::ops::UpToDateApp {
+        app: current.app,
+        provider: "brew".to_owned(),
+        source: Some("ghostty".to_owned()),
+    };
+    state
+        .replace_results(check_id, Vec::new(), vec![skipped], vec![up_to_date])
+        .expect("replace");
+
+    let found_skipped = state
+        .find_uninstall_target("winget:Pinned.App")
+        .expect("finds skipped target");
+    assert_eq!(found_skipped.app.name, "Pinned");
+
+    let found_current = state
+        .find_uninstall_target("uptodate:brew:ghostty")
+        .expect("finds up-to-date target");
+    assert_eq!(found_current.app.name, "Ghostty");
+    assert_eq!(found_current.package, "ghostty");
+
+    state
+        .remove_uninstalled("uptodate:brew:ghostty")
+        .expect("removes up-to-date target");
+    assert!(
+        state
+            .find_uninstall_target("uptodate:brew:ghostty")
+            .is_err()
+    );
+}
+
+#[test]
+fn validates_external_urls_strictly() {
+    assert_eq!(
+        crate::shell::validate_external_url("https://github.com/zed-industries/zed/releases"),
+        Ok("https://github.com/zed-industries/zed/releases")
+    );
+    assert!(crate::shell::validate_external_url("file:///etc/passwd").is_err());
+    assert!(crate::shell::validate_external_url("https://example.com/a b").is_err());
+    assert!(crate::shell::validate_external_url("javascript:alert(1)").is_err());
 }

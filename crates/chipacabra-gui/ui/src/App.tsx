@@ -1,471 +1,111 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import ArrowRight from "lucide-solid/icons/arrow-right";
-import Check from "lucide-solid/icons/check";
-import ChevronDown from "lucide-solid/icons/chevron-down";
-import ChevronRight from "lucide-solid/icons/chevron-right";
-import CircleHelp from "lucide-solid/icons/circle-question-mark";
-import Funnel from "lucide-solid/icons/funnel";
-import Info from "lucide-solid/icons/info";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Search from "lucide-solid/icons/search";
-import Settings from "lucide-solid/icons/settings";
-import Star from "lucide-solid/icons/star";
-import Trash from "lucide-solid/icons/trash";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
-import Undo2 from "lucide-solid/icons/undo-2";
-import X from "lucide-solid/icons/x";
-
-type UpdateView = {
-  package: string;
-  provider: string;
-  name: string;
-  version: string | null;
-  available: string;
-  currentReleased: string | null;
-  availableReleased: string | null;
-  releaseNotes?: string | null;
-  releaseUrl?: string | null;
-  icon?: string | null;
-  wslDistro?: string | null;
-  manager?: string | null;
-  target?: string | null;
-};
-
-type UpToDateView = {
-  name: string;
-  version: string | null;
-  provider: string;
-  source?: string | null;
-  icon?: string | null;
-};
-
-type LeftoverKind =
-  | "orphanedApp"
-  | "brokenShortcut"
-  | "wslResidualConfig"
-  | "wslOrphanedPackage"
-  | "orphanedAutostart"
-  | "orphanedData";
-
-type LeftoverView = {
-  id: string;
-  kind: LeftoverKind;
-  name: string;
-  detail: string;
-  path?: string | null;
-  reason?: string | null;
-  sizeBytes?: number | null;
-  risk?: string | null;
-};
-
-type QuarantineEntry = {
-  id: string;
-  createdAt: number;
-  label: string;
-  items: unknown[];
-};
-
-type UndoReport = {
-  id: string;
-  restoredPaths: string[];
-  restoredRegistryKeys: string[];
-  warnings: string[];
-};
-
-type LeftoverSummary = {
-  name: string;
-  removed: string[];
-  notes?: string[];
-  warnings: string[];
-  logPath?: string | null;
-};
-
-type UnmanagedView = {
-  name: string;
-  reason: string;
-};
-
-type SourceCandidate = {
-  fullName: string;
-  description?: string | null;
-  stars: number;
-  language?: string | null;
-  pushedAt?: string | null;
-  archived: boolean;
-  fork: boolean;
-  htmlUrl?: string | null;
-};
-
-type RepoPreview = {
-  fullName: string;
-  description?: string | null;
-  stars: number;
-  htmlUrl?: string | null;
-  language?: string | null;
-  pushedAt?: string | null;
-  archived: boolean;
-  fork: boolean;
-  latestTag?: string | null;
-  latestReleased?: string | null;
-  compatibleAssets: string[];
-  selectedAsset?: string | null;
-  warning?: string | null;
-};
-
-type LearnAppResult = {
-  repo: string;
-  update: UpdateView | null;
-  skipped?: UpdateView | null;
-  upToDate?: UpToDateView | null;
-  checkError?: string | null;
-};
-
-type PackageCandidate = {
-  name: string;
-  id: string;
-  version?: string | null;
-  source: string;
-};
-
-type SourceDialogState = {
-  open: boolean;
-  name: string;
-  candidates: SourceCandidate[];
-  packages: PackageCandidate[];
-  selected: string | null;
-  selectedPackage: string | null;
-  manualUrl: string;
-  asset: string;
-  preview: RepoPreview | null;
-  error: string | null;
-};
-
-const CLOSED_SOURCE_DIALOG: SourceDialogState = {
-  open: false,
-  name: "",
-  candidates: [],
-  packages: [],
-  selected: null,
-  selectedPackage: null,
-  manualUrl: "",
-  asset: "",
-  preview: null,
-  error: null,
-};
-
-const packageKey = (candidate: PackageCandidate) => `${candidate.source}:${candidate.id}`;
-
-type CheckView = {
-  updates: UpdateView[];
-  skipped?: UpdateView[];
-  upToDate?: UpToDateView[];
-  errors: string[];
-  leftovers?: LeftoverView[];
-  unmanaged?: UnmanagedView[];
-  syncError?: string | null;
-  checkId?: number;
-  wslPending?: boolean;
-};
-
-type CheckProgress = {
-  label: string;
-  percent: number;
-};
-
-type WslCheckProgress = CheckProgress & {
-  checkId: number;
-};
-
-type InstallProgress = {
-  done: number;
-  total: number;
-  name: string;
-  package: string;
-  key: string;
-};
-
-type InstallResult = {
-  package: string;
-  name: string;
-  key: string;
-  ok: boolean;
-  error: string | null;
-  blockers?: BlockerView[];
-};
-
-type BlockerView = {
-  name: string;
-  pid: number;
-};
-
-type BlockedUpdate = {
-  key: string;
-  name: string;
-  blockers: BlockerView[];
-  closeError: string | null;
-};
-
-type WslGroup = {
-  distro: string;
-  updates: UpdateView[];
-};
-
-function wslManagers(group: WslGroup): string {
-  const managers = new Set<string>();
-  for (const update of group.updates) {
-    if (update.manager) managers.add(update.manager);
-  }
-  return [...managers].sort().join(", ");
-}
-
-function providerLabel(update: UpdateView): string {
-  return update.target ? `${update.provider} · ${update.target}` : update.provider;
-}
-
-type InstallSummary = {
-  succeeded: number;
-  failed: number;
-  logPath: string | null;
-};
-
-type UninstallSummary = {
-  key: string;
-  name: string;
-  command: string | null;
-  removedPaths: string[];
-  removedRegistryKeys: string[];
-  forgottenReceipts?: string[];
-  stoppedServices?: string[];
-  resetPermissions?: boolean;
-  keptPaths: string[];
-  warnings: string[];
-  logPath?: string | null;
-};
-
-type LeftoverItem = {
-  id: string;
-  path: string | null;
-  kind: string;
-  label: string;
-  size: number;
-  risky: boolean;
-  enabled: boolean;
-  requiresAdmin: boolean;
-  note: string | null;
-};
-
-type UninstallPlan = {
-  name: string;
-  bundleId: string | null;
-  bundlePath: string | null;
-  method: string;
-  command: string | null;
-  items: LeftoverItem[];
-  adminRequired: boolean;
-  notes: string[];
-  autoCleanup?: boolean;
-};
-
-function formatBytes(size: number): string {
-  if (size < 1024) return `${size} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = size / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
-}
-
-function formatResetTime(resetAt?: number | null): string {
-  return resetAt
-    ? `, resets at ${new Date(resetAt * 1000).toLocaleTimeString()}`
-    : "";
-}
-
-type Activity = {
-  id: number;
-  name: string;
-  ok: boolean;
-  detail: string;
-  tooltip: string;
-};
-
-type HistoryEntry = {
-  timestamp: number;
-  action: string;
-  name: string;
-  package?: string | null;
-  ok: boolean;
-  detail: string;
-};
-
-type DoctorCheck = {
-  id: string;
-  label: string;
-  status: string;
-  detail: string;
-};
-
-type GithubStatus = {
-  authenticated: boolean;
-  login?: string | null;
-  source?: string | null;
-  rateLimit?: number | null;
-  remaining?: number | null;
-  resetAt?: number | null;
-  error?: string | null;
-};
-
-type DeviceLogin = {
-  userCode: string;
-  verificationUri: string;
-  expiresIn: number;
-  interval: number;
-};
-
-type SyncInfo = {
-  gistId?: string | null;
-  lastSync?: {
-    at: number;
-    added: number;
-    updated: number;
-    removed: number;
-    rules: number;
-  } | null;
-};
-
-type GistSyncReport = {
-  gistId: string;
-  created: boolean;
-  added: number;
-  updated: number;
-  removed: number;
-  rules: number;
-};
-
-type Phase = "checking" | "ready" | "installing";
-
-type Uninstalling = { key: string; name: string };
-
-const TILE_COLORS = [
-  "#3b82f6",
-  "#8b5cf6",
-  "#ec4899",
-  "#f97316",
-  "#14b8a6",
-  "#22c55e",
-  "#6366f1",
-  "#f59e0b",
-];
-
-const keyOf = (update: UpdateView) => {
-  const target = update.target ? `@${update.target}` : "";
-  return update.wslDistro
-    ? `${update.provider}:${update.wslDistro}:${update.manager ?? ""}:${update.package}${target}`
-    : `${update.provider}:${update.package}${target}`;
-};
-
-function upToDateEntry(update: UpdateView): UpToDateView {
-  const installed = update.version;
-  const name =
-    installed && installed !== update.available && update.name.includes(installed)
-      ? update.name.replace(installed, update.available)
-      : update.name;
-  const packageSource =
-    update.provider === "github" ||
-    ["npm", "nvm", "cargo", "pip", "pipx", "gem", "go"].includes(update.provider)
-      ? update.package
-      : null;
-  return {
-    name,
-    version: update.available,
-    provider: update.provider,
-    source: packageSource,
-    icon: update.icon ?? null,
-  };
-}
-
-function leftoverKindLabel(kind: LeftoverKind): string {
-  switch (kind) {
-    case "orphanedApp":
-      return "App";
-    case "brokenShortcut":
-      return "Shortcut";
-    case "wslResidualConfig":
-      return "WSL config";
-    case "wslOrphanedPackage":
-      return "WSL orphan";
-    case "orphanedAutostart":
-      return "Autostart";
-    case "orphanedData":
-      return "Orphaned data";
-  }
-}
-
-function displayVersion(version: string | null): string {
-  if (!version) return "—";
-  // Build metadata (`+...`) and Homebrew's cask revision fields (`,rev,arch`)
-  // are not part of the human-facing version; the tooltip keeps the raw value.
-  const metadata = version.search(/[+,]/);
-  return metadata === -1 ? version : version.slice(0, metadata);
-}
-
-function initials(name: string): string {
-  const words = name
-    .split(/[\s\-_.()[\]]+/)
-    .filter((word) => /[\p{L}\p{N}]/u.test(word));
-  if (words.length === 0) return "?";
-  if (words.length === 1) return [...words[0]!].slice(0, 2).join("").toUpperCase();
-  return words
-    .slice(0, 2)
-    .map((word) => [...word][0])
-    .join("")
-    .toUpperCase();
-}
-
-function tileColor(name: string): string {
-  let hash = 0;
-  for (const char of name) {
-    hash = (hash * 31 + char.codePointAt(0)!) | 0;
-  }
-  return TILE_COLORS[Math.abs(hash) % TILE_COLORS.length]!;
-}
-
-function Caret(props: { open: boolean }) {
-  return (
-    <span class="collapsible-caret">
-      <Show
-        when={props.open}
-        fallback={<ChevronRight class="icon-svg" aria-hidden="true" />}
-      >
-        <ChevronDown class="icon-svg" aria-hidden="true" />
-      </Show>
-    </span>
-  );
-}
+import type {
+  Activity,
+  AppsSubTab,
+  BlockedUpdate,
+  CheckProgress,
+  CheckView,
+  DeviceLogin,
+  DoctorCheck,
+  DoctorFixReport,
+  GistSyncReport,
+  GithubStatus,
+  GroupMode,
+  HistoryEntry,
+  InspectorTarget,
+  InstallProgress,
+  InstallResult,
+  InstallSummary,
+  LearnAppResult,
+  LeftoverSummary,
+  LeftoverView,
+  NavTab,
+  PackageCandidate,
+  Phase,
+  ProviderGroup,
+  QuarantineEntry,
+  RepoPreview,
+  SourceCandidate,
+  SourceDialogState,
+  SyncInfo,
+  ThemeMode,
+  UndoReport,
+  UninstallPlan,
+  UninstallSummary,
+  Uninstalling,
+  UnmanagedView,
+  UpToDateView,
+  UpdateView,
+  WslCheckProgress,
+  WslGroup,
+} from "./types";
+import {
+  CLOSED_SOURCE_DIALOG,
+  applyTheme,
+  displayVersion,
+  formatInstallResultDetail,
+  formatLeftoverTooltip,
+  formatUninstallTooltip,
+  formatWarningDetail,
+  keyOf,
+  mergeBy,
+  packageKey,
+  plural,
+  readStoredTheme,
+  upToDateEntry,
+  upToDateKeyOf,
+} from "./utils";
+import { ActivityView } from "./components/ActivityView";
+import { AppsView } from "./components/AppsView";
+import { CleanupView } from "./components/CleanupView";
+import {
+  DoctorDialog,
+  SettingsDialog,
+  SourceDialog,
+  UninstallDialog,
+  WslProgressDialog,
+} from "./components/Dialogs";
+import { Inspector, type ResolvedInspector } from "./components/Inspector";
+import { Sidebar } from "./components/Sidebar";
+import { Toolbar } from "./components/Toolbar";
+import { UpdatesView } from "./components/UpdatesView";
 
 function App() {
+  const initialTheme = readStoredTheme();
+  const [theme, setTheme] = createSignal<ThemeMode>(initialTheme);
+  applyTheme(initialTheme);
+
+  const [activeTab, setActiveTab] = createSignal<NavTab>("updates");
+  const [appsSubTab, setAppsSubTab] = createSignal<AppsSubTab>("all");
+  const [groupMode, setGroupMode] = createSignal<GroupMode>("flat");
+  const [collapsedProviders, setCollapsedProviders] = createSignal<Set<string>>(new Set());
+
   const [updates, setUpdates] = createSignal<UpdateView[]>([]);
   const [skipped, setSkipped] = createSignal<UpdateView[]>([]);
   const [upToDate, setUpToDate] = createSignal<UpToDateView[]>([]);
-  const [skippingKey, setSkippingKey] = createSignal<string | null>(null);
-  const [restoringKey, setRestoringKey] = createSignal<string | null>(null);
+  const [unmanaged, setUnmanaged] = createSignal<UnmanagedView[]>([]);
+  const [leftovers, setLeftovers] = createSignal<LeftoverView[]>([]);
   const [errors, setErrors] = createSignal<string[]>([]);
+
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
+  const [inspectorTarget, setInspectorTarget] = createSignal<InspectorTarget | null>(null);
+  const [inspectorMobileOpen, setInspectorMobileOpen] = createSignal(false);
+
   const [query, setQuery] = createSignal("");
-  const [searchOpen, setSearchOpen] = createSignal(false);
   const [providerFilter, setProviderFilter] = createSignal<string | null>(null);
   const [filterOpen, setFilterOpen] = createSignal(false);
+
   const [phase, setPhase] = createSignal<Phase>("checking");
   const [checkProgress, setCheckProgress] = createSignal<CheckProgress>({
     label: "Preparing check",
     percent: 0,
   });
+  const [checkStages, setCheckStages] = createSignal<CheckProgress[]>([]);
+
   const [wslChecking, setWslChecking] = createSignal(false);
   const [wslCheckId, setWslCheckId] = createSignal<number | null>(null);
   const [wslProgress, setWslProgress] = createSignal<CheckProgress>({
@@ -475,37 +115,38 @@ function App() {
   const [wslStages, setWslStages] = createSignal<CheckProgress[]>([]);
   const [wslDetailsOpen, setWslDetailsOpen] = createSignal(false);
   const [wslError, setWslError] = createSignal<string | null>(null);
+
   const [progress, setProgress] = createSignal<InstallProgress | null>(null);
   const [activity, setActivity] = createSignal<Activity[]>([]);
   const [checkError, setCheckError] = createSignal<string | null>(null);
   const [installError, setInstallError] = createSignal<string | null>(null);
   const [uninstallError, setUninstallError] = createSignal<string | null>(null);
   const [leftoverError, setLeftoverError] = createSignal<string | null>(null);
-  const [leftovers, setLeftovers] = createSignal<LeftoverView[]>([]);
-  const leftoverTotal = () =>
-    leftovers().reduce((total, item) => total + (item.sizeBytes ?? 0), 0);
+  const [syncError, setSyncError] = createSignal<string | null>(null);
+  const [blocked, setBlocked] = createSignal<BlockedUpdate[]>([]);
+
+  const [skippingKey, setSkippingKey] = createSignal<string | null>(null);
+  const [restoringKey, setRestoringKey] = createSignal<string | null>(null);
   const [confirmLeftover, setConfirmLeftover] = createSignal<string | null>(null);
   const [cleaningLeftover, setCleaningLeftover] = createSignal<string | null>(null);
   const [logPath, setLogPath] = createSignal<string | null>(null);
-  const [activityOpen, setActivityOpen] = createSignal(false);
+
   const [expandedDistros, setExpandedDistros] = createSignal<Set<string>>(new Set());
-  const [leftoversOpen, setLeftoversOpen] = createSignal(false);
   const [skippedOpen, setSkippedOpen] = createSignal(false);
-  const [upToDateOpen, setUpToDateOpen] = createSignal(false);
+
   const [pendingPlan, setPendingPlan] = createSignal<{ key: string; plan: UninstallPlan } | null>(
     null,
   );
   const [planLoading, setPlanLoading] = createSignal(false);
   const [planSelected, setPlanSelected] = createSignal<Set<string>>(new Set());
   const [uninstalling, setUninstalling] = createSignal<Uninstalling | null>(null);
-  const [notesFor, setNotesFor] = createSignal<UpdateView | null>(null);
-  const [blocked, setBlocked] = createSignal<BlockedUpdate[]>([]);
-  const [unmanaged, setUnmanaged] = createSignal<UnmanagedView[]>([]);
-  const [unmanagedOpen, setUnmanagedOpen] = createSignal(false);
-  const [unmanagedHelp, setUnmanagedHelp] = createSignal<string | null>(null);
+
   const [learning, setLearning] = createSignal<string | null>(null);
   const [doctorChecks, setDoctorChecks] = createSignal<DoctorCheck[]>([]);
   const [doctorOpen, setDoctorOpen] = createSignal(false);
+  const [doctorFixing, setDoctorFixing] = createSignal(false);
+  const [doctorFixReport, setDoctorFixReport] = createSignal<DoctorFixReport | null>(null);
+  const [doctorFixError, setDoctorFixError] = createSignal<string | null>(null);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [githubStatus, setGithubStatus] = createSignal<GithubStatus | null>(null);
   const [githubError, setGithubError] = createSignal<string | null>(null);
@@ -518,8 +159,8 @@ function App() {
   const [syncMessage, setSyncMessage] = createSignal<string | null>(null);
   const [syncConfirmDelete, setSyncConfirmDelete] = createSignal(false);
   const [gistInput, setGistInput] = createSignal("");
-  const [syncError, setSyncError] = createSignal<string | null>(null);
   const [quarantine, setQuarantine] = createSignal<QuarantineEntry[]>([]);
+
   const [sourceDialog, setSourceDialog] = createSignal<SourceDialogState>(CLOSED_SOURCE_DIALOG);
   const [sourcePreviewLoading, setSourcePreviewLoading] = createSignal(false);
   const [sourceAdding, setSourceAdding] = createSignal(false);
@@ -538,7 +179,11 @@ function App() {
       restoringKey() !== null,
   );
 
-  const providers = createMemo(() => {
+  const leftoverTotal = createMemo(() =>
+    leftovers().reduce((total, item) => total + (item.sizeBytes ?? 0), 0),
+  );
+
+  const updateProviders = createMemo(() => {
     const counts = new Map<string, number>();
     for (const update of updates()) {
       counts.set(update.provider, (counts.get(update.provider) ?? 0) + 1);
@@ -546,7 +191,19 @@ function App() {
     return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
   });
 
-  const filtered = createMemo(() => {
+  const appProviders = createMemo(() => {
+    const counts = new Map<string, number>();
+    for (const app of upToDate()) {
+      counts.set(app.provider, (counts.get(app.provider) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
+  });
+
+  const activeProviders = createMemo(() =>
+    activeTab() === "apps" ? appProviders() : updateProviders(),
+  );
+
+  const filteredUpdates = createMemo(() => {
     const needle = query().trim().toLowerCase();
     const provider = providerFilter();
     return updates().filter((update) => {
@@ -556,6 +213,7 @@ function App() {
         update.name,
         update.package,
         update.provider,
+        update.publisher ?? "",
         update.wslDistro ?? "",
         update.manager ?? "",
         update.target ?? "",
@@ -568,11 +226,23 @@ function App() {
     });
   });
 
-  const hostFiltered = createMemo(() => filtered().filter((update) => !update.wslDistro));
+  const hostFiltered = createMemo(() => filteredUpdates().filter((update) => !update.wslDistro));
+
+  const providerGroups = createMemo<ProviderGroup[]>(() => {
+    const map = new Map<string, UpdateView[]>();
+    for (const update of hostFiltered()) {
+      const list = map.get(update.provider) ?? [];
+      list.push(update);
+      map.set(update.provider, list);
+    }
+    return [...map.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([provider, list]) => ({ provider, updates: list }));
+  });
 
   const wslGroups = createMemo<WslGroup[]>(() => {
     const groups = new Map<string, UpdateView[]>();
-    for (const update of filtered()) {
+    for (const update of filteredUpdates()) {
       const distro = update.wslDistro;
       if (!distro) continue;
       const list = groups.get(distro) ?? [];
@@ -584,14 +254,115 @@ function App() {
       .map(([distro, list]) => ({ distro, updates: list }));
   });
 
+  const filteredUpToDate = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+    const provider = providerFilter();
+    return upToDate().filter((app) => {
+      if (provider !== null && app.provider !== provider) return false;
+      if (!needle) return true;
+      return [app.name, app.provider, app.source ?? "", app.publisher ?? "", app.version ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle);
+    });
+  });
+
+  const filteredUnmanaged = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+    if (providerFilter() !== null) return [];
+    if (!needle) return unmanaged();
+    return unmanaged().filter((app) =>
+      [app.name, app.reason, app.publisher ?? "", app.version ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle),
+    );
+  });
+
+  const filteredLeftovers = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+    if (!needle) return leftovers();
+    return leftovers().filter((item) =>
+      [item.name, item.detail, item.reason ?? "", item.path ?? "", item.kind]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle),
+    );
+  });
+
+  const filteredActivity = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+    if (!needle) return activity();
+    return activity().filter((item) =>
+      [item.name, item.detail, item.tooltip].join(" ").toLowerCase().includes(needle),
+    );
+  });
+
   const selectedCount = createMemo(
-    () =>
-      updates().filter((update) => !update.wslDistro && selected().has(keyOf(update))).length,
+    () => updates().filter((update) => !update.wslDistro && selected().has(keyOf(update))).length,
   );
 
   const allVisibleSelected = createMemo(() => {
     const visible = hostFiltered();
     return visible.length > 0 && visible.every((update) => selected().has(keyOf(update)));
+  });
+
+  const resolvedInspector = createMemo<ResolvedInspector>(() => {
+    const target = inspectorTarget();
+    if (!target) return null;
+    switch (target.kind) {
+      case "update": {
+        const found = updates().find((item) => keyOf(item) === target.key);
+        return found ? { kind: "update", item: found } : null;
+      }
+      case "skipped": {
+        const found = skipped().find((item) => keyOf(item) === target.key);
+        return found ? { kind: "skipped", item: found } : null;
+      }
+      case "upToDate": {
+        const found = upToDate().find((item) => upToDateKeyOf(item) === target.key);
+        return found ? { kind: "upToDate", item: found } : null;
+      }
+      case "unmanaged": {
+        const found = unmanaged().find((item) => item.name === target.name);
+        return found ? { kind: "unmanaged", item: found } : null;
+      }
+      case "leftover": {
+        const found = leftovers().find((item) => item.id === target.id);
+        return found ? { kind: "leftover", item: found } : null;
+      }
+      case "activity": {
+        const found = activity().find((item) => item.id === target.id);
+        return found ? { kind: "activity", item: found } : null;
+      }
+    }
+  });
+
+  const toolbarInfo = createMemo(() => {
+    switch (activeTab()) {
+      case "updates": {
+        const wslCount = updates().filter((item) => item.wslDistro).length;
+        const parts = [`${updates().length} available`];
+        if (wslCount > 0) parts.push(`${wslCount} in WSL`);
+        if (skipped().length > 0) parts.push(`${skipped().length} skipped`);
+        return { title: "Updates", meta: parts.join(" · ") };
+      }
+      case "apps":
+        return {
+          title: "Applications",
+          meta: `${upToDate().length} up to date · ${unmanaged().length} without source`,
+        };
+      case "cleanup":
+        return {
+          title: "Cleanup",
+          meta: `${plural(leftovers().length, "leftover")} detected`,
+        };
+      case "activity":
+        return {
+          title: "Activity",
+          meta: `${plural(activity().length, "recent operation")}`,
+        };
+    }
   });
 
   const statusText = createMemo(() => {
@@ -606,34 +377,70 @@ function App() {
     if (checkError() || installError() || uninstallError() || leftoverError()) {
       return "Something went wrong";
     }
-    if (
-      wslChecking() &&
-      updates().length === 0 &&
-      skipped().length === 0 &&
-      leftovers().length === 0
-    ) {
+    if (wslChecking() && updates().length === 0 && skipped().length === 0) {
       return "Checking WSL2 packages";
     }
     const count = updates().length;
-    const skippedCount = skipped().length;
-    const skippedSuffix = skippedCount > 0 ? ` · ${skippedCount} skipped` : "";
     if (count === 0) {
       const stale = leftovers().length;
-      if (stale > 0) {
-        return `${stale} leftover${stale === 1 ? "" : "s"} can be cleaned${skippedSuffix}`;
-      }
-      if (skippedCount > 0) {
-        return `${skippedCount} skipped update${skippedCount === 1 ? "" : "s"}`;
-      }
+      if (stale > 0) return `${plural(stale, "leftover")} can be cleaned`;
+      if (skipped().length > 0) return `${plural(skipped().length, "skipped update")}`;
       return "Everything is up to date";
     }
-    const wslCount = updates().filter((update) => update.wslDistro).length;
-    const suffix = wslCount > 0 ? ` · ${wslCount} in WSL` : "";
-    if (errors().length > 0) {
-      return `${count} update${count === 1 ? "" : "s"} · ${errors().length} check error${errors().length === 1 ? "" : "s"}${suffix}${skippedSuffix}`;
-    }
-    return `${count} update${count === 1 ? "" : "s"} available${suffix}${skippedSuffix}`;
+    return `${plural(count, "update")} available`;
   });
+
+  function updateTheme(mode: ThemeMode) {
+    setTheme(mode);
+    applyTheme(mode);
+  }
+
+  function selectTab(tab: NavTab) {
+    setActiveTab(tab);
+    setProviderFilter(null);
+    setFilterOpen(false);
+    setQuery("");
+    if (tab === "updates") {
+      const first = updates()[0];
+      setInspectorTarget(first ? { kind: "update", key: keyOf(first) } : null);
+    } else if (tab === "apps") {
+      const firstManaged = upToDate()[0];
+      const firstUnmanaged = unmanaged()[0];
+      setInspectorTarget(
+        firstManaged
+          ? { kind: "upToDate", key: upToDateKeyOf(firstManaged) }
+          : firstUnmanaged
+            ? { kind: "unmanaged", name: firstUnmanaged.name }
+            : null,
+      );
+    } else if (tab === "cleanup") {
+      const first = leftovers()[0];
+      setInspectorTarget(first ? { kind: "leftover", id: first.id } : null);
+    } else {
+      const first = activity()[0];
+      setInspectorTarget(first ? { kind: "activity", id: first.id } : null);
+    }
+  }
+
+  function focusInspector(target: InspectorTarget) {
+    setInspectorTarget(target);
+    setInspectorMobileOpen(true);
+  }
+
+  function pushActivity(item: Omit<Activity, "id">) {
+    setActivity((previous) => [{ id: nextActivityId++, ...item }, ...previous].slice(0, 12));
+  }
+
+  function removeUpdates(shouldRemove: (update: UpdateView) => boolean) {
+    const remaining = updates().filter((update) => !shouldRemove(update));
+    setUpdates(remaining);
+    if (
+      providerFilter() !== null &&
+      !remaining.some((update) => update.provider === providerFilter())
+    ) {
+      setProviderFilter(null);
+    }
+  }
 
   async function loadWslCheck(checkId: number, token: number) {
     setWslCheckId(checkId);
@@ -647,45 +454,11 @@ function App() {
         checkId,
       });
       if (token !== activeCheck) return;
-      const incomingSkipped = result.skipped ?? [];
-      const incomingUpToDate = result.upToDate ?? [];
-      const incomingLeftovers = result.leftovers ?? [];
-      const incomingUnmanaged = result.unmanaged ?? [];
-      if (result.updates.length > 0) {
-        const incoming = new Set(result.updates.map(keyOf));
-        setUpdates((previous) => [
-          ...previous.filter((item) => !incoming.has(keyOf(item))),
-          ...result.updates,
-        ]);
-      }
-      if (incomingSkipped.length > 0) {
-        const incoming = new Set(incomingSkipped.map(keyOf));
-        setSkipped((previous) => [
-          ...previous.filter((item) => !incoming.has(keyOf(item))),
-          ...incomingSkipped,
-        ]);
-      }
-      if (incomingUpToDate.length > 0) {
-        const incoming = new Set(incomingUpToDate.map((item) => item.name));
-        setUpToDate((previous) => [
-          ...previous.filter((item) => !incoming.has(item.name)),
-          ...incomingUpToDate,
-        ]);
-      }
-      if (incomingLeftovers.length > 0) {
-        const incoming = new Set(incomingLeftovers.map((item) => item.id));
-        setLeftovers((previous) => [
-          ...previous.filter((item) => !incoming.has(item.id)),
-          ...incomingLeftovers,
-        ]);
-      }
-      if (incomingUnmanaged.length > 0) {
-        const incoming = new Set(incomingUnmanaged.map((item) => item.name));
-        setUnmanaged((previous) => [
-          ...previous.filter((item) => !incoming.has(item.name)),
-          ...incomingUnmanaged,
-        ]);
-      }
+      setUpdates((previous) => mergeBy(previous, result.updates, keyOf));
+      setSkipped((previous) => mergeBy(previous, result.skipped ?? [], keyOf));
+      setUpToDate((previous) => mergeBy(previous, result.upToDate ?? [], (item) => item.name));
+      setLeftovers((previous) => mergeBy(previous, result.leftovers ?? [], (item) => item.id));
+      setUnmanaged((previous) => mergeBy(previous, result.unmanaged ?? [], (item) => item.name));
       if (result.errors.length > 0) {
         setErrors((previous) => [...previous, ...result.errors]);
       }
@@ -716,6 +489,7 @@ function App() {
     }
     setPhase("checking");
     setCheckProgress({ label: "Preparing check", percent: 0 });
+    setCheckStages([]);
     setWslChecking(false);
     setWslCheckId(null);
     setWslProgress({ label: "Preparing WSL2 check", percent: 0 });
@@ -725,7 +499,6 @@ function App() {
     setCheckError(null);
     setProgress(null);
     setConfirmLeftover(null);
-    setNotesFor(null);
     setBlocked([]);
     closeUninstallPlan();
     try {
@@ -738,11 +511,17 @@ function App() {
       setLeftovers(result.leftovers ?? []);
       setUnmanaged(result.unmanaged ?? []);
       setSyncError(result.syncError ?? null);
-      if (providerFilter() !== null && !result.updates.some((update) => update.provider === providerFilter())) {
+      if (
+        providerFilter() !== null &&
+        !result.updates.some((update) => update.provider === providerFilter())
+      ) {
         setProviderFilter(null);
       }
       const available = new Set(result.updates.map(keyOf));
       setSelected((previous) => new Set([...previous].filter((key) => available.has(key))));
+      if (activeTab() === "updates" && result.updates.length > 0) {
+        setInspectorTarget({ kind: "update", key: keyOf(result.updates[0]!) });
+      }
       if (result.wslPending && typeof result.checkId === "number") {
         setWslChecking(true);
         void loadWslCheck(result.checkId, token);
@@ -769,16 +548,11 @@ function App() {
     try {
       const summary = await invoke<LeftoverSummary>("clean_leftover", { id: item.id });
       if (summary.logPath) setLogPath(summary.logPath);
-      const detail =
-        summary.warnings.length > 0
-          ? `Cleaned up · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`
-          : "Cleaned up";
-      const lines = [...summary.removed, ...(summary.notes ?? []), ...summary.warnings];
       pushActivity({
         name: summary.name,
         ok: true,
-        detail,
-        tooltip: lines.length > 0 ? lines.join("\n") : "Cleaned up",
+        detail: formatWarningDetail("Cleaned up", summary.warnings),
+        tooltip: formatLeftoverTooltip(summary.removed, summary.notes, summary.warnings),
       });
       setLeftovers((previous) => previous.filter((entry) => entry.id !== item.id));
       void loadQuarantine();
@@ -806,17 +580,6 @@ function App() {
   let installInFlight = false;
   let installSucceeded = new Set<string>();
 
-  function removeUpdates(shouldRemove: (update: UpdateView) => boolean) {
-    const remaining = updates().filter((update) => !shouldRemove(update));
-    setUpdates(remaining);
-    if (
-      providerFilter() !== null &&
-      !remaining.some((update) => update.provider === providerFilter())
-    ) {
-      setProviderFilter(null);
-    }
-  }
-
   async function skipUpdate(update: UpdateView) {
     const key = keyOf(update);
     setSkippingKey(key);
@@ -832,7 +595,6 @@ function App() {
         next.delete(key);
         return next;
       });
-      setNotesFor((open) => (open && keyOf(open) === key ? null : open));
       pushActivity({
         name: update.name,
         ok: true,
@@ -862,10 +624,8 @@ function App() {
             !(keyOf(candidate) === key && candidate.available === update.available),
         ),
       );
-      setUpdates((previous) => [
-        ...previous.filter((candidate) => keyOf(candidate) !== key),
-        restored,
-      ]);
+      setUpdates((previous) => mergeBy(previous, [restored], keyOf));
+      setInspectorTarget({ kind: "update", key: keyOf(restored) });
       pushActivity({
         name: update.name,
         ok: true,
@@ -887,17 +647,18 @@ function App() {
       const items: Activity[] = entries
         .slice()
         .reverse()
-        .slice(0, 8)
+        .slice(0, 12)
         .map((entry) => ({
           id: nextActivityId++,
           name: entry.name,
           ok: entry.ok,
           detail: `${entry.action} · ${entry.detail}`,
           tooltip: `${entry.action} ${entry.name}${entry.package ? ` (${entry.package})` : ""}: ${entry.detail}`,
+          timestamp: entry.timestamp,
         }));
       setActivity((previous) => (previous.length > 0 ? previous : items));
     } catch {
-      // History is optional; a missing cache just leaves the list empty.
+      // History is optional.
     }
   }
 
@@ -905,7 +666,7 @@ function App() {
     try {
       setQuarantine(await invoke<QuarantineEntry[]>("quarantine_list"));
     } catch {
-      // Undo is optional when the backend is unavailable.
+      // Quarantine undo is optional.
     }
   }
 
@@ -919,10 +680,11 @@ function App() {
         name: latest.label,
         ok: true,
         detail: `Restored ${report.restoredPaths.length} path(s)`,
-        tooltip: [
-          ...report.restoredPaths.map((path) => `restored: ${path}`),
-          ...report.warnings.map((warning) => `warning: ${warning}`),
-        ].join("\n") || "Restored from quarantine",
+        tooltip:
+          [
+            ...report.restoredPaths.map((path) => `restored: ${path}`),
+            ...report.warnings.map((warning) => `warning: ${warning}`),
+          ].join("\n") || "Restored from quarantine",
       });
       await loadQuarantine();
       await runCheck(true);
@@ -936,12 +698,26 @@ function App() {
     try {
       setDoctorChecks(await invoke<DoctorCheck[]>("doctor_checks"));
     } catch {
-      // Diagnostics are optional in the GUI.
+      // Diagnostics are optional.
     }
   }
 
-  function closeSourceDialog() {
-    setSourceDialog((previous) => ({ ...previous, open: false }));
+  async function fixDoctorAll() {
+    setDoctorFixing(true);
+    setDoctorFixError(null);
+    setDoctorFixReport(null);
+    try {
+      const report = await invoke<DoctorFixReport>("doctor_fix", { profilePath: null });
+      setDoctorChecks(report.checks);
+      setDoctorFixReport(report);
+      if (report.shouldRecheck) {
+        void runCheck(true);
+      }
+    } catch (error) {
+      setDoctorFixError(String(error));
+    } finally {
+      setDoctorFixing(false);
+    }
   }
 
   async function invokeGithub<T>(
@@ -974,7 +750,7 @@ function App() {
     const login = await invokeGithub<DeviceLogin>("github_login_start");
     if (login) {
       setGithubLogin(login);
-      void openGithubBrowser(login.verificationUri);
+      void invokeGithub("github_open_browser", { url: login.verificationUri });
       const status = await invokeGithub<GithubStatus>("github_login_poll");
       if (status) {
         setGithubStatus(status);
@@ -988,10 +764,6 @@ function App() {
   async function cancelGithubLogin() {
     setGithubError(null);
     await invokeGithub("github_login_cancel");
-  }
-
-  async function openGithubBrowser(url: string) {
-    await invokeGithub("github_open_browser", { url });
   }
 
   async function saveGithubToken() {
@@ -1016,10 +788,6 @@ function App() {
     setGithubBusy(false);
   }
 
-  function formatSyncReport(report: GistSyncReport): string {
-    return `${report.added} added, ${report.updated} updated, ${report.removed} removed, ${report.rules} rules`;
-  }
-
   async function syncWithGist(command: string, args: Record<string, unknown>) {
     setSyncBusy(true);
     setGithubError(null);
@@ -1036,7 +804,9 @@ function App() {
           rules: report.rules,
         },
       });
-      setSyncMessage(formatSyncReport(report));
+      setSyncMessage(
+        `${report.added} added, ${report.updated} updated, ${report.removed} removed, ${report.rules} rules`,
+      );
     }
     setSyncBusy(false);
   }
@@ -1067,6 +837,10 @@ function App() {
     setSyncBusy(false);
   }
 
+  function closeSourceDialog() {
+    setSourceDialog((previous) => ({ ...previous, open: false }));
+  }
+
   async function openSourceDialog(name: string) {
     if (learning() !== null) return;
     setLearning(name);
@@ -1093,7 +867,9 @@ function App() {
         asset: "",
         preview: null,
         error:
-          githubResult.status === "rejected" ? `GitHub search failed: ${String(githubResult.reason)}` : null,
+          githubResult.status === "rejected"
+            ? `GitHub search failed: ${String(githubResult.reason)}`
+            : null,
       });
       if (selected) void previewSource(selected);
     } catch (error) {
@@ -1127,8 +903,7 @@ function App() {
         error: null,
       }));
     } catch (error) {
-      const message = String(error);
-      setSourceDialog((previous) => ({ ...previous, preview: null, error: message }));
+      setSourceDialog((previous) => ({ ...previous, preview: null, error: String(error) }));
     } finally {
       setSourcePreviewLoading(false);
     }
@@ -1186,23 +961,11 @@ function App() {
       setUnmanaged((previous) => previous.filter((item) => item.name !== dialog.name));
       setUpToDate((previous) => previous.filter((item) => item.name !== dialog.name));
       if (result.update) {
-        const incoming = result.update;
-        setUpdates((previous) => [
-          ...previous.filter((update) => keyOf(update) !== keyOf(incoming)),
-          incoming,
-        ]);
+        setUpdates((previous) => mergeBy(previous, [result.update!], keyOf));
       } else if (result.skipped) {
-        const incoming = result.skipped;
-        setSkipped((previous) => [
-          ...previous.filter((update) => keyOf(update) !== keyOf(incoming)),
-          incoming,
-        ]);
+        setSkipped((previous) => mergeBy(previous, [result.skipped!], keyOf));
       } else if (result.upToDate) {
-        const incoming = result.upToDate;
-        setUpToDate((previous) => [
-          ...previous.filter((app) => app.name !== incoming.name),
-          incoming,
-        ]);
+        setUpToDate((previous) => mergeBy(previous, [result.upToDate!], (app) => app.name));
       }
       pushActivity({
         name: dialog.name,
@@ -1263,7 +1026,6 @@ function App() {
       setInstallError(null);
       setUninstallError(null);
       setProgress(null);
-      setActivity([]);
       closeUninstallPlan();
       try {
         const summary = await invoke<InstallSummary>("install_updates", {
@@ -1305,8 +1067,7 @@ function App() {
     setPlanSelected(new Set<string>());
   }
 
-  async function openUninstallPlan(update: UpdateView) {
-    const key = keyOf(update);
+  async function openUninstallPlan(key: string, name: string) {
     setPlanLoading(true);
     setPendingPlan(null);
     setPlanSelected(new Set<string>());
@@ -1320,7 +1081,7 @@ function App() {
     } catch (error) {
       const message = String(error);
       setUninstallError(message);
-      pushActivity({ name: update.name, ok: false, detail: message, tooltip: message });
+      pushActivity({ name, ok: false, detail: message, tooltip: message });
     } finally {
       setPlanLoading(false);
     }
@@ -1360,20 +1121,16 @@ function App() {
         summary.removedRegistryKeys.length +
         (summary.forgottenReceipts?.length ?? 0) +
         (summary.stoppedServices?.length ?? 0) +
-        (summary.resetPermissions ? 1 : 0);
-      const detail =
-        summary.warnings.length > 0
-          ? `Uninstalled · ${summary.warnings.length} warning${summary.warnings.length === 1 ? "" : "s"}`
-          : "Uninstalled";
+        Number(Boolean(summary.resetPermissions));
       pushActivity({
         name: summary.name,
         ok: true,
-        detail,
-        tooltip: `Removed ${count} leftover(s)${summary.command ? `\n${summary.command}` : ""}${
-          summary.warnings.length > 0 ? `\n${summary.warnings.join("\n")}` : ""
-        }`,
+        detail: formatWarningDetail("Uninstalled", summary.warnings),
+        tooltip: formatUninstallTooltip(count, summary.command, summary.warnings),
       });
       removeUpdates((update) => keyOf(update) === key);
+      setSkipped((previous) => previous.filter((update) => keyOf(update) !== key));
+      setUpToDate((previous) => previous.filter((app) => upToDateKeyOf(app) !== key));
       setSelected(
         (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== key)),
       );
@@ -1387,11 +1144,7 @@ function App() {
     }
   }
 
-  function pushActivity(item: Omit<Activity, "id">) {
-    setActivity((previous) => [{ id: nextActivityId++, ...item }, ...previous].slice(0, 8));
-  }
-
-  function toggle(update: UpdateView) {
+  function toggleCheck(update: UpdateView) {
     if (busy()) return;
     const key = keyOf(update);
     setSelected((previous) => {
@@ -1400,25 +1153,6 @@ function App() {
       else next.add(key);
       return next;
     });
-  }
-
-  function toggleDistro(distro: string) {
-    setExpandedDistros((previous) => {
-      const next = new Set(previous);
-      if (next.has(distro)) next.delete(distro);
-      else next.add(distro);
-      return next;
-    });
-  }
-
-  function toggleLeftovers() {
-    setLeftoversOpen((open) => !open);
-  }
-
-  function installWslGroup(group: WslGroup) {
-    const chosen = group.updates.filter((update) => selected().has(keyOf(update)));
-    const keys = (chosen.length > 0 ? chosen : group.updates).map(keyOf);
-    void installKeys(keys);
   }
 
   function toggleAllVisible() {
@@ -1434,27 +1168,97 @@ function App() {
     });
   }
 
-  function openSearch() {
-    setSearchOpen(true);
-    queueMicrotask(() => searchInput?.focus());
+  function toggleProviderGroup(provider: string) {
+    setCollapsedProviders((previous) => {
+      const next = new Set(previous);
+      if (next.has(provider)) next.delete(provider);
+      else next.add(provider);
+      return next;
+    });
   }
 
-  function closeSearch() {
-    setSearchOpen(false);
-    setQuery("");
+  function toggleDistro(distro: string) {
+    setExpandedDistros((previous) => {
+      const next = new Set(previous);
+      if (next.has(distro)) next.delete(distro);
+      else next.add(distro);
+      return next;
+    });
   }
 
-  function toggleSearch() {
-    if (searchOpen()) closeSearch();
-    else openSearch();
+  function installWslGroup(group: WslGroup) {
+    const chosen = group.updates.filter((update) => selected().has(keyOf(update)));
+    const keys = (chosen.length > 0 ? chosen : group.updates).map(keyOf);
+    void installKeys(keys);
   }
 
-  function onQueryKeyDown(event: KeyboardEvent) {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    if (query()) setQuery("");
-    else closeSearch();
+  async function revealPath(path: string) {
+    try {
+      await invoke("reveal_path", { path });
+    } catch (error) {
+      pushActivity({
+        name: "Reveal path",
+        ok: false,
+        detail: String(error),
+        tooltip: `${path}\n${String(error)}`,
+      });
+    }
   }
+
+  async function openExternalUrl(url: string) {
+    try {
+      await invoke("open_url", { url });
+    } catch (error) {
+      pushActivity({
+        name: "Open link",
+        ok: false,
+        detail: String(error),
+        tooltip: `${url}\n${String(error)}`,
+      });
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent) {
+    const target = event.target as HTMLElement | null;
+    const inField =
+      target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.tagName === "SELECT";
+
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      searchInput?.focus();
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "r") {
+      event.preventDefault();
+      if (!busy()) void runCheck(true);
+      return;
+    }
+    if (event.key === "Escape") {
+      if (settingsOpen()) setSettingsOpen(false);
+      else if (doctorOpen()) setDoctorOpen(false);
+      else if (wslDetailsOpen()) setWslDetailsOpen(false);
+      else if (sourceDialog().open) closeSourceDialog();
+      else if (pendingPlan()) closeUninstallPlan();
+      else if (filterOpen()) setFilterOpen(false);
+      else if (inspectorMobileOpen()) setInspectorMobileOpen(false);
+      return;
+    }
+    if (inField) return;
+    if (event.key === "/") {
+      event.preventDefault();
+      searchInput?.focus();
+    } else if (event.key === "1") {
+      selectTab("updates");
+    } else if (event.key === "2") {
+      selectTab("apps");
+    } else if (event.key === "3") {
+      selectTab("cleanup");
+    } else if (event.key === "4") {
+      selectTab("activity");
+    }
+  }
+
+  document.addEventListener("keydown", handleKeyDown);
 
   let disposed = false;
   const unlisteners: Array<() => void> = [];
@@ -1464,9 +1268,16 @@ function App() {
       else unlisteners.push(unlisten);
     });
   };
+
   track(
     listen<CheckProgress>("check-progress", (event) => {
-      setCheckProgress(event.payload);
+      const next = event.payload;
+      setCheckProgress(next);
+      setCheckStages((previous) => {
+        const last = previous[previous.length - 1];
+        if (last && last.label === next.label && last.percent === next.percent) return previous;
+        return [...previous, next];
+      });
     }),
   );
   track(
@@ -1510,22 +1321,23 @@ function App() {
           ];
         });
       }
-      const blockers = result.blockers ?? [];
-      const detail = result.ok
-        ? "Updated"
-        : blockers.length > 0
-          ? `Blocked by ${blockers.map((blocker) => `${blocker.name} (pid ${blocker.pid})`).join(", ")}`
-          : (result.error ?? "Update failed");
+      const { detail, tooltip } = formatInstallResultDetail(
+        result.ok,
+        result.error,
+        result.blockers,
+      );
       pushActivity({
         name: result.name,
         ok: result.ok,
         detail,
-        tooltip: result.ok ? "Updated" : (result.error ?? "Update failed"),
+        tooltip,
       });
     }),
   );
+
   onCleanup(() => {
     disposed = true;
+    document.removeEventListener("keydown", handleKeyDown);
     for (const unlisten of unlisteners) unlisten();
   });
 
@@ -1537,719 +1349,63 @@ function App() {
   });
 
   const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
+  const hasError = () =>
+    Boolean(checkError() || installError() || uninstallError() || leftoverError());
 
   return (
     <div class={`window${isMac ? " mac" : ""}`}>
       <Show when={isMac}>
-        <div class="titlebar-drag" data-tauri-drag-region />
+        <div class="rail-drag" data-tauri-drag-region />
       </Show>
 
-      <main class="content">
-        <Show when={phase() === "checking"}>
-          <div class="checking">
-            <div class="section-head">
-              <span class="section-title">Updates</span>
-              <span class="loading-percent">{checkProgress().percent}%</span>
-            </div>
-            <div class="loading">
-              <span class="loading-label">{checkProgress().label}…</span>
-              <div
-                class="loading-bar"
-                role="progressbar"
-                aria-label="Checking progress"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow={checkProgress().percent}
-              >
-                <span
-                  class="loading-fill"
-                  style={{ width: `${checkProgress().percent}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        </Show>
+      <Sidebar
+        activeTab={activeTab()}
+        onSelectTab={selectTab}
+        updatesCount={updates().length}
+        appsCount={upToDate().length + unmanaged().length}
+        leftoversCount={leftovers().length}
+        leftoverBytes={leftoverTotal()}
+        activityCount={activity().length}
+        wslChecking={wslChecking()}
+        wslProgress={wslProgress()}
+        wslDetailsOpen={wslDetailsOpen()}
+        onOpenWslDetails={() => setWslDetailsOpen(true)}
+        quarantine={quarantine()}
+        busy={busy()}
+        onUndoLast={() => void undoLast()}
+        doctorChecks={doctorChecks()}
+        doctorOpen={doctorOpen()}
+        onOpenDoctor={() => setDoctorOpen(true)}
+        onOpenSettings={openSettings}
+      />
 
-        <Show when={phase() !== "checking"}>
-          <Show when={updates().length > 0}>
-            <div class="section-head">
-              <span class="section-title">Updates</span>
-              <span class="section-count">{filtered().length}</span>
-              <div class="section-actions">
-                <button
-                  class={`search-toggle${searchOpen() ? " active" : ""}`}
-                  type="button"
-                  aria-label={searchOpen() ? "Close search" : "Search"}
-                  title={searchOpen() ? "Close search" : "Search"}
-                  aria-expanded={searchOpen() ? "true" : "false"}
-                  disabled={busy()}
-                  onClick={toggleSearch}
-                >
-                  <Search class="icon-svg" aria-hidden="true" />
-                </button>
-                <div class="filter-menu">
-                  <button
-                    class={`filter-button${providerFilter() ? " active" : ""}`}
-                    type="button"
-                    aria-label="Filter by provider"
-                    title={providerFilter() ? `Filter: ${providerFilter()}` : "Filter by provider"}
-                    aria-expanded={filterOpen() ? "true" : "false"}
-                    disabled={busy()}
-                    onClick={() => {
-                      setFilterOpen((open) => !open);
-                    }}
-                  >
-                    <Funnel class="icon-svg" aria-hidden="true" />
-                  </button>
-                  <Show when={filterOpen()}>
-                    <div class="filter-popover" role="menu">
-                      <button
-                        class={`filter-option${providerFilter() === null ? " active" : ""}`}
-                        type="button"
-                        onClick={() => {
-                          setProviderFilter(null);
-                          setFilterOpen(false);
-                        }}
-                      >
-                        All
-                      </button>
-                      <For each={providers()}>
-                        {([provider, count]) => (
-                          <button
-                            class={`filter-option${providerFilter() === provider ? " active" : ""}`}
-                            type="button"
-                            onClick={() => {
-                              setProviderFilter(provider);
-                              setFilterOpen(false);
-                            }}
-                          >
-                            <span>{provider}</span>
-                            <span class="filter-count">{count}</span>
-                          </button>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                </div>
-                <Show when={hostFiltered().length > 0}>
-                  <button class="pill" type="button" disabled={busy()} onClick={toggleAllVisible}>
-                    {allVisibleSelected() ? "Clear" : "Select all"}
-                  </button>
-                </Show>
-              </div>
-            </div>
-            <Show when={searchOpen()}>
-              <div class="search-panel">
-                <div class="search-field">
-                  <span class="search-icon">
-                    <Search class="icon-svg" aria-hidden="true" />
-                  </span>
-                  <input
-                    ref={searchInput}
-                    class="search-input"
-                    type="text"
-                    placeholder="Search apps:"
-                    spellcheck={false}
-                    autocomplete="off"
-                    value={query()}
-                    onInput={(event) => setQuery(event.currentTarget.value)}
-                    onKeyDown={onQueryKeyDown}
-                  />
-                  <Show when={query()}>
-                    <button
-                      class="search-clear"
-                      type="button"
-                      aria-label="Clear search"
-                      onClick={() => {
-                        setQuery("");
-                        searchInput?.focus();
-                      }}
-                    >
-                      <X class="icon-svg" aria-hidden="true" />
-                    </button>
-                  </Show>
-                </div>
-              </div>
-            </Show>
-            <Show when={hostFiltered().length > 0}>
-            <div class="update-list">
-              <For each={hostFiltered()}>
-                {(update) => {
-                  const key = keyOf(update);
-                  const isSelected = () => selected().has(key);
-                  return (
-                    <div
-                      class={`update-row${isSelected() ? " selected" : ""}${
-                        uninstalling()?.key === key ? " removing" : ""
-                      }`}
-                    >
-                      <button
-                        class="row-main"
-                        type="button"
-                        aria-pressed={isSelected() ? "true" : "false"}
-                        title={`${update.name} · ${providerLabel(update)}\n${update.version ?? "unknown"} → ${update.available}`}
-                        onClick={() => toggle(update)}
-                      >
-                        <span
-                          class={`tile-icon${update.icon ? " has-icon" : ""}`}
-                          style={{ "--tile-color": tileColor(update.name) }}
-                        >
-                          <Show when={update.icon} fallback={initials(update.name)}>
-                            {(icon) => <img class="app-icon" src={icon()} alt="" draggable={false} />}
-                          </Show>
-                          <Show when={isSelected()}>
-                            <span class="tile-check">
-                              <Check class="icon-svg" aria-hidden="true" />
-                            </span>
-                          </Show>
-                        </span>
-                        <span class="row-text">
-                          <span class="row-name">{update.name}</span>
-                          <span class="row-provider">{providerLabel(update)}</span>
-                        </span>
-                        <span class="version-group version-current-group">
-                          <span class="version-current">{displayVersion(update.version)}</span>
-                          <Show when={update.currentReleased}>
-                            {(date) => <span class="version-date">{date()}</span>}
-                          </Show>
-                        </span>
-                        <span class="version-arrow">
-                          <ArrowRight class="icon-svg" aria-hidden="true" />
-                        </span>
-                        <span class="version-group version-new-group">
-                          <span class="version-new">{displayVersion(update.available)}</span>
-                          <Show when={update.availableReleased}>
-                            {(date) => <span class="version-date">{date()}</span>}
-                          </Show>
-                        </span>
-                      </button>
-                      <button
-                        class="row-action"
-                        type="button"
-                        aria-label={`Uninstall ${update.name}`}
-                        title={`Uninstall ${update.name}`}
-                        disabled={busy()}
-                        onClick={() => void openUninstallPlan(update)}
-                      >
-                        <Trash class="icon-svg" aria-hidden="true" />
-                      </button>
-                      <button
-                        class="row-action row-skip"
-                        type="button"
-                        aria-label={
-                          skippingKey() === key
-                            ? `Skipping ${update.name} ${displayVersion(update.available)}`
-                            : `Skip ${update.name} ${displayVersion(update.available)}`
-                        }
-                        title={
-                          skippingKey() === key
-                            ? `Skipping ${update.name}…`
-                            : `Skip this version of ${update.name}`
-                        }
-                        aria-busy={skippingKey() === key ? "true" : "false"}
-                        disabled={busy()}
-                        onClick={() => void skipUpdate(update)}
-                      >
-                        <Show
-                          when={skippingKey() === key}
-                          fallback="Skip"
-                        >
-                          <span class="spinner" aria-hidden="true">
-                            <LoaderCircle class="icon-svg" />
-                          </span>
-                        </Show>
-                      </button>
-                      <Show when={update.releaseNotes || update.releaseUrl}>
-                        <button
-                          class="row-action row-notes"
-                          type="button"
-                          aria-label={`Release notes for ${update.name}`}
-                          title={`What's new in ${update.name} ${displayVersion(update.available)}`}
-                          onClick={() => setNotesFor(update)}
-                        >
-                          <Info class="icon-svg" aria-hidden="true" />
-                        </button>
-                      </Show>
-                    </div>
-                  );
-                }}
-              </For>
-            </div>
-            </Show>
-            <Show when={wslGroups().length > 0}>
-              <div class="collapsible-section">
-                <For each={wslGroups()}>
-                  {(group) => {
-                    const expanded = () => expandedDistros().has(group.distro);
-                    const selectedInGroup = () =>
-                      group.updates.filter((update) => selected().has(keyOf(update))).length;
-                    return (
-                      <div class="wsl-distro collapsible-item">
-                        <div class="collapsible-head">
-                          <button
-                            class="wsl-toggle collapsible-toggle"
-                            type="button"
-                            aria-expanded={expanded() ? "true" : "false"}
-                            onClick={() => toggleDistro(group.distro)}
-                          >
-                            <Caret open={expanded()} />
-                            <span class="collapsible-badge">WSL</span>
-                            <span class="wsl-name collapsible-name">{group.distro}</span>
-                            <span class="collapsible-meta">{wslManagers(group)}</span>
-                            <span class="collapsible-count">{group.updates.length}</span>
-                          </button>
-                          <button
-                            class="wsl-update"
-                            type="button"
-                            disabled={busy()}
-                            onClick={() => installWslGroup(group)}
-                          >
-                            {selectedInGroup() > 0
-                              ? `Update ${selectedInGroup()} in ${group.distro}`
-                              : `Update all in ${group.distro}`}
-                          </button>
-                        </div>
-                        <Show when={expanded()}>
-                          <div class="update-list wsl-list collapsible-body">
-                            <For each={group.updates}>
-                              {(update) => {
-                                const key = keyOf(update);
-                                const isSelected = () => selected().has(key);
-                                return (
-                                  <div
-                                    class={`update-row wsl-row${
-                                      isSelected() ? " selected" : ""
-                                    }`}
-                                  >
-                                    <button
-                                      class="row-main"
-                                      type="button"
-                                      aria-pressed={isSelected() ? "true" : "false"}
-                                      disabled={update.manager === "pacman"}
-                                      title={`${update.name} · WSL ${group.distro}\n${update.version ?? "unknown"} → ${update.available}`}
-                                      onClick={() => toggle(update)}
-                                    >
-                                      <span
-                                        class="tile-icon"
-                                        style={{ "--tile-color": tileColor(update.name) }}
-                                      >
-                                        {initials(update.name)}
-                                        <Show when={isSelected()}>
-                                          <span class="tile-check">
-                                            <Check class="icon-svg" aria-hidden="true" />
-                                          </span>
-                                        </Show>
-                                      </span>
-                                      <span class="row-text">
-                                        <span class="row-name">{update.name}</span>
-                                        <span class="row-provider">
-                                          WSL · {update.manager}
-                                          {update.target ? ` · ${update.target}` : ""}
-                                        </span>
-                                      </span>
-                                      <span class="version-group version-current-group">
-                                        <span class="version-current">
-                                          {displayVersion(update.version)}
-                                        </span>
-                                        <Show when={update.currentReleased}>
-                                          {(date) => (
-                                            <span class="version-date">{date()}</span>
-                                          )}
-                                        </Show>
-                                      </span>
-                                      <span class="version-arrow">
-                          <ArrowRight class="icon-svg" aria-hidden="true" />
-                        </span>
-                                      <span class="version-group version-new-group">
-                                        <span class="version-new">
-                                          {displayVersion(update.available)}
-                                        </span>
-                                        <Show when={update.availableReleased}>
-                                          {(date) => (
-                                            <span class="version-date">{date()}</span>
-                                          )}
-                                        </Show>
-                                      </span>
-                                    </button>
-                                    <button
-                                      class="row-action"
-                                      type="button"
-                                      aria-label={`Uninstall ${update.name}`}
-                                      title={`Uninstall ${update.name}`}
-                                      disabled={busy()}
-                                      onClick={() => void openUninstallPlan(update)}
-                                    >
-                                      <Trash class="icon-svg" aria-hidden="true" />
-                                    </button>
-                                  </div>
-                                );
-                              }}
-                            </For>
-                          </div>
-                        </Show>
-                      </div>
-                    );
-                  }}
-                </For>
-              </div>
-            </Show>
-          </Show>
+      <main class="workspace">
+        <Toolbar
+          activeTab={activeTab()}
+          title={toolbarInfo().title}
+          meta={toolbarInfo().meta}
+          query={query()}
+          onQueryChange={setQuery}
+          searchRef={(el) => {
+            searchInput = el;
+          }}
+          providers={activeProviders()}
+          providerFilter={providerFilter()}
+          filterOpen={filterOpen()}
+          onToggleFilter={() => setFilterOpen((open) => !open)}
+          onSelectProvider={(provider) => {
+            setProviderFilter(provider);
+            setFilterOpen(false);
+          }}
+          groupMode={groupMode()}
+          onToggleGroupMode={() =>
+            setGroupMode((mode) => (mode === "flat" ? "provider" : "flat"))
+          }
+          busy={busy()}
+          onRefresh={() => void runCheck(true)}
+        />
 
-          <Show when={upToDate().length > 0}>
-            <div class="collapsible-section up-to-date-section">
-              <div class="collapsible-item">
-                <div class="collapsible-head">
-                  <button
-                    class="up-to-date-toggle collapsible-toggle"
-                    type="button"
-                    aria-expanded={upToDateOpen() ? "true" : "false"}
-                    onClick={() => setUpToDateOpen((open) => !open)}
-                  >
-                    <Caret open={upToDateOpen()} />
-                    <span class="collapsible-name">Up to date</span>
-                    <span class="collapsible-count">{upToDate().length}</span>
-                  </button>
-                </div>
-                <Show when={upToDateOpen()}>
-                  <div class="up-to-date-list collapsible-body">
-                    <For each={upToDate()}>
-                      {(app) => (
-                        <div class="update-row up-to-date-row">
-                          <span class="row-main up-to-date-main">
-                            <span
-                              class={`tile-icon${app.icon ? " has-icon" : ""}`}
-                              style={{ "--tile-color": tileColor(app.name) }}
-                            >
-                              <Show when={app.icon} fallback={initials(app.name)}>
-                                {(icon) => (
-                                  <img class="app-icon" src={icon()} alt="" draggable={false} />
-                                )}
-                              </Show>
-                            </span>
-                            <span class="row-text">
-                              <span class="row-name">{app.name}</span>
-                              <span class="row-provider">
-                                {app.source ? `${app.provider} · ${app.source}` : app.provider}
-                              </span>
-                            </span>
-                            <span class="up-to-date-version">
-                              {displayVersion(app.version)}
-                            </span>
-                          </span>
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </div>
-            </div>
-          </Show>
-
-          <Show when={skipped().length > 0}>
-            <div class="collapsible-section skipped-section">
-              <div class="collapsible-item">
-                <div class="collapsible-head">
-                  <button
-                    class="skipped-toggle collapsible-toggle"
-                    type="button"
-                    aria-expanded={skippedOpen() ? "true" : "false"}
-                    onClick={() => setSkippedOpen((open) => !open)}
-                  >
-                    <Caret open={skippedOpen()} />
-                    <span class="collapsible-name">Skipped</span>
-                    <span class="collapsible-count">{skipped().length}</span>
-                  </button>
-                </div>
-                <Show when={skippedOpen()}>
-                  <div class="skipped-list collapsible-body">
-                    <For each={skipped()}>
-                      {(update) => {
-                        const key = keyOf(update);
-                        const restoring = () => restoringKey() === key;
-                        return (
-                          <div class="update-row skipped-row">
-                            <span class="row-main skipped-main">
-                              <span
-                                class={`tile-icon${update.icon ? " has-icon" : ""}`}
-                                style={{ "--tile-color": tileColor(update.name) }}
-                              >
-                                <Show when={update.icon} fallback={initials(update.name)}>
-                                  {(icon) => (
-                                    <img
-                                      class="app-icon"
-                                      src={icon()}
-                                      alt=""
-                                      draggable={false}
-                                    />
-                                  )}
-                                </Show>
-                              </span>
-                              <span class="row-text">
-                                <span class="row-name">{update.name}</span>
-                                <span class="row-provider">{providerLabel(update)}</span>
-                              </span>
-                              <span
-                                class="skipped-version"
-                                title={`${displayVersion(update.version)} → ${displayVersion(update.available)}`}
-                              >
-                                <span>{displayVersion(update.version)}</span>
-                                <ArrowRight
-                                  class="skipped-arrow icon-svg"
-                                  aria-hidden="true"
-                                />
-                                <span>{displayVersion(update.available)}</span>
-                              </span>
-                            </span>
-                            <button
-                              class="pill skipped-restore"
-                              type="button"
-                              disabled={busy()}
-                              aria-busy={restoring() ? "true" : "false"}
-                              aria-label={`Restore ${update.name} ${displayVersion(update.available)}`}
-                              title={`Restore ${update.name} ${displayVersion(update.available)}`}
-                              onClick={() => void restoreSkipped(update)}
-                            >
-                              <Show
-                                when={restoring()}
-                                fallback="Restore"
-                              >
-                                <span class="spinner" aria-hidden="true">
-                            <LoaderCircle class="icon-svg" />
-                          </span>
-                                Restoring…
-                              </Show>
-                            </button>
-                          </div>
-                        );
-                      }}
-                    </For>
-                  </div>
-                </Show>
-              </div>
-            </div>
-          </Show>
-
-          <Show when={leftovers().length > 0}>
-            <div class="collapsible-section">
-              <div class="collapsible-item">
-                <div class="collapsible-head">
-                  <button
-                    class="leftover-toggle collapsible-toggle"
-                    type="button"
-                    aria-expanded={leftoversOpen() ? "true" : "false"}
-                    onClick={toggleLeftovers}
-                  >
-                    <Caret open={leftoversOpen()} />
-                    <span class="collapsible-name">Leftovers</span>
-                    <span class="collapsible-count">{leftovers().length}</span>
-                    <Show when={leftoverTotal() > 0}>
-                      <span class="leftover-total">
-                        Free {formatBytes(leftoverTotal())}
-                      </span>
-                    </Show>
-                  </button>
-                </div>
-                <Show when={leftoversOpen()}>
-                  <div class="leftover-list collapsible-body">
-              <For each={leftovers()}>
-                {(item) => (
-                  <div class="update-row leftover-row">
-                    <span class="row-main leftover-main">
-                      <span
-                        class="tile-icon"
-                        style={{ "--tile-color": tileColor(item.name) }}
-                      >
-                        {initials(item.name)}
-                      </span>
-                      <span class="leftover-text">
-                        <span class="leftover-head-line">
-                          <span class="leftover-kind">
-                            {leftoverKindLabel(item.kind)}
-                          </span>
-                          <span class="leftover-name">{item.name}</span>
-                          <Show when={item.sizeBytes}>
-                            {(size) => (
-                              <span class="leftover-size">{formatBytes(size())}</span>
-                            )}
-                          </Show>
-                          <Show when={item.risk && item.risk !== "safe"}>
-                            <span class="leftover-risk">{item.risk}</span>
-                          </Show>
-                        </span>
-                        <span
-                          class="leftover-detail"
-                          title={item.reason ? `${item.detail}\n${item.reason}` : item.detail}
-                        >
-                          {item.reason ? `${item.detail} — ${item.reason}` : item.detail}
-                        </span>
-                      </span>
-                    </span>
-                    <Show
-                      when={confirmLeftover() === item.id}
-                      fallback={
-                        <button
-                          class="row-action"
-                          type="button"
-                          aria-label={`Delete leftover ${item.name}`}
-                          title={`Delete leftover ${item.name}`}
-                          disabled={busy()}
-                          onClick={() => setConfirmLeftover(item.id)}
-                        >
-                          <Trash class="icon-svg" aria-hidden="true" />
-                        </button>
-                      }
-                    >
-                      <span class="row-confirm">
-                        <button
-                          class="confirm-remove"
-                          type="button"
-                          disabled={busy()}
-                          onClick={() => void cleanLeftover(item)}
-                        >
-                          Delete
-                        </button>
-                        <button
-                          class="confirm-cancel"
-                          type="button"
-                          disabled={busy()}
-                          onClick={() => setConfirmLeftover(null)}
-                        >
-                          <X class="icon-svg" aria-hidden="true" />
-                        </button>
-                      </span>
-                    </Show>
-                  </div>
-                )}
-              </For>
-                  </div>
-                </Show>
-              </div>
-            </div>
-          </Show>
-
-          <Show
-            when={
-              phase() === "ready" &&
-              updates().length === 0 &&
-              skipped().length === 0 &&
-              upToDate().length === 0 &&
-              leftovers().length === 0 &&
-              !wslChecking() &&
-              !checkError()
-            }
-          >
-            <div class="empty">
-              <span class="empty-icon">
-                <Check class="icon-svg" aria-hidden="true" />
-              </span>
-              <span class="empty-title">You're up to date</span>
-              <span class="empty-text">No updates were found for your installed apps.</span>
-            </div>
-          </Show>
-
-          <Show when={updates().length > 0 && filtered().length === 0 && !checkError()}>
-            <div class="empty">
-              <span class="empty-title">No matches</span>
-              <span class="empty-text">Nothing matches “{query().trim()}”.</span>
-            </div>
-          </Show>
-
-          <Show when={activity().length > 0}>
-            <div class="collapsible-section">
-              <div class="collapsible-item">
-                <div class="collapsible-head">
-                  <button
-                    class="activity-toggle collapsible-toggle"
-                    type="button"
-                    aria-expanded={activityOpen() ? "true" : "false"}
-                    onClick={() => setActivityOpen((open) => !open)}
-                  >
-                    <Caret open={activityOpen()} />
-                    <span class="collapsible-name">Activity</span>
-                    <span class="collapsible-count">{activity().length}</span>
-                  </button>
-                </div>
-                <div class="activity-grid collapsible-body" hidden={!activityOpen()}>
-                  <For each={activity()}>
-                    {(item) => (
-                      <div class="activity-item" title={item.tooltip}>
-                        <span
-                          class="activity-icon"
-                          style={{ "--tile-color": tileColor(item.name) }}
-                        >
-                          {initials(item.name)}
-                        </span>
-                        <span class="activity-text">
-                          <span class="activity-name">{item.name}</span>
-                          <span class={item.ok ? "activity-detail" : "activity-detail failed"}>
-                            {item.detail}
-                          </span>
-                        </span>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </div>
-            </div>
-          </Show>
-
-          <Show when={unmanaged().length > 0}>
-            <div class="collapsible-section unmanaged-section">
-              <div class="collapsible-item">
-                <div class="collapsible-head">
-                  <button
-                    class="unmanaged-toggle collapsible-toggle"
-                    type="button"
-                    aria-expanded={unmanagedOpen() ? "true" : "false"}
-                    onClick={() => setUnmanagedOpen((open) => !open)}
-                  >
-                    <Caret open={unmanagedOpen()} />
-                    <span class="collapsible-name">No update source</span>
-                    <span class="collapsible-count">{unmanaged().length}</span>
-                  </button>
-                </div>
-                <Show when={unmanagedOpen()}>
-                  <div class="unmanaged-list collapsible-body">
-                    <For each={unmanaged()}>
-                      {(item) => (
-                        <div class="unmanaged-row">
-                          <span class="unmanaged-main">
-                            <span class="unmanaged-name">{item.name}</span>
-                            <Show when={unmanagedHelp() === item.name}>
-                              <span class="unmanaged-reason">{item.reason}</span>
-                            </Show>
-                          </span>
-                          <button
-                            class="unmanaged-help"
-                            type="button"
-                            aria-label={`Why ${item.name} has no update source`}
-                            title={item.reason}
-                            onClick={() =>
-                              setUnmanagedHelp((previous) =>
-                                previous === item.name ? null : item.name,
-                              )
-                            }
-                          >
-                            <CircleHelp class="icon-svg" aria-hidden="true" />
-                          </button>
-                          <button
-                            class="pill"
-                            type="button"
-                            disabled={learning() !== null || busy()}
-                            title={`Search for an update source for ${item.name}`}
-                            onClick={() => void openSourceDialog(item.name)}
-                          >
-                            {learning() === item.name ? "Searching…" : "Find source"}
-                          </button>
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </div>
-            </div>
-          </Show>
-
+        <div class="stage">
           <Show when={blocked().length > 0}>
             <div class="notice warning">
               <span class="notice-icon">
@@ -2268,7 +1424,7 @@ function App() {
                         {entry.closeError ? ` — ${entry.closeError}` : ""}
                       </span>
                       <button
-                        class="pill"
+                        class="btn btn-sm"
                         type="button"
                         disabled={busy()}
                         onClick={() => void closeBlockersAndRetry(entry)}
@@ -2286,8 +1442,8 @@ function App() {
             {(message) => (
               <div class="notice error">
                 <span class="notice-icon">
-                <TriangleAlert class="icon-svg" aria-hidden="true" />
-              </span>
+                  <TriangleAlert class="icon-svg" aria-hidden="true" />
+                </span>
                 <span class="notice-body">
                   <span class="notice-title">Could not check for updates</span>
                   <span class="notice-text">{message()}</span>
@@ -2300,8 +1456,8 @@ function App() {
             {(message) => (
               <div class="notice error">
                 <span class="notice-icon">
-                <TriangleAlert class="icon-svg" aria-hidden="true" />
-              </span>
+                  <TriangleAlert class="icon-svg" aria-hidden="true" />
+                </span>
                 <span class="notice-body">
                   <span class="notice-title">Could not install updates</span>
                   <span class="notice-text">{message()}</span>
@@ -2314,8 +1470,8 @@ function App() {
             {(message) => (
               <div class="notice error">
                 <span class="notice-icon">
-                <TriangleAlert class="icon-svg" aria-hidden="true" />
-              </span>
+                  <TriangleAlert class="icon-svg" aria-hidden="true" />
+                </span>
                 <span class="notice-body">
                   <span class="notice-title">Could not uninstall application</span>
                   <span class="notice-text">{message()}</span>
@@ -2328,8 +1484,8 @@ function App() {
             {(message) => (
               <div class="notice error">
                 <span class="notice-icon">
-                <TriangleAlert class="icon-svg" aria-hidden="true" />
-              </span>
+                  <TriangleAlert class="icon-svg" aria-hidden="true" />
+                </span>
                 <span class="notice-body">
                   <span class="notice-title">Could not clean leftover</span>
                   <span class="notice-text">{message()}</span>
@@ -2339,907 +1495,280 @@ function App() {
           </Show>
 
           <Show when={errors().length > 0}>
-            <details class="notice warning">
+            <details class="notice-details">
               <summary>
                 <span class="notice-icon">
-                <TriangleAlert class="icon-svg" aria-hidden="true" />
-              </span>
-                <span class="notice-title">
+                  <TriangleAlert class="icon-svg" aria-hidden="true" />
+                </span>
+                <span>
                   {errors().length === 1
                     ? "One provider reported an error"
                     : `${errors().length} providers reported errors`}
                 </span>
-                <span class="notice-chevron">›</span>
               </summary>
               <ul class="notice-list">
                 <For each={errors()}>{(error) => <li>{error}</li>}</For>
               </ul>
             </details>
           </Show>
+
           <Show when={syncError()}>
-            <div class="notice warning">
-              <span class="notice-icon">
-                <TriangleAlert class="icon-svg" aria-hidden="true" />
-              </span>
-              <span class="notice-body">
-                <span class="notice-title">Profile sync failed</span>
-                <span class="notice-text">{syncError()}</span>
-              </span>
-            </div>
+            {(message) => (
+              <div class="notice warning">
+                <span class="notice-icon">
+                  <TriangleAlert class="icon-svg" aria-hidden="true" />
+                </span>
+                <span class="notice-body">
+                  <span class="notice-title">Profile sync failed</span>
+                  <span class="notice-text">{message()}</span>
+                </span>
+              </div>
+            )}
           </Show>
-        </Show>
+
+          <Show when={activeTab() === "updates"}>
+            <UpdatesView
+              phase={phase()}
+              checkProgress={checkProgress()}
+              checkStages={checkStages()}
+              wslChecking={wslChecking()}
+              updates={updates()}
+              hostFiltered={hostFiltered()}
+              providerGroups={providerGroups()}
+              groupMode={groupMode()}
+              collapsedProviders={collapsedProviders()}
+              onToggleProviderGroup={toggleProviderGroup}
+              wslGroups={wslGroups()}
+              expandedDistros={expandedDistros()}
+              onToggleDistro={toggleDistro}
+              onInstallWslGroup={installWslGroup}
+              skipped={skipped()}
+              skippedOpen={skippedOpen()}
+              onToggleSkipped={() => setSkippedOpen((open) => !open)}
+              selected={selected()}
+              inspectorTarget={inspectorTarget()}
+              uninstalling={uninstalling()}
+              skippingKey={skippingKey()}
+              restoringKey={restoringKey()}
+              busy={busy()}
+              allVisibleSelected={allVisibleSelected()}
+              query={query()}
+              checkError={checkError()}
+              onToggleCheck={toggleCheck}
+              onToggleAllVisible={toggleAllVisible}
+              onFocusUpdate={(update) => focusInspector({ kind: "update", key: keyOf(update) })}
+              onFocusSkipped={(update) => focusInspector({ kind: "skipped", key: keyOf(update) })}
+              onQuickUpdate={(update) => void installKeys([keyOf(update)])}
+              onSkip={(update) => void skipUpdate(update)}
+              onRestoreSkipped={(update) => void restoreSkipped(update)}
+            />
+          </Show>
+
+          <Show when={activeTab() === "apps"}>
+            <AppsView
+              subTab={appsSubTab()}
+              onSubTabChange={setAppsSubTab}
+              upToDate={filteredUpToDate()}
+              unmanaged={filteredUnmanaged()}
+              totalUpToDate={upToDate().length}
+              totalUnmanaged={unmanaged().length}
+              inspectorTarget={inspectorTarget()}
+              learning={learning()}
+              busy={busy()}
+              onFocusUpToDate={(app) =>
+                focusInspector({ kind: "upToDate", key: upToDateKeyOf(app) })
+              }
+              onFocusUnmanaged={(app) => focusInspector({ kind: "unmanaged", name: app.name })}
+              onFindSource={(name) => void openSourceDialog(name)}
+            />
+          </Show>
+
+          <Show when={activeTab() === "cleanup"}>
+            <CleanupView
+              leftovers={filteredLeftovers()}
+              totalBytes={leftoverTotal()}
+              inspectorTarget={inspectorTarget()}
+              confirmId={confirmLeftover()}
+              busy={busy()}
+              onFocus={(item) => focusInspector({ kind: "leftover", id: item.id })}
+              onRequestDelete={setConfirmLeftover}
+              onConfirmDelete={(item) => void cleanLeftover(item)}
+            />
+          </Show>
+
+          <Show when={activeTab() === "activity"}>
+            <ActivityView
+              items={filteredActivity()}
+              logPath={logPath()}
+              inspectorTarget={inspectorTarget()}
+              onFocus={(item) => focusInspector({ kind: "activity", id: item.id })}
+              onRevealPath={(path) => void revealPath(path)}
+            />
+          </Show>
+        </div>
+
+        <footer class="action-bar">
+          <span
+            class="action-bar-status"
+            title={logPath() ? `${statusText()}\nLog: ${logPath()}` : statusText()}
+          >
+            <span
+              class={`status-dot${
+                hasError()
+                  ? " bad"
+                  : busy()
+                    ? " busy"
+                    : updates().length > 0
+                      ? " accent"
+                      : ""
+              }`}
+            />
+            <Show when={phase() === "installing" || uninstalling() !== null}>
+              <span class="spinner" aria-hidden="true">
+                <LoaderCircle class="icon-svg" />
+              </span>
+            </Show>
+            <span class="status-text">{statusText()}</span>
+          </span>
+
+          <Show when={phase() === "installing" && progress()}>
+            {(current) => (
+              <div class="install-bar-progress">
+                <div class="progress-track">
+                  <span
+                    class="progress-fill"
+                    style={{
+                      width: `${Math.round(((current().done + 1) / Math.max(current().total, 1)) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </Show>
+
+          <Show when={activeTab() === "updates"}>
+            <button
+              class="btn btn-primary"
+              type="button"
+              disabled={busy() || selectedCount() === 0}
+              onClick={() => void installSelected()}
+            >
+              {phase() === "installing"
+                ? "Installing…"
+                : `Update${selectedCount() > 0 ? ` ${selectedCount()}` : ""}`}
+            </button>
+          </Show>
+        </footer>
       </main>
 
-      <footer class="footer">
-        <span
-          class="status"
-          title={logPath() ? `${statusText()}\nLog: ${logPath()}` : statusText()}
-        >
-          <span
-            class={`status-dot${busy() ? " busy" : ""}${
-              checkError() || installError() || uninstallError() ? " bad" : ""
-            }`}
-          />
-          <Show when={phase() === "installing" || uninstalling() !== null}>
-            <span class="status-spinner" aria-hidden="true">
-              <LoaderCircle class="icon-svg" />
-            </span>
-          </Show>
-          <span class="status-text" title={statusText()}>
-            {statusText()}
-          </span>
-        </span>
-        <Show when={wslChecking()}>
-          <button
-            class="footer-loader"
-            type="button"
-            aria-label={`WSL2 check progress: ${wslProgress().percent}%`}
-            title={`${wslProgress().label} (${wslProgress().percent}%) - click for details`}
-            aria-haspopup="dialog"
-            aria-expanded={wslDetailsOpen() ? "true" : "false"}
-            onClick={() => setWslDetailsOpen(true)}
-          >
-            <LoaderCircle class="icon-svg" aria-hidden="true" />
-          </button>
-        </Show>
-        <Show when={quarantine().length > 0}>
-          <button
-            class="ghost-button undo-button"
-            type="button"
-            aria-label="Undo last cleanup"
-            title={`Undo: restore ${quarantine()[quarantine().length - 1]?.label ?? "last cleanup"}`}
-            disabled={busy()}
-            onClick={() => void undoLast()}
-          >
-            <Undo2 class="icon-svg" aria-hidden="true" />
-            Undo
-          </button>
-        </Show>
-        <Show when={doctorChecks().length > 0}>
-          <button
-            class={`ghost-button doctor-badge${
-              doctorChecks().some((check) => check.status === "fail")
-                ? " bad"
-                : doctorChecks().some((check) => check.status === "warn")
-                  ? " warn"
-                  : ""
-            }`}
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={doctorOpen() ? "true" : "false"}
-            title={doctorChecks()
-              .map((check) => `${check.status.toUpperCase()}: ${check.label}: ${check.detail}`)
-              .join("\n")}
-            aria-label="Environment diagnostics"
-            onClick={() => setDoctorOpen(true)}
-          >
-            {doctorChecks().some((check) => check.status === "fail") ? (
-              <TriangleAlert class="icon-svg" aria-hidden="true" />
-            ) : doctorChecks().some((check) => check.status === "warn") ? (
-              <CircleHelp class="icon-svg" aria-hidden="true" />
-            ) : (
-              <Check class="icon-svg" aria-hidden="true" />
-            )}
-          </button>
-        </Show>
-        <button
-          class="ghost-button"
-          type="button"
-          aria-label="Refresh updates"
-          title="Refresh updates"
-          disabled={busy()}
-          onClick={() => void runCheck(true)}
-        >
-          <RefreshCw class="icon-svg" aria-hidden="true" />
-        </button>
-        <button
-          class="ghost-button settings-button"
-          type="button"
-          aria-label="Settings"
-          title="Settings"
-          onClick={openSettings}
-        >
-          <Settings class="icon-svg" aria-hidden="true" />
-        </button>
-        <button
-          class="primary"
-          type="button"
-          disabled={busy() || selectedCount() === 0}
-          onClick={() => void installSelected()}
-        >
-          {phase() === "installing"
-            ? "Installing…"
-            : `Update${selectedCount() > 0 ? ` ${selectedCount()}` : ""}`}
-        </button>
-      </footer>
+      <Inspector
+        resolved={resolvedInspector()}
+        openMobile={inspectorMobileOpen()}
+        onCloseMobile={() => setInspectorMobileOpen(false)}
+        busy={busy()}
+        learning={learning()}
+        updatesCount={updates().length}
+        upToDateCount={upToDate().length}
+        unmanagedCount={unmanaged().length}
+        leftoversCount={leftovers().length}
+        leftoverBytes={leftoverTotal()}
+        providers={updateProviders()}
+        onInstallOne={(update) => void installKeys([keyOf(update)])}
+        onSkip={(update) => void skipUpdate(update)}
+        onRestoreSkipped={(update) => void restoreSkipped(update)}
+        onUninstallKey={(key, name) => void openUninstallPlan(key, name)}
+        onFindSource={(name) => void openSourceDialog(name)}
+        onCleanLeftover={(item) => void cleanLeftover(item)}
+        onRevealPath={(path) => void revealPath(path)}
+        onOpenUrl={(url) => void openExternalUrl(url)}
+      />
 
-      <Show when={wslDetailsOpen()}>
-        <div
-          class="uninstall-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="WSL2 check progress"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setWslDetailsOpen(false);
-          }}
-        >
-          <div class="uninstall-dialog wsl-progress-dialog">
-            <div class="uninstall-head">
-              <div class="uninstall-title">
-                {wslChecking()
-                  ? "Checking WSL2 packages"
-                  : wslError()
-                    ? "WSL2 check failed"
-                    : "WSL2 check finished"}
-              </div>
-              <div class="uninstall-subtitle">
-                Background progress for packages installed inside WSL2 distributions
-              </div>
-            </div>
-            <div class="uninstall-body wsl-progress-body">
-              <div class="wsl-progress-head">
-                <span class="wsl-progress-label">{wslProgress().label}</span>
-                <span class="wsl-progress-percent">{wslProgress().percent}%</span>
-              </div>
-              <div
-                class="loading-bar"
-                role="progressbar"
-                aria-label="WSL2 check progress"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow={wslProgress().percent}
-              >
-                <span
-                  class="loading-fill"
-                  style={{ width: `${wslProgress().percent}%` }}
-                />
-              </div>
-              <Show when={wslError()}>
-                {(message) => (
-                  <div class="notice error">
-                    <span class="notice-icon">
-                      <TriangleAlert class="icon-svg" aria-hidden="true" />
-                    </span>
-                    <span class="notice-body">
-                      <span class="notice-title">WSL2 check failed</span>
-                      <span class="notice-text">{message()}</span>
-                    </span>
-                  </div>
-                )}
-              </Show>
-              <div class="wsl-progress-stages">
-                <For each={wslStages()}>
-                  {(stage, index) => (
-                    <div
-                      class={`wsl-progress-stage${
-                        wslChecking() && index() === wslStages().length - 1 ? " active" : ""
-                      }`}
-                    >
-                      <span class="wsl-progress-stage-label">{stage.label}</span>
-                      <span class="wsl-progress-stage-percent">{stage.percent}%</span>
-                    </div>
-                  )}
-                </For>
-              </div>
-            </div>
-            <div class="uninstall-actions">
-              <button
-                class="confirm-cancel"
-                type="button"
-                onClick={() => setWslDetailsOpen(false)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      </Show>
+      <WslProgressDialog
+        open={wslDetailsOpen()}
+        checking={wslChecking()}
+        progress={wslProgress()}
+        stages={wslStages()}
+        error={wslError()}
+        onClose={() => setWslDetailsOpen(false)}
+      />
 
-      <Show when={settingsOpen()}>
-        <div
-          class="uninstall-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Settings"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setSettingsOpen(false);
-          }}
-        >
-          <div class="uninstall-dialog settings-dialog">
-            <div class="uninstall-head">
-              <div class="uninstall-title">Settings</div>
-              <div class="uninstall-subtitle">Local preferences for this machine</div>
-            </div>
-            <div class="uninstall-body settings-body">
-              <section class="settings-section">
-                <div class="settings-section-title">GitHub</div>
-                <Show
-                  when={githubStatus()}
-                  fallback={
-                    <p class="settings-line muted">
-                      {githubError() ?? "Loading GitHub status…"}
-                    </p>
-                  }
-                >
-                  {(status) => (
-                    <div class="github-status">
-                      <Show
-                        when={status().authenticated}
-                        fallback={
-                          <p class="settings-line">
-                            {status().error
-                              ? `Token could not be used: ${status().error}`
-                              : "Not signed in to GitHub."}
-                          </p>
-                        }
-                      >
-                        <p class="settings-line">
-                          Signed in as <strong>@{status().login}</strong> (
-                          {status().source ?? "token"})
-                        </p>
-                        <Show when={status().remaining != null && status().rateLimit != null}>
-                          <p class="settings-line muted">
-                            GitHub API: {status().remaining}/{status().rateLimit} requests left
-                            {formatResetTime(status().resetAt)}
-                          </p>
-                        </Show>
-                      </Show>
-                    </div>
-                  )}
-                </Show>
-                <Show when={githubError()}>
-                  <ul class="source-error settings-error-list">
-                    <For each={(githubError() as string).split("\n").filter((line) => line.trim() !== "")}>
-                      {(line) => <li>{line}</li>}
-                    </For>
-                  </ul>
-                </Show>
-                <Show when={githubLogin()}>
-                  {(login) => (
-                    <div class="github-login">
-                      <p class="settings-line">
-                        Enter code <strong class="github-code">{login().userCode}</strong> on
-                        GitHub
-                      </p>
-                      <div class="settings-actions">
-                        <button
-                          class="pill"
-                          type="button"
-                          onClick={() => void openGithubBrowser(login().verificationUri)}
-                        >
-                          Open GitHub
-                        </button>
-                        <span class="settings-url">{login().verificationUri}</span>
-                      </div>
-                    </div>
-                  )}
-                </Show>
-                <div class="settings-actions">
-                  <button
-                    class="pill"
-                    type="button"
-                    disabled={githubBusy()}
-                    onClick={() => void startGithubLogin()}
-                  >
-                    {githubBusy() ? "Waiting…" : "Sign in with GitHub"}
-                  </button>
-                  <button
-                    class="pill"
-                    type="button"
-                    disabled={githubBusy()}
-                    onClick={() => setGithubTokenOpen((open) => !open)}
-                  >
-                    Use personal access token
-                  </button>
-                  <Show when={githubStatus()?.authenticated}>
-                    <button
-                      class="pill"
-                      type="button"
-                      disabled={githubBusy()}
-                      onClick={() => void logoutGithub()}
-                    >
-                      Sign out
-                    </button>
-                  </Show>
-                  <Show when={githubLogin() && githubBusy()}>
-                    <button
-                      class="pill"
-                      type="button"
-                      onClick={() => void cancelGithubLogin()}
-                    >
-                      Cancel login
-                    </button>
-                  </Show>
-                </div>
-                <Show when={githubTokenOpen()}>
-                  <div class="settings-actions">
-                    <input
-                      class="source-url"
-                      type="password"
-                      placeholder="GitHub personal access token"
-                      value={githubTokenInput()}
-                      onInput={(event) => setGithubTokenInput(event.currentTarget.value)}
-                    />
-                    <button
-                      class="pill"
-                      type="button"
-                      disabled={githubBusy() || githubTokenInput().trim() === ""}
-                      onClick={() => void saveGithubToken()}
-                    >
-                      Save token
-                    </button>
-                  </div>
-                </Show>
-                <p class="settings-hint">
-                  Tokens are stored in the system keychain and never sync with your profile.
-                  Classic tokens need the `gist` scope for sync; fine-grained tokens need
-                  Gists access. Public repository reads work with either.
-                </p>
-              </section>
-              <section class="settings-section">
-                <div class="settings-section-title">Sync across machines</div>
-                <Show
-                  when={syncInfo()?.gistId}
-                  fallback={
-                    <div class="settings-section">
-                      <p class="settings-line muted">
-                        Not enabled. Create or find a private Gist with your profile rules.
-                      </p>
-                      <div class="settings-actions">
-                        <button
-                          class="pill"
-                          type="button"
-                          disabled={syncBusy()}
-                          onClick={() =>
-                            void syncWithGist("github_sync_enable", { profilePath: null })
-                          }
-                        >
-                          {syncBusy() ? "Syncing…" : "Enable GitHub sync"}
-                        </button>
-                      </div>
-                      <div class="settings-actions">
-                        <input
-                          class="source-url"
-                          type="text"
-                          placeholder="Existing Gist ID or URL"
-                          value={gistInput()}
-                          onInput={(event) => setGistInput(event.currentTarget.value)}
-                        />
-                        <button
-                          class="pill"
-                          type="button"
-                          disabled={syncBusy() || gistInput().trim() === ""}
-                          onClick={() =>
-                            void syncWithGist("github_sync_link", {
-                              profilePath: null,
-                              gistId: gistInput(),
-                            })
-                          }
-                        >
-                          Link existing Gist
-                        </button>
-                      </div>
-                    </div>
-                  }
-                >
-                  {(gistId) => (
-                    <div class="settings-section">
-                      <p class="settings-line">
-                        Connected Gist: <strong>{gistId()}</strong>
-                      </p>
-                      <p class="settings-line muted">
-                        <a
-                          class="settings-url"
-                          href={`https://gist.github.com/${gistId()}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          https://gist.github.com/{gistId()}
-                        </a>
-                      </p>
-                      <Show when={syncInfo()?.lastSync}>
-                        {(last) => (
-                          <p class="settings-line muted">
-                            Last sync {new Date(last().at * 1000).toLocaleString()}: {last().added} added,{" "}
-                            {last().updated} updated, {last().removed} removed, {last().rules} rules
-                          </p>
-                        )}
-                      </Show>
-                      <div class="settings-actions">
-                        <button
-                          class="pill"
-                          type="button"
-                          disabled={syncBusy()}
-                          onClick={() =>
-                            void syncWithGist("github_sync_now", { profilePath: null })
-                          }
-                        >
-                          {syncBusy() ? "Syncing…" : "Sync now"}
-                        </button>
-                        <button
-                          class="pill"
-                          type="button"
-                          disabled={syncBusy()}
-                          onClick={() => void disconnectSync()}
-                        >
-                          Disconnect
-                        </button>
-                        <Show
-                          when={syncConfirmDelete()}
-                          fallback={
-                            <button
-                              class="pill"
-                              type="button"
-                              disabled={syncBusy()}
-                              onClick={() => setSyncConfirmDelete(true)}
-                            >
-                              Delete Gist
-                            </button>
-                          }
-                        >
-                          <button
-                            class="confirm-remove"
-                            type="button"
-                            disabled={syncBusy()}
-                            onClick={() => void deleteSync()}
-                          >
-                            Confirm delete
-                          </button>
-                          <button
-                            class="confirm-cancel"
-                            type="button"
-                            disabled={syncBusy()}
-                            onClick={() => setSyncConfirmDelete(false)}
-                          >
-                            Cancel
-                          </button>
-                        </Show>
-                      </div>
-                    </div>
-                  )}
-                </Show>
-                <Show when={syncMessage()}>
-                  <p class="settings-line muted">{syncMessage()}</p>
-                </Show>
-                <p class="settings-hint">
-                  Uses a private GitHub Gist and needs the gist scope in your token.
-                </p>
-              </section>
-            </div>
-            <div class="uninstall-actions">
-              <button
-                class="confirm-cancel"
-                type="button"
-                onClick={() => setSettingsOpen(false)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      </Show>
+      <SettingsDialog
+        open={settingsOpen()}
+        theme={theme()}
+        onThemeChange={updateTheme}
+        githubStatus={githubStatus()}
+        githubError={githubError()}
+        githubBusy={githubBusy()}
+        githubLogin={githubLogin()}
+        githubTokenInput={githubTokenInput()}
+        githubTokenOpen={githubTokenOpen()}
+        onTokenInput={setGithubTokenInput}
+        onToggleTokenOpen={() => setGithubTokenOpen((open) => !open)}
+        onStartLogin={() => void startGithubLogin()}
+        onCancelLogin={() => void cancelGithubLogin()}
+        onOpenBrowser={(url) => void invokeGithub("github_open_browser", { url })}
+        onSaveToken={() => void saveGithubToken()}
+        onLogout={() => void logoutGithub()}
+        syncInfo={syncInfo()}
+        syncBusy={syncBusy()}
+        syncMessage={syncMessage()}
+        syncConfirmDelete={syncConfirmDelete()}
+        gistInput={gistInput()}
+        onGistInput={setGistInput}
+        onEnableSync={() => void syncWithGist("github_sync_enable", { profilePath: null })}
+        onLinkGist={() =>
+          void syncWithGist("github_sync_link", { profilePath: null, gistId: gistInput() })
+        }
+        onSyncNow={() => void syncWithGist("github_sync_now", { profilePath: null })}
+        onDisconnectSync={() => void disconnectSync()}
+        onRequestDeleteSync={setSyncConfirmDelete}
+        onDeleteSync={() => void deleteSync()}
+        onClose={() => setSettingsOpen(false)}
+      />
 
-      <Show when={doctorOpen()}>
-        <div
-          class="uninstall-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Environment diagnostics"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setDoctorOpen(false);
-          }}
-        >
-          <div class="uninstall-dialog doctor-dialog">
-            <div class="uninstall-head">
-              <div class="uninstall-title">Environment diagnostics</div>
-              <div class="uninstall-subtitle">Checks from cpc doctor</div>
-            </div>
-            <div class="uninstall-body doctor-list">
-              <For each={doctorChecks()}>
-                {(check) => (
-                  <div class={`doctor-row ${check.status}`}>
-                    <span class="doctor-status">
-                      {check.status === "fail" ? (
-                        <TriangleAlert class="icon-svg" aria-hidden="true" />
-                      ) : check.status === "warn" ? (
-                        <CircleHelp class="icon-svg" aria-hidden="true" />
-                      ) : (
-                        <Check class="icon-svg" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span class="doctor-text">
-                      <span class="doctor-label">{check.label}</span>
-                      <span class="doctor-detail">{check.detail}</span>
-                    </span>
-                  </div>
-                )}
-              </For>
-            </div>
-            <div class="uninstall-actions">
-              <button class="pill" type="button" onClick={() => void loadDoctor()}>
-                Check again
-              </button>
-              <button
-                class="confirm-cancel"
-                type="button"
-                onClick={() => setDoctorOpen(false)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={sourceDialog().open}>
-        <div
-          class="uninstall-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Choose update source for ${sourceDialog().name}`}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeSourceDialog();
-          }}
-        >
-          <div class="uninstall-dialog source-dialog">
-            <div class="uninstall-head">
-              <div class="uninstall-title">
-                Choose update source for {sourceDialog().name}
-              </div>
-              <div class="uninstall-subtitle">
-                Pick a package or repository candidate, or paste a GitHub link.
-              </div>
-            </div>
-            <div class="uninstall-body source-body">
-              <div class="source-manual">
-                <input
-                  class="source-url"
-                  type="text"
-                  placeholder="https://github.com/owner/repo or owner/repo"
-                  value={sourceDialog().manualUrl}
-                  onInput={(event) =>
-                    setSourceDialog((previous) => ({
-                      ...previous,
-                      manualUrl: event.currentTarget.value,
-                    }))
-                  }
-                />
-                <button
-                  class="pill"
-                  type="button"
-                  disabled={sourcePreviewLoading()}
-                  onClick={() => void previewSource(sourceDialog().manualUrl)}
-                >
-                  Check link
-                </button>
-              </div>
-              <Show when={sourceDialog().packages.length > 0}>
-                <div class="source-candidates">
-                  <For each={sourceDialog().packages}>
-                    {(candidate) => (
-                      <button
-                        class={`source-candidate${
-                          sourceDialog().selectedPackage === packageKey(candidate)
-                            ? " selected"
-                            : ""
-                        }`}
-                        type="button"
-                        onClick={() => selectPackageCandidate(candidate)}
-                      >
-                        <span class="source-candidate-head">
-                          <span class="source-candidate-name">{candidate.name}</span>
-                          <span class="source-candidate-stars">{candidate.source}</span>
-                        </span>
-                        <span class="source-candidate-meta">
-                          {candidate.id}
-                          {candidate.version ? ` · ${candidate.version}` : ""}
-                        </span>
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <Show
-                when={sourceDialog().candidates.length > 0}
-                fallback={
-                  <p class="uninstall-empty">
-                    No likely GitHub repositories found. Paste a repository link above.
-                  </p>
-                }
-              >
-                <div class="source-candidates">
-                  <For each={sourceDialog().candidates}>
-                    {(candidate) => (
-                      <button
-                        class={`source-candidate${
-                          sourceDialog().selected === candidate.fullName ? " selected" : ""
-                        }`}
-                        type="button"
-                        disabled={sourcePreviewLoading()}
-                        onClick={() => selectSourceCandidate(candidate)}
-                      >
-                        <span class="source-candidate-head">
-                          <span class="source-candidate-name">{candidate.fullName}</span>
-                          <span class="source-candidate-stars">
-                            <Star class="icon-svg" aria-hidden="true" /> {candidate.stars}
-                          </span>
-                        </span>
-                        <Show when={candidate.description}>
-                          <span class="source-candidate-desc">{candidate.description}</span>
-                        </Show>
-                        <span class="source-candidate-meta">
-                          {[candidate.language, candidate.pushedAt?.slice(0, 10)]
-                            .filter(Boolean)
-                            .join(" · ") || "No metadata"}
-                          {candidate.archived ? " · archived" : ""}
-                          {candidate.fork ? " · fork" : ""}
-                        </span>
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <Show when={sourcePreviewLoading()}>
-                <p class="uninstall-empty">Checking repository…</p>
-              </Show>
-              <Show when={sourceDialog().error}>
-                <p class="source-error">{sourceDialog().error}</p>
-              </Show>
-              <Show
-                when={sourceDialog().packages.find(
-                  (candidate) => packageKey(candidate) === sourceDialog().selectedPackage,
-                )}
-              >
-                {(candidate) => (
-                  <div class="source-preview">
-                    <div class="source-preview-title">{candidate().id}</div>
-                    <div class="source-preview-meta">
-                      {candidate().source} · {candidate().name}
-                      {candidate().version ? ` · ${candidate().version}` : ""}
-                    </div>
-                    <div class="source-preview-asset">
-                      Updates are installed through {candidate().source}.
-                    </div>
-                  </div>
-                )}
-              </Show>
-              <Show when={sourceDialog().preview}>
-                {(preview) => (
-                  <div class="source-preview">
-                    <div class="source-preview-title">{preview().fullName}</div>
-                    <Show when={preview().description}>
-                      <p class="source-preview-desc">{preview().description}</p>
-                    </Show>
-                    <div class="source-preview-meta">
-                      {preview().latestTag
-                        ? `Latest release: ${preview().latestTag}${preview().latestReleased ? ` (${preview().latestReleased})` : ""}`
-                        : "No published release"}
-                    </div>
-                    <div class="source-preview-asset">
-                      {preview().selectedAsset
-                        ? `Installer for this platform: ${preview().selectedAsset}`
-                        : "No compatible installer asset for this platform"}
-                    </div>
-                    <Show when={preview().compatibleAssets.length > 0}>
-                      <label class="source-asset-field">
-                        <span>Installer asset</span>
-                        <select
-                          class="source-url"
-                          value={sourceDialog().asset}
-                          onChange={(event) =>
-                            setSourceDialog((previous) => ({
-                              ...previous,
-                              asset: event.currentTarget.value,
-                            }))
-                          }
-                        >
-                          <option value="">Automatic</option>
-                          <For each={preview().compatibleAssets}>
-                            {(asset) => <option value={asset}>{asset}</option>}
-                          </For>
-                        </select>
-                      </label>
-                    </Show>
-                    <Show when={preview().warning}>
-                      <p class="source-warning">{preview().warning}</p>
-                    </Show>
-                  </div>
-                )}
-              </Show>
-            </div>
-            <div class="uninstall-actions">
-              <button
-                class="confirm-cancel"
-                type="button"
-                onClick={() => closeSourceDialog()}
-              >
-                Cancel
-              </button>
-              <button
-                class="confirm-remove"
-                type="button"
-                disabled={
-                  sourceAdding() ||
-                  sourcePreviewLoading() ||
-                  (!sourceDialog().selectedPackage && !sourceDialog().preview?.selectedAsset)
-                }
-                onClick={() => void addSource()}
-              >
-                {sourceAdding() ? "Adding…" : "Add source"}
-              </button>
-            </div>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={notesFor()}>
-        {(update) => (
-          <div
-            class="uninstall-overlay"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Release notes for ${update().name}`}
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setNotesFor(null);
-            }}
-          >
-            <div class="uninstall-dialog notes-dialog">
-              <div class="uninstall-head">
-                <div class="uninstall-title">{update().name}</div>
-                <div class="uninstall-subtitle">
-                  {displayVersion(update().version)} → {displayVersion(update().available)}
-                  {update().provider ? ` · ${update().provider}` : ""}
-                  {update().availableReleased ? ` · ${update().availableReleased}` : ""}
-                </div>
-              </div>
-              <div class="uninstall-body notes-body">
-                <Show
-                  when={update().releaseNotes}
-                  fallback={<p class="uninstall-empty">No release notes provided.</p>}
-                >
-                  {(notes) => <div class="notes-text">{notes()}</div>}
-                </Show>
-                <Show when={update().releaseUrl}>
-                  {(url) => <div class="notes-url">{url()}</div>}
-                </Show>
-              </div>
-              <div class="uninstall-actions">
-                <button class="pill" type="button" onClick={() => setNotesFor(null)}>
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </Show>
-
-      <Show when={pendingPlan()}>
-        {(pending) => {
-          const current = () => pending().plan;
-          return (
-          <div class="uninstall-overlay" role="dialog" aria-modal="true" aria-label="Uninstall preview">
-            <div class="uninstall-dialog">
-              <div class="uninstall-head">
-                <div class="uninstall-title">Uninstall {current().name}?</div>
-                <div class="uninstall-subtitle">
-                  {current().method === "manual" ? "Application bundle" : current().method}
-                  {current().bundlePath ? ` · ${current().bundlePath}` : ""}
-                  {current().command ? ` · ${current().command}` : ""}
-                </div>
-              </div>
-              <div class="uninstall-body">
-                <Show
-                  when={current().items.length > 0}
-                  fallback={
-                    current().autoCleanup || current().notes.length === 0 ? (
-                      <p class="uninstall-empty">
-                        {current().autoCleanup
-                          ? "Leftover files and shortcuts will be cleaned up automatically."
-                          : "No leftover files were found."}
-                      </p>
-                    ) : null
-                  }
-                >
-                  <div class="uninstall-toolbar">
-                    <span class="uninstall-count">
-                      {current().items.length} item{current().items.length === 1 ? "" : "s"} found
-                    </span>
-                    <button
-                      class="pill"
-                      type="button"
-                      disabled={busy()}
-                      onClick={() => toggleAllPlanItems(current())}
-                    >
-                      {current().items.every((item) => planSelected().has(item.id))
-                        ? "Clear"
-                        : "Select all"}
-                    </button>
-                  </div>
-                  <div class="uninstall-list">
-                    <For each={current().items}>
-                      {(item) => (
-                        <label class={`uninstall-item${item.risky ? " risky" : ""}`}>
-                          <input
-                            type="checkbox"
-                            checked={planSelected().has(item.id)}
-                            disabled={busy()}
-                            onChange={() => togglePlanItem(item.id)}
-                          />
-                          <span class="uninstall-item-text">
-                            <span class="uninstall-item-head">
-                              <span class="uninstall-item-label">{item.label}</span>
-                              <Show when={item.requiresAdmin}>
-                                <span class="uninstall-badge">admin</span>
-                              </Show>
-                              <Show when={item.risky}>
-                                <span class="uninstall-badge warning">shared</span>
-                              </Show>
-                              <span class="uninstall-item-size">{formatBytes(item.size)}</span>
-                            </span>
-                            <span class="uninstall-item-path" title={item.path ?? item.id}>
-                              {item.path ?? item.id}
-                            </span>
-                            <Show when={item.note}>
-                              {(note) => <span class="uninstall-item-note">{note()}</span>}
-                            </Show>
-                          </span>
-                        </label>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-                <For each={current().notes}>
-                  {(note) => <p class="uninstall-note">{note}</p>}
-                </For>
-                <Show when={current().adminRequired && planSelected().size > 0}>
-                  <p class="uninstall-admin-note">
-                    Administrator authorisation will be requested when needed.
-                  </p>
-                </Show>
-              </div>
-              <div class="uninstall-actions">
-                <button
-                  class="confirm-cancel"
-                  type="button"
-                  disabled={busy()}
-                  onClick={closeUninstallPlan}
-                >
-                  Cancel
-                </button>
-                <button
-                  class="confirm-remove"
-                  type="button"
-                  disabled={busy()}
-                  onClick={() => void confirmUninstall(current(), pending().key)}
-                >
-                  Uninstall
-                </button>
-              </div>
-            </div>
-          </div>
-          );
+      <DoctorDialog
+        open={doctorOpen()}
+        checks={doctorChecks()}
+        fixing={doctorFixing()}
+        fixReport={doctorFixReport()}
+        fixError={doctorFixError()}
+        onFixAll={() => void fixDoctorAll()}
+        onOpenSettings={() => {
+          setDoctorOpen(false);
+          openSettings();
         }}
-      </Show>
+        onRefresh={() => void loadDoctor()}
+        onClose={() => {
+          setDoctorOpen(false);
+          setDoctorFixReport(null);
+          setDoctorFixError(null);
+        }}
+      />
+
+      <SourceDialog
+        state={sourceDialog()}
+        previewLoading={sourcePreviewLoading()}
+        adding={sourceAdding()}
+        onManualUrlChange={(manualUrl) =>
+          setSourceDialog((previous) => ({ ...previous, manualUrl }))
+        }
+        onPreviewManual={() => void previewSource(sourceDialog().manualUrl)}
+        onSelectPackage={selectPackageCandidate}
+        onSelectCandidate={selectSourceCandidate}
+        onAssetChange={(asset) => setSourceDialog((previous) => ({ ...previous, asset }))}
+        onAdd={() => void addSource()}
+        onClose={closeSourceDialog}
+      />
+
+      <UninstallDialog
+        pending={pendingPlan()}
+        selectedIds={planSelected()}
+        busy={busy()}
+        onToggleItem={togglePlanItem}
+        onToggleAll={toggleAllPlanItems}
+        onConfirm={(plan, key) => void confirmUninstall(plan, key)}
+        onClose={closeUninstallPlan}
+      />
     </div>
   );
 }

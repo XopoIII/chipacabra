@@ -105,17 +105,9 @@ impl UninstallSummary {
     }
 }
 
-/// Finds a cached update by its key.
+/// Finds a cached update, skipped update or up-to-date app by its key.
 fn cached_update(state: &State<'_, AppState>, key: &str) -> Result<AppUpdate, String> {
-    let cached = state
-        .updates
-        .lock()
-        .map_err(|_| "update cache is poisoned".to_owned())?;
-    cached
-        .iter()
-        .find(|update| update_key(update) == key)
-        .cloned()
-        .ok_or_else(|| "unknown application; run a check first".to_owned())
+    state.find_uninstall_target(key)
 }
 
 /// Summary of cleaning one leftover item.
@@ -475,14 +467,7 @@ pub(crate) async fn uninstall_app(
     })
     .await
     .map_err(|error| format!("uninstall task failed: {error}"))??;
-    let remaining = {
-        let mut cached = state
-            .updates
-            .lock()
-            .map_err(|_| "update cache is poisoned".to_owned())?;
-        cached.retain(|update| update_key(update) != key);
-        cached.len()
-    };
+    let remaining = state.remove_uninstalled(&key)?;
     crate::tray::set_count(&app, remaining);
     Ok(summary)
 }

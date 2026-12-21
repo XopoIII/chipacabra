@@ -6,6 +6,50 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.9.0 - 2026-12-21
+
+### Desktop GUI redesign
+
+- Rebuilt the desktop window around a three-pane layout: a navigation rail with live
+  section counters, WSL2 status, Undo cleanup, Doctor and Settings; a central workspace
+  with a unified toolbar (live search, provider filter, flat/provider grouping, refresh)
+  and action bar; and a right Inspector that becomes a slide-over drawer below 840 px.
+  The default window is 960×660 (minimum 600×520) with System / Dark / Light themes.
+- Split the SolidJS frontend into modules (`Sidebar`, `Toolbar`, `UpdatesView`,
+  `AppsView`, `CleanupView`, `ActivityView`, `Inspector`, `Dialogs`). The Inspector shows
+  publisher, provider/package ID with copy, discovery source, bundle ID, install path
+  with Reveal in file manager, raw versions, a copyable `cpc` command and release notes
+  with an Open release page link.
+- Combined **Up to date** and **No update source** into the **Apps** tab with segmented
+  filters; uninstall previews now work for up-to-date and skipped applications as well
+  as pending updates. Added Settings for Appearance/GitHub/Gist sync, Environment
+  diagnostics with **Fix all**, keyboard shortcuts (`/`/`⌘K`, `1`–`4`, `⌘R`, `Esc`), and
+  safer `open_url`/`reveal_path` commands.
+- Grouped **Cleanup** leftovers with reclaimable size, risk labels and inline delete;
+  fixed clipping so long leftover lists scroll instead of collapsing.
+- Expanded WSL2 background result merging to skipped, up-to-date, leftover and unmanaged
+  entries and surfaced progress failures in the detailed dialog.
+
+### Providers and sources
+
+- Added a **Roblox** provider for Windows Player and Studio: it reads the installed
+  product version from `Roblox*Beta.exe`, queries the Roblox LIVE client-version API,
+  offers the matching versioned installer from `setup.rbxcdn.com` and verifies
+  Authenticode before running it. `winget` now skips Roblox bootstrapper packages, and
+  registry scanning reads the real product binary metadata.
+- Added automatic Sparkle detection for Ghostty on macOS: when
+  `com.mitchellh.ghostty` has `SUPublicEDKey` but no `SUFeedURL`, the scanner uses the
+  official stable appcast `https://release.files.ghostty.org/appcast.xml`. Appcast
+  parsing now also understands `sparkle:fullReleaseNotesLink`.
+- GitHub repository previews now treat a missing `/releases/latest` (HTTP 404) as a
+  repository without published releases and show an actionable warning instead of a
+  provider HTTP 404 error.
+
+### Fixes and maintenance
+
+- Fixed operations checks building on macOS and updated provider coverage and tests.
+- Updated documentation, README files and `llms.txt` in English, Russian and Chinese.
+
 ## v0.8.1 - 2026-12-21
 
 ### WSL2 and GUI

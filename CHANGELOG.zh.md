@@ -4,6 +4,27 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.9.0 - 2026-12-21
+
+### 桌面 GUI 重构
+
+- 桌面窗口改为三栏布局：左侧导航栏包含各分区实时计数、WSL2 状态、Undo cleanup、Doctor 和 Settings；中间工作区包含统一工具栏（实时搜索、来源过滤、平铺/按来源分组、刷新）和底部操作栏；右侧 Inspector 在宽度小于 840 px 时变为滑出抽屉。默认窗口为 960×660（最小 600×520），支持 System / Dark / Light 主题。
+- SolidJS 前端拆分为多个模块（`Sidebar`、`Toolbar`、`UpdatesView`、`AppsView`、`CleanupView`、`ActivityView`、`Inspector`、`Dialogs`）。Inspector 显示发布者、来源与包 ID（可复制）、发现来源、bundle ID、安装路径及在文件管理器中显示、原始版本、可复制的 `cpc` 命令以及带发布页面链接的 release notes。
+- **Up to date** 与 **No update source** 合并到 **Apps** 标签页，并提供分段过滤；卸载预览现在也支持已是最新和已跳过的应用，而不仅是待更新应用。新增 Settings（Appearance/GitHub/Gist sync）、带 **Fix all** 的 Environment diagnostics、快捷键（`/`/`⌘K`、`1`–`4`、`⌘R`、`Esc`）以及更安全的 `open_url`/`reveal_path` 命令。
+- **Cleanup** 残留项按类别分组，显示可回收空间、风险标签并支持行内删除；修复了长列表被裁剪而无法滚动的问题。
+- WSL2 后台结果合并现在覆盖 skipped、up-to-date、leftover 和 unmanaged 条目，并在详细对话框中显示进度错误。
+
+### 来源与提供程序
+
+- 新增 Windows 版 **Roblox** 提供程序（Player 和 Studio）：从 `Roblox*Beta.exe` 读取已安装产品版本，查询 Roblox LIVE client-version API，提供 `setup.rbxcdn.com` 上对应版本的安装程序，并在运行前验证 Authenticode。`winget` 现在跳过 Roblox 引导程序包，注册表扫描会读取真实产品二进制的元数据。
+- macOS 新增 Ghostty 的自动 Sparkle 检测：当 `com.mitchellh.ghostty` 具有 `SUPublicEDKey` 但没有 `SUFeedURL` 时，扫描器使用官方稳定 appcast `https://release.files.ghostty.org/appcast.xml`。appcast 解析器现在也支持 `sparkle:fullReleaseNotesLink`。
+- GitHub 仓库预览现在将缺失的 `/releases/latest`（HTTP 404）视为没有已发布版本，并显示可操作的警告，而不再报告提供程序 HTTP 404 错误。
+
+### 修复与维护
+
+- 修复 macOS 上 operations checks 的构建，并更新提供程序覆盖与测试。
+- 更新英文、俄文和中文文档、README 与 `llms.txt`。
+
 ## v0.8.1 - 2026-12-21
 
 ### WSL2 与 GUI
