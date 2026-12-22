@@ -241,6 +241,15 @@ export function formatSpeed(bytesPerSecond: number): string {
   return `${formatBytes(Math.max(0, Math.round(bytesPerSecond)))}/s`;
 }
 
+/** Whether enabling Touch ID failed because macOS denied writing sudo_local. */
+export function touchIdNeedsFullDiskAccess(error: string): boolean {
+  if (error.includes("full disk access required")) return true;
+  return (
+    error.includes("/etc/pam.d/sudo_local") &&
+    /Operation not permitted|Permission denied/i.test(error)
+  );
+}
+
 function stageLabel(stage: string): string {
   switch (stage) {
     case "preparing":

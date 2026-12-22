@@ -35,6 +35,21 @@ pub struct TouchIdStatus {
     pub enabled: bool,
 }
 
+/// Whether macOS currently grants this process Full Disk Access.
+///
+/// Protected TCC paths such as the TCC databases are rejected with
+/// `Operation not permitted` until the responsible app is allowed in
+/// System Settings, so probing one of them avoids a pointless admin prompt.
+pub fn has_full_disk_access() -> bool {
+    const PROTECTED_PATHS: [&str; 2] = [
+        "/Library/Preferences/com.apple.TimeMachine.plist",
+        "/Library/Application Support/com.apple.TCC/TCC.db",
+    ];
+    PROTECTED_PATHS
+        .iter()
+        .any(|path| fs::File::open(path).is_ok())
+}
+
 /// Reports Touch ID availability and `sudo` configuration.
 pub fn touch_id_status() -> TouchIdStatus {
     let available = touch_id_available();
@@ -59,6 +74,11 @@ pub fn enable_touch_id() -> Result<TouchIdStatus, ProviderError> {
     if touch_id_status().enabled {
         return Ok(touch_id_status());
     }
+    if !has_full_disk_access() {
+        return Err(ProviderError::Unavailable(
+            "full disk access required to write /etc/pam.d/sudo_local".to_owned(),
+        ));
+    }
     let script = format!(
         r#"file={SUDO_LOCAL}
 template={SUDO_LOCAL_TEMPLATE}
@@ -68,17 +88,19 @@ if [ -f "$file" ]; then
         printf '\n%s\n' "$line" >> "$file"
     fi
 else
-    /bin/cp "$template" "$file"
-    /usr/bin/sed -i '' -E 's/^#[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_tid\.so.*/auth       sufficient     pam_tid.so/' "$file"
+    /usr/bin/sed -E 's/^#[[:space:]]*auth[[:space:]]+sufficient[[:space:]]+pam_tid\.so.*/auth       sufficient     pam_tid.so/' "$template" > "$file"
 fi
+/bin/chmod 0444 "$file"
+/usr/sbin/chown root:wheel "$file"
 "#
     );
     let output = run_osascript(&script, Duration::from_mins(2))?;
     if !output.status.success() {
+        let raw = String::from_utf8_lossy(&output.stderr);
         return Err(ProviderError::CommandFailed {
             program: "enable Touch ID for sudo".to_owned(),
             status: output.status.to_string(),
-            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            stderr: clean_osascript_error(&raw),
         });
     }
     Ok(touch_id_status())
@@ -284,6 +306,30 @@ fn touch_id_available() -> bool {
     })
 }
 
+/// Extracts the failing command's message from an `osascript` error.
+///
+/// `do shell script` wraps failures as `<line>:<char>: execution error: ... (1)`.
+/// Users only need the command's own diagnostic without that wrapper.
+fn clean_osascript_error(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let detail = trimmed
+        .rsplit_once("execution error: ")
+        .map_or(trimmed, |(_, rest)| rest.trim());
+    strip_exit_code(detail).trim().to_owned()
+}
+
+/// Removes a trailing ` (<exit code>)` appended by `osascript`.
+fn strip_exit_code(text: &str) -> &str {
+    if let Some(before) = text.strip_suffix(')')
+        && let Some((head, code)) = before.rsplit_once(" (")
+        && !code.is_empty()
+        && code.chars().all(|character| character.is_ascii_digit())
+    {
+        return head;
+    }
+    text
+}
+
 /// Whether a `sudo_local` file activates `pam_tid.so`.
 fn has_touch_id_line(contents: &str) -> bool {
     contents.lines().any(|line| {
@@ -321,7 +367,8 @@ fn apple_script_escape(script: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        apple_script_escape, clean_pty_output, has_touch_id_line, run_sudo_pty, shell_quote,
+        apple_script_escape, clean_osascript_error, clean_pty_output, has_touch_id_line,
+        run_sudo_pty, shell_quote,
     };
     use std::process::{Command, Stdio};
     use std::time::Duration;
@@ -346,6 +393,17 @@ mod tests {
             clean_pty_output(b"^\x04\x08\x08failed\r\nline\rnext\x1b[0m"),
             b"^failed\nline\nnext[0m"
         );
+    }
+
+    #[test]
+    fn cleans_osascript_error_wrapper() {
+        assert_eq!(
+            clean_osascript_error(
+                "0:550: execution error: cat: /etc/pam.d/sudo_local: Permission denied (1)\n"
+            ),
+            "cat: /etc/pam.d/sudo_local: Permission denied"
+        );
+        assert_eq!(clean_osascript_error("plain failure"), "plain failure");
     }
 
     #[test]

@@ -19,6 +19,7 @@ import type {
   BlockedUpdate,
   CheckProgress,
   CheckView,
+  CleanupProgress,
   DeviceLogin,
   DoctorCheck,
   DoctorFixReport,
@@ -37,6 +38,7 @@ import type {
   InstallStageEvent,
   InstallSummary,
   LearnAppResult,
+  LeftoverBatchSummary,
   LeftoverSummary,
   LeftoverView,
   LocalizedText,
@@ -176,6 +178,8 @@ function App() {
   const [restoringKey, setRestoringKey] = createSignal<string | null>(null);
   const [confirmLeftover, setConfirmLeftover] = createSignal<string | null>(null);
   const [cleaningLeftover, setCleaningLeftover] = createSignal<string | null>(null);
+  const [cleanupProgress, setCleanupProgress] = createSignal<CleanupProgress | null>(null);
+  const [stoppingCleanup, setStoppingCleanup] = createSignal(false);
   const [logPath, setLogPath] = createSignal<string | null>(null);
 
   const [expandedDistros, setExpandedDistros] = createSignal<Set<string>>(new Set());
@@ -229,6 +233,7 @@ function App() {
       uninstallingBatch() !== null ||
       planLoading() ||
       cleaningLeftover() !== null ||
+      cleanupProgress() !== null ||
       skippingKey() !== null ||
       restoringKey() !== null,
   );
@@ -262,6 +267,19 @@ function App() {
   const activeProviders = createMemo(() =>
     activeTab() === "apps" ? appProviders() : updateProviders(),
   );
+
+  const cleanupProviders = createMemo(() => {
+    const counts = new Map<string, number>();
+    for (const update of updates()) {
+      counts.set(update.provider, (counts.get(update.provider) ?? 0) + 1);
+    }
+    for (const app of upToDate()) {
+      counts.set(app.provider, (counts.get(app.provider) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([provider, count]) => ({ provider, count }))
+      .sort((left, right) => left.provider.localeCompare(right.provider));
+  });
 
   const filteredUpdates = createMemo(() => {
     const needle = query().trim().toLowerCase();
@@ -456,12 +474,32 @@ function App() {
     return label;
   });
 
+  const cleanupTitle = (task: CleanupProgress) => {
+    if (task.kind === "maintenance" && task.actionId) {
+      return t(`maintenance.${task.actionId}.title` as TranslationKey);
+    }
+    return task.label;
+  };
+
+  const cleanupPercent = (task: CleanupProgress) => {
+    if (task.total == null || task.total <= 0) return null;
+    const done =
+      task.kind === "leftovers"
+        ? Math.min(task.done + 1, task.total)
+        : Math.min(task.done, task.total);
+    return Math.max(0, Math.min(100, Math.round((done / task.total) * 100)));
+  };
+
   const statusText = createMemo(() => {
     if (phase() === "checking") return t("status.checking", { percent: checkProgress().percent });
     if (phase() === "installing") {
       const current = progress();
       if (!current) return t("status.preparingInstall");
       return `${current.done + 1}/${current.total} · ${current.name} · ${installStageLabel()}`;
+    }
+    const cleaning = cleanupProgress();
+    if (cleaning) {
+      return t("status.cleaning", { label: cleanupTitle(cleaning) });
     }
     const batch = uninstallingBatch();
     if (batch) {
@@ -655,6 +693,14 @@ function App() {
   async function cleanLeftover(item: LeftoverView) {
     setCleaningLeftover(item.id);
     setLeftoverError(null);
+    setCleanupProgress({
+      kind: "leftovers",
+      label: item.name,
+      current: item.name,
+      done: 0,
+      total: 1,
+      cancellable: true,
+    });
     try {
       const summary = await invoke<LeftoverSummary>("clean_leftover", { id: item.id });
       if (summary.logPath) setLogPath(summary.logPath);
@@ -684,6 +730,96 @@ function App() {
       pushActivity({ name: item.name, ok: false, detail: message, tooltip: message });
     } finally {
       setCleaningLeftover(null);
+      setCleanupProgress(null);
+      setStoppingCleanup(false);
+    }
+  }
+
+  async function cleanLeftoverMany(items: LeftoverView[]) {
+    if (items.length === 0) return;
+    setConfirmLeftover(null);
+    setLeftoverError(null);
+    setCleanupProgress({
+      kind: "leftovers",
+      label: t("cleanup.deleteAll"),
+      current: items[0]?.name ?? null,
+      done: 0,
+      total: items.length,
+      cancellable: true,
+    });
+    try {
+      const summary = await invoke<LeftoverBatchSummary>("clean_leftovers", {
+        items: items.map((item) => ({ id: item.id, name: item.name })),
+      });
+      let cleaned = 0;
+      for (const result of summary?.results ?? []) {
+        if (result.ok && result.summary) {
+          const detail = result.summary;
+          if (detail.logPath) setLogPath(detail.logPath);
+          pushActivity({
+            name: detail.name,
+            ok: true,
+            detail: formatWarningDetail(t("activity.cleanedUp"), detail.warnings),
+            tooltip: formatLeftoverTooltip(detail.removed, detail.notes, detail.warnings),
+          });
+          setLeftovers((previous) =>
+            previous.filter((entry) => entry.id !== result.id),
+          );
+          cleaned += 1;
+        } else {
+          const message = result.error ?? "cleanup failed";
+          if (message.includes("leftover was not found")) {
+            setLeftovers((previous) =>
+              previous.filter((entry) => entry.id !== result.id),
+            );
+            pushActivity({
+              name: result.name,
+              ok: true,
+              detail: uiMessage("activity.alreadyRemoved"),
+              tooltip: message,
+            });
+          } else {
+            setLeftoverError(message);
+            pushActivity({
+              name: result.name,
+              ok: false,
+              detail: message,
+              tooltip: message,
+            });
+          }
+        }
+      }
+      if (cleaned > 0) void loadQuarantine();
+      if (summary?.cancelled) {
+        pushActivity({
+          name: t("cleanup.deleteAll"),
+          ok: true,
+          detail: uiMessage("activity.cleanupStopped"),
+          tooltip: uiMessage("activity.cleanupStopped"),
+        });
+      }
+    } catch (error) {
+      const message = String(error);
+      setLeftoverError(message);
+      pushActivity({
+        name: t("cleanup.deleteAll"),
+        ok: false,
+        detail: message,
+        tooltip: message,
+      });
+    } finally {
+      setCleanupProgress(null);
+      setStoppingCleanup(false);
+    }
+  }
+
+  async function stopCleanup() {
+    if (stoppingCleanup()) return;
+    setStoppingCleanup(true);
+    try {
+      await invoke("cancel_cleanup");
+    } catch {
+      setStoppingCleanup(false);
     }
   }
 
@@ -1672,6 +1808,17 @@ function App() {
     }),
   );
   track(
+    listen<CleanupProgress>("cleanup-progress", (event) => {
+      setCleanupProgress(event.payload);
+    }),
+  );
+  track(
+    listen("cleanup-finished", () => {
+      setCleanupProgress(null);
+      setStoppingCleanup(false);
+    }),
+  );
+  track(
     listen<UninstallBatchProgress>("uninstall-progress", (event) => {
       setUninstallingBatch(event.payload);
     }),
@@ -2157,12 +2304,15 @@ function App() {
             <CleanupView
               leftovers={filteredLeftovers()}
               totalBytes={leftoverTotal()}
+              providers={cleanupProviders()}
               inspectorTarget={inspectorTarget()}
               confirmId={confirmLeftover()}
               busy={busy()}
               onFocus={(item) => focusInspector({ kind: "leftover", id: item.id })}
               onRequestDelete={setConfirmLeftover}
               onConfirmDelete={(item) => void cleanLeftover(item)}
+              onConfirmDeleteAll={(items) => void cleanLeftoverMany(items)}
+              onCleaned={() => void loadHistory()}
             />
           </Show>
 
@@ -2178,65 +2328,111 @@ function App() {
         </div>
 
         <footer class="action-bar">
-          <span
-            class="action-bar-status"
-            title={
-              logPath()
-                ? t("status.logTooltip", { status: statusText(), path: logPath() ?? "" })
-                : statusText()
-            }
-          >
-            <span
-              class={`status-dot${
-                hasError()
-                  ? " bad"
-                  : busy()
-                    ? " busy"
-                    : updates().length > 0
-                      ? " accent"
-                      : ""
-              }`}
-            />
-            <Show
-              when={
-                phase() === "installing" ||
-                uninstalling() !== null ||
-                uninstallingBatch() !== null
+          <div class="action-bar-main">
+            <div
+              class="action-bar-status"
+              title={
+                logPath()
+                  ? t("status.logTooltip", { status: statusText(), path: logPath() ?? "" })
+                  : statusText()
               }
             >
-              <span class="spinner" aria-hidden="true">
-                <LoaderCircle class="icon-svg" />
-              </span>
-            </Show>
-            <Show
-              when={phase() === "installing" && progress()}
-              fallback={<span class="status-text">{statusText()}</span>}
-            >
-              {(current) => (
-                <span class="status-install">
-                  <span class="status-progress">
-                    {current().done + 1}/{current().total}
-                  </span>
-                  <span class="status-text status-name">{current().name}</span>
-                  <span class="status-stage">{installStageLabel()}</span>
+              <span
+                class={`status-dot${
+                  hasError()
+                    ? " bad"
+                    : busy()
+                      ? " busy"
+                      : updates().length > 0
+                        ? " accent"
+                        : ""
+                }`}
+              />
+              <Show
+                when={
+                  phase() === "installing" ||
+                  cleanupProgress() !== null ||
+                  uninstalling() !== null ||
+                  uninstallingBatch() !== null
+                }
+              >
+                <span class="spinner" aria-hidden="true">
+                  <LoaderCircle class="icon-svg" />
                 </span>
-              )}
-            </Show>
-          </span>
+              </Show>
+              <Show
+                when={cleanupProgress()}
+                fallback={
+                  <Show
+                    when={phase() === "installing" && progress()}
+                    fallback={<span class="status-text">{statusText()}</span>}
+                  >
+                    {(current) => (
+                      <span class="status-install">
+                        <span class="status-progress">
+                          {current().done + 1}/{current().total}
+                        </span>
+                        <span class="status-text status-name">{current().name}</span>
+                        <span class="status-stage">{installStageLabel()}</span>
+                      </span>
+                    )}
+                  </Show>
+                }
+              >
+                {(task) => (
+                  <span class="status-install">
+                    <Show when={task().total != null && (task().total ?? 0) > 0}>
+                      <span class="status-progress">
+                        {Math.min(
+                          task().done + (task().kind === "leftovers" ? 1 : 0),
+                          task().total ?? 0,
+                        )}
+                        /{task().total}
+                      </span>
+                    </Show>
+                    <span class="status-text status-name">{cleanupTitle(task())}</span>
+                    <span class="status-stage">
+                      {task().current ?? t("cleanup.cleaning")}
+                    </span>
+                  </span>
+                )}
+              </Show>
+            </div>
 
-          <Show when={phase() === "installing" && progress()}>
-            {(current) => (
+            <Show
+              when={
+                (phase() === "installing" && progress()) ||
+                cleanupProgress() !== null
+              }
+            >
               <div class="install-bar-progress">
                 <div class="progress-track">
                   <span
-                    class="progress-fill"
+                    class={`progress-fill${
+                      cleanupProgress() && cleanupPercent(cleanupProgress()!) === null
+                        ? " indeterminate"
+                        : ""
+                    }`}
                     style={{
-                      width: `${Math.round(installProgressFraction(current(), installStage()) * 100)}%`,
+                      width: cleanupProgress()
+                        ? `${cleanupPercent(cleanupProgress()!) ?? 35}%`
+                        : `${Math.round(installProgressFraction(progress()!, installStage()) * 100)}%`,
                     }}
                   />
                 </div>
               </div>
-            )}
+            </Show>
+          </div>
+
+          <Show when={cleanupProgress()?.cancellable}>
+            <button
+              class="btn btn-danger"
+              type="button"
+              disabled={stoppingCleanup()}
+              onClick={() => void stopCleanup()}
+            >
+              {stoppingCleanup() ? t("action.stopping") : t("action.stop")}
+            </button>
           </Show>
 
           <Show when={activeTab() === "updates"}>
@@ -2355,6 +2551,7 @@ function App() {
         touchIdBusy={touchIdBusy()}
         touchIdError={touchIdError()}
         onEnableTouchId={() => void enableTouchId()}
+        onOpenFullDiskAccess={() => void invoke("open_full_disk_access_settings")}
         onGistInput={setGistInput}
         onRefreshGists={() => void loadGists()}
         onUseGist={(id) =>

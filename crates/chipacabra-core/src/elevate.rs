@@ -16,6 +16,7 @@ use base64::Engine as _;
 /// # Errors
 /// Returns a message when elevation is unavailable or cancelled, the script
 /// times out or it throws.
+#[cfg(any(windows, test))]
 pub(crate) fn run_script(script: &str, timeout: Duration) -> Result<String, String> {
     #[cfg(windows)]
     {

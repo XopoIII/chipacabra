@@ -41,6 +41,7 @@ import {
   plural,
   progressLabel,
   resolveText,
+  touchIdNeedsFullDiskAccess,
 } from "../utils";
 
 export function WslProgressDialog(props: {
@@ -160,6 +161,7 @@ export function SettingsDialog(props: {
   touchIdBusy: boolean;
   touchIdError: string | null;
   onEnableTouchId: () => void;
+  onOpenFullDiskAccess: () => void;
   onGistInput: (val: string) => void;
   onRefreshGists: () => void;
   onUseGist: (id: string) => void;
@@ -284,7 +286,29 @@ export function SettingsDialog(props: {
                   <p class="settings-line muted">{t("settings.touchIdOn")}</p>
                 </Show>
                 <Show when={props.touchIdError}>
-                  {(error) => <p class="settings-line settings-error">{error()}</p>}
+                  {(error) => {
+                    const needsAccess = () => touchIdNeedsFullDiskAccess(error());
+                    return (
+                      <>
+                        <p class="settings-line settings-error">
+                          {needsAccess()
+                            ? t("settings.touchIdFullDiskAccess")
+                            : error()}
+                        </p>
+                        <Show when={needsAccess()}>
+                          <div class="settings-actions">
+                            <button
+                              class="btn btn-sm"
+                              type="button"
+                              onClick={props.onOpenFullDiskAccess}
+                            >
+                              {t("settings.openFullDiskAccess")}
+                            </button>
+                          </div>
+                        </Show>
+                      </>
+                    );
+                  }}
                 </Show>
               </section>
             </Show>

@@ -4,6 +4,7 @@ pub(crate) mod batch;
 #[cfg(windows)]
 mod driver;
 mod helper;
+mod leftovers_cleanup;
 mod providers;
 pub(crate) mod single;
 #[cfg(target_os = "macos")]
@@ -19,9 +20,9 @@ use chipacabra_core::uninstall;
 use chipacabra_core::uninstall::UninstallOutcome;
 #[cfg(target_os = "macos")]
 use chipacabra_core::uninstall::macos::{self as mac_uninstall, CleanupOutcome};
-use chipacabra_core::{i18n::TextMessage, leftovers, model::AppUpdate, oplog::OperationLog};
+use chipacabra_core::{i18n::TextMessage, model::AppUpdate};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[cfg(target_os = "macos")]
 pub(crate) use views::UninstallPlanView;
@@ -129,84 +130,17 @@ pub(crate) struct LeftoverSummary {
 
 /// Cleans one orphaned uninstall entry, broken shortcut or WSL leftover.
 #[tauri::command]
-pub(crate) async fn clean_leftover(id: String) -> Result<LeftoverSummary, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut log = OperationLog::create().ok();
-        if let Some(log) = log.as_mut() {
-            log.record(&format!("cleaning leftover {id}"));
-        }
-        let result = leftovers::clean(&id);
-        match result {
-            Ok(outcome) => {
-                let mut removed: Vec<String> = outcome
-                    .removed_paths
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect();
-                removed.extend(
-                    outcome
-                        .removed_registry_keys
-                        .into_iter()
-                        .map(|key| format!("registry: {key}")),
-                );
-                removed.extend(
-                    outcome
-                        .removed_packages
-                        .into_iter()
-                        .map(|package| format!("package: {package}")),
-                );
-                let count = removed.len();
-                if let Some(log) = log.as_mut() {
-                    log.record(&format!(
-                        "ok {}: removed {} item(s), {} warning(s)",
-                        outcome.name,
-                        removed.len(),
-                        outcome.warnings.len()
-                    ));
-                    for warning in &outcome.warnings {
-                        log.record(&format!("warning: {warning}"));
-                    }
-                }
-                let detail = format!("removed {count} item(s)");
-                let entry = chipacabra_core::state::HistoryEntry::new(
-                    "cleanup",
-                    &outcome.name,
-                    None,
-                    true,
-                    detail.clone(),
-                )
-                .with_detail_message(
-                    TextMessage::new("history.detail.cleanupRemoved", detail)
-                        .with_param("count", count.to_string()),
-                );
-                let _ = chipacabra_core::state::append_history(&entry);
-                Ok(LeftoverSummary {
-                    name: outcome.name,
-                    removed,
-                    notes: outcome.notes,
-                    warnings: outcome.warnings,
-                    log_path: log.as_ref().map(|log| log.path().display().to_string()),
-                })
-            }
-            Err(error) => {
-                if let Some(log) = log.as_mut() {
-                    log.record(&format!("failed leftover {id}: {error}"));
-                }
-                let entry = chipacabra_core::state::HistoryEntry::new(
-                    "cleanup",
-                    &id,
-                    None,
-                    false,
-                    error.clone(),
-                )
-                .with_detail_message(TextMessage::new("", error.clone()));
-                let _ = chipacabra_core::state::append_history(&entry);
-                Err(error)
-            }
-        }
-    })
-    .await
-    .map_err(|error| format!("cleanup task failed: {error}"))?
+pub(crate) async fn clean_leftover(id: String, app: AppHandle) -> Result<LeftoverSummary, String> {
+    leftovers_cleanup::clean_leftover(id, app).await
+}
+
+/// Cleans several leftovers sequentially with progress and cancellation.
+#[tauri::command]
+pub(crate) async fn clean_leftovers(
+    items: Vec<leftovers_cleanup::LeftoverItem>,
+    app: AppHandle,
+) -> Result<leftovers_cleanup::LeftoverBatchSummary, String> {
+    leftovers_cleanup::clean_leftovers(items, app).await
 }
 
 /// Preview of a non-macOS uninstall.

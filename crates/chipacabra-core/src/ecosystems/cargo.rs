@@ -1,6 +1,7 @@
 //! Cargo-installed binaries and crates.io update checks.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::model::AppUpdate;
 use crate::providers::ProviderError;
@@ -8,6 +9,10 @@ use crate::version::AppVersion;
 
 use super::command::{HTTP_TIMEOUT, UPDATE_TIMEOUT, failed, find_program, get_text, run_tool};
 use super::{EcosystemCheck, InstalledPackage, OutdatedPackage, package_entry_id};
+
+/// Cargo compiles from source, so heavy binaries can take far longer than
+/// package-manager installs.
+const CARGO_UPDATE_TIMEOUT: Duration = Duration::from_mins(60);
 
 /// One crate installed with `cargo install`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +23,12 @@ pub(crate) struct CrateInstall {
     pub(crate) version: String,
     /// Cargo source string, when recorded.
     pub(crate) source: Option<String>,
+    /// Features the crate was installed with.
+    pub(crate) features: Vec<String>,
+    /// Whether the crate was installed with all features.
+    pub(crate) all_features: bool,
+    /// Whether default features were disabled.
+    pub(crate) no_default_features: bool,
 }
 
 /// Cargo home directory (`CARGO_HOME` or `~/.cargo`).
@@ -54,21 +65,42 @@ pub(crate) fn read_metadata_in(home: &Path) -> Vec<CrateInstall> {
 /// Parses `.crates2.json` or `.crates.toml` metadata.
 pub(crate) fn parse_crates_metadata(text: &str) -> Vec<CrateInstall> {
     let trimmed = text.trim();
-    let keys: Vec<String> = if trimmed.starts_with('{') {
+    let mut installs: Vec<CrateInstall> = if trimmed.starts_with('{') {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) else {
             return Vec::new();
         };
-        value
-            .get("installs")
-            .and_then(serde_json::Value::as_object)
-            .map_or_else(Vec::new, |installs| installs.keys().cloned().collect())
+        let Some(entries) = value.get("installs").and_then(serde_json::Value::as_object) else {
+            return Vec::new();
+        };
+        entries
+            .iter()
+            .filter_map(|(key, entry)| {
+                let mut install = parse_install_key(key)?;
+                if let Some(features) = entry.get("features").and_then(serde_json::Value::as_array)
+                {
+                    install.features = features
+                        .iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                        .collect();
+                }
+                install.all_features = entry
+                    .get("all_features")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                install.no_default_features = entry
+                    .get("no_default_features")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                Some(install)
+            })
+            .collect()
     } else {
         parse_toml_keys(trimmed)
+            .iter()
+            .filter_map(|key| parse_install_key(key))
+            .collect()
     };
-    let mut installs: Vec<CrateInstall> = keys
-        .iter()
-        .filter_map(|key| parse_install_key(key))
-        .collect();
     installs.sort_by(|left, right| {
         left.name
             .cmp(&right.name)
@@ -111,6 +143,9 @@ pub(crate) fn parse_install_key(key: &str) -> Option<CrateInstall> {
         name: name.to_owned(),
         version: version.to_owned(),
         source,
+        features: Vec::new(),
+        all_features: false,
+        no_default_features: false,
     })
 }
 
@@ -227,17 +262,12 @@ pub(crate) fn check_installs(installs: Vec<CrateInstall>) -> EcosystemCheck {
     found
 }
 
-/// Reinstalls one crate at its latest version.
-pub(crate) fn update(update: &AppUpdate) -> Result<(), ProviderError> {
-    let name = update.package.as_str();
-    if !valid_crate_name(name) {
-        return Err(ProviderError::Unavailable(format!(
-            "cargo: invalid crate name {name:?}"
-        )));
-    }
-    let program = find_program("cargo")
-        .ok_or_else(|| ProviderError::Unavailable("cargo is not available".to_owned()))?;
-    let target = update.app.meta.ecosystem_target.as_deref();
+/// Builds `cargo install` arguments for one crate, preserving install features.
+fn install_args(
+    name: &str,
+    target: Option<&str>,
+    install: Option<&CrateInstall>,
+) -> Result<Vec<String>, ProviderError> {
     let mut args: Vec<String> = vec!["install".to_owned(), "--force".to_owned()];
     if let Some(target) = target {
         if let Some(url) = target.strip_prefix("git+") {
@@ -250,18 +280,58 @@ pub(crate) fn update(update: &AppUpdate) -> Result<(), ProviderError> {
             )));
         }
     }
+    if let Some(install) = install {
+        if install.all_features {
+            args.push("--all-features".to_owned());
+        }
+        if install.no_default_features {
+            args.push("--no-default-features".to_owned());
+        }
+        if !install.features.is_empty() {
+            args.push("--features".to_owned());
+            args.push(install.features.join(","));
+        }
+    }
     args.push(name.to_owned());
+    Ok(args)
+}
+
+/// Reinstalls one crate at its latest version.
+pub(crate) fn update(update: &AppUpdate) -> Result<(), ProviderError> {
+    let name = update.package.as_str();
+    if !valid_crate_name(name) {
+        return Err(ProviderError::Unavailable(format!(
+            "cargo: invalid crate name {name:?}"
+        )));
+    }
+    let program = find_program("cargo")
+        .ok_or_else(|| ProviderError::Unavailable("cargo is not available".to_owned()))?;
+    let target = update.app.meta.ecosystem_target.as_deref();
+    let existing = read_metadata().into_iter().find(|install| {
+        install.name == name && crate_target(install.source.as_deref()).as_deref() == target
+    });
+    let args = install_args(name, target, existing.as_ref())?;
     let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
-    let Some(output) = run_tool(&program, &borrowed, UPDATE_TIMEOUT)? else {
+    let Some(output) = run_tool(&program, &borrowed, CARGO_UPDATE_TIMEOUT)? else {
         return Err(ProviderError::Unavailable(
             "cargo is not available".to_owned(),
         ));
     };
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(failed("cargo install", &output))
+    if !output.status.success() {
+        return Err(failed("cargo install", &output));
     }
+    let updated = read_metadata().into_iter().any(|install| {
+        install.name == name
+            && crate_target(install.source.as_deref()).as_deref() == target
+            && AppVersion::parse(&install.version) >= AppVersion::parse(&update.available)
+    });
+    if !updated {
+        return Err(ProviderError::Unavailable(format!(
+            "cargo install reported success, but {name} is still not version {}",
+            update.available
+        )));
+    }
+    Ok(())
 }
 
 /// Removes one installed crate.
@@ -293,29 +363,64 @@ pub(crate) fn uninstall_preview(update: &AppUpdate) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_crates_metadata, parse_install_key, parse_latest_version};
+    use super::{
+        CrateInstall, install_args, parse_crates_metadata, parse_install_key, parse_latest_version,
+    };
 
     #[test]
     fn parses_json_and_toml_metadata() {
         let json = r#"{"installs":{
             "ripgrep 14.1.1 (registry+https://github.com/rust-lang/crates.io-index)":{"bins":["rg"]},
+            "cargo-about 0.9.2 (registry+https://github.com/rust-lang/crates.io-index)":{"bins":["cargo-about"],"features":["cli"],"all_features":false,"no_default_features":false},
             "cargo-edit 0.12.0 (git+https://github.com/killercup/cargo-edit#abc)":{"bins":["cargo-add"]}
         }}"#;
         let installs = parse_crates_metadata(json);
-        assert_eq!(installs.len(), 2);
-        assert_eq!(installs[0].name, "cargo-edit");
+        assert_eq!(installs.len(), 3);
+        let about = installs
+            .iter()
+            .find(|install| install.name == "cargo-about")
+            .expect("cargo-about parsed");
+        assert_eq!(about.features, vec!["cli".to_owned()]);
+        assert!(!about.all_features);
+        let edit = installs
+            .iter()
+            .find(|install| install.name == "cargo-edit")
+            .expect("cargo-edit parsed");
         assert!(
-            installs[0]
-                .source
+            edit.source
                 .as_deref()
                 .is_some_and(|s| s.starts_with("git+"))
         );
-        assert_eq!(installs[1].name, "ripgrep");
+        let ripgrep = installs
+            .iter()
+            .find(|install| install.name == "ripgrep")
+            .expect("ripgrep parsed");
+        assert_eq!(ripgrep.version, "14.1.1");
         let toml = "[v1]\n\"fd 10.2.0 (registry+https://github.com/rust-lang/crates.io-index)\" = [\"fd\"]\n";
         let installs = parse_crates_metadata(toml);
         assert_eq!(installs.len(), 1);
         assert_eq!(installs[0].name, "fd");
         assert_eq!(installs[0].version, "10.2.0");
+    }
+
+    #[test]
+    fn preserves_install_features_when_updating() {
+        let install = CrateInstall {
+            name: "cargo-about".to_owned(),
+            version: "0.9.2".to_owned(),
+            source: None,
+            features: vec!["cli".to_owned()],
+            all_features: false,
+            no_default_features: false,
+        };
+        assert_eq!(
+            install_args("cargo-about", None, Some(&install)).expect("args"),
+            vec!["install", "--force", "--features", "cli", "cargo-about"]
+        );
+        assert_eq!(
+            install_args("ripgrep", None, None).expect("args"),
+            vec!["install", "--force", "ripgrep"]
+        );
     }
 
     #[test]

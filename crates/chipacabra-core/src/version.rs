@@ -32,6 +32,18 @@ enum Part {
     Text(String),
 }
 
+/// Flushes one alphanumeric run into numeric or lowercased text part.
+fn push_segment(parts: &mut Vec<Part>, segment: &mut String) {
+    if segment.is_empty() {
+        return;
+    }
+    let part = segment
+        .parse::<u64>()
+        .map_or_else(|_| Part::Text(segment.to_ascii_lowercase()), Part::Number);
+    parts.push(part);
+    segment.clear();
+}
+
 impl AppVersion {
     /// Parses a version string.
     ///
@@ -43,14 +55,23 @@ impl AppVersion {
             .strip_prefix(['v', 'V'])
             .filter(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
             .unwrap_or(raw);
-        let parts = cleaned
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .filter(|part| !part.is_empty())
-            .map(|part| {
-                part.parse::<u64>()
-                    .map_or_else(|_| Part::Text(part.to_ascii_lowercase()), Part::Number)
-            })
-            .collect();
+        let mut parts = Vec::new();
+        let mut segment = String::new();
+        let mut digits: Option<bool> = None;
+        for character in cleaned.chars() {
+            if !character.is_ascii_alphanumeric() {
+                push_segment(&mut parts, &mut segment);
+                digits = None;
+                continue;
+            }
+            let is_digit = character.is_ascii_digit();
+            if digits.is_some_and(|current| current != is_digit) {
+                push_segment(&mut parts, &mut segment);
+            }
+            segment.push(character);
+            digits = Some(is_digit);
+        }
+        push_segment(&mut parts, &mut segment);
         Self {
             raw: raw.to_owned(),
             parts,
@@ -150,6 +171,13 @@ mod tests {
     fn pre_release_sorts_before_release() {
         assert!(cmp("1.2.3-beta", "1.2.3").is_lt());
         assert!(cmp("1.2.3", "1.2.3.1").is_lt());
+    }
+
+    #[test]
+    fn compares_mixed_alphanumeric_prerelease_segments() {
+        assert!(cmp("10.1beta04 (build 6620)", "v10.0.3").is_gt());
+        assert!(cmp("1.2.3-beta2", "1.2.3-beta10").is_lt());
+        assert!(cmp("1.0.0-rc1", "1.0.0").is_lt());
     }
 
     #[test]

@@ -1,4 +1,6 @@
-use super::{MAX_DOWNLOAD_BYTES, Sparkle, latest_applicable, parse_appcast, verify_signature};
+use super::{
+    MAX_DOWNLOAD_BYTES, Sparkle, is_newer, latest_applicable, parse_appcast, verify_signature,
+};
 use crate::version::AppVersion;
 use base64::Engine as _;
 use ed25519_dalek::{Signer as _, SigningKey};
@@ -42,6 +44,39 @@ fn picks_latest_compatible_default_channel_item() {
     let old = AppVersion::parse("13.5");
     let chosen = latest_applicable(&items, Some(&old)).expect("an item applies");
     assert_eq!(chosen.display_version(), "2.0");
+}
+
+#[test]
+fn selects_latest_ghostty_build_not_malformed_short_version() {
+    let xml = r#"<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+      <channel>
+        <item>
+          <sparkle:version>8346</sparkle:version>
+          <sparkle:shortVersionString>663205b5 (2024-12-20)</sparkle:shortVersionString>
+          <enclosure url="https://release.files.ghostty.org/0.1.4/ghostty-macos-universal.zip"
+            sparkle:edSignature="sig"/>
+        </item>
+        <item>
+          <sparkle:version>18457</sparkle:version>
+          <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
+          <enclosure url="https://release.files.ghostty.org/1.4.0/Ghostty.dmg"
+            sparkle:edSignature="sig"/>
+        </item>
+      </channel>
+    </rss>"#;
+    let items = parse_appcast(xml).expect("appcast parses");
+    let macos = AppVersion::parse("26.6.2");
+    let chosen = latest_applicable(&items, Some(&macos)).expect("an item applies");
+    assert_eq!(chosen.display_version(), "1.4.0");
+    assert_eq!(chosen.version, "18457");
+    let installed = AppVersion::parse("1.4.0");
+    assert!(!is_newer(Some(&installed), Some("18457"), chosen));
+    assert!(is_newer(Some(&installed), Some("18000"), chosen));
+    assert!(is_newer(
+        Some(&AppVersion::parse("1.3.1")),
+        Some("15212"),
+        chosen
+    ));
 }
 
 #[test]
@@ -139,11 +174,17 @@ fn downloads_archives_larger_than_ureq_default_limit() {
         }
     });
     let url = format!("http://{address}/app.zip");
-    let bytes = Sparkle::download(&url, Some(size as u64)).expect("large download succeeds");
+    let mut ignore = |_event: crate::progress::ProgressEvent| {};
+    let bytes =
+        Sparkle::download(&url, Some(size as u64), &mut ignore).expect("large download succeeds");
     assert_eq!(bytes.len(), size);
     server.join().expect("server finishes");
 
-    let error = Sparkle::download("http://127.0.0.1:9/app.zip", Some(MAX_DOWNLOAD_BYTES + 1))
-        .expect_err("oversized archive is rejected");
+    let error = Sparkle::download(
+        "http://127.0.0.1:9/app.zip",
+        Some(MAX_DOWNLOAD_BYTES + 1),
+        &mut ignore,
+    )
+    .expect_err("oversized archive is rejected");
     assert!(error.to_string().contains("larger than"));
 }

@@ -12,7 +12,6 @@ pub mod config;
 pub mod doctor;
 pub mod download;
 pub(crate) mod ecosystems;
-#[cfg(windows)]
 pub mod elevate;
 pub mod gist_sync;
 pub mod github_auth;
@@ -22,6 +21,7 @@ pub mod i18n;
 pub mod icon;
 pub mod journal;
 pub mod leftovers;
+pub mod maintenance;
 pub mod matching;
 pub mod model;
 pub mod oplog;

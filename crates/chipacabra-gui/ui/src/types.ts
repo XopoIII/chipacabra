@@ -74,6 +74,53 @@ export type LeftoverView = {
   reasonMessage?: TextMessage;
 };
 
+export type MaintenanceAction = {
+  id: string;
+  provider: string;
+  kind: string;
+  titleKey: string;
+  descriptionKey: string;
+  command: string | null;
+  paths: string[];
+  sizeBytes: number | null;
+  requiresAdmin: boolean;
+};
+
+export type MaintenanceOutcome = {
+  provider: string;
+  actionId: string;
+  removedItems: number;
+  freedBytes: number | null;
+  output: string | null;
+  warnings: string[];
+  cancelled?: boolean;
+};
+
+export type CleanupProgress = {
+  kind: "maintenance" | "leftovers" | string;
+  label: string;
+  provider?: string | null;
+  actionId?: string | null;
+  current?: string | null;
+  done: number;
+  total: number | null;
+  bytes?: number | null;
+  cancellable: boolean;
+};
+
+export type LeftoverBatchResult = {
+  id: string;
+  name: string;
+  ok: boolean;
+  summary?: LeftoverSummary | null;
+  error?: string | null;
+};
+
+export type LeftoverBatchSummary = {
+  results: LeftoverBatchResult[];
+  cancelled: boolean;
+};
+
 export type QuarantineEntry = {
   id: string;
   createdAt: number;

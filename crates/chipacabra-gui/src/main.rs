@@ -20,6 +20,7 @@ mod elevated_resume;
 mod github;
 mod helper;
 mod install;
+mod maintenance_cmd;
 mod messages;
 mod removal;
 mod shell;
@@ -203,11 +204,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::system_locale,
             touch_id::touch_id_status,
             touch_id::enable_touch_id,
+            touch_id::open_full_disk_access_settings,
             commands::operation_history,
             commands::quarantine_list,
             commands::undo_quarantine,
             commands::doctor_checks,
             doctor_fix::doctor_fix,
+            maintenance_cmd::maintenance_plan,
+            maintenance_cmd::run_maintenance,
+            maintenance_cmd::cancel_cleanup,
             install::install_updates,
             cancel_cmd::cancel_install,
             elevated_resume::resume_active_install,
@@ -215,7 +220,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             removal::batch::plan_uninstall_batch,
             removal::single::uninstall_app,
             removal::batch::uninstall_apps,
-            removal::clean_leftover
+            removal::clean_leftover,
+            removal::clean_leftovers
         ])
         .run(tauri::generate_context!())?;
     Ok(())

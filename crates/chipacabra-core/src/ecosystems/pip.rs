@@ -305,6 +305,93 @@ pub(crate) fn check() -> EcosystemCheck {
     }
 }
 
+/// Whether a failed pip self-update needs the `--ignore-installed` fallback.
+///
+/// Homebrew and some Linux packages ship `pip` without a `RECORD` file, so
+/// pip cannot uninstall itself before installing the new wheel.
+pub(crate) fn needs_ignore_installed_fallback(name: &str, output: &Output) -> bool {
+    let text = format!(
+        "{}\n{}",
+        crate::text::decode_console(&output.stdout),
+        crate::text::decode_console(&output.stderr)
+    );
+    needs_ignore_installed_text(name, &text)
+}
+
+/// Text-only form of [`needs_ignore_installed_fallback`] for tests.
+pub(crate) fn needs_ignore_installed_text(name: &str, text: &str) -> bool {
+    if !name.eq_ignore_ascii_case("pip") {
+        return false;
+    }
+    text.contains("uninstall-no-record-file") || text.contains("installed by brew")
+}
+
+/// Removes older `pip-*.dist-info` metadata left by the `--ignore-installed` fallback.
+fn remove_stale_dist_info(name: &str, keep_version: &str) {
+    let Ok(Some(output)) = run_pip(
+        &["show", "--disable-pip-version-check", name],
+        QUERY_TIMEOUT,
+    ) else {
+        return;
+    };
+    let text = stdout(&output);
+    let location = text
+        .lines()
+        .find_map(|line| line.strip_prefix("Location:"))
+        .map(str::trim);
+    let Some(location) = location else {
+        return;
+    };
+    let prefix = format!("{}-", name.to_ascii_lowercase());
+    let Ok(entries) = std::fs::read_dir(location) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        let lower = file_name.to_ascii_lowercase();
+        let Some(version) = lower
+            .strip_prefix(&prefix)
+            .and_then(|rest| rest.strip_suffix(".dist-info"))
+        else {
+            continue;
+        };
+        if version != keep_version.to_ascii_lowercase() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Parses `pip show <name>` output into a version string.
+fn parse_show_version(text: &str) -> Option<String> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("Version:"))
+        .map(str::trim)
+        .filter(|version| !version.is_empty())
+        .map(str::to_owned)
+}
+
+/// Checks that pip now reports at least the offered version.
+fn verify_pip_version(name: &str, available: &str) -> Result<(), ProviderError> {
+    let Some(output) = run_pip(
+        &["show", "--disable-pip-version-check", name],
+        QUERY_TIMEOUT,
+    )?
+    else {
+        return Err(ProviderError::Unavailable(
+            "pip is not available".to_owned(),
+        ));
+    };
+    let updated = parse_show_version(&stdout(&output))
+        .is_some_and(|version| AppVersion::parse(&version) >= AppVersion::parse(available));
+    if updated {
+        Ok(())
+    } else {
+        Err(ProviderError::Unavailable(format!(
+            "pip {name} is still not version {available}"
+        )))
+    }
+}
+
 /// Upgrades one pip distribution.
 pub(crate) fn update(update: &AppUpdate) -> Result<(), ProviderError> {
     let name = update.package.as_str();
@@ -323,10 +410,31 @@ pub(crate) fn update(update: &AppUpdate) -> Result<(), ProviderError> {
         ));
     };
     if output.status.success() {
-        Ok(())
-    } else {
-        Err(failed("pip install", &output))
+        return Ok(());
     }
+    if needs_ignore_installed_fallback(name, &output) {
+        let Some(retry) = run_pip_mutating(
+            &[
+                "install",
+                "--upgrade",
+                "--ignore-installed",
+                "--disable-pip-version-check",
+                name,
+            ],
+            UPDATE_TIMEOUT,
+        )?
+        else {
+            return Err(ProviderError::Unavailable(
+                "pip is not available".to_owned(),
+            ));
+        };
+        if retry.status.success() {
+            remove_stale_dist_info(name, &update.available);
+            return verify_pip_version(name, &update.available);
+        }
+        return Err(failed("pip install --ignore-installed", &retry));
+    }
+    Err(failed("pip install", &output))
 }
 
 /// Uninstalls one pip distribution.
@@ -358,49 +466,5 @@ pub(crate) fn uninstall_preview(update: &AppUpdate) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        needs_interpreter_text, parse_installed, parse_outdated, unsupported_break_switch_text,
-        with_break_system_packages,
-    };
-
-    #[test]
-    fn handles_pep668_break_system_packages_flag() {
-        assert_eq!(
-            with_break_system_packages(&["uninstall", "-y", "example"]),
-            ["uninstall", "--break-system-packages", "-y", "example"]
-        );
-        assert_eq!(with_break_system_packages(&[]), Vec::<String>::new());
-        assert!(unsupported_break_switch_text(
-            "ERROR: no such option: --break-system-packages"
-        ));
-        assert!(unsupported_break_switch_text(
-            "error: unknown option: --break-system-packages"
-        ));
-        assert!(!unsupported_break_switch_text(
-            "externally-managed-environment"
-        ));
-        assert!(needs_interpreter_text(
-            "ERROR: To modify pip, please run the following command:\nC:\\Python\\python.exe -m pip install --upgrade pip"
-        ));
-        assert!(needs_interpreter_text(
-            "Please run the following command: python -m pip install pip"
-        ));
-        assert!(!needs_interpreter_text("Successfully installed pip"));
-    }
-
-    #[test]
-    fn parses_pip_json_outputs() {
-        let installed =
-            r#"[{"name":"Requests","version":"2.31.0"},{"name":"bad name","version":"1"}]"#;
-        assert_eq!(
-            parse_installed(installed),
-            vec![("Requests".to_owned(), "2.31.0".to_owned())]
-        );
-        let outdated = r#"[{"name":"requests","version":"2.31.0","latest_version":"2.32.3"},{"name":"same","version":"1.0","latest_version":"1.0"}]"#;
-        let items = parse_outdated(outdated).expect("valid json");
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].name, "requests");
-        assert_eq!(items[0].available, "2.32.3");
-    }
-}
+#[path = "pip_tests.rs"]
+mod tests;

@@ -174,6 +174,19 @@ fn keeps_short_version_for_unrelated_or_non_numeric_releases() {
 }
 
 #[test]
+fn keeps_newer_prerelease_installed_version() {
+    let installed = AppVersion::parse("10.1beta04 (build 6620)");
+    let current = installed_version_for_release(
+        Some(&installed),
+        Some("6620"),
+        &AppVersion::parse("v10.0.3"),
+    )
+    .expect("installed version");
+    assert_eq!(current.as_str(), "10.1beta04 (build 6620)");
+    assert!(current > AppVersion::parse("v10.0.3"));
+}
+
+#[test]
 fn extracts_publication_dates_from_releases() {
     let release = release();
     assert_eq!(release_date(&release).as_deref(), Some("2026-12-16"));

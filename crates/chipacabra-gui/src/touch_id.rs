@@ -39,6 +39,27 @@ pub(crate) fn touch_id_status() -> TouchIdStatusView {
     }
 }
 
+/// Opens the macOS Full Disk Access privacy pane.
+#[tauri::command]
+pub(crate) fn open_full_disk_access_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::{Command, Stdio};
+        Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| format!("cannot open Full Disk Access settings: {error}"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("Full Disk Access settings are only available on macOS".to_owned())
+    }
+}
+
 /// Enables Touch ID for `sudo` with one administrator prompt.
 #[tauri::command]
 pub(crate) async fn enable_touch_id() -> Result<TouchIdStatusView, String> {

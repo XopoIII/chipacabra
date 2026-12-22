@@ -1,17 +1,26 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
 import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FolderOpen from "lucide-solid/icons/folder-open";
+import LoaderCircle from "lucide-solid/icons/loader-circle";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import Trash from "lucide-solid/icons/trash";
 import X from "lucide-solid/icons/x";
-import { t } from "../i18n";
-import type { InspectorTarget, LeftoverKind, LeftoverView } from "../types";
+import { t, type TranslationKey } from "../i18n";
+import type {
+  InspectorTarget,
+  LeftoverKind,
+  LeftoverView,
+  MaintenanceAction,
+  MaintenanceOutcome,
+} from "../types";
 import {
   compactPath,
   formatBytes,
   leftoverGroupTitle,
   leftoverRiskLabel,
+  providerChipClass,
   resolveText,
 } from "../utils";
 
@@ -25,14 +34,130 @@ type LeftoverGroup = {
 export function CleanupView(props: {
   leftovers: LeftoverView[];
   totalBytes: number;
+  providers: { provider: string; count: number }[];
   inspectorTarget: InspectorTarget | null;
   confirmId: string | null;
   busy: boolean;
   onFocus: (item: LeftoverView) => void;
   onRequestDelete: (id: string | null) => void;
   onConfirmDelete: (item: LeftoverView) => void;
+  onConfirmDeleteAll: (items: LeftoverView[]) => void;
+  onCleaned?: () => void;
 }) {
   const [collapsedKinds, setCollapsedKinds] = createSignal<Set<string>>(new Set());
+  const [actions, setActions] = createSignal<MaintenanceAction[]>([]);
+  const [loadingActions, setLoadingActions] = createSignal(false);
+  const [confirmAction, setConfirmAction] = createSignal<string | null>(null);
+  const [runningAction, setRunningAction] = createSignal<string | null>(null);
+  const [confirmAllLeftovers, setConfirmAllLeftovers] = createSignal(false);
+  const [confirmAllGroup, setConfirmAllGroup] = createSignal<string | null>(null);
+  const [results, setResults] = createSignal<
+    Record<string, { ok: boolean; text: string; detail?: string | null }>
+  >({});
+  let lastProviders: string | null = null;
+  let loadToken = 0;
+
+  async function loadActions(providers: string[], showLoading = false) {
+    if (showLoading) setLoadingActions(true);
+    const token = ++loadToken;
+    try {
+      const loaded = await invoke<MaintenanceAction[] | null>("maintenance_plan", {
+        providers,
+      });
+      if (token === loadToken) setActions(Array.isArray(loaded) ? loaded : []);
+    } catch {
+      if (token === loadToken) setActions([]);
+    } finally {
+      if (token === loadToken && showLoading) setLoadingActions(false);
+    }
+  }
+
+  createEffect(
+    () => props.providers,
+    (providers) => {
+      const key = providers.map((item) => item.provider).join("|");
+      if (key === lastProviders) return;
+      lastProviders = key;
+      const names = [...providers.map((item) => item.provider), "chipacabra"];
+      if (providers.length === 0) {
+        loadToken += 1;
+        setActions([]);
+        setLoadingActions(false);
+        return;
+      }
+      void loadActions(names, true);
+    },
+  );
+
+  async function runAction(action: MaintenanceAction) {
+    setRunningAction(action.id);
+    try {
+      const outcome = await invoke<MaintenanceOutcome>("run_maintenance", {
+        provider: action.provider,
+        actionId: action.id,
+      });
+      const freed = outcome?.freedBytes;
+      const base = outcome?.cancelled
+        ? t("cleanup.stopped")
+        : freed != null && freed > 0
+          ? t("cleanup.cleaned", {
+              size: formatBytes(freed),
+              count: outcome.removedItems,
+            })
+          : outcome && outcome.removedItems > 0
+            ? t("cleanup.cleanedNoSize", { count: outcome.removedItems })
+            : t("cleanup.done");
+      const warning = outcome?.warnings?.[0];
+      const text = warning ? `${base} · ${warning.slice(0, 220)}` : base;
+      setResults((previous) => ({
+        ...previous,
+        [action.id]: {
+          ok: !outcome?.cancelled,
+          text,
+          detail: outcome?.output ?? warning ?? null,
+        },
+      }));
+      setConfirmAction(null);
+      props.onCleaned?.();
+      const names = [...props.providers.map((item) => item.provider), "chipacabra"];
+      await loadActions(names);
+    } catch (error) {
+      setResults((previous) => ({
+        ...previous,
+        [action.id]: {
+          ok: false,
+          text: t("cleanup.cleanFailed", { error: String(error) }),
+        },
+      }));
+    } finally {
+      setRunningAction(null);
+    }
+  }
+
+  const maintenanceGroups = createMemo(() => {
+    const order = [
+      ...props.providers.map((item) => item.provider),
+      "chipacabra",
+    ].filter((provider, index, list) => list.indexOf(provider) === index);
+    const map = new Map<string, MaintenanceAction[]>();
+    for (const action of actions()) {
+      const list = map.get(action.provider) ?? [];
+      list.push(action);
+      map.set(action.provider, list);
+    }
+    return order
+      .map((provider) => ({ provider, actions: map.get(provider) ?? [] }))
+      .filter((group) => group.actions.length > 0);
+  });
+
+  const actionPreview = (action: MaintenanceAction) => {
+    if (action.command) return action.command;
+    if (action.paths.length === 0) return "";
+    const shown = action.paths.slice(0, 2).map(compactPath).join(" · ");
+    return action.paths.length > 2
+      ? `${shown} · +${action.paths.length - 2}`
+      : shown;
+  };
 
   function toggleKind(kind: string) {
     setCollapsedKinds((previous) => {
@@ -76,11 +201,49 @@ export function CleanupView(props: {
           <span class="section-label">
             {t("cleanup.leftovers", { count: props.leftovers.length })}
           </span>
-          <Show when={props.totalBytes > 0}>
-            <span class="chip accent">
-              {t("cleanup.free", { size: formatBytes(props.totalBytes) })}
-            </span>
-          </Show>
+          <div class="section-actions">
+            <Show when={props.totalBytes > 0}>
+              <span class="chip accent">
+                {t("cleanup.free", { size: formatBytes(props.totalBytes) })}
+              </span>
+            </Show>
+            <Show
+              when={confirmAllLeftovers()}
+              fallback={
+                <button
+                  class="btn btn-sm"
+                  type="button"
+                  disabled={props.busy}
+                  onClick={() => setConfirmAllLeftovers(true)}
+                >
+                  {t("cleanup.deleteAll")}
+                </button>
+              }
+            >
+              <div class="bulk-confirm">
+                <button
+                  class="btn btn-danger btn-sm"
+                  type="button"
+                  disabled={props.busy}
+                  onClick={() => {
+                    props.onConfirmDeleteAll(props.leftovers);
+                    setConfirmAllLeftovers(false);
+                  }}
+                >
+                  {t("cleanup.confirmDeleteAll")}
+                </button>
+                <button
+                  class="icon-btn"
+                  type="button"
+                  aria-label={t("cleanup.cancelDeleteAria")}
+                  disabled={props.busy}
+                  onClick={() => setConfirmAllLeftovers(false)}
+                >
+                  <X class="icon-svg" aria-hidden="true" />
+                </button>
+              </div>
+            </Show>
+          </div>
         </div>
 
         <For each={groups()}>
@@ -104,6 +267,45 @@ export function CleanupView(props: {
                     </Show>
                     <span class="group-count">{group.items.length}</span>
                   </button>
+                  <Show
+                    when={confirmAllGroup() === group.kind}
+                    fallback={
+                      <button
+                        class="btn btn-sm"
+                        type="button"
+                        disabled={props.busy}
+                        aria-label={t("cleanup.deleteAllGroupAria", {
+                          name: group.title,
+                        })}
+                        onClick={() => setConfirmAllGroup(group.kind)}
+                      >
+                        {t("cleanup.deleteAll")}
+                      </button>
+                    }
+                  >
+                    <div class="bulk-confirm">
+                      <button
+                        class="btn btn-danger btn-sm"
+                        type="button"
+                        disabled={props.busy}
+                        onClick={() => {
+                          props.onConfirmDeleteAll(group.items);
+                          setConfirmAllGroup(null);
+                        }}
+                      >
+                        {t("cleanup.confirmDeleteAll")}
+                      </button>
+                      <button
+                        class="icon-btn"
+                        type="button"
+                        aria-label={t("cleanup.cancelDeleteAria")}
+                        disabled={props.busy}
+                        onClick={() => setConfirmAllGroup(null)}
+                      >
+                        <X class="icon-svg" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </Show>
                 </div>
 
                 <Show when={open()}>
@@ -203,6 +405,137 @@ export function CleanupView(props: {
           }}
         </For>
       </Show>
+
+      <Show when={props.providers.length > 0}>
+        <div class="section-bar">
+          <span class="section-label">{t("cleanup.sources")}</span>
+          <span class="section-meta">{t("cleanup.sourcesDesc")}</span>
+        </div>
+        <div class="maintenance-sources">
+          <For each={props.providers}>
+            {(item) => (
+              <span class={providerChipClass(item.provider)}>
+                {item.provider} · {item.count}
+              </span>
+            )}
+          </For>
+        </div>
+        <Show when={loadingActions()}>
+          <div class="maintenance-list">
+            <For each={[0, 1]}>
+              {() => (
+                <div class="group-card maintenance-card maintenance-loading">
+                  <span class="spinner" aria-hidden="true">
+                    <LoaderCircle class="icon-svg" />
+                  </span>
+                  <span>{t("cleanup.loadingSources")}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={!loadingActions()}>
+          <div class="maintenance-list">
+            <For each={maintenanceGroups()}>
+            {(group) => (
+              <div class="group-card maintenance-card">
+                <div class="maintenance-head">
+                  <span class={providerChipClass(group.provider)}>
+                    {group.provider}
+                  </span>
+                  <span class="group-meta">{group.actions.length}</span>
+                </div>
+                <div class="group-body">
+                  <For each={group.actions}>
+                    {(action) => {
+                      const result = () => results()[action.id];
+                      const running = () => runningAction() === action.id;
+                      const confirming = () => confirmAction() === action.id;
+                      return (
+                        <div class="maintenance-row">
+                          <div class="maintenance-info">
+                            <span class="maintenance-title">
+                              {t(action.titleKey as TranslationKey)}
+                            </span>
+                            <span class="maintenance-desc">
+                              {t(action.descriptionKey as TranslationKey)}
+                            </span>
+                            <Show when={actionPreview(action)}>
+                              {(preview) => (
+                                <span
+                                  class="maintenance-preview mono"
+                                  title={action.paths.join("\n")}
+                                >
+                                  {preview()}
+                                </span>
+                              )}
+                            </Show>
+                          </div>
+                          <div class="maintenance-side">
+                            <Show when={action.sizeBytes != null && action.sizeBytes > 0}>
+                              <span class="row-size-tag">
+                                {formatBytes(action.sizeBytes ?? 0)}
+                              </span>
+                            </Show>
+                            <Show when={action.requiresAdmin}>
+                              <span class="chip warn">{t("common.admin")}</span>
+                            </Show>
+                            <Show
+                              when={confirming()}
+                              fallback={
+                                <button
+                                  class="btn btn-sm maintenance-clean"
+                                  type="button"
+                                  disabled={props.busy || runningAction() !== null}
+                                  onClick={() => setConfirmAction(action.id)}
+                                >
+                                  {running() ? t("cleanup.cleaning") : t("cleanup.clean")}
+                                </button>
+                              }
+                            >
+                              <div class="maintenance-confirm">
+                                <button
+                                  class="btn btn-danger btn-sm"
+                                  type="button"
+                                  disabled={running()}
+                                  onClick={() => void runAction(action)}
+                                >
+                                  {running() ? t("cleanup.cleaning") : t("cleanup.confirmClean")}
+                                </button>
+                                <button
+                                  class="icon-btn"
+                                  type="button"
+                                  aria-label={t("common.cancel")}
+                                  disabled={running()}
+                                  onClick={() => setConfirmAction(null)}
+                                >
+                                  <X class="icon-svg" aria-hidden="true" />
+                                </button>
+                              </div>
+                            </Show>
+                          </div>
+                          <Show when={result()}>
+                            {(entry) => (
+                              <span
+                                class={`maintenance-result${entry().ok ? "" : " error"}`}
+                                title={entry().detail ?? undefined}
+                              >
+                                {entry().text}
+                              </span>
+                            )}
+                          </Show>
+                        </div>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
+            )}
+          </For>
+          </div>
+        </Show>
+      </Show>
+
     </>
   );
 }

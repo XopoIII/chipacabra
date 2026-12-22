@@ -1032,6 +1032,25 @@ describe("App (Obsidian Minimal)", () => {
     expect(host.textContent).not.toContain("Touch ID is enabled");
   });
 
+  it("opens Full Disk Access settings when Touch ID needs it", async () => {
+    invokeMap.touch_id_status = () => ({ available: true, enabled: false });
+    invokeMap.enable_touch_id = () =>
+      Promise.reject(new Error("full disk access required"));
+    invokeMap.open_full_disk_access_settings = vi.fn().mockResolvedValue(undefined);
+    mountApp();
+    await flush();
+    click(host.querySelector('button[aria-label="Settings"]'));
+    await flush();
+    await flush();
+    click(byText(host, "button", "Enable Touch ID"));
+    await flush();
+    await flush();
+    expect(host.textContent).toContain("Full Disk Access");
+    click(byText(host, "button", "Open Full Disk Access settings"));
+    await flush();
+    expect(invokeMap.open_full_disk_access_settings).toHaveBeenCalled();
+  });
+
   it("uses the system language by default and changes it from Settings", async () => {
     invokeMap.github_status = () => ({ authenticated: false, error: null });
     invokeMap.github_sync_info = () => ({ gistId: null, lastSync: null });
@@ -1245,6 +1264,301 @@ describe("App (Obsidian Minimal)", () => {
     // Undo error
     click(host.querySelector('button[aria-label="Undo last cleanup"]'));
     await flush();
+  });
+
+  it("shows loading blocks for source cleanup and deletes all leftovers", async () => {
+    let resolvePlan: ((value: unknown[]) => void) | undefined;
+    invokeMap.maintenance_plan = () =>
+      new Promise((resolve) => {
+        resolvePlan = resolve;
+      });
+    invokeMap.clean_leftovers = vi
+      .fn()
+      .mockResolvedValueOnce({ results: [], cancelled: false })
+      .mockResolvedValueOnce({
+        results: [
+          {
+            id: "orphan:app",
+            name: "OldApp",
+            ok: true,
+            summary: { name: "OldApp", removed: ["/tmp/OldApp"], notes: [], warnings: [] },
+          },
+          {
+            id: "orphan:link",
+            name: "BrokenLink",
+            ok: true,
+            summary: { name: "BrokenLink", removed: ["/tmp/BrokenLink"], notes: [], warnings: [] },
+          },
+        ],
+        cancelled: false,
+      });
+    invokeMap.cancel_cleanup = vi.fn().mockResolvedValue(undefined);
+    mountApp();
+    await flush();
+    click(byText(host, "button.nav-item", "Cleanup"));
+    await flush();
+    expect(host.querySelectorAll(".maintenance-loading").length).toBeGreaterThan(0);
+    resolvePlan?.([]);
+    await flush();
+    expect(host.querySelector(".maintenance-loading")).toBeNull();
+
+    // Per-group delete-all confirmation and cancel.
+    click(host.querySelector('.group-head button[aria-label^="Delete all leftovers in"]'));
+    await flush();
+    expect(host.querySelector(".group-head .bulk-confirm")).toBeTruthy();
+    click(host.querySelector('.group-head .bulk-confirm button[aria-label="Cancel delete"]'));
+    await flush();
+    expect(host.querySelector(".group-head .bulk-confirm")).toBeNull();
+    click(host.querySelector('.group-head button[aria-label^="Delete all leftovers in"]'));
+    await flush();
+    click(host.querySelector(".group-head .bulk-confirm .btn-danger"));
+    await flush();
+    expect(invokeMap.clean_leftovers).toHaveBeenLastCalledWith({
+      items: [{ id: "orphan:app", name: "OldApp" }],
+    });
+
+    click(byText(host, "button", "Delete all"));
+    await flush();
+    click(byText(host, ".bulk-confirm button", "Delete all now"));
+    await flush();
+    await flush();
+    expect(invokeMap.clean_leftovers).toHaveBeenLastCalledWith({
+      items: [
+        { id: "orphan:app", name: "OldApp" },
+        { id: "orphan:link", name: "BrokenLink" },
+      ],
+    });
+  });
+
+  it("handles leftover batch failures, cancellation and stop errors", async () => {
+    invokeMap.clean_leftovers = vi
+      .fn()
+      .mockResolvedValueOnce({
+        results: [
+          {
+            id: "orphan:app",
+            name: "OldApp",
+            ok: false,
+            error: "leftover was not found; refresh the list",
+          },
+          { id: "orphan:link", name: "BrokenLink", ok: false, error: "permission denied" },
+          { id: "orphan:other", name: "Other", ok: false, error: null },
+        ],
+        cancelled: true,
+      })
+      .mockRejectedValueOnce(new Error("batch exploded"));
+    invokeMap.cancel_cleanup = vi.fn().mockRejectedValue(new Error("cancel failed"));
+    mountApp();
+    await flush();
+    click(byText(host, "button.nav-item", "Cleanup"));
+    await flush();
+    click(byText(host, "button", "Delete all"));
+    await flush();
+    click(byText(host, ".bulk-confirm button", "Delete all now"));
+    await flush();
+    await flush();
+    expect(host.textContent).toContain("Could not clean leftover");
+    expect(host.textContent).toContain("cleanup failed");
+    // The not-found leftover is dropped; the failed one stays for retry.
+    expect(host.textContent).not.toContain("OldApp");
+    expect(host.textContent).toContain("BrokenLink");
+
+    click(byText(host, "button", "Delete all"));
+    await flush();
+    click(byText(host, ".bulk-confirm button", "Delete all now"));
+    await flush();
+    await flush();
+    expect(host.textContent).toContain("Could not clean leftover");
+
+    listeners.get("cleanup-progress")?.({
+      payload: {
+        kind: "leftovers",
+        label: "OldApp",
+        current: "OldApp",
+        done: 0,
+        total: 2,
+        cancellable: true,
+      },
+    });
+    await flush();
+    click(byText(host, "button", "Stop"));
+    await flush();
+    expect(invokeMap.cancel_cleanup).toHaveBeenCalled();
+    await flush();
+    expect(byText(host, "button", "Stop")).toBeTruthy();
+    listeners.get("cleanup-finished")?.({ payload: null });
+  });
+
+  it("handles a cleanup plan failure", async () => {
+    invokeMap.maintenance_plan = vi.fn().mockRejectedValue(new Error("plan failed"));
+    mountApp();
+    await flush();
+    click(byText(host, "button.nav-item", "Cleanup"));
+    await flush();
+    expect(host.querySelector(".maintenance-loading")).toBeNull();
+    expect(host.querySelectorAll(".maintenance-card").length).toBe(0);
+  });
+
+  it("handles cleanup action warnings, cancellation and failures", async () => {
+    invokeMap.maintenance_plan = vi.fn().mockResolvedValue([
+      {
+        id: "brew.cleanup",
+        provider: "brew",
+        kind: "old",
+        titleKey: "maintenance.brew.cleanup.title",
+        descriptionKey: "maintenance.brew.cleanup.desc",
+        command: null,
+        paths: ["/tmp/one", "/tmp/two", "/tmp/three"],
+        sizeBytes: 0,
+        requiresAdmin: false,
+      },
+      {
+        id: "brew.autoremove",
+        provider: "brew",
+        kind: "old",
+        titleKey: "maintenance.brew.autoremove.title",
+        descriptionKey: "maintenance.brew.autoremove.desc",
+        command: "brew autoremove",
+        paths: [],
+        sizeBytes: null,
+        requiresAdmin: false,
+      },
+      {
+        id: "brew.cache",
+        provider: "brew",
+        kind: "cache",
+        titleKey: "maintenance.brew.cache.title",
+        descriptionKey: "maintenance.brew.cache.desc",
+        command: "brew cleanup",
+        paths: [],
+        sizeBytes: null,
+        requiresAdmin: false,
+      },
+    ]);
+    invokeMap.run_maintenance = vi.fn().mockImplementation((args) => {
+      if (args?.actionId === "brew.cleanup") {
+        return {
+          provider: "brew",
+          actionId: "brew.cleanup",
+          removedItems: 2,
+          freedBytes: 0,
+          output: null,
+          warnings: ["Permission denied on root-owned file"],
+          cancelled: false,
+        };
+      }
+      if (args?.actionId === "brew.autoremove") {
+        return {
+          provider: "brew",
+          actionId: "brew.autoremove",
+          removedItems: 0,
+          freedBytes: null,
+          output: null,
+          warnings: [],
+          cancelled: true,
+        };
+      }
+      return Promise.reject(new Error("cleanup exploded"));
+    });
+
+    mountApp();
+    await flush();
+    click(byText(host, "button.nav-item", "Cleanup"));
+    await flush();
+    expect(host.querySelectorAll(".maintenance-row").length).toBe(3);
+
+    const runRow = async (title: string) => {
+      const row = [...host.querySelectorAll<HTMLElement>(".maintenance-row")].find((item) =>
+        item.textContent?.includes(title),
+      );
+      expect(row, title).toBeTruthy();
+      click(row?.querySelector("button.maintenance-clean"));
+      await flush();
+      click(row?.querySelector(".maintenance-confirm .btn-danger"));
+      await flush();
+      await flush();
+    };
+    await runRow("Old Homebrew kegs & downloads");
+    expect(host.textContent).toContain("Removed 2 item(s)");
+    expect(host.textContent).toContain("Permission denied on root-owned file");
+    await runRow("Unused dependencies");
+    expect(host.textContent).toContain("Cleanup stopped");
+    await runRow("Homebrew cache");
+    expect(host.textContent).toContain("Cleanup failed: Error: cleanup exploded");
+  });
+
+  it("shows cleanup progress in the footer and stops a running cleanup", async () => {
+    invokeMap.cancel_cleanup = vi.fn().mockResolvedValue(undefined);
+    mountApp();
+    await flush();
+    listeners.get("cleanup-progress")?.({
+      payload: {
+        kind: "maintenance",
+        label: "brew.cache",
+        provider: "brew",
+        actionId: "brew.cache",
+        current: "Removing adb-url",
+        done: 3,
+        total: 10,
+        bytes: 1024,
+        cancellable: true,
+      },
+    });
+    await flush();
+    expect(host.querySelector(".action-bar-status")?.textContent).toContain("Homebrew cache");
+    expect(host.querySelector(".action-bar-status")?.textContent).toContain("Removing adb-url");
+    expect(host.querySelector(".progress-fill")).toBeTruthy();
+    const stop = byText(host, "footer button", "Stop") ?? byText(host, "button", "Stop");
+    expect(stop).toBeTruthy();
+    click(stop);
+    await flush();
+    expect(invokeMap.cancel_cleanup).toHaveBeenCalled();
+    listeners.get("cleanup-finished")?.({ payload: null });
+    await flush();
+    expect(host.querySelector(".action-bar-status")?.textContent).not.toContain("Homebrew cache");
+  });
+
+  it("cleans source caches from the Cleanup tab", async () => {
+    invokeMap.maintenance_plan = () => [
+      {
+        id: "brew.cache",
+        provider: "brew",
+        kind: "cache",
+        titleKey: "maintenance.brew.cache.title",
+        descriptionKey: "maintenance.brew.cache.desc",
+        command: null,
+        paths: ["/Users/me/Library/Caches/Homebrew"],
+        sizeBytes: 2048,
+        requiresAdmin: true,
+      },
+    ];
+    invokeMap.run_maintenance = vi.fn().mockResolvedValue({
+      provider: "brew",
+      actionId: "brew.cache",
+      removedItems: 3,
+      freedBytes: 2048,
+      output: null,
+      warnings: [],
+    });
+
+    mountApp();
+    await flush();
+    click(byText(host, "button.nav-item", "Cleanup"));
+    await flush();
+    expect(host.textContent).toContain("Active sources");
+    expect(host.textContent).toContain("Homebrew cache");
+    expect(host.textContent).toContain("2.0 KB");
+    expect(host.textContent).toContain("admin");
+
+    click(host.querySelector("button.maintenance-clean"));
+    await flush();
+    click(byText(host, ".maintenance-confirm button", "Clean now"));
+    await flush();
+    expect(invokeMap.run_maintenance).toHaveBeenCalledWith({
+      provider: "brew",
+      actionId: "brew.cache",
+    });
+    expect(host.textContent).toContain("Freed 2.0 KB · removed 3 item(s)");
   });
 
   it("handles empty tabs, source dialog edge cases, uninstall cancel and backdrop closes", async () => {

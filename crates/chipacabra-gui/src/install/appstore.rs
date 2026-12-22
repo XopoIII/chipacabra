@@ -7,11 +7,12 @@ use chipacabra_core::journal::ActiveBatch;
 use chipacabra_core::model::AppUpdate;
 use chipacabra_core::oplog::OperationLog;
 use chipacabra_core::ops;
+use chipacabra_core::progress::{ProgressEvent, ProgressSink};
 use chipacabra_core::providers::appstore::{AppStore, AppStoreEvent};
 use tauri::{AppHandle, Emitter};
 
 use super::{
-    InstallProgress, InstallSummary, error_allows_blockers, record_install_result, result_for,
+    InstallProgress, InstallStageEvent, InstallSummary, record_install_result, result_for,
 };
 use crate::update_key;
 
@@ -67,14 +68,47 @@ fn install_single(
     state: &mut InstallState,
 ) {
     state.announce(app, update);
-    let (result, detect_blockers) = match ops::install(profile, update) {
-        Ok(()) => (Ok(()), false),
-        Err(error) => {
-            let (message, detect_blockers) = split_error(error);
-            (Err(message), detect_blockers)
+    let done = state.position.saturating_sub(1);
+    let total = state.total;
+    let key = update_key(update);
+    let name = update.app.name.clone();
+    let package = update.package.clone();
+    let (result, detect_blockers) = {
+        let mut progress = |event: ProgressEvent| {
+            let _ = app.emit(
+                "install-stage",
+                InstallStageEvent {
+                    done,
+                    total,
+                    name: name.clone(),
+                    package: package.clone(),
+                    key: key.clone(),
+                    stage: event.stage.as_str().to_owned(),
+                    downloaded: event.downloaded,
+                    total_bytes: event.total,
+                    bytes_per_second: event.bytes_per_second,
+                    detail: event.detail,
+                },
+            );
+        };
+        match install_host_update(profile, update, &mut progress) {
+            Ok(()) => (Ok(()), false),
+            Err(error) => {
+                let (message, detect_blockers) = split_error(error);
+                (Err(message), detect_blockers)
+            }
         }
     };
     state.finish(app, update, result, detect_blockers);
+}
+
+/// Runs one host update while forwarding provider progress events.
+fn install_host_update(
+    profile: &Profile,
+    update: &AppUpdate,
+    progress: ProgressSink<'_>,
+) -> Result<(), chipacabra_core::providers::ProviderError> {
+    ops::install_with_progress(profile, update, progress)
 }
 
 /// Converts a provider error into its text and whether blockers apply.

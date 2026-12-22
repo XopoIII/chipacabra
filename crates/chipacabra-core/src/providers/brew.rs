@@ -4,23 +4,28 @@
 //! call. Casks are matched to scanned `.app` bundles by compact name, so an
 //! update points at the installed application when one is known.
 
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
 use crate::model::{
     AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
 };
-use crate::providers::process::run;
+use crate::progress::{DownloadSample, InstallStage, ProgressEvent, ProgressSink, SpeedTracker};
+use crate::providers::process::{ProcessEvent, run, run_observed};
 use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::version::AppVersion;
 
-/// Timeout for read-only queries.
-const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
+/// Timeout for read-only queries, including Homebrew's own auto-update.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// Timeout for one upgrade; casks can be large.
 const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
+
+/// How often the Homebrew download cache is sampled for transfer speed.
+const DOWNLOAD_SAMPLE_INTERVAL: Duration = Duration::from_millis(250);
 
 /// The Homebrew provider.
 #[derive(Debug, Clone, Copy, Default)]
@@ -34,7 +39,7 @@ impl Provider for Brew {
     fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
         let mut command = Command::new("brew");
         command.args(["outdated", "--json=v2", "--greedy"]);
-        prepare_env(&mut command);
+        prepare_env(&mut command, true);
         let output = match run(command, CHECK_TIMEOUT) {
             Ok(output) => output,
             Err(error) => return ProviderCheck::failed(error),
@@ -56,23 +61,141 @@ impl Provider for Brew {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
-        let args = upgrade_args(&update.package, update.source.as_deref())?;
-        let mut command = Command::new("brew");
-        command.args(&args);
-        prepare_env(&mut command);
-        let output = run(command, UPDATE_TIMEOUT)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(failed_output("brew upgrade", &output))
-        }
+        let mut ignore = |_event: ProgressEvent| {};
+        upgrade_with_progress(update, &mut ignore)
+    }
+
+    fn update_with_progress(
+        &self,
+        update: &AppUpdate,
+        progress: ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
+        upgrade_with_progress(update, progress)
     }
 }
 
-/// Keeps Homebrew quiet, non-interactive and off the network for metadata.
-fn prepare_env(command: &mut Command) {
+/// Runs one `brew upgrade`, reporting stages and cache-based download speed.
+fn upgrade_with_progress(
+    update: &AppUpdate,
+    progress: ProgressSink<'_>,
+) -> Result<(), ProviderError> {
+    let args = upgrade_args(&update.package, update.source.as_deref())?;
+    let mut command = Command::new("brew");
+    command.args(&args);
+    prepare_env(&mut command, false);
+    progress(ProgressEvent::stage(InstallStage::Installing));
+    let cache_dir = homebrew_cache_dir().map(|dir| dir.join("downloads"));
+    let baseline = cache_dir.as_deref().map_or(0, directory_size);
+    let mut tracker = SpeedTracker::new(Duration::from_secs(2));
+    let started = Instant::now();
+    let mut last_sample = Instant::now();
+    let mut stage = InstallStage::Installing;
+    let mut seen_installing = false;
+    let mut line_buffer = String::new();
+    let output = run_observed(command, UPDATE_TIMEOUT, |event| match event {
+        ProcessEvent::Output { bytes } => {
+            let text = String::from_utf8_lossy(bytes);
+            line_buffer.push_str(&text);
+            while let Some(index) = line_buffer.find(['\n', '\r']) {
+                let line = line_buffer[..index].trim().to_owned();
+                line_buffer.drain(..=index);
+                let lower = line.to_ascii_lowercase();
+                let next = if contains_any(&lower, &["downloading", "fetching"]) {
+                    Some(InstallStage::Downloading)
+                } else if contains_any(&lower, &["pouring", "installing", "upgrading", "linking"]) {
+                    Some(InstallStage::Installing)
+                } else {
+                    None
+                };
+                if let Some(next) = next
+                    && stage != next
+                {
+                    stage = next;
+                    seen_installing = next == InstallStage::Installing;
+                    progress(ProgressEvent::stage(next));
+                }
+            }
+            if line_buffer.len() > 4096 {
+                line_buffer.clear();
+            }
+        }
+        ProcessEvent::Tick => {
+            let Some(dir) = cache_dir.as_deref() else {
+                return;
+            };
+            if seen_installing || last_sample.elapsed() < DOWNLOAD_SAMPLE_INTERVAL {
+                return;
+            }
+            last_sample = Instant::now();
+            let downloaded = directory_size(dir).saturating_sub(baseline);
+            if downloaded == 0 {
+                return;
+            }
+            let rate = tracker.record(started.elapsed(), downloaded);
+            stage = InstallStage::Downloading;
+            progress(ProgressEvent::downloading(DownloadSample {
+                downloaded,
+                total: None,
+                bytes_per_second: rate,
+            }));
+        }
+    })?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(failed_output("brew upgrade", &output))
+    }
+}
+
+/// Whether any of `needles` occurs in `haystack`.
+fn contains_any(haystack: &str, needles: &[&str]) -> bool {
+    needles.iter().any(|needle| haystack.contains(needle))
+}
+
+/// Homebrew's cache directory, honoring `HOMEBREW_CACHE`.
+fn homebrew_cache_dir() -> Option<PathBuf> {
+    if let Some(cache) = std::env::var_os("HOMEBREW_CACHE")
+        && !cache.is_empty()
+    {
+        return Some(PathBuf::from(cache));
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Caches/Homebrew"))
+}
+
+/// Total size of regular files under `root`; missing paths count as zero.
+fn directory_size(root: &Path) -> u64 {
+    let mut total = 0_u64;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(path) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&path) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if metadata.is_dir() {
+                stack.push(entry.path());
+            } else if metadata.is_file() {
+                total = total.saturating_add(metadata.len());
+            }
+        }
+    }
+    total
+}
+
+/// Keeps Homebrew quiet and non-interactive.
+///
+/// `brew outdated` keeps Homebrew's own auto-update enabled so its formula
+/// metadata and the Homebrew installation refresh on brew's daily schedule.
+/// Explicit upgrades leave it off to avoid extra network work.
+fn prepare_env(command: &mut Command, allow_auto_update: bool) {
+    if allow_auto_update {
+        command.env_remove("HOMEBREW_NO_AUTO_UPDATE");
+    } else {
+        command.env("HOMEBREW_NO_AUTO_UPDATE", "1");
+    }
     command
-        .env("HOMEBREW_NO_AUTO_UPDATE", "1")
         .env("HOMEBREW_NO_ENV_HINTS", "1")
         .env("HOMEBREW_NO_INSTALL_CLEANUP", "1")
         .env("HOMEBREW_NO_ANALYTICS", "1")

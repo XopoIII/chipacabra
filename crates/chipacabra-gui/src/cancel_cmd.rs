@@ -53,15 +53,11 @@ mod tests {
     fn derives_the_cancel_flag_from_the_journal() {
         let mut journal = ActiveBatch::new("install", None, 1);
         assert!(cancel_flag_path(&journal).is_none());
-        journal.job_path = Some(r"C:\tmp\job.json".to_owned());
-        assert_eq!(
-            cancel_flag_path(&journal),
-            Some(std::path::PathBuf::from(r"C:\tmp\cancel.flag"))
-        );
-        journal.cancel_path = Some(r"C:\tmp\custom.flag".to_owned());
-        assert_eq!(
-            cancel_flag_path(&journal),
-            Some(std::path::PathBuf::from(r"C:\tmp\custom.flag"))
-        );
+        let dir = std::env::temp_dir();
+        let job = dir.join("job.json");
+        journal.job_path = Some(job.to_string_lossy().into_owned());
+        assert_eq!(cancel_flag_path(&journal), Some(dir.join("cancel.flag")));
+        journal.cancel_path = Some(dir.join("custom.flag").to_string_lossy().into_owned());
+        assert_eq!(cancel_flag_path(&journal), Some(dir.join("custom.flag")));
     }
 }
