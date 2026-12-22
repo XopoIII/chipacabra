@@ -1,6 +1,8 @@
 //! Deciding which updates run through the elevated Windows helper.
 
-use chipacabra_core::model::{AppUpdate, InstallSource, InstalledApp};
+use chipacabra_core::model::AppUpdate;
+#[cfg(windows)]
+use chipacabra_core::model::{InstallSource, InstalledApp};
 
 use super::InstallSummary;
 
