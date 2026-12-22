@@ -39,6 +39,7 @@ pub(super) fn actions() -> Vec<MaintenanceAction> {
 }
 
 /// Actions offered for one WSL OS package manager.
+#[cfg(any(windows, test))]
 fn manager_actions(manager: &str) -> &'static [(&'static str, &'static str)] {
     match manager {
         "apt" => &[("apt.cache", "cache"), ("apt.autoremove", "old")],
@@ -50,6 +51,7 @@ fn manager_actions(manager: &str) -> &'static [(&'static str, &'static str)] {
 }
 
 /// Actions offered for one WSL user ecosystem.
+#[cfg(any(windows, test))]
 fn tool_actions(tool: &str) -> &'static [(&'static str, &'static str)] {
     match tool {
         "npm" => &[
@@ -73,6 +75,7 @@ fn tool_actions(tool: &str) -> &'static [(&'static str, &'static str)] {
 }
 
 /// Builds one WSL action descriptor.
+#[cfg(windows)]
 fn wsl_action(distro: &str, key: &str, kind: &str, size_bytes: Option<u64>) -> MaintenanceAction {
     #[cfg(windows)]
     let command = crate::wsl::maintenance::preview(distro, key);
