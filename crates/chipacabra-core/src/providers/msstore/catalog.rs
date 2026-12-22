@@ -20,6 +20,7 @@ use crate::providers::ProviderError;
 use crate::version::AppVersion;
 
 /// Timeout for one catalog request.
+#[cfg(windows)]
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Cached Microsoft Store display catalog client.
