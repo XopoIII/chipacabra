@@ -1,9 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/chipacabra-core", "crates/chipacabra-cli"]
+members = [
+  "crates/chipacabra-core",
+  "crates/chipacabra-app",
+  "crates/chipacabra-cli",
+]
 
 [workspace.package]
-version = "0.16.1"
+version = "0.16.2"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT OR Apache-2.0"
@@ -14,7 +18,8 @@ keywords = ["updater", "package-manager", "cli", "windows", "macos"]
 categories = ["command-line-utilities", "development-tools"]
 
 [workspace.dependencies]
-chipacabra-core = { path = "crates/chipacabra-core", version = "0.16.1" }
+chipacabra-core = { path = "crates/chipacabra-core", version = "0.16.2" }
+chipacabra-app = { path = "crates/chipacabra-app", version = "0.16.2" }
 anyhow = "1"
 base64 = "0.23"
 clap = { version = "4", features = ["derive"] }

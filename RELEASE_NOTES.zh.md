@@ -3,15 +3,16 @@
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
 
-## chipacabra v0.16.1
+## chipacabra v0.16.2
 
-一键安装现在会同时提供完整的桌面应用和 `cpc` CLI。
+共享应用层和面向控制台工作流的完整终端工具集。
 
 ### 主要更新
 
-- GitHub Releases 现在与 `cpc` 一起发布桌面 GUI：适用于 macOS Apple Silicon 和 Intel 的 `chipacabra.app` 归档（ad-hoc 签名）以及 Windows x64 的当前用户 NSIS 安装程序。workflow 会根据标签校验所有项目版本，检查 macOS 包元数据，对 macOS 应用进行 ad-hoc 签名，并对 CLI 和 GUI 资源进行来源证明。
-- `install.sh`（macOS）和 `install.ps1`（Windows）现在会安装桌面应用和 `cpc`，在修改系统前用 `SHA256SUMS` 校验两个归档，并在安装后询问要启动桌面应用、`cpc tui` 还是什么都不启动。`CHIPACABRA_LAUNCH` 可直接选择 `gui`、`tui` 或 `none` 跳过询问，`CHIPACABRA_NO_LAUNCH=1` 跳过询问，`CHIPACABRA_APP_DIR` 可更改 macOS 应用目录。
-- 英文、俄文和中文的 README、FAQ、GUI 与开发指南说明了新的下载、安装位置和启动询问。
+- 新增 `chipacabra-app`，共享检查、安装、清理、维护、卸载、诊断、GitHub 认证、Gist 同步和计划任务用例；CLI、TUI 和 GUI 现在共享编排、事件、取消和 DTO。
+- 新 CLI 命令 `cpc clean`、`cpc maintenance`、`cpc uninstall`、`cpc quarantine` 和 `cpc doctor --fix`，支持计划预览、`--dry-run`、`--yes` 和 `--json`；非 TTY 环境下破坏性命令需要 `--yes`。
+- `cpc tui` 扩展到 Updates、Apps、Cleanup、Maintenance、Activity 和 Doctor 分区，支持确认、取消操作、卸载、带包管理器和可选资产的来源搜索、残留清理/撤销以及安全的 doctor 修复。
+- GUI 的清理、维护、doctor 修复、GitHub 认证、Gist 同步、来源搜索和单项卸载使用共享服务。
 
 ### 重要
 

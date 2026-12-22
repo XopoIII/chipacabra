@@ -98,15 +98,21 @@ scope。同一个令牌用于仓库搜索、发布、账号状态和私有 Gist 
 ## 目录结构
 
 ```
-crates/chipacabra-core    # 与 UI 和运行时无关：扫描、模型、匹配、版本规范化、
-                          # 来源、配置文件、卸载、验证
-crates/chipacabra-cli     # 核心之上的轻量前端：`cpc` CLI 和 ratatui TUI
+crates/chipacabra-core    # 无 UI、无运行时：扫描、模型、匹配、版本规范化、
+                          # 提供程序、配置、卸载、验证
+crates/chipacabra-app     # 共享用例：检查/安装会话、清理、卸载、诊断、
+                          # 设置、事件、取消和 DTO
+crates/chipacabra-cli     # 基于 app 的轻前端：`cpc` CLI 与 ratatui TUI
 crates/chipacabra-gui     # Tauri v2 宿主 + `ui/` 中的 SolidJS 2 前端
 configs/apps.example.toml # 示例配置；真实的 apps.toml 保持私有
 docs/                     # 英文、俄文和中文文档
 site/                     # Astro Starlight 文档站点
 scripts/                  # 仓库检查和辅助脚本
 ```
+
+## 应用层
+
+`chipacabra-app` 负责所有前端的用例编排。它不依赖 clap、ratatui 或 Tauri，不打印也不询问确认；破坏性操作采用两阶段流程（`plan_*` 后 `execute_*`）。进度和逐项结果通过 `AppEvent` 回调传递，取消使用 `OperationContext` 和带作用域的 `CancelToken`（旧的进程级标志仍作为后备）。CLI、TUI 和 GUI 只负责解析输入、确认操作、渲染事件以及实现托盘、Touch ID 或提权助手等平台能力。
 
 ## 硬性规则
 

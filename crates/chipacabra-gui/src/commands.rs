@@ -53,7 +53,7 @@ impl SourceCandidateView {
 pub(crate) async fn search_sources(name: String) -> Result<Vec<SourceCandidateView>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let apps = chipacabra_core::scan::installed_apps();
-        let matches = ops::search_github(&Profile::default(), &apps, &name)
+        let matches = chipacabra_app::updates::search_github(&Profile::default(), &apps, &name)
             .map_err(|error| error.to_string())?;
         Ok::<_, String>(
             matches
@@ -72,7 +72,7 @@ pub(crate) async fn search_package_sources(
     name: String,
 ) -> Result<Vec<ops::PackageCandidate>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        ops::search_winget(&name).map_err(|error| error.to_string())
+        chipacabra_app::updates::search_package_sources(&name).map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| format!("package search task failed: {error}"))?
@@ -83,10 +83,11 @@ pub(crate) async fn search_package_sources(
 pub(crate) async fn preview_source(
     repo: String,
 ) -> Result<chipacabra_core::providers::github::RepoPreview, String> {
-    tauri::async_runtime::spawn_blocking(move || ops::preview_github(&repo))
-        .await
-        .map_err(|error| format!("source preview task failed: {error}"))?
-        .map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        chipacabra_app::updates::preview_github(&repo).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| format!("source preview task failed: {error}"))?
 }
 
 /// Skips one offered version in the profile and moves it to the skipped cache.
@@ -181,7 +182,7 @@ pub(crate) async fn unskip_update(
 #[tauri::command]
 pub(crate) async fn quarantine_list() -> Result<Vec<chipacabra_core::quarantine::Manifest>, String>
 {
-    Ok(chipacabra_core::quarantine::list())
+    Ok(chipacabra_app::cleanup::quarantine_list())
 }
 
 /// Restores the newest (or a named) quarantined cleanup operation.
@@ -189,16 +190,20 @@ pub(crate) async fn quarantine_list() -> Result<Vec<chipacabra_core::quarantine:
 pub(crate) async fn undo_quarantine(
     id: Option<String>,
 ) -> Result<chipacabra_core::quarantine::UndoReport, String> {
-    tauri::async_runtime::spawn_blocking(move || chipacabra_core::quarantine::undo(id.as_deref()))
-        .await
-        .map_err(|error| format!("undo task failed: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        let context = chipacabra_app::OperationContext::with_global_cancel();
+        chipacabra_app::cleanup::undo_quarantine(id.as_deref(), &context)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| format!("undo task failed: {error}"))?
 }
 
 /// Returns recorded operation history for the activity list.
 #[tauri::command]
 pub(crate) async fn operation_history() -> Result<Vec<chipacabra_core::state::HistoryEntry>, String>
 {
-    Ok(chipacabra_core::state::load_history())
+    Ok(chipacabra_app::activity::history())
 }
 
 /// Returns the preferred system locale as a BCP 47 tag, when the OS reports one.
@@ -211,7 +216,7 @@ pub(crate) fn system_locale() -> Option<String> {
 #[tauri::command]
 pub(crate) async fn doctor_checks() -> Result<Vec<crate::messages::DoctorCheckView>, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        chipacabra_core::doctor::inspect()
+        chipacabra_app::diagnostics::doctor_checks()
             .iter()
             .map(crate::messages::doctor_check_view)
             .collect()
@@ -451,9 +456,9 @@ pub(crate) async fn close_blockers(key: String, state: State<'_, AppState>) -> R
             .cloned()
             .ok_or_else(|| "update is no longer available; run a check again".to_owned())?
     };
-    let blockers = chipacabra_core::blockers::detect(&update);
+    let blockers = chipacabra_app::updates::detect_blockers(&update);
     if blockers.is_empty() {
         return Err("no blocking processes were found".to_owned());
     }
-    chipacabra_core::blockers::close(&blockers)
+    chipacabra_app::updates::close_blockers(&blockers).map_err(|error| error.to_string())
 }

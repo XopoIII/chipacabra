@@ -2,56 +2,67 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 
+use chipacabra_app::{CheckResults, OperationContext};
 use chipacabra_core::config::Profile;
+use chipacabra_core::doctor::Check;
+use chipacabra_core::maintenance::MaintenanceAction;
 use chipacabra_core::model::AppUpdate;
-use chipacabra_core::ops::CheckReport;
+use chipacabra_core::state::HistoryEntry;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::model::{Action, Phase, WorkerEvent};
+use super::model::{ConfirmState, DetailOverlay, Phase, Section, WorkerEvent};
 
 mod actions;
+mod confirm;
+mod details;
+mod events;
 pub(super) mod learn;
+mod rows;
+mod select;
+#[cfg(test)]
+mod tests;
+
 use learn::LearnState;
+pub(super) use rows::AppRow;
+pub(super) use rows::UpdateRow;
 
 /// All mutable UI state.
 #[derive(Debug)]
 pub(super) struct App {
     profile: Profile,
     profile_path: PathBuf,
-    updates: Vec<AppUpdate>,
-    visible: Vec<usize>,
-    selected: BTreeSet<usize>,
-    cursor: usize,
-    filter: String,
-    filter_editing: bool,
+    results: CheckResults,
+    section: Section,
     phase: Phase,
     status: String,
     errors: Vec<String>,
-    progress: Option<(usize, usize, String)>,
-    log_tail: Vec<String>,
+    log_lines: Vec<String>,
     log_path: Option<PathBuf>,
     tick: usize,
     quit: bool,
-    /// Scroll offset while the release-notes overlay is open.
-    details_scroll: Option<u16>,
-    /// Processes that blocked the last install and can be closed to retry.
-    blockers: Vec<chipacabra_core::blockers::Blocker>,
-    /// Applications no provider or rule can update.
-    unmanaged: Vec<chipacabra_core::model::InstalledApp>,
-    /// Whether the unmanaged-apps overlay is open.
-    unmanaged_open: bool,
-    /// Highlighted row in the unmanaged-apps overlay.
-    unmanaged_cursor: usize,
-    /// Last profile sync error, kept visible in the footer.
-    sync_error: Option<String>,
-    /// GitHub source picker opened from the unmanaged-apps overlay.
+    filter: String,
+    filter_editing: bool,
+    cursors: [usize; 6],
+    update_selected: BTreeSet<String>,
+    selected_apps: BTreeSet<String>,
+    leftover_selected: BTreeSet<String>,
+    action_selected: BTreeSet<String>,
+    detail: Option<DetailOverlay>,
+    confirm: Option<ConfirmState>,
     learn: Option<LearnState>,
-    /// Whether successful `learn` actions push the profile to Gist.
+    blockers: Vec<chipacabra_core::blockers::Blocker>,
+    maintenance_actions: Vec<MaintenanceAction>,
+    history: Vec<HistoryEntry>,
+    doctor_checks: Vec<Check>,
+    progress: Option<(usize, usize, String)>,
+    operation_context: Option<OperationContext>,
+    rx: Option<Receiver<WorkerEvent>>,
     #[cfg(test)]
     gist_push: learn::GistPush,
-    rx: Option<Receiver<WorkerEvent>>,
+    #[cfg(test)]
+    pub(super) workers_enabled: bool,
 }
 
 impl App {
@@ -60,30 +71,49 @@ impl App {
         Self {
             profile,
             profile_path,
-            updates: Vec::new(),
-            visible: Vec::new(),
-            selected: BTreeSet::new(),
-            cursor: 0,
-            filter: String::new(),
-            filter_editing: false,
+            results: CheckResults::default(),
+            section: Section::Updates,
             phase: Phase::Checking,
             status: "starting check...".to_owned(),
             errors: Vec::new(),
-            progress: None,
-            log_tail: Vec::new(),
+            log_lines: Vec::new(),
             log_path: None,
             tick: 0,
             quit: false,
-            details_scroll: None,
-            blockers: Vec::new(),
-            unmanaged: Vec::new(),
-            unmanaged_open: false,
-            unmanaged_cursor: 0,
-            sync_error: None,
+            filter: String::new(),
+            filter_editing: false,
+            cursors: [0; 6],
+            update_selected: BTreeSet::new(),
+            selected_apps: BTreeSet::new(),
+            leftover_selected: BTreeSet::new(),
+            action_selected: BTreeSet::new(),
+            detail: None,
+            confirm: None,
             learn: None,
+            blockers: Vec::new(),
+            maintenance_actions: Vec::new(),
+            history: Vec::new(),
+            doctor_checks: Vec::new(),
+            progress: None,
+            operation_context: None,
+            rx: None,
             #[cfg(test)]
             gist_push: learn::GistPush::Enabled,
-            rx: None,
+            #[cfg(test)]
+            workers_enabled: true,
+        }
+    }
+
+    /// Whether background workers may be spawned (disabled in isolated tests).
+    fn workers_enabled(&self) -> bool {
+        #[cfg(test)]
+        {
+            self.workers_enabled
+        }
+        #[cfg(not(test))]
+        {
+            let _ = self;
+            true
         }
     }
 
@@ -92,44 +122,14 @@ impl App {
         self.learn.as_ref()
     }
 
-    /// The loaded profile, shared with worker threads.
-    pub(super) fn profile(&self) -> &Profile {
-        &self.profile
+    /// Latest check results.
+    pub(super) fn results(&self) -> &CheckResults {
+        &self.results
     }
 
-    /// Updates from the last completed check.
-    pub(super) fn updates(&self) -> &[AppUpdate] {
-        &self.updates
-    }
-
-    /// Indices into [`App::updates`] that pass the current filter.
-    pub(super) fn visible(&self) -> &[usize] {
-        &self.visible
-    }
-
-    /// Index of the highlighted visible row.
-    pub(super) fn cursor(&self) -> usize {
-        self.cursor
-    }
-
-    /// Whether the update at `index` is selected.
-    pub(super) fn is_selected(&self, index: usize) -> bool {
-        self.selected.contains(&index)
-    }
-
-    /// How many updates are selected.
-    pub(super) fn selected_count(&self) -> usize {
-        self.selected.len()
-    }
-
-    /// Current filter text.
-    pub(super) fn filter(&self) -> &str {
-        &self.filter
-    }
-
-    /// Whether keystrokes edit the filter.
-    pub(super) fn filter_editing(&self) -> bool {
-        self.filter_editing
+    /// Active section.
+    pub(super) fn section(&self) -> Section {
+        self.section
     }
 
     /// Current phase.
@@ -142,9 +142,29 @@ impl App {
         &self.status
     }
 
-    /// Provider errors from the last check.
+    /// Provider errors from the last check or operation.
     pub(super) fn errors(&self) -> &[String] {
         &self.errors
+    }
+
+    /// Recent operation log lines.
+    pub(super) fn log_lines(&self) -> &[String] {
+        &self.log_lines
+    }
+
+    /// Path of the current operation log, when known.
+    pub(super) fn log_path(&self) -> Option<&Path> {
+        self.log_path.as_deref()
+    }
+
+    /// Current filter text.
+    pub(super) fn filter(&self) -> &str {
+        &self.filter
+    }
+
+    /// Whether keystrokes edit the filter.
+    pub(super) fn filter_editing(&self) -> bool {
+        self.filter_editing
     }
 
     /// Current install progress: done count, total count and app name.
@@ -152,14 +172,66 @@ impl App {
         self.progress.as_ref()
     }
 
-    /// Recent operation lines mirrored from the log.
-    pub(super) fn log_tail(&self) -> &[String] {
-        &self.log_tail
+    /// Scrollable overlay, when open.
+    pub(super) fn detail(&self) -> Option<&DetailOverlay> {
+        self.detail.as_ref()
     }
 
-    /// Path of the operation log for the current or last install run.
-    pub(super) fn log_path(&self) -> Option<&Path> {
-        self.log_path.as_deref()
+    /// Confirmation modal, when open.
+    pub(super) fn confirm_state(&self) -> Option<&ConfirmState> {
+        self.confirm.as_ref()
+    }
+
+    /// Loaded maintenance actions.
+    #[cfg(test)]
+    pub(super) fn maintenance_actions(&self) -> &[MaintenanceAction] {
+        &self.maintenance_actions
+    }
+
+    /// Loaded doctor checks.
+    #[cfg(test)]
+    pub(super) fn doctor_checks(&self) -> &[Check] {
+        &self.doctor_checks
+    }
+
+    /// Active section cursor.
+    pub(super) fn cursor(&self) -> usize {
+        self.cursors[self.section_index()]
+    }
+
+    /// One-based index of the current section.
+    fn section_index(&self) -> usize {
+        self.section.number().saturating_sub(1)
+    }
+
+    /// Visible update rows.
+    pub(super) fn updates_visible(&self) -> Vec<UpdateRow> {
+        rows::update_rows(&self.results, &self.filter)
+    }
+
+    /// Visible application rows.
+    pub(super) fn apps_visible(&self) -> Vec<AppRow> {
+        rows::app_rows(&self.results, &self.filter)
+    }
+
+    /// Visible leftovers.
+    pub(super) fn leftovers_visible(&self) -> Vec<&chipacabra_core::leftovers::Leftover> {
+        rows::leftover_rows(&self.results, &self.filter)
+    }
+
+    /// Visible maintenance actions.
+    pub(super) fn actions_visible(&self) -> Vec<&MaintenanceAction> {
+        rows::action_rows(&self.maintenance_actions, &self.filter)
+    }
+
+    /// Visible history entries.
+    pub(super) fn history_visible(&self) -> Vec<&HistoryEntry> {
+        rows::history_rows(&self.history, &self.filter)
+    }
+
+    /// Visible doctor checks.
+    pub(super) fn doctor_visible(&self) -> Vec<&Check> {
+        rows::doctor_rows(&self.doctor_checks, &self.filter)
     }
 
     /// Animation counter, incremented on every frame.
@@ -187,306 +259,150 @@ impl App {
         self.status = message.into();
     }
 
-    /// Handles one key press and reports whether it starts an operation.
-    pub(super) fn on_key(&mut self, key: KeyEvent) -> Action {
+    /// Handles one key press.
+    pub(super) fn on_key(&mut self, key: KeyEvent) {
         if key.modifiers.contains(KeyModifiers::CONTROL)
             && matches!(key.code, KeyCode::Char('c' | 'C'))
         {
-            return self.request_quit();
+            self.request_quit();
+            return;
+        }
+        if self.confirm.is_some() {
+            self.on_confirm_key(key);
+            return;
         }
         if self.learn.is_some() {
-            return self.on_learn_key(key);
+            self.on_learn_key(key);
+            return;
         }
-        if self.unmanaged_open {
-            return self.on_unmanaged_key(key);
-        }
-        if self.details_scroll.is_some() {
-            self.on_details_key(key);
-            return Action::None;
+        if self.detail.is_some() {
+            self.on_detail_key(key);
+            return;
         }
         if self.filter_editing {
             self.on_filter_key(key);
-            return Action::None;
-        }
-        match key.code {
-            KeyCode::Char('q') => return self.request_quit(),
-            KeyCode::Up | KeyCode::Char('k') => self.move_cursor(-1),
-            KeyCode::Down | KeyCode::Char('j') => self.move_cursor(1),
-            KeyCode::PageUp => self.move_cursor(-10),
-            KeyCode::PageDown => self.move_cursor(10),
-            KeyCode::Home | KeyCode::Char('g') => self.cursor = 0,
-            KeyCode::End | KeyCode::Char('G') => {
-                self.cursor = self.visible.len().saturating_sub(1);
-            }
-            KeyCode::Char(' ') => self.toggle_current(),
-            KeyCode::Char('a') => self.toggle_all_visible(),
-            KeyCode::Char('/') => self.start_filter(),
-            KeyCode::Esc => self.clear_filter(),
-            KeyCode::Char('r') => return self.request_refresh(),
-            KeyCode::Char('n') => self.open_details(),
-            KeyCode::Char('i') => self.skip_current(),
-            KeyCode::Char('l') => self.open_unmanaged(),
-            KeyCode::Char('c') if !self.blockers.is_empty() => {
-                return self.close_blockers_and_retry();
-            }
-            KeyCode::Char('u') | KeyCode::Enter => return self.request_install(),
-            _ => {}
-        }
-        Action::None
-    }
-
-    /// Applies all worker events that are already queued.
-    pub(super) fn drain_events(&mut self) {
-        let Some(rx) = self.rx.take() else {
-            return;
-        };
-        let mut events = Vec::new();
-        let mut disconnected = false;
-        loop {
-            match rx.try_recv() {
-                Ok(event) => events.push(event),
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    disconnected = true;
-                    break;
-                }
-            }
-        }
-        for event in events {
-            self.apply_event(event);
-        }
-        if self.phase == Phase::Ready {
             return;
         }
-        if disconnected {
-            self.on_worker_lost();
-        } else {
-            self.rx = Some(rx);
+        if self.busy()
+            && matches!(key.code, KeyCode::Esc | KeyCode::Char('c'))
+            && self.cancel_current_operation()
+        {
+            return;
         }
-    }
-
-    /// Applies one worker event.
-    pub(super) fn apply_event(&mut self, event: WorkerEvent) {
-        match event {
-            WorkerEvent::Checked(report) => self.on_checked(report),
-            WorkerEvent::InstallStarted { done, total, name } => {
-                self.progress = Some((done, total, name.clone()));
-                self.status = format!("installing {}/{}: {name}", done + 1, total);
-                self.push_log(format!("installing {name}"));
-            }
-            WorkerEvent::InstallFinished {
-                name,
-                result,
-                blockers,
-            } => match result {
-                Ok(()) => self.push_log(format!("done: {name}")),
-                Err(message) => {
-                    self.push_log(format!("failed: {name}: {message}"));
-                    if !blockers.is_empty() {
-                        self.blockers = blockers;
-                        let list = chipacabra_core::blockers::describe(&self.blockers);
-                        self.push_log(format!("blocked by: {list}"));
-                        self.status =
-                            format!("{name} is blocked by {list} — press c to close and retry");
-                    }
-                }
-            },
-            WorkerEvent::InstallDone { succeeded, failed } => {
-                self.phase = Phase::Ready;
-                self.progress = None;
-                self.status =
-                    format!("installation finished: {succeeded} succeeded, {failed} failed");
-            }
-        }
-    }
-
-    /// Handles a completed provider check.
-    fn on_checked(&mut self, report: CheckReport) {
-        let count = report.updates.len();
-        let unmanaged = report.unmanaged.len();
-        self.errors = report.errors.iter().map(ToString::to_string).collect();
-        self.updates = report.updates;
-        self.unmanaged = report.unmanaged;
-        self.unmanaged_cursor = 0;
-        self.unmanaged_open = false;
-        self.selected.clear();
-        self.phase = Phase::Ready;
-        self.progress = None;
-        self.cursor = 0;
-        self.refresh_visible();
-        let unmanaged_note = if unmanaged > 0 {
-            format!("; {unmanaged} without an update source (press l)")
-        } else {
-            String::new()
-        };
-        self.status = if !self.errors.is_empty() {
-            format!(
-                "{count} update(s) available; {} provider error(s) were recorded{unmanaged_note}",
-                self.errors.len()
-            )
-        } else if count == 0 {
-            format!("everything is up to date{unmanaged_note}")
-        } else {
-            format!("{count} update(s) available{unmanaged_note}")
-        };
-        if count == 0 {
-            self.filter_editing = false;
-        }
-    }
-
-    /// Reports a worker thread that stopped without finishing.
-    fn on_worker_lost(&mut self) {
-        let message = "background operation stopped unexpectedly".to_owned();
-        self.errors.push(message.clone());
-        self.phase = Phase::Ready;
-        self.progress = None;
-        self.status = message;
-    }
-
-    /// Handles one key while the filter is being edited.
-    fn on_filter_key(&mut self, key: KeyEvent) {
         match key.code {
-            KeyCode::Enter => self.filter_editing = false,
+            KeyCode::Char('q') => {
+                self.request_quit();
+                return;
+            }
+            KeyCode::Char(character @ '1'..='6') => {
+                if let Some(number) = character.to_digit(10)
+                    && let Some(section) = Section::from_number(number as usize)
+                {
+                    self.switch_section(section);
+                }
+                return;
+            }
+            KeyCode::Tab => {
+                self.switch_section(self.section.next());
+                return;
+            }
+            KeyCode::BackTab => {
+                self.switch_section(self.section.previous());
+                return;
+            }
             KeyCode::Esc => {
-                self.filter.clear();
-                self.filter_editing = false;
-                self.refresh_visible();
+                if !self.busy() && !self.filter.is_empty() {
+                    self.filter.clear();
+                    self.clamp_cursor();
+                }
+                return;
             }
-            KeyCode::Backspace => {
-                self.filter.pop();
-                self.refresh_visible();
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.move_cursor(-1);
+                return;
             }
-            KeyCode::Char(character) => {
-                self.filter.push(character);
-                self.refresh_visible();
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.move_cursor(1);
+                return;
+            }
+            KeyCode::PageUp => {
+                self.move_cursor(-10);
+                return;
+            }
+            KeyCode::PageDown => {
+                self.move_cursor(10);
+                return;
+            }
+            KeyCode::Home | KeyCode::Char('g') => {
+                self.cursors[self.section_index()] = 0;
+                return;
+            }
+            KeyCode::End | KeyCode::Char('G') => {
+                let last = self.visible_len().saturating_sub(1);
+                self.cursors[self.section_index()] = last;
+                return;
+            }
+            KeyCode::Char(' ') => {
+                self.toggle_current();
+                return;
+            }
+            KeyCode::Char('a') => {
+                self.toggle_all_visible();
+                return;
+            }
+            KeyCode::Char('/') => {
+                self.start_filter();
+                return;
+            }
+            KeyCode::Char('r') => {
+                self.refresh_current_section();
+                return;
             }
             _ => {}
         }
+        self.on_section_key(key);
     }
 
-    /// Requests quitting; an installation in progress must finish first.
-    fn request_quit(&mut self) -> Action {
-        if self.phase == Phase::Installing {
-            self.set_status("wait for the installation to finish before quitting");
+    /// Switches to another section and resets the transient filter.
+    fn switch_section(&mut self, section: Section) {
+        if self.busy() {
+            self.set_status("wait for the current operation to finish");
+            return;
+        }
+        self.section = section;
+        self.filter.clear();
+        self.filter_editing = false;
+        self.reload_section_if_needed();
+        self.clamp_cursor();
+    }
+
+    /// Requests quitting; a mutating operation must finish first.
+    fn request_quit(&mut self) {
+        if self.busy() {
+            self.set_status("wait for the current operation to finish before quitting");
         } else {
             self.quit = true;
-        }
-        Action::None
-    }
-
-    /// Starts a refresh when idle.
-    fn request_refresh(&mut self) -> Action {
-        if self.busy() {
-            self.set_status("wait for the current operation to finish");
-            return Action::None;
-        }
-        self.phase = Phase::Checking;
-        self.errors.clear();
-        self.progress = None;
-        "checking for updates...".clone_into(&mut self.status);
-        Action::Refresh
-    }
-
-    /// Starts installing the selected updates when idle.
-    fn request_install(&mut self) -> Action {
-        if self.busy() {
-            self.set_status("wait for the current operation to finish");
-            return Action::None;
-        }
-        if self.selected.is_empty() {
-            self.set_status("nothing selected: press space to toggle an update");
-            return Action::None;
-        }
-        Action::Install
-    }
-
-    /// Moves the highlighted row.
-    fn move_cursor(&mut self, delta: isize) {
-        let Some(last) = self.visible.len().checked_sub(1) else {
-            self.cursor = 0;
-            return;
-        };
-        let next = self.cursor.saturating_add_signed(delta).min(last);
-        self.cursor = next;
-    }
-
-    /// Toggles selection of the row under the cursor.
-    fn toggle_current(&mut self) {
-        if self.busy() {
-            self.set_status("wait for the current operation to finish");
-            return;
-        }
-        let Some(index) = self.visible.get(self.cursor).copied() else {
-            return;
-        };
-        if !self.selected.remove(&index) {
-            self.selected.insert(index);
-        }
-    }
-
-    /// Selects all visible rows, or clears them when all are already selected.
-    fn toggle_all_visible(&mut self) {
-        if self.busy() {
-            self.set_status("wait for the current operation to finish");
-            return;
-        }
-        let all_selected = !self.visible.is_empty()
-            && self
-                .visible
-                .iter()
-                .all(|index| self.selected.contains(index));
-        if all_selected {
-            for index in &self.visible {
-                self.selected.remove(index);
-            }
-        } else {
-            self.selected.extend(self.visible.iter().copied());
-        }
-    }
-
-    /// Enters filter editing mode.
-    fn start_filter(&mut self) {
-        if self.busy() {
-            self.set_status("wait for the current operation to finish");
-            return;
-        }
-        self.filter_editing = true;
-    }
-
-    /// Clears the filter from normal mode.
-    fn clear_filter(&mut self) {
-        if self.busy() {
-            return;
-        }
-        if !self.filter.is_empty() {
-            self.filter.clear();
-            self.refresh_visible();
-        }
-    }
-
-    /// Rebuilds the visible row list for the current filter.
-    fn refresh_visible(&mut self) {
-        let needle = self.filter.to_lowercase();
-        self.visible = self
-            .updates
-            .iter()
-            .enumerate()
-            .filter(|(_, update)| actions::matches_filter(update, &needle))
-            .map(|(index, _)| index)
-            .collect();
-        if self.cursor >= self.visible.len() {
-            self.cursor = self.visible.len().saturating_sub(1);
         }
     }
 
     /// Appends one operation line, keeping a small tail.
     fn push_log(&mut self, line: String) {
-        self.log_tail.push(line);
-        if self.log_tail.len() > 8 {
-            self.log_tail.remove(0);
+        self.log_lines.push(line);
+        if self.log_lines.len() > 200 {
+            self.log_lines.remove(0);
         }
     }
 }
 
-#[cfg(test)]
-mod tests;
+/// Stable selection key for one maintenance action.
+pub(super) fn action_key(action: &MaintenanceAction) -> String {
+    format!("{}:{}", action.provider, action.id)
+}
+
+/// Helper to fetch an update from a row.
+pub(super) fn row_update(results: &CheckResults, row: UpdateRow) -> Option<&AppUpdate> {
+    match row {
+        UpdateRow::Active(index) => results.updates.get(index),
+        UpdateRow::Skipped(index) => results.skipped.get(index),
+    }
+}

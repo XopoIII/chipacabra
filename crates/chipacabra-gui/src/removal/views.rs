@@ -1,7 +1,8 @@
 //! Serialisable preview views for the macOS uninstall dialog.
 
+use chipacabra_app::{UninstallItem, UninstallPlan};
 use chipacabra_core::i18n::TextMessage;
-use chipacabra_core::uninstall::macos::{LeftoverItem, LeftoverKind, UninstallPlan};
+use chipacabra_core::model::AppUpdate;
 use serde::Serialize;
 
 /// One cleanup option shown in the uninstall preview.
@@ -14,7 +15,7 @@ pub(crate) struct LeftoverView {
     /// Filesystem path for file items.
     path: Option<String>,
     /// Item category.
-    kind: LeftoverKind,
+    kind: String,
     /// Group title.
     label: String,
     /// Keyed translation of the group title.
@@ -35,20 +36,17 @@ pub(crate) struct LeftoverView {
 }
 
 #[cfg(target_os = "macos")]
-impl From<LeftoverItem> for LeftoverView {
-    fn from(item: LeftoverItem) -> Self {
-        let label_message = TextMessage::new(
-            &format!("uninstall.kind.{}", item.kind.message_key()),
-            &item.label,
-        );
-        let note_message = item.note.as_ref().map(|note| match item.kind {
-            LeftoverKind::Receipt => TextMessage::new("uninstall.note.receipt", note),
-            LeftoverKind::Permissions => TextMessage::new("uninstall.note.permissions", note),
+impl From<UninstallItem> for LeftoverView {
+    fn from(item: UninstallItem) -> Self {
+        let label_message = TextMessage::new(&format!("uninstall.kind.{}", item.kind), &item.label);
+        let note_message = item.note.as_ref().map(|note| match item.kind.as_str() {
+            "receipt" => TextMessage::new("uninstall.note.receipt", note),
+            "permissions" => TextMessage::new("uninstall.note.permissions", note),
             _ => TextMessage::new("uninstall.note.shared", note),
         });
         Self {
             id: item.id,
-            path: item.path.map(|path| path.display().to_string()),
+            path: item.path,
             kind: item.kind,
             label: item.label,
             label_message,
@@ -87,26 +85,47 @@ pub(crate) struct UninstallPlanView {
     note_messages: Vec<TextMessage>,
     /// Keyed translation of the uninstall method.
     method_message: TextMessage,
+    /// Whether leftovers are cleaned up automatically after uninstalling.
+    auto_cleanup: bool,
 }
 
-/// Maps a known core macOS uninstall method to a translation key.
-fn macos_method_message(method: &str) -> TextMessage {
-    let key = match method {
-        "brew" => Some("uninstall.method.brew"),
-        "cask" => Some("uninstall.method.cask"),
-        "appstore" => Some("uninstall.method.appstore"),
-        "pkg" => Some("uninstall.method.pkg"),
-        "manual" => Some("uninstall.appBundle"),
-        _ => None,
+/// Maps the shared plan method to a translation message.
+fn method_message(plan: &UninstallPlan, update: &AppUpdate) -> TextMessage {
+    let method = plan.method.clone();
+    let key = if plan.method.starts_with("WSL package") {
+        "uninstall.method.wslPackage"
+    } else if plan.method.ends_with(" package") {
+        "uninstall.method.providerPackage"
+    } else {
+        match plan.method.as_str() {
+            "brew" => "uninstall.method.brew",
+            "cask" => "uninstall.method.cask",
+            "appstore" => "uninstall.method.appstore",
+            "pkg" => "uninstall.method.pkg",
+            "manual" => "uninstall.appBundle",
+            "Scoop package" => "uninstall.method.scoop",
+            "Chocolatey package" => "uninstall.method.chocolatey",
+            "MacPorts port" => "uninstall.method.macports",
+            _ => "",
+        }
     };
-    key.map_or_else(
-        || TextMessage::new("", method),
-        |key| TextMessage::new(key, method),
-    )
+    let mut message = TextMessage::new(key, &method);
+    if key == "uninstall.method.providerPackage" {
+        message = message.with_param("provider", update.provider.clone());
+    }
+    if key == "uninstall.method.wslPackage"
+        && let Some(manager) = plan
+            .method
+            .strip_prefix("WSL package (")
+            .and_then(|rest| rest.strip_suffix(')'))
+    {
+        message = message.with_param("manager", manager);
+    }
+    message
 }
 
 /// Maps authored macOS plan notes to keyed messages.
-fn macos_note_messages(notes: &[String]) -> Vec<TextMessage> {
+fn note_messages(notes: &[String]) -> Vec<TextMessage> {
     notes
         .iter()
         .map(|note| {
@@ -118,20 +137,33 @@ fn macos_note_messages(notes: &[String]) -> Vec<TextMessage> {
             {
                 return TextMessage::new("uninstall.note.noZap", note).with_param("token", token);
             }
+            if note.starts_with("The package is removed with its language package manager") {
+                return TextMessage::new("uninstall.note.languageEcosystem", note);
+            }
+            if note.starts_with("The package is removed with Scoop") {
+                return TextMessage::new("uninstall.note.scoop", note);
+            }
+            if note.starts_with("The package is removed with Chocolatey") {
+                return TextMessage::new("uninstall.note.chocolatey", note);
+            }
+            if note.starts_with("The port is removed with MacPorts") {
+                return TextMessage::new("uninstall.note.macports", note);
+            }
             TextMessage::new("", note)
         })
         .collect()
 }
 
 #[cfg(target_os = "macos")]
-impl From<UninstallPlan> for UninstallPlanView {
-    fn from(plan: UninstallPlan) -> Self {
-        let note_messages = macos_note_messages(&plan.notes);
-        let method_message = macos_method_message(&plan.method);
+impl UninstallPlanView {
+    /// Builds the view from a shared plan and the update being removed.
+    pub(crate) fn from_plan(plan: UninstallPlan, update: &AppUpdate) -> Self {
+        let note_messages = note_messages(&plan.notes);
+        let method_message = method_message(&plan, update);
         Self {
             name: plan.name,
             bundle_id: plan.bundle_id,
-            bundle_path: plan.bundle_path.map(|path| path.display().to_string()),
+            bundle_path: plan.bundle_path,
             method: plan.method,
             method_message,
             command: plan.command,
@@ -139,6 +171,7 @@ impl From<UninstallPlan> for UninstallPlanView {
             admin_required: plan.admin_required,
             notes: plan.notes,
             note_messages,
+            auto_cleanup: plan.auto_cleanup,
         }
     }
 }

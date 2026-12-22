@@ -6,6 +6,45 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.16.2 - 2026-12-22
+
+### Shared application layer
+
+- Added `chipacabra-app`, a shared use-case layer for the CLI, TUI and GUI: checks,
+  install batches, skip/learn, cleanup, maintenance, uninstall planning and execution,
+  diagnostics, GitHub auth, Gist sync and scheduling. Progress and per-item results use
+  typed `AppEvent`s; cancellation uses scoped `CancelToken`s while keeping the legacy
+  process-wide flag as a fallback.
+- GUI cleanup, maintenance, doctor fixes, GitHub auth, Gist sync, source search and
+  single uninstall now delegate to shared services; platform helpers such as the tray,
+  Touch ID, elevation and App Store batching stay in the GUI adapter.
+
+### CLI
+
+- New commands: `cpc clean` (alias `cleanup`), `cpc maintenance`, `cpc uninstall`,
+  `cpc quarantine` and `cpc doctor --fix`; `cpc apps` is an alias for `cpc scan`.
+  Destructive commands show a plan first, support `--dry-run`, `--yes` and `--json`,
+  require `--yes` without a TTY, and write data to stdout and progress/errors to stderr.
+- `cpc check`, `show`, `skip`, `unskip`, `upgrade`, `auto`, leftovers, undo, doctor,
+  history, schedule, sync and auth run through the shared application services.
+
+### TUI
+
+- `cpc tui` now has six sections (Updates, Apps, Cleanup, Maintenance, Activity, Doctor)
+  with number/Tab navigation, confirmation modals, cancellation of running operations,
+  detail overlays and section-specific help.
+- Updates show install stages, skipped rows and skip/unskip, blocker retry and provider
+  errors. Apps show up-to-date, WSL and unmanaged applications with uninstall and a source
+  picker (GitHub, package managers, optional asset). Cleanup cleans leftovers with
+  risk/size/reason and undoes quarantine; Maintenance runs source cleanup; Activity and
+  Doctor show history, checks and safe fixes.
+- Added headless rendering, state, cancellation and source-picker tests.
+
+### Tests and documentation
+
+- Added `chipacabra-app` unit tests, CLI integration tests and TUI tests; updated CLI,
+  TUI and development documentation in English, Russian and Chinese.
+
 ## v0.16.1 - 2026-12-22
 
 ### Releases and installation

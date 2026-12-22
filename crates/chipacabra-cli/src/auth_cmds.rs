@@ -1,14 +1,13 @@
 //! GitHub authentication commands.
 
 use std::io::Read as _;
-use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
-use chipacabra_core::{github_auth, github_device};
+use chipacabra_app::settings;
 
 /// Prints the current GitHub login and API quota.
 pub(crate) fn status() -> Result<()> {
-    let status = github_device::status_with_timeout(Duration::from_secs(15));
+    let status = settings::auth_status();
     if status.authenticated {
         println!(
             "signed in as @{} ({})",
@@ -44,35 +43,35 @@ pub(crate) fn login(token_stdin: bool) -> Result<()> {
         std::io::stdin()
             .read_to_string(&mut token)
             .map_err(|error| anyhow!("cannot read token from stdin: {error}"))?;
-        let status = github_device::validate_and_store(&token).map_err(|error| anyhow!(error))?;
+        let status =
+            settings::auth_store_token(&token).map_err(|error| anyhow!(error.to_string()))?;
         println!(
             "signed in as @{}",
             status.login.as_deref().unwrap_or("unknown")
         );
         return Ok(());
     }
-    let client_id = github_auth::client_id().ok_or_else(|| {
+    let client_id = settings::github_client_id().ok_or_else(|| {
         anyhow!(
             "GitHub Device Flow is not configured; set CHIPACABRA_GITHUB_CLIENT_ID or use `cpc auth login --token-stdin`"
         )
     })?;
-    let login = github_device::request_device_code(&client_id).map_err(|error| anyhow!(error))?;
+    let login = settings::auth_start_device().map_err(|error| anyhow!(error.to_string()))?;
     println!(
         "Open {} and enter code {}",
         login.verification_uri, login.user_code
     );
-    if let Err(error) = github_device::open_browser(&login.verification_uri) {
+    if let Err(error) = settings::open_browser(&login.verification_uri) {
         eprintln!("hint: {error}");
     }
-    let token = github_device::wait_for_login(
+    let status = settings::auth_complete_device(
         &client_id,
         &login.device_code,
         login.interval,
         login.expires_in,
         &|| false,
     )
-    .map_err(|error| anyhow!(error))?;
-    let status = github_device::validate_and_store(&token).map_err(|error| anyhow!(error))?;
+    .map_err(|error| anyhow!(error.to_string()))?;
     println!(
         "signed in as @{}",
         status.login.as_deref().unwrap_or("unknown")
@@ -82,7 +81,7 @@ pub(crate) fn login(token_stdin: bool) -> Result<()> {
 
 /// Removes the stored GitHub token.
 pub(crate) fn logout() -> Result<()> {
-    github_auth::clear_token().map_err(|error| anyhow!(error))?;
+    settings::auth_logout().map_err(|error| anyhow!(error.to_string()))?;
     println!("signed out of GitHub");
     Ok(())
 }

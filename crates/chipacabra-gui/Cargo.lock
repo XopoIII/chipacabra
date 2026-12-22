@@ -316,8 +316,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "chipacabra-app"
+version = "0.16.2"
+dependencies = [
+ "chipacabra-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "chipacabra-core"
-version = "0.16.1"
+version = "0.16.2"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -338,8 +348,9 @@ dependencies = [
 
 [[package]]
 name = "chipacabra-gui"
-version = "0.16.1"
+version = "0.16.2"
 dependencies = [
+ "chipacabra-app",
  "chipacabra-core",
  "serde",
  "serde_json",

@@ -125,13 +125,25 @@ repository search, releases, account status and private Gist sync.
 ```
 crates/chipacabra-core    # UI-agnostic, runtime-free: scan, model, matching,
                           # version normalization, providers, profile, uninstall, verify
-crates/chipacabra-cli     # thin frontend over core: `cpc` CLI and ratatui TUI
+crates/chipacabra-app     # shared use cases: check/install sessions, cleanup, removal,
+                          # diagnostics, settings, events, cancellation and DTOs
+crates/chipacabra-cli     # thin frontend over app: `cpc` CLI and ratatui TUI
 crates/chipacabra-gui     # Tauri v2 host + SolidJS 2 frontend in `ui/`
 configs/apps.example.toml # example profile; real apps.toml stays private
 docs/                     # documentation in English, Russian and Chinese
 site/                     # Astro Starlight documentation site
 scripts/                  # repository checks and helpers
 ```
+
+## Application layer
+
+`chipacabra-app` owns orchestration for every frontend. It does not depend on clap,
+ratatui or Tauri, never prints or prompts, and exposes two-phase flows for destructive
+operations (`plan_*` then `execute_*`). Progress and per-item results travel through
+`AppEvent` callbacks; cancellation uses `OperationContext` with a scoped `CancelToken`
+(the legacy process-wide cancel flag remains supported as a fallback). CLI, TUI and GUI
+only parse input, ask for confirmation, render events and map platform-specific host
+capabilities such as tray icons, Touch ID or elevated helpers.
 
 ## Hard rules
 

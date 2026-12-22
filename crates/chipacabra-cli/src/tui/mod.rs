@@ -9,13 +9,11 @@ use std::time::Duration;
 
 use anyhow::Result;
 use chipacabra_core::config::Profile;
-use chipacabra_core::oplog::OperationLog;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
 use ratatui::widgets::TableState;
 
 use app::App;
-use model::Action;
 
 /// How often the event loop wakes up to poll worker events and redraw.
 const FRAME_INTERVAL: Duration = Duration::from_millis(100);
@@ -47,9 +45,10 @@ fn event_loop(
         app.set_sync_error(error);
     }
     let mut table_state = TableState::default();
-    start_check(&mut app);
+    app.start_check();
     loop {
-        table_state.select((!app.visible().is_empty()).then_some(app.cursor()));
+        let visible = app.visible_count();
+        table_state.select((visible > 0).then_some(app.cursor().min(visible.saturating_sub(1))));
         terminal.draw(|frame| ui::draw(frame, &app, &mut table_state))?;
         app.tick();
         if event::poll(FRAME_INTERVAL)? {
@@ -74,30 +73,6 @@ fn handle_terminal_event(app: &mut App) -> Result<()> {
     if key.kind != KeyEventKind::Press {
         return Ok(());
     }
-    match app.on_key(key) {
-        Action::None => {}
-        Action::Refresh => start_check(app),
-        Action::Install => start_install(app),
-    }
+    app.on_key(key);
     Ok(())
-}
-
-/// Launches a background provider check.
-fn start_check(app: &mut App) {
-    let rx = worker::spawn_check(app.profile().clone());
-    app.begin_check(rx);
-}
-
-/// Creates the operation log and launches background installation.
-fn start_install(app: &mut App) {
-    let updates = app.selected_updates();
-    let total = updates.len();
-    match OperationLog::create() {
-        Ok(log) => {
-            let path = log.path().to_path_buf();
-            let rx = worker::spawn_install(app.profile().clone(), updates, log);
-            app.begin_install(rx, total, path);
-        }
-        Err(error) => app.set_status(format!("cannot create operation log: {error}")),
-    }
 }

@@ -4,6 +4,28 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.16.2 - 2026-12-22
+
+### 共享应用层
+
+- 新增 `chipacabra-app`：CLI、TUI 和 GUI 共享的用例层，涵盖检查、批量安装、skip/learn、清理、维护、卸载规划与执行、诊断、GitHub 认证、Gist 同步和计划任务。进度和逐项结果通过类型化 `AppEvent` 传递；取消使用带作用域的 `CancelToken`，同时保留旧的进程级标志作为后备。
+- GUI 的清理、维护、doctor 修复、GitHub 认证、Gist 同步、来源搜索和单项卸载现在委托给共享服务；托盘、Touch ID、提权和 App Store 批量安装等平台助手仍留在 GUI 适配器中。
+
+### CLI
+
+- 新命令：`cpc clean`（别名 `cleanup`）、`cpc maintenance`、`cpc uninstall`、`cpc quarantine` 和 `cpc doctor --fix`；`cpc apps` 是 `cpc scan` 的别名。破坏性命令先显示计划，支持 `--dry-run`、`--yes` 和 `--json`，非 TTY 环境需要 `--yes`，数据输出到 stdout，进度和错误输出到 stderr。
+- `cpc check`、`show`、`skip`、`unskip`、`upgrade`、`auto`、leftovers、undo、doctor、history、schedule、sync 和 auth 均通过共享应用服务执行。
+
+### TUI
+
+- `cpc tui` 现在包含六个分区（Updates、Apps、Cleanup、Maintenance、Activity、Doctor），支持数字/Tab 切换、确认弹窗、取消运行中的操作、详情窗口和分区帮助。
+- Updates 显示安装阶段、跳过行及 skip/unskip、阻塞进程重试和提供程序错误。Apps 显示最新、WSL 和无来源应用，支持卸载和来源选择（GitHub、包管理器、可选资产）。Cleanup 按风险/大小/原因清理残留并撤销隔离；Maintenance 运行来源缓存清理；Activity 和 Doctor 显示历史、检查和安全的自动修复。
+- 新增无头渲染、状态、取消和来源选择器测试。
+
+### 测试与文档
+
+- 新增 `chipacabra-app` 单元测试、CLI 集成测试和 TUI 测试；更新英文、俄文和中文的 CLI、TUI 与开发文档。
+
 ## v0.16.1 - 2026-12-22
 
 ### 发布与安装

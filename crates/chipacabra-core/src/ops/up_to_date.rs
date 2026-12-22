@@ -7,7 +7,7 @@ use crate::model::{AppUpdate, InstalledApp};
 use crate::scan::normalize;
 
 /// Installed application covered by a source, with no newer version offered.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct UpToDateApp {
     /// Installed application as discovered.
     pub app: InstalledApp,

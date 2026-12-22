@@ -13,7 +13,7 @@ use crate::state;
 const TOOL_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// One diagnostic row.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Check {
     /// Stable identifier.

@@ -2,7 +2,7 @@
 
 [English](../cli.md) · [Русский](../ru/cli.md) · 简体中文
 
-`cpc` 二进制来自 `chipacabra-cli` crate。它是 `chipacabra-core` 之上的轻量前端：扫描、检查和安装的行为与 TUI 和 GUI 完全一致。
+`cpc` 二进制来自 `chipacabra-cli` crate。它是 `chipacabra-app`（基于 `chipacabra-core`）之上的轻量前端：扫描、检查、安装、清理、卸载、诊断和设置的行为在 CLI、TUI 和 GUI 中完全一致。
 
 ## 命令
 
@@ -16,7 +16,7 @@ cpc [--profile <路径>] <命令>
 | --- | --- |
 | `cpc` | 打印帮助。 |
 | `cpc --version` | 打印版本。 |
-| `cpc scan [--json]` | 列出已安装的应用。表格以制表符分隔：名称、版本、来源、详情。`--json` 输出完整清单 JSON。`--unmanaged` 只保留没有来源或配置规则可更新的应用。 |
+| `cpc scan [--json]`（别名 `cpc apps`） | 列出已安装的应用。表格以制表符分隔：名称、版本、来源、详情。`--json` 输出完整清单 JSON。`--unmanaged` 只保留没有来源或配置规则可更新的应用。 |
 | `cpc check [--json]` | 运行所有已配置的来源，打印可用更新和待清理残留。`--json` 输出快照（含无更新来源的应用和错误字符串）。写入 `last-check.json`。有可用更新时退出码为 10，有来源失败时为 1，否则为 0。 |
 | `cpc show <包> [--json]` | 打印某个可用更新的发布详情和更新说明：版本、发布日期、链接和说明。`--json` 以 JSON 输出该更新。 |
 | `cpc skip <包>` | 将当前提供的版本加入配置规则的 `skip` 列表，并在启用 Gist 同步时推送；出现更新版本时会再次提示。 |
@@ -26,15 +26,19 @@ cpc [--profile <路径>] <命令>
 | `cpc upgrade --auto` | 只安装匹配规则中 `auto = true` 的更新。 |
 | `cpc auto [--mode notify\|auto]` | 定时运行入口：保存快照，然后通知可用更新（`notify`，默认），或安装允许的更新并通知结果（`auto`）。 |
 | `cpc auth login [--token-stdin]` / `status` / `logout` | 使用 GitHub Device Flow 或从 stdin 读取个人令牌登录，查看账号和 API 配额，或删除已存储的令牌。 |
-| `cpc doctor [--json]` | 检查来源工具、GitHub 账号、缓存、最近快照和定时任务。有失败项时退出码为 1。 |
+| `cpc doctor [--fix] [--json]` | 检查来源工具、GitHub 账号、缓存、最近快照和定时任务。`--fix` 应用安全的自动修复（缓存目录、默认通知计划、后续检查、macOS 的 `mas`）。有失败项时退出码为 1。 |
 | `cpc leftovers [--json]` | 不运行来源检查，直接扫描并打印清理残留：名称、类型、风险、大小、原因和 id。`--json` 输出完整 JSON 数组。 |
+| `cpc clean [--id <id>]... [--all] [--include-review] [--dry-run] [--yes] [--json]`（别名 `cleanup`） | 显示残留清理计划并在确认后删除所选项目。未选择时只打印计划；`--all` 选择安全项目，`--include-review` 加入 review 风险项目；显式 `--id` 可选择任意项目。非交互终端需要 `--yes`。 |
+| `cpc maintenance [--provider <p>]... [--id <action>]... [--dry-run] [--yes] [--json]` | 预览并运行来源缓存清理操作（`brew.cleanup`、`npm.cache`、`storage.*`、`chipacabra.logs`、WSL 缓存等）。未指定 `--provider` 时预览所有已知来源。 |
+| `cpc uninstall <名称\|包\|键> [--leftover <id>]... [--dry-run] [--yes] [--json]` | 检查已安装软件，解析一个应用，显示卸载计划并在确认后删除。macOS 残留可通过 `--leftover` 选择；默认使用计划默认值。 |
+| `cpc quarantine [--json]` | 列出隔离区中的清理操作（id、时间、标签、项目数）。 |
 | `cpc orphans [--json]` | 仅列出 `~/Library` 或 Windows `AppData` 下仅供复核的孤立应用数据及证据和大小；`--json` 输出 JSON 数组。 |
 | `cpc storage [--path <dir>] [--limit N] [--files <MB>] [--json]` | 显示指定路径（默认为主目录）下最大的目录；使用 `--files` 时还会列出大于指定 MB 的文件；`--json` 以 JSON 输出相同数据。 |
 | `cpc undo [op-id]` | 恢复最近（或指定）的隔离清理操作：放回文件并导入注册表导出。 |
 | `cpc history [--json]` | 打印记录的安装/卸载/清理历史（最新的在最后）。 |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent 或 Windows 任务计划程序）。 |
 | `cpc schedule disable` / `cpc schedule status` | 删除定时任务 / 查看是否已安装。 |
-| `cpc tui` | 打开交互式终端界面。 |
+| `cpc tui` | 打开交互式终端界面，包含 Updates、Apps、Cleanup、Maintenance、Activity 和 Doctor 分区。 |
 | `cpc sync [--remote <path>] [--gist] [--id <gist-id-or-url>] | 与同步文件夹或私有 GitHub Gist 进行三方合并（不带参数时使用设置中配置的 Gist）。 |
 | `cpc learn <名称> [owner/repo]` | 在配置文件中添加或更新 GitHub 规则。不指定仓库时搜索 GitHub 并选择有把握的匹配。 |
 
@@ -45,6 +49,7 @@ cpc [--profile <路径>] <命令>
 - `cpc check` 退出码：`0` 表示没有更新，`10` 表示有可用更新，`1` 表示至少一个来源失败（详情在标准错误）。
 - `cpc schedule enable` 会把配置文件和可执行文件解析为绝对路径，并每天在指定本地时间运行 `<cpc> --profile <路径> auto --mode <模式>`。任务以当前用户身份运行，不需要管理员权限。`cpc auto` 使用与普通检查相同的 `GITHUB_TOKEN`/`GH_TOKEN` 环境变量。
 - `cpc history` 输出以制表符分隔的行：Unix 时间戳、操作（`install`、`uninstall`、`cleanup`）、`ok`/`failed`、名称、详情。历史保存在 `<cache>/chipacabra/history.json`（最近 200 条）。
+- `cpc clean`、`cpc maintenance` 和 `cpc uninstall` 将数据输出到标准输出，进度和警告输出到标准错误。`--dry-run` 只打印计划；非 TTY 环境下修改系统需要 `--yes`。三者都支持 `--json`。
 
 ## `check` 的输出
 
@@ -65,26 +70,38 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 
 ## TUI
 
-`cpc tui` 在工作线程中执行检查和安装，并通过通道报告进度。事件循环每 100 毫秒轮询按键。
+`cpc tui` 通过 `chipacabra-app` 在工作线程中执行检查和修改操作，并通过通道报告进度。事件循环每 100 毫秒轮询按键。
+
+分区：`Updates`、`Apps`、`Cleanup`、`Maintenance`、`Activity`、`Doctor`。使用数字键 `1`–`6` 或 `Tab` / `Shift+Tab` 切换。
 
 | 按键 | 动作 |
 | --- | --- |
+| `1`–`6`、`Tab`、`Shift+Tab` | 切换分区。 |
 | `Up`/`Down` 或 `k`/`j` | 移动光标。 |
 | `PageUp`/`PageDown` | 移动 10 行。 |
 | `Home`/`End` 或 `g`/`G` | 跳到第一行/最后一行。 |
 | `Space` | 切换当前行的选择状态。 |
-| `a` | 切换所有可见行的选择状态。 |
+| `a` | 切换所有可见可选项（Cleanup 中不选 risky 项）。 |
 | `/` | 开始编辑过滤条件；`Enter` 应用，`Esc` 清除。 |
-| `Esc`（非编辑时） | 清除过滤条件。 |
-| `r` | 重新检查。 |
-| `n` | 打开当前更新的发布说明（`j`/`k` 或 `PageUp`/`PageDown` 滚动，`Esc` 关闭）。 |
-| `c` | 安装失败且被运行中的进程阻塞时：关闭这些进程并重试安装选中的更新。 |
-| `l` | 打开没有更新来源的已安装应用列表；`Enter` 搜索 GitHub 并在有把握时直接添加，否则显示候选列表（`Enter` 添加，`u` 粘贴 URL 或 `owner/repo`，`Esc` 取消）。 |
-| `u` 或 `Enter` | 安装选中的更新。 |
-| `q` | 退出；会等待正在进行的安装结束。 |
+| `Esc`（非编辑时） | 清除过滤条件，或取消正在运行的修改操作。 |
+| `c`（操作进行中） | 取消当前安装/清理/维护/卸载/修复操作。 |
+| `r` | 刷新当前分区（Updates/Apps/Cleanup 重新检查，其他重新加载操作/历史/检查）。 |
+| `n` | Updates：打开当前更新的发布说明（`j`/`k` 或 `PageUp`/`PageDown` 滚动，`Esc` 关闭）。 |
+| `i` | Updates：跳过当前版本，或恢复已跳过的行。 |
+| `u` 或 `Enter` | Updates：安装选中更新。Apps：卸载选中/当前受管理应用。Cleanup：清理选中/当前残留。Maintenance：运行选中/当前操作。 |
+| `l` | Updates：跳到 Apps 中无来源的应用。Apps：为当前无来源应用查找来源。 |
+| `x` | Apps：卸载选中/当前受管理应用。 |
+| `z` | Cleanup：撤销最新的隔离清理。 |
+| `f` | Doctor：确认后应用安全的自动修复。 |
+| `Enter` | Apps：受管理应用的详情，或无来源应用的来源搜索。其他分区：详情窗口。 |
+| `c` | Updates：安装失败且被运行中的进程阻塞时，关闭这些进程并重试。 |
+| `y`/`Enter` / `n`/`Esc` | 确认 / 取消模态操作。 |
+| `q` | 退出；等待当前操作结束。 |
 | `Ctrl-C` | 退出。 |
 
-底部显示当前进度和状态。每次安装会话都会把操作日志写入 `<cache>/chipacabra/logs/operations-<时间戳>-<pid>.log`，每行带经过秒数前缀；退出时 TUI 会打印日志路径。
+无来源应用的来源选择器会显示 GitHub 仓库和包管理器候选。`Enter` 添加所选来源，`a` 为 GitHub 仓库打开可选的资产子串输入，`u` 粘贴 GitHub URL 或 `owner/repo`，`Esc` 取消。
+
+底部显示当前进度和状态。清理、维护、卸载和 doctor-fix 会要求确认（`y`/`Enter`），并可在运行时取消。每个修改操作都会把操作日志写入 `<cache>/chipacabra/logs/operations-<时间戳>-<pid>.log`，每行带经过秒数前缀；退出时 TUI 会打印日志路径。
 
 ## 本地状态和后台运行
 

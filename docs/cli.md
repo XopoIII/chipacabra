@@ -3,8 +3,8 @@
 English · [Russian](ru/cli.md) · [Chinese](zh/cli.md)
 
 The `cpc` binary comes from the `chipacabra-cli` crate. It is a thin frontend over
-`chipacabra-core`: scanning, checking and installing work the same way as in the TUI and
-the GUI.
+`chipacabra-app` (which builds on `chipacabra-core`): scanning, checking, installing,
+cleanup, removal, diagnostics and settings work the same way in the CLI, TUI and GUI.
 
 ## Commands
 
@@ -19,7 +19,7 @@ profile file is treated as an empty profile.
 | --- | --- |
 | `cpc` | Prints help. |
 | `cpc --version` | Prints the version. |
-| `cpc scan [--json]` | Lists installed applications. The table is tab-separated: name, version, source, detail. `--json` prints the full inventory JSON. `--unmanaged` keeps only apps no provider or profile rule can update. |
+| `cpc scan [--json]` (alias `cpc apps`) | Lists installed applications. The table is tab-separated: name, version, source, detail. `--json` prints the full inventory JSON. `--unmanaged` keeps only apps no provider or profile rule can update. |
 | `cpc check [--json]` | Runs every configured provider and prints offered updates and cleanup leftovers. `--json` prints the snapshot (with unmanaged apps and error strings). Saves `last-check.json`. Exits 10 when updates are available, 1 when a provider failed, 0 otherwise. |
 | `cpc show <package> [--json]` | Prints release details and notes for one offered update: versions, release date, link and notes. `--json` prints the update as JSON. |
 | `cpc skip <package>` | Adds the offered version to the rule's `skip` list in the profile and pushes it when Gist sync is enabled; a newer version is offered again. |
@@ -29,15 +29,19 @@ profile file is treated as an empty profile.
 | `cpc upgrade --auto` | Installs only updates allowed by a matching rule with `auto = true`. |
 | `cpc auto [--mode notify\|auto]` | Unattended scheduled entry point: saves the snapshot, then notifies about available updates (`notify`, default) or installs allowlisted ones and notifies the result (`auto`). |
 | `cpc auth login [--token-stdin]` / `status` / `logout` | Signs in with GitHub Device Flow or a personal access token from stdin, shows the account and API quota, or removes the stored token. |
-| `cpc doctor [--json]` | Checks provider tools, GitHub account, cache, last snapshot and scheduler. Exits 1 when a check fails. |
+| `cpc doctor [--fix] [--json]` | Checks provider tools, GitHub account, cache, last snapshot and scheduler. `--fix` applies safe automatic fixes (cache directory, default notification schedule, follow-up check, macOS `mas`). Exits 1 when a check fails. |
 | `cpc leftovers [--json]` | Scans and prints cleanup leftovers without provider checks: name, kind, risk, size, reason and id. `--json` prints the full JSON array. |
+| `cpc clean [--id <id>]... [--all] [--include-review] [--dry-run] [--yes] [--json]` (alias `cleanup`) | Shows a leftover cleanup plan and removes selected items after confirmation. Without a selection it prints the plan; `--all` selects safe items, `--include-review` adds review-risk items; explicit `--id` may select any item. Non-interactive terminals require `--yes`. |
+| `cpc maintenance [--provider <p>]... [--id <action>]... [--dry-run] [--yes] [--json]` | Previews and runs source cache cleanup actions (`brew.cleanup`, `npm.cache`, `storage.*`, `chipacabra.logs`, WSL caches and others). Without `--provider` all known providers are previewed. |
+| `cpc uninstall <name\|package\|key> [--leftover <id>]... [--dry-run] [--yes] [--json]` | Checks installed software, resolves one application, shows the uninstall plan and removes it after confirmation. macOS leftovers can be selected with `--leftover`; by default the plan defaults are used. |
+| `cpc quarantine [--json]` | Lists quarantined cleanup operations (id, creation time, label and item count). |
 | `cpc orphans [--json]` | Lists only review-only orphaned application data under `~/Library` or Windows `AppData` with evidence and size; `--json` prints the JSON array. |
 | `cpc storage [--path <dir>] [--limit N] [--files <MB>] [--json]` | Shows the largest directories under the chosen path (home by default) and, with `--files`, the largest files above the given size in MB; `--json` prints the same data as JSON. |
 | `cpc undo [op-id]` | Restores the newest (or named) quarantined cleanup operation: puts files back and imports registry exports. |
 | `cpc history [--json]` | Prints recorded install/uninstall/cleanup history (newest last). |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Installs a per-user daily scheduled run (macOS LaunchAgent or Windows Task Scheduler). |
 | `cpc schedule disable` / `cpc schedule status` | Removes the schedule / shows whether it is installed. |
-| `cpc tui` | Opens the interactive terminal UI. |
+| `cpc tui` | Opens the interactive terminal UI with Updates, Apps, Cleanup, Maintenance, Activity and Doctor sections. |
 | `cpc sync [--remote <path>] [--gist] [--id <gist-id-or-url>] | Three-way merges the local profile with a synced folder or a private GitHub Gist (configured in settings when no flag is given). |
 | `cpc learn <name> [owner/repo]` | Adds or updates a GitHub rule in the profile. Without a repository, searches GitHub and picks a confident match. |
 
@@ -61,6 +65,9 @@ profile file is treated as an empty profile.
 - `cpc history` prints tab-separated lines: unix timestamp, action (`install`,
   `uninstall`, `cleanup`), `ok`/`failed`, name, detail. History is kept in
   `<cache>/chipacabra/history.json` (last 200 entries).
+- `cpc clean`, `cpc maintenance` and `cpc uninstall` print data on standard output and
+  progress/warnings on standard error. `--dry-run` prints the plan only; without a TTY
+  they require `--yes` before making changes. All three support `--json`.
 
 ## Output of `check`
 
@@ -90,29 +97,47 @@ created.
 
 ## TUI
 
-`cpc tui` runs checks and installs on worker threads and reports progress over a channel.
-The event loop polls keys every 100 ms.
+`cpc tui` runs checks and mutating operations on worker threads through
+`chipacabra-app` and reports progress over a channel. The event loop polls keys every
+100 ms.
+
+Sections: `Updates`, `Apps`, `Cleanup`, `Maintenance`, `Activity`, `Doctor`. Switch with
+the number keys `1`–`6` or `Tab` / `Shift+Tab`.
 
 | Key | Action |
 | --- | --- |
+| `1`–`6`, `Tab`, `Shift+Tab` | Switch sections. |
 | `Up`/`Down` or `k`/`j` | Move the cursor. |
 | `PageUp`/`PageDown` | Move by 10 rows. |
 | `Home`/`End` or `g`/`G` | Jump to the first/last row. |
 | `Space` | Toggle selection of the current row. |
-| `a` | Toggle selection of all visible rows. |
+| `a` | Toggle visible selectable rows (non-risky leftovers in Cleanup). |
 | `/` | Start editing the filter; `Enter` applies it, `Esc` clears it. |
-| `Esc` (not editing) | Clear the filter. |
-| `r` | Refresh checks. |
-| `n` | Open release notes for the highlighted update (`j`/`k` or `PageUp`/`PageDown` scroll, `Esc` closes). |
-| `c` | After a failed install blocked by a running process: close those processes and retry the selected updates. |
-| `l` | Open the list of installed apps without an update source; `Enter` searches GitHub and adds a confident match, otherwise shows a candidate picker (`Enter` adds, `u` pastes a URL or `owner/repo`, `Esc` cancels). |
-| `u` or `Enter` | Install the selected updates. |
-| `q` | Quit; waits for a running install to finish. |
+| `Esc` (not editing) | Clear the filter, or cancel the running mutating operation. |
+| `c` (while an operation runs) | Cancel the current install/cleanup/maintenance/uninstall/fix operation. |
+| `r` | Refresh the current section (re-check for Updates/Apps/Cleanup, reload actions/history/checks otherwise). |
+| `n` | Updates: open release notes for the highlighted update (`j`/`k` or `PageUp`/`PageDown` scroll, `Esc` closes). |
+| `i` | Updates: skip the highlighted version, or unskip a skipped row. |
+| `u` or `Enter` | Updates: install selected updates. Apps: uninstall selected/current managed app. Cleanup: clean selected/current leftovers. Maintenance: run selected/current actions. |
+| `l` | Updates: jump to unmanaged applications in Apps. Apps: find a source for the highlighted unmanaged app. |
+| `x` | Apps: uninstall selected/current managed application. |
+| `z` | Cleanup: undo the newest quarantined cleanup. |
+| `f` | Doctor: apply safe automatic fixes after confirmation. |
+| `Enter` | Apps: details for a managed app or source search for an unmanaged one. Other sections: details overlay. |
+| `c` | Updates: after a failed install blocked by a running process, close those processes and retry. |
+| `y`/`Enter` / `n`/`Esc` | Confirm / cancel a destructive-action modal. |
+| `q` | Quit; waits for a running operation to finish. |
 | `Ctrl-C` | Quit. |
 
-The footer shows the current progress and status. Every install session writes an
-operation log to `<cache>/chipacabra/logs/operations-<timestamp>-<pid>.log` with
-elapsed-seconds prefixes; the path is printed in the TUI on exit.
+The source picker for unmanaged applications shows GitHub repositories and package-manager
+candidates. `Enter` adds the selected source, `a` opens an optional asset-substring prompt
+for a GitHub repository, `u` pastes a GitHub URL or `owner/repo`, and `Esc` cancels.
+
+The footer shows the current progress and status. Cleanup, maintenance, uninstall and
+doctor-fix operations ask for confirmation (`y`/`Enter`) and can be cancelled while
+running. Every mutating operation writes an operation log to
+`<cache>/chipacabra/logs/operations-<timestamp>-<pid>.log` with elapsed-seconds
+prefixes; the path is printed in the TUI on exit.
 
 ## Local state and background runs
 

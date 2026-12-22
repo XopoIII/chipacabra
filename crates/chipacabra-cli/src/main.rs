@@ -1,5 +1,6 @@
 //! `chipacabra` command line interface.
 
+mod actions_cmds;
 mod auth_cmds;
 mod commands;
 mod profile_cmds;
@@ -26,6 +27,7 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Lists installed applications.
+    #[command(alias = "apps")]
     Scan {
         /// Print machine-readable JSON instead of a table.
         #[arg(long)]
@@ -87,6 +89,9 @@ enum Command {
     },
     /// Diagnoses provider tools, tokens, cache, last check and scheduler.
     Doctor {
+        /// Apply safe automatic fixes for failing or warning checks.
+        #[arg(long)]
+        fix: bool,
         /// Print the diagnostics as JSON.
         #[arg(long)]
         json: bool,
@@ -97,9 +102,72 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Cleans leftovers after showing a plan and confirmation.
+    #[command(alias = "cleanup")]
+    Clean {
+        /// Clean only these leftover ids (repeatable).
+        #[arg(long = "id")]
+        ids: Vec<String>,
+        /// Select every safe leftover.
+        #[arg(long)]
+        all: bool,
+        /// Also select review-risk leftovers when used with --all.
+        #[arg(long)]
+        include_review: bool,
+        /// Show the plan without removing anything.
+        #[arg(long)]
+        dry_run: bool,
+        /// Skip the interactive confirmation prompt.
+        #[arg(long, short = 'y')]
+        yes: bool,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Previews and runs source cache cleanup actions.
+    Maintenance {
+        /// Limit to these providers (repeatable); defaults to all known sources.
+        #[arg(long = "provider")]
+        providers: Vec<String>,
+        /// Limit to these action ids, for example brew.cleanup (repeatable).
+        #[arg(long = "id")]
+        ids: Vec<String>,
+        /// Show the plan without removing anything.
+        #[arg(long)]
+        dry_run: bool,
+        /// Skip the interactive confirmation prompt.
+        #[arg(long, short = 'y')]
+        yes: bool,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Previews and removes one installed application.
+    Uninstall {
+        /// Application name, package id or update key to remove.
+        target: String,
+        /// Select specific leftover item ids (macOS).
+        #[arg(long = "leftover")]
+        leftovers: Vec<String>,
+        /// Show the plan without removing anything.
+        #[arg(long)]
+        dry_run: bool,
+        /// Skip the interactive confirmation prompt.
+        #[arg(long, short = 'y')]
+        yes: bool,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Lists review-only orphaned application data under Library/AppData.
     Orphans {
         /// Print orphaned data candidates as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Lists quarantined cleanup operations.
+    Quarantine {
+        /// Print quarantined operations as JSON.
         #[arg(long)]
         json: bool,
     },
@@ -219,9 +287,54 @@ fn main() -> Result<()> {
             AuthAction::Status => auth_cmds::status()?,
             AuthAction::Logout => auth_cmds::logout()?,
         },
-        Some(Command::Doctor { json }) => tools::run_doctor(json)?,
+        Some(Command::Doctor { fix, json }) => {
+            if fix {
+                actions_cmds::run_doctor_fix(&cli.profile, json)?;
+            } else {
+                tools::run_doctor(json)?;
+            }
+        }
         Some(Command::Leftovers { json }) => tools::list_leftovers(json)?,
+        Some(Command::Clean {
+            ids,
+            all,
+            include_review,
+            dry_run,
+            yes,
+            json,
+        }) => {
+            let selection = if ids.is_empty() {
+                if all {
+                    actions_cmds::CleanSelection::All { include_review }
+                } else {
+                    actions_cmds::CleanSelection::None
+                }
+            } else {
+                actions_cmds::CleanSelection::Ids(ids)
+            };
+            actions_cmds::run_clean(actions_cmds::CleanOptions {
+                selection,
+                dry_run,
+                yes,
+                json,
+            })?;
+        }
+        Some(Command::Maintenance {
+            providers,
+            ids,
+            dry_run,
+            yes,
+            json,
+        }) => actions_cmds::run_maintenance(&providers, &ids, dry_run, yes, json)?,
+        Some(Command::Uninstall {
+            target,
+            leftovers,
+            dry_run,
+            yes,
+            json,
+        }) => actions_cmds::run_uninstall(&cli.profile, &target, &leftovers, dry_run, yes, json)?,
         Some(Command::Orphans { json }) => tools::list_orphans(json)?,
+        Some(Command::Quarantine { json }) => actions_cmds::run_quarantine(json)?,
         Some(Command::Undo { id }) => tools::run_undo(id)?,
         Some(Command::History { json }) => tools::run_history(json)?,
         Some(Command::Schedule { action }) => tools::schedule(&cli.profile, action)?,
@@ -254,84 +367,5 @@ fn main() -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{AuthAction, Cli, Command, ScheduleAction};
-    use clap::Parser;
-
-    #[test]
-    fn parses_planned_cli_commands() {
-        let cli = Cli::try_parse_from([
-            "cpc",
-            "learn",
-            "AmneziaVPN",
-            "https://github.com/amnezia-vpn/amnezia-client/",
-            "--asset",
-            "macos-arm64.dmg",
-        ])
-        .expect("learn parses");
-        match cli.command {
-            Some(Command::Learn {
-                name, repo, asset, ..
-            }) => {
-                assert_eq!(name, "AmneziaVPN");
-                assert_eq!(
-                    repo.as_deref(),
-                    Some("https://github.com/amnezia-vpn/amnezia-client/")
-                );
-                assert_eq!(asset.as_deref(), Some("macos-arm64.dmg"));
-            }
-            other => panic!("unexpected command {other:?}"),
-        }
-
-        let cli = Cli::try_parse_from(["cpc", "auth", "login", "--token-stdin"])
-            .expect("auth login parses");
-        assert!(matches!(
-            cli.command,
-            Some(Command::Auth {
-                action: AuthAction::Login { token_stdin: true }
-            })
-        ));
-
-        let cli = Cli::try_parse_from(["cpc", "orphans", "--json"]).expect("orphans parses");
-        assert!(matches!(cli.command, Some(Command::Orphans { json: true })));
-
-        let cli = Cli::try_parse_from(["cpc", "sync", "--id", "abc123"]).expect("sync parses");
-        match cli.command {
-            Some(Command::Sync { id, .. }) => assert_eq!(id.as_deref(), Some("abc123")),
-            other => panic!("unexpected command {other:?}"),
-        }
-
-        let cli = Cli::try_parse_from([
-            "cpc", "schedule", "enable", "--at", "03:05", "--mode", "auto",
-        ])
-        .expect("schedule parses");
-        assert!(matches!(
-            cli.command,
-            Some(Command::Schedule {
-                action: ScheduleAction::Enable { .. }
-            })
-        ));
-    }
-
-    #[test]
-    fn parses_storage_command() {
-        let cli = Cli::try_parse_from([
-            "cpc", "storage", "--path", "/tmp", "--limit", "5", "--files", "100", "--json",
-        ])
-        .expect("storage parses");
-        match cli.command {
-            Some(Command::Storage {
-                path,
-                limit,
-                files,
-                json,
-            }) => {
-                assert_eq!(path.as_deref(), Some(std::path::Path::new("/tmp")));
-                assert_eq!(limit, 5);
-                assert_eq!(files, Some(100));
-                assert!(json);
-            }
-            other => panic!("unexpected command {other:?}"),
-        }
-    }
-}
+#[path = "main_tests.rs"]
+mod tests;

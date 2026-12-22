@@ -1,23 +1,23 @@
-//! Update, skip and auto-run commands.
+//! Update, skip and auto-run commands backed by `chipacabra-app`.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
+use chipacabra_app::{AppEvent, CheckMode, CheckRequest, OperationContext};
 use chipacabra_core::automation::{self, ScheduleMode};
 use chipacabra_core::config::Profile;
 use chipacabra_core::model::{AppUpdate, InstalledApp};
-use chipacabra_core::oplog::OperationLog;
-use chipacabra_core::ops;
-
-use crate::tools::leftover_kind_label;
-use chipacabra_core::state::{self, HistoryEntry};
+use chipacabra_core::state::CheckSnapshot;
 use chipacabra_core::version::AppVersion;
 
+use crate::tools::leftover_kind_label;
+
 pub(crate) fn scan(json: bool, unmanaged: bool, profile_path: &Path) -> Result<()> {
-    let mut apps = chipacabra_core::scan::installed_apps();
+    let mut apps = chipacabra_app::updates::installed_apps();
     if unmanaged {
         let profile = Profile::load_or_default(profile_path)?;
-        apps = ops::unmanaged_apps(&profile, &apps);
+        apps = chipacabra_app::updates::unmanaged_apps(&profile, &apps);
     }
     if json {
         println!("{}", serde_json::to_string_pretty(&apps)?);
@@ -65,20 +65,40 @@ pub(crate) fn source_label(app: &InstalledApp) -> &'static str {
     }
 }
 
+/// Prints a non-fatal profile sync warning.
+fn print_sync_warning(error: Option<&str>) {
+    if let Some(error) = error {
+        eprintln!("warning: profile sync failed: {error}");
+    }
+}
+
+/// Builds a legacy snapshot view from shared check results.
+fn snapshot_from_results(results: &chipacabra_app::CheckResults) -> CheckSnapshot {
+    CheckSnapshot {
+        checked_at: results.checked_at,
+        updates: results.updates.clone(),
+        leftovers: results.leftovers.clone(),
+        errors: results.errors.clone(),
+        unmanaged: results.unmanaged.clone(),
+    }
+}
+
 /// Checks every configured provider against the scanned inventory.
 pub(crate) fn check(profile_path: &Path, json: bool) -> Result<()> {
-    crate::profile_cmds::auto_sync(profile_path);
-    let profile = Profile::load_or_default(profile_path)?;
-    let report = ops::check(&profile);
-    let snapshot = state::CheckSnapshot::from_report(&report);
+    let context = OperationContext::new();
+    let request = CheckRequest::all(profile_path.to_path_buf());
+    let results =
+        chipacabra_app::updates::check(&request, &context, &mut chipacabra_app::ignore_event)?;
+    print_sync_warning(results.sync_error.as_deref());
+    let snapshot = snapshot_from_results(&results);
     let _ = snapshot.save();
     if json {
         println!("{}", serde_json::to_string_pretty(&snapshot)?);
     } else {
-        if report.updates.is_empty() {
+        if results.updates.is_empty() {
             println!("everything is up to date");
         }
-        for update in &report.updates {
+        for update in &results.updates {
             let installed = update
                 .app
                 .version
@@ -93,18 +113,18 @@ pub(crate) fn check(profile_path: &Path, json: bool) -> Result<()> {
                 update.app.name, update.available, update.package
             );
         }
-        for leftover in &report.leftovers {
+        for leftover in &results.leftovers {
             let kind = leftover_kind_label(leftover.kind);
             println!("leftover\t{}\t{kind}\t{}", leftover.name, leftover.detail);
         }
     }
-    for error in &report.errors {
+    for error in &results.errors {
         eprintln!("error: {error}");
     }
-    if !report.errors.is_empty() {
-        bail!("{} provider(s) failed", report.errors.len());
+    if !results.errors.is_empty() {
+        bail!("{} provider(s) failed", results.errors.len());
     }
-    if !report.updates.is_empty() {
+    if !results.updates.is_empty() {
         // Script-friendly: 10 means updates are available.
         std::process::exit(10);
     }
@@ -113,17 +133,17 @@ pub(crate) fn check(profile_path: &Path, json: bool) -> Result<()> {
 
 /// Prints release details and notes for one offered update.
 pub(crate) fn show(profile_path: &Path, package: &str, json: bool) -> Result<()> {
-    let profile = Profile::load_or_default(profile_path)?;
-    let report = ops::check(&profile);
-    for error in &report.errors {
+    let context = OperationContext::new();
+    let results = chipacabra_app::updates::check_silent(profile_path, CheckMode::All, &context)?;
+    for error in &results.errors {
         eprintln!("error: {error}");
     }
-    let Some(update) = report
+    let Some(update) = results
         .updates
         .iter()
         .find(|update| update.package == package)
     else {
-        if !report.errors.is_empty() {
+        if !results.errors.is_empty() {
             bail!("cannot check every provider");
         }
         bail!("no update offered for package {package}");
@@ -155,37 +175,32 @@ pub(crate) fn show(profile_path: &Path, package: &str, json: bool) -> Result<()>
 
 /// Skips the offered version of one update in the local profile.
 pub(crate) fn skip(profile_path: &Path, package: &str) -> Result<()> {
-    let mut profile = Profile::load_or_default(profile_path)?;
-    let report = ops::check(&profile);
-    for error in &report.errors {
+    let context = OperationContext::new();
+    let results = chipacabra_app::updates::check_silent(profile_path, CheckMode::All, &context)?;
+    for error in &results.errors {
         eprintln!("error: {error}");
     }
-    let Some(update) = report
+    let Some(update) = results
         .updates
         .iter()
         .find(|update| update.package == package)
     else {
-        if !report.errors.is_empty() {
+        if !results.errors.is_empty() {
             bail!("cannot check every provider");
         }
         bail!("no update offered for package {package}");
     };
-    profile.skip_update(update);
-    profile.save(profile_path)?;
-    crate::profile_cmds::auto_sync(profile_path);
+    chipacabra_app::updates::skip_update(profile_path, update)?;
     println!("skipped {} {}", update.app.name, update.available);
     Ok(())
 }
 
 /// Clears the skipped versions for one package.
 pub(crate) fn unskip(profile_path: &Path, package: &str) -> Result<()> {
-    let mut profile = Profile::load_or_default(profile_path)?;
-    let changed = profile.unskip_package(package);
+    let changed = chipacabra_app::updates::unskip_package(profile_path, package)?;
     if changed == 0 {
         bail!("no skipped versions for package {package}");
     }
-    profile.save(profile_path)?;
-    crate::profile_cmds::auto_sync(profile_path);
     println!("unskipped {package}");
     Ok(())
 }
@@ -202,177 +217,128 @@ pub(crate) fn upgrade(
         bail!("pass --id <package>, --all or --auto");
     }
     let profile = Profile::load_or_default(profile_path)?;
-    let report = ops::check(&profile);
-    let _ = state::CheckSnapshot::from_report(&report).save();
-    for error in &report.errors {
+    let context = OperationContext::new();
+    let results = chipacabra_app::updates::check_silent(profile_path, CheckMode::All, &context)?;
+    for error in &results.errors {
         eprintln!("error: {error}");
     }
-    let selected: Vec<&AppUpdate> = report
+    let selected: Vec<AppUpdate> = results
         .updates
         .iter()
         .filter(|update| {
             all || (auto && profile.allows_auto(update)) || id == Some(update.package.as_str())
         })
+        .cloned()
         .collect();
     if selected.is_empty() {
-        if report.errors.is_empty() {
+        if results.errors.is_empty() {
             println!("nothing to upgrade");
             return Ok(());
         }
         bail!("cannot check every provider");
     }
-
-    let mut log = OperationLog::create().ok();
-    let mut failures = 0usize;
-    for update in &selected {
-        let label = format!("{} ({})", update.app.name, update.package);
-        println!("upgrading {} ({})", update.app.name, update.package);
-        if let Some(log) = &mut log {
-            log.record(&format!("installing {label}"));
+    let mut sink = |event: AppEvent| match event {
+        AppEvent::InstallProgress(progress) => {
+            println!("upgrading {} ({})", progress.name, progress.package);
         }
-        let mut result = ops::install(&profile, update);
-        if result.is_err() {
-            let blockers = chipacabra_core::blockers::detect(update);
-            if !blockers.is_empty() {
-                println!(
-                    "blocked by: {}",
-                    chipacabra_core::blockers::describe(&blockers)
+        AppEvent::InstallResult(result) => {
+            if result.ok {
+                println!("done: {}", result.package);
+            } else {
+                eprintln!(
+                    "failed: {} ({}): {}",
+                    result.name,
+                    result.package,
+                    result.error.as_deref().unwrap_or("unknown error")
                 );
-                let should_close = close_blockers || confirm_close_blockers();
-                if should_close {
-                    match chipacabra_core::blockers::close(&blockers) {
-                        Ok(()) => result = ops::install(&profile, update),
-                        Err(error) => eprintln!("cannot close blockers: {error}"),
-                    }
-                } else {
-                    eprintln!(
-                        "hint: close the blocking process and retry, or pass --close-blockers"
-                    );
-                }
             }
         }
-        match result {
-            Ok(()) => {
-                println!("done: {}", update.package);
-                if let Some(log) = &mut log {
-                    log.record(&format!("ok {label}"));
-                }
-                let entry = HistoryEntry::new(
-                    "install",
-                    &update.app.name,
-                    Some(&update.package),
-                    true,
-                    format!("updated to {}", update.available),
-                );
-                let _ = state::append_history(&entry);
-            }
-            Err(error) => {
-                failures += 1;
-                eprintln!("failed: {label}: {error}");
-                if let Some(log) = &mut log {
-                    log.record(&format!("failed {label}: {error}"));
-                }
-                let entry = HistoryEntry::new(
-                    "install",
-                    &update.app.name,
-                    Some(&update.package),
-                    false,
-                    error.to_string(),
-                );
-                let _ = state::append_history(&entry);
-            }
+        _ => {}
+    };
+    let mut confirm_blockers = |blockers: &[chipacabra_core::blockers::Blocker]| {
+        println!(
+            "blocked by: {}",
+            chipacabra_core::blockers::describe(blockers)
+        );
+        let should_close = close_blockers || confirm_close_blockers();
+        if !should_close {
+            eprintln!("hint: close the blocking process and retry, or pass --close-blockers");
         }
+        should_close
+    };
+    let summary = chipacabra_app::install::install_batch_with_blockers(
+        &profile,
+        &selected,
+        &context,
+        &mut sink,
+        &mut confirm_blockers,
+    );
+    if let Some(log) = &summary.log_path {
+        println!("log: {log}");
     }
-    if let Some(log) = &log {
-        println!("log: {}", log.path().display());
-    }
-    if failures > 0 {
-        bail!("{failures} upgrade(s) failed");
+    if summary.failed > 0 {
+        bail!("{} upgrade(s) failed", summary.failed);
     }
     Ok(())
 }
 
 /// Runs one unattended scheduled check (`notify` or `auto`).
 pub(crate) fn auto_mode(profile_path: &Path, mode: &str) -> Result<()> {
-    use std::fmt::Write as _;
-
     let mode = ScheduleMode::parse(mode).ok_or_else(|| anyhow!("mode must be notify or auto"))?;
-    crate::profile_cmds::auto_sync(profile_path);
+    let sync_error = chipacabra_app::profile::auto_sync(profile_path);
+    print_sync_warning(sync_error.as_deref());
     let profile = Profile::load_or_default(profile_path)?;
-    let report = ops::check(&profile);
-    let _ = state::CheckSnapshot::from_report(&report).save();
-    for error in &report.errors {
+    let context = OperationContext::new();
+    let results = chipacabra_app::updates::check_silent(profile_path, CheckMode::All, &context)?;
+    let _ = snapshot_from_results(&results).save();
+    for error in &results.errors {
         eprintln!("error: {error}");
     }
     if mode == ScheduleMode::Auto {
-        let eligible: Vec<&AppUpdate> = report
+        let eligible: Vec<AppUpdate> = results
             .updates
             .iter()
             .filter(|update| profile.allows_auto(update))
+            .cloned()
             .collect();
         if eligible.is_empty() {
             return Ok(());
         }
-        let mut log = OperationLog::create().ok();
-        let mut succeeded = 0usize;
-        let mut failed = 0usize;
-        for update in &eligible {
-            let label = format!("{} ({})", update.app.name, update.package);
-            if let Some(log) = &mut log {
-                log.record(&format!("installing {label}"));
-            }
-            match ops::install(&profile, update) {
-                Ok(()) => {
-                    succeeded += 1;
-                    println!("done: {}", update.package);
-                    if let Some(log) = &mut log {
-                        log.record(&format!("ok {label}"));
-                    }
-                    let entry = HistoryEntry::new(
-                        "install",
-                        &update.app.name,
-                        Some(&update.package),
-                        true,
-                        format!("auto updated to {}", update.available),
+        let mut sink = |event: AppEvent| {
+            if let AppEvent::InstallResult(result) = event {
+                if result.ok {
+                    println!("done: {}", result.package);
+                } else {
+                    eprintln!(
+                        "failed: {} ({}): {}",
+                        result.name,
+                        result.package,
+                        result.error.as_deref().unwrap_or("unknown error")
                     );
-                    let _ = state::append_history(&entry);
-                }
-                Err(error) => {
-                    failed += 1;
-                    eprintln!("failed: {label}: {error}");
-                    if let Some(log) = &mut log {
-                        log.record(&format!("failed {label}: {error}"));
-                    }
-                    let entry = HistoryEntry::new(
-                        "install",
-                        &update.app.name,
-                        Some(&update.package),
-                        false,
-                        error.to_string(),
-                    );
-                    let _ = state::append_history(&entry);
                 }
             }
+        };
+        let summary =
+            chipacabra_app::install::install_batch(&profile, &eligible, &context, &mut sink);
+        if let Some(log) = &summary.log_path {
+            println!("log: {log}");
         }
-        if let Some(log) = &log {
-            println!("log: {}", log.path().display());
-        }
-        let body = if failed == 0 {
-            format!("Installed {succeeded} update(s)")
-        } else if succeeded == 0 {
-            format!("Failed to install {failed} update(s)")
+        let body = if summary.failed == 0 {
+            format!("Installed {} update(s)", summary.succeeded)
+        } else if summary.succeeded == 0 {
+            format!("Failed to install {} update(s)", summary.failed)
         } else {
-            format!("Installed {succeeded}, failed {failed}")
+            format!("Installed {}, failed {}", summary.succeeded, summary.failed)
         };
         let _ = automation::notify("chipacabra", &body);
-        if failed > 0 {
-            bail!("{failed} upgrade(s) failed");
+        if summary.failed > 0 {
+            bail!("{} upgrade(s) failed", summary.failed);
         }
         return Ok(());
     }
-    if !report.updates.is_empty() {
-        let count = report.updates.len();
-        let names: Vec<&str> = report
+    if !results.updates.is_empty() {
+        let count = results.updates.len();
+        let names: Vec<&str> = results
             .updates
             .iter()
             .take(3)

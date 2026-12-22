@@ -3,9 +3,9 @@
 use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
+use chipacabra_app::OperationContext;
 use chipacabra_core::automation::{self, ScheduleMode};
 use chipacabra_core::storage::{self, human_bytes};
-use chipacabra_core::{doctor, state};
 
 use crate::ScheduleAction;
 
@@ -24,8 +24,7 @@ pub(crate) fn leftover_kind_label(kind: chipacabra_core::leftovers::LeftoverKind
 
 /// Prints cleanup leftovers with their reasons, sizes and risk.
 pub(crate) fn list_leftovers(json: bool) -> Result<()> {
-    let apps = chipacabra_core::scan::installed_apps();
-    let items = chipacabra_core::leftovers::scan(&apps);
+    let items = chipacabra_app::cleanup::plan_leftovers();
     if json {
         println!("{}", serde_json::to_string_pretty(&items)?);
         return Ok(());
@@ -55,12 +54,7 @@ pub(crate) fn list_leftovers(json: bool) -> Result<()> {
 
 /// Prints review-only orphaned application data with evidence and sizes.
 pub(crate) fn list_orphans(json: bool) -> Result<()> {
-    use chipacabra_core::leftovers::{LeftoverKind, scan};
-    let apps = chipacabra_core::scan::installed_apps();
-    let items: Vec<_> = scan(&apps)
-        .into_iter()
-        .filter(|item| item.kind == LeftoverKind::OrphanedData)
-        .collect();
+    let items = chipacabra_app::cleanup::plan_orphans();
     if json {
         println!("{}", serde_json::to_string_pretty(&items)?);
         return Ok(());
@@ -76,7 +70,8 @@ pub(crate) fn list_orphans(json: bool) -> Result<()> {
 
 /// Restores a quarantined cleanup operation.
 pub(crate) fn run_undo(id: Option<String>) -> Result<()> {
-    match chipacabra_core::quarantine::undo(id.as_deref()) {
+    let context = OperationContext::new();
+    match chipacabra_app::cleanup::undo_quarantine(id.as_deref(), &context) {
         Ok(report) => {
             println!(
                 "restored {} operation: {} path(s), {} registry key(s)",
@@ -92,13 +87,13 @@ pub(crate) fn run_undo(id: Option<String>) -> Result<()> {
             }
             Ok(())
         }
-        Err(error) => bail!(error),
+        Err(error) => bail!(error.to_string()),
     }
 }
 
 /// Prints diagnostics from tools, tokens, cache, last check and scheduler.
 pub(crate) fn run_doctor(json: bool) -> Result<()> {
-    let checks = doctor::inspect();
+    let checks = chipacabra_app::diagnostics::doctor_checks();
     if json {
         println!("{}", serde_json::to_string_pretty(&checks)?);
     } else {
@@ -119,7 +114,7 @@ pub(crate) fn run_doctor(json: bool) -> Result<()> {
 
 /// Prints recorded operation history.
 pub(crate) fn run_history(json: bool) -> Result<()> {
-    let entries = state::load_history();
+    let entries = chipacabra_app::activity::history();
     if json {
         println!("{}", serde_json::to_string_pretty(&entries)?);
     } else {
@@ -151,8 +146,8 @@ pub(crate) fn schedule(profile_path: &Path, action: ScheduleAction) -> Result<()
                     .unwrap_or_default()
                     .join(profile_path)
             });
-            let detail = automation::enable_schedule(&exe, &profile, &at, mode)
-                .map_err(|error| anyhow!(error))?;
+            let detail = chipacabra_app::settings::schedule_enable(&exe, &profile, &at, mode)
+                .map_err(|error| anyhow!(error.to_string()))?;
             println!(
                 "scheduled {} at {} daily at {at}: {detail}",
                 mode.as_str(),
@@ -160,11 +155,12 @@ pub(crate) fn schedule(profile_path: &Path, action: ScheduleAction) -> Result<()
             );
         }
         ScheduleAction::Disable => {
-            automation::disable_schedule().map_err(|error| anyhow!(error))?;
+            chipacabra_app::settings::schedule_disable()
+                .map_err(|error| anyhow!(error.to_string()))?;
             println!("schedule disabled");
         }
         ScheduleAction::Status => {
-            let status = automation::schedule_status();
+            let status = chipacabra_app::settings::schedule_status();
             println!(
                 "{}: {}",
                 if status.enabled {

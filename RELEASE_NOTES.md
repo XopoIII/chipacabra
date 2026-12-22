@@ -3,23 +3,23 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.16.1
+## chipacabra v0.16.2
 
-One-command installation now delivers the full desktop app and `cpc` CLI.
+A shared application layer and a full terminal toolkit for console workflows.
 
 ### Highlights
 
-- GitHub Releases now publish the desktop GUI alongside `cpc`: `chipacabra.app` tarballs
-  for macOS Apple Silicon and Intel (ad-hoc signed) and a per-user NSIS installer for
-  Windows x64. The workflow validates every project version against the tag, checks the
-  macOS bundle metadata, ad-hoc signs the macOS app, and attests both CLI and GUI assets.
-- `install.sh` (macOS) and `install.ps1` (Windows) now install the desktop app and `cpc`,
-  verify both archives against `SHA256SUMS` before changing the system, and ask what to
-  launch afterwards: the desktop app, `cpc tui`, or nothing. `CHIPACABRA_LAUNCH` chooses
-  `gui`, `tui` or `none` without a prompt, `CHIPACABRA_NO_LAUNCH=1` skips it, and
-  `CHIPACABRA_APP_DIR` changes the macOS app destination.
-- README, FAQ, GUI and development guides in English, Russian and Chinese describe the
-  new downloads, install locations and launch prompt.
+- Added `chipacabra-app` with shared use cases for checks, installs, cleanup,
+  maintenance, uninstall, diagnostics, GitHub auth, Gist sync and scheduling; CLI, TUI
+  and GUI now share orchestration, events, cancellation and DTOs.
+- New CLI commands `cpc clean`, `cpc maintenance`, `cpc uninstall`, `cpc quarantine` and
+  `cpc doctor --fix` with plan previews, `--dry-run`, `--yes` and `--json`; destructive
+  commands require `--yes` without a TTY.
+- `cpc tui` expanded to Updates, Apps, Cleanup, Maintenance, Activity and Doctor sections
+  with confirmations, cancellation, uninstall, source search with package managers and
+  optional assets, leftovers cleanup/undo and safe doctor fixes.
+- GUI cleanup, maintenance, doctor fixes, GitHub auth, Gist sync, source search and
+  single uninstall now use the shared services.
 
 ### Important
 
