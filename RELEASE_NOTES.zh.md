@@ -3,18 +3,17 @@
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
 
-## chipacabra v0.10.0
+## chipacabra v0.11.0
 
-实时安装进度、可取消的更新批次、批量卸载、更稳健的提权 helper，以及更可靠的 winget 和 pip 更新。
+带实时进度和停止控制的来源清理、更安全的版本比较，以及更可靠的 gem、pip 和 Cargo 更新。
 
 ### 主要更新
 
-- 实时安装进度显示下载字节数、总大小和速度、winget 阶段、重试提示和耗时计时器。成功项目立即从更新列表移除，失败项目保留并显示简短的首行错误，完整详情在活动记录中。
-- 悬停在禁用的“更新”按钮上会显示“停止”按钮，终止当前进程树并停止剩余项目，已完成的更新保持生效。
-- 支持从更新标签页、应用标签页和 WSL2 发行版批量卸载，提供统一预览、进度、逐项结果和单独重试；宿主机卸载共享一次 UAC 提示。
-- 提权 helper 自行维护操作日志、历史记录、active-operation journal 和心跳：关闭 GUI 不会中断批次，重启后会重新连接实时进度或记录中断标记。
-- 设置中列出 GitHub 上的配置 Gist，可选择并关联另一台机器的 Gist；GitHub 设备代码提供复制按钮。
-- winget 临时网络错误最多重试三次；PowerShell 从 MSI 升级到 MSIX 时先卸载旧版本，失效条目尝试直接安装，并在一次重试前关闭阻塞应用。pip 自升级通过 `python -m pip` 重试，并传入 `--break-system-packages`，旧版 pip 自动回退。
+- 清理标签页为活动来源提供缓存和旧安装清理：Homebrew、npm、pip、Cargo、RubyGems、App Store、GitHub 和旧的 chipacabra 日志，并提供预览、大小和确认。清理操作和批量删除残留项在底栏显示实时进度，停止按钮会保留已完成的部分结果。
+- 残留项移到来源清理上方，支持删除全部和按组删除；加载清理选项时显示带加载动画的占位块。
+- 版本排序正确处理混合字母数字预发布版本，修复 Tunnelblick 等 beta 应用被误报降级的问题。Sparkle 按构建版本选择 appcast 项，修复 Ghostty 异常旧版本字符串造成的误报更新。
+- Cargo 更新保留安装时的 features（`--features cli`），重型构建最长等待 60 分钟并验证已安装版本。gem 优先使用 Homebrew Ruby，通过用户安装或管理员授权处理受保护目录，检测返回码为 0 的 `RubyGems` 错误并验证结果。pip 自升级处理 Homebrew 管理的 pip 和旧元数据。
+- 窄窗口下底栏进度条移到文字下方，不再遮挡下载速度；Touch ID 设置会在需要时引导开启完全磁盘访问权限。
 
 ### 重要
 

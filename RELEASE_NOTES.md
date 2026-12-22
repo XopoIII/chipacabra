@@ -3,29 +3,29 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.10.0
+## chipacabra v0.11.0
 
-Live install progress, cancellable update batches, batch uninstall, a resilient elevated
-helper and more reliable winget and pip upgrades.
+Source cleanup with live progress and stop control, safer version ordering, and more
+reliable gem, pip and Cargo updates.
 
 ### Highlights
 
-- Live install progress shows download bytes, total size and speed, winget phases, retry
-  notices and an elapsed timer. Successful items leave the update list immediately, while
-  failures stay visible with compact first-line errors and full details in Activity.
-- Hovering the disabled Update button reveals a Stop button that cancels the current
-  process tree and stops the remaining items; completed updates stay applied.
-- Batch uninstall from the Updates tab, Apps tab and WSL2 distributions with one preview,
-  progress, per-item results and isolated retry; host uninstalls share one UAC prompt.
-- The elevated helper owns the operation log, history, active-operation journal and
-  heartbeat: closing the GUI keeps the batch running and restarting reattaches to live
-  progress or records an interruption marker.
-- Settings lists the profile Gists on GitHub so a Gist from another machine can be selected
-  and linked, and the GitHub device code has a copy button.
-- Winget transient network errors retry up to three times; PowerShell MSI to MSIX upgrades
-  uninstall the old version first, stale entries attempt a direct install and running app
-  blockers are closed before one retry. pip self-upgrades retry through `python -m pip`
-  and pass `--break-system-packages` with an old-pip fallback.
+- The Cleanup tab now offers cache and old-install cleanup for active sources: Homebrew,
+  npm, pip, Cargo, RubyGems, App Store, GitHub and old chipacabra logs, with previews,
+  sizes and confirmations. Cleanup actions and batch leftover deletion run with live footer
+  progress and a Stop button that keeps partial results.
+- Leftovers are listed above source cleanup and support Delete all for the whole list and
+  each group; loading placeholders appear while cleanup options are fetched.
+- Version ordering handles mixed alphanumeric pre-releases, fixing false downgrade offers
+  for beta apps such as Tunnelblick. Sparkle picks appcast items by build version, fixing
+  false updates such as Ghostty's old malformed entry.
+- Cargo updates keep installed features (`--features cli`), allow 60 minutes for heavy
+  builds and verify the installed version. gem prefers Homebrew Ruby, handles protected
+  gem directories via user install or admin authorisation, detects `RubyGems` errors that
+  exit with status 0 and verifies results. pip self-updates handle Homebrew-managed pip and
+  stale metadata.
+- The footer progress bar wraps under the status text on narrow windows instead of covering
+  download speed, and Touch ID setup guides Full Disk Access when macOS requires it.
 
 ### Important
 

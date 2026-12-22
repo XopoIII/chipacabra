@@ -4,6 +4,26 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.11.0 - 2026-12-22
+
+### 桌面 GUI
+
+- 清理标签页为每个活动来源添加清理操作：Homebrew 旧版本、未使用依赖和缓存；npm 缓存、旧 npx 包和日志；pip 缓存；Cargo 注册表和 git 缓存；`gem cleanup`、RubyGems 缓存和损坏的 gem 安装；App Store 缓存和下载；GitHub 发布缓存；以及旧的 chipacabra 操作日志。每个操作都显示预览、大小、确认和结果。
+- 清理在底栏显示实时进度（当前项目或命令行、计数，以及总量未知时的动画进度条），并可停止。删除所有残留项改为可取消的后端批量操作，带进度和部分结果。
+- 过长的命令输出从尾部截取摘要；Homebrew 部分清理失败时显示简短警告，不再输出整个 `Removing:` 日志。
+- 残留项移到来源清理上方，支持删除全部和按组删除，并在加载清理选项时显示加载占位块。
+- 窄窗口下底栏进度条移动到文字下方，不再遮挡下载速度。
+- Touch ID 设置会说明 macOS 何时需要“完全磁盘访问权限”，并提供打开隐私设置的按钮；清理 `osascript` 错误包装。
+- App Store 单项更新和 Homebrew 升级现在转发提供程序进度，包括通过缓存采样估算 Homebrew 下载速度。
+
+### 提供程序与可靠性
+
+- 版本比较正确处理混合字母数字预发布版本（`10.1beta04` > `10.0.3`），不再向 beta 应用推荐旧稳定版降级。
+- Sparkle 按构建版本（`sparkle:version`）选择 appcast 项并检查已安装 bundle 的构建号，修复因异常 `shortVersionString`（如 Ghostty 旧提交哈希条目）导致的误报更新。
+- Cargo 更新保留原始安装的 features（`--features cli`），重型构建最长等待 60 分钟，并在完成后验证已安装版本。
+- `gem` 优先使用 Homebrew Ruby，对受保护目录回退到 `--user-install` 或在 macOS 请求管理员权限，检测返回码为 0 的 `RubyGems` 错误，验证安装版本并过滤损坏扩展警告。
+- pip 自升级对 Homebrew 管理的 pip 使用 `--ignore-installed` 回退，删除过期分发元数据并验证最终版本。
+
 ## v0.10.0 - 2026-12-21
 
 ### 桌面 GUI

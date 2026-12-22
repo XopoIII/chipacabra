@@ -6,6 +6,45 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.11.0 - 2026-12-22
+
+### Desktop GUI
+
+- Added source cleanup in the Cleanup tab for every active source: Homebrew old versions,
+  unused dependencies and cache; npm cache, old npx packages and logs; pip cache; Cargo
+  registry and git caches; gem cleanup, RubyGems cache and broken gem installs; App Store
+  cache/downloads; GitHub release cache; and old chipacabra operation logs. Actions show a
+  preview, size, confirmation and result.
+- Cleanup now reports live progress in the footer (current item or command line, counters
+  and an indeterminate bar when the total is unknown) and can be stopped. Deleting all
+  leftovers is a cancellable backend batch with progress and partial results.
+- Long operation output is summarized from the tail; partial Homebrew cleanup warnings are
+  shown concisely instead of dumping the whole `Removing:` log.
+- Leftovers appear above source cleanup, with Delete all actions for the whole list and per
+  group, plus loading placeholders while cleanup options load.
+- The footer progress bar moves below the status text on narrow windows instead of
+  overlapping download speed.
+- Touch ID setup explains when macOS requires Full Disk Access and offers a button to open
+  the privacy settings pane; wrapped `osascript` errors are cleaned up.
+- App Store single updates and Homebrew upgrades now forward provider progress, including
+  cache-sampled Homebrew download speed.
+
+### Providers and reliability
+
+- Version ordering handles mixed alphanumeric pre-releases (`10.1beta04` > `10.0.3`), so
+  beta applications are no longer offered a downgrade to an older stable release.
+- Sparkle selects appcast items by machine build version (`sparkle:version`) and checks the
+  installed bundle build, fixing false updates from malformed `shortVersionString` values
+  such as Ghostty's old commit-hash entry.
+- Cargo updates preserve the features used for the original install (`--features cli`),
+  wait up to 60 minutes for heavy builds and verify the installed version afterwards.
+- `gem` prefers a Homebrew Ruby when available, falls back to `--user-install` for
+  root-owned gem directories or an administrator prompt on macOS, detects `RubyGems` errors
+  reported with exit status 0, verifies the installed version and strips broken-extension
+  warnings.
+- pip self-updates fall back to `--ignore-installed` for Homebrew-managed pip, remove stale
+  distribution metadata and verify the resulting version.
+
 ## v0.10.0 - 2026-12-21
 
 ### Desktop GUI
