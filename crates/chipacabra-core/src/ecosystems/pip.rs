@@ -336,6 +336,7 @@ pub(crate) fn needs_ignore_installed_text(name: &str, text: &str) -> bool {
 /// `/usr/lib`, so pip refuses to uninstall them when upgrading another package
 /// pulls a newer dependency. Retrying with `--ignore-installed` installs the
 /// dependency into `/usr/local` instead of removing the distribution copy.
+#[cfg(windows)]
 pub(crate) fn needs_debian_ignore_installed(output: &Output) -> bool {
     let text = format!(
         "{}\n{}",
@@ -346,6 +347,7 @@ pub(crate) fn needs_debian_ignore_installed(output: &Output) -> bool {
 }
 
 /// Text-only form of [`needs_debian_ignore_installed`] for tests.
+#[cfg(windows)]
 pub(crate) fn needs_debian_ignore_installed_text(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     (lower.contains("record file not found") || lower.contains("uninstall-no-record-file"))
