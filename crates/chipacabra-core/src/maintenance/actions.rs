@@ -295,28 +295,22 @@ fn gem_actions() -> Vec<MaintenanceAction> {
 }
 
 /// App Store cache and download directories on macOS.
+#[cfg(target_os = "macos")]
 fn appstore_paths() -> (Vec<PathBuf>, Vec<PathBuf>) {
-    #[cfg(target_os = "macos")]
-    {
-        let Some(home) = home_dir() else {
-            return (Vec::new(), Vec::new());
-        };
-        let caches = vec![
-            home.join("Library/Caches/com.apple.appstore"),
-            home.join("Library/Caches/com.apple.appstoreagent"),
-            home.join("Library/Caches/com.apple.appstorecomponentsd"),
-        ];
-        let downloads = std::env::temp_dir()
-            .parent()
-            .map(|parent| parent.join("C/com.apple.appstore"))
-            .into_iter()
-            .collect();
-        (caches, downloads)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        (Vec::new(), Vec::new())
-    }
+    let Some(home) = home_dir() else {
+        return (Vec::new(), Vec::new());
+    };
+    let caches = vec![
+        home.join("Library/Caches/com.apple.appstore"),
+        home.join("Library/Caches/com.apple.appstoreagent"),
+        home.join("Library/Caches/com.apple.appstorecomponentsd"),
+    ];
+    let downloads = std::env::temp_dir()
+        .parent()
+        .map(|parent| parent.join("C/com.apple.appstore"))
+        .into_iter()
+        .collect();
+    (caches, downloads)
 }
 
 /// App Store cleanup actions.
