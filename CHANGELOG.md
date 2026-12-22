@@ -6,6 +6,41 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.13.0 - 2026-12-22
+
+### Desktop GUI
+
+- Added a **WSL2** section to the Apps tab with installed packages from APT, DNF,
+  Pacman, Zypper and global npm, nvm, Cargo, pip, pipx, gem and Go environments grouped
+  by distribution, showing manager, installed and offered versions, and supporting batch
+  uninstall through the existing preview.
+- WSL2 updates now stream download and installation stages to the footer with downloaded
+  bytes, total size when reported and transfer speed sampled from distribution caches.
+- Added WSL2 cleanup actions to the Cleanup tab: APT/DNF/Pacman/Zypper caches and
+  autoremove, npm cache/npx/logs, pip cache, Cargo registry/git caches, gem cleanup/cache
+  and Go caches.
+- Batch uninstall lists no longer collapse into empty bars when many applications are
+  selected; modal cards keep their height and scroll.
+- WSL2 distribution headers and actions wrap cleanly instead of overflowing.
+- User-scope and per-user tool updates now run outside the elevated Windows helper while
+  machine-wide winget and GitHub installs keep using one UAC prompt.
+
+### Providers and reliability
+
+- WSL2 pip checks skip Debian/Ubuntu-managed distributions under `/usr/lib`, avoiding
+  `RECORD file not found` failures; WSL2 npm updates install the offered compatible
+  version instead of `@latest`, fixing `EBADENGINE` on older Node versions.
+- Host npm updates also pin the offered version; pip checks prefer `python -m pip` and
+  fall back to the next candidate when a launcher refuses to run.
+- Console output decoding now recognizes UTF-16LE and UTF-16BE with or without a BOM,
+  fixing garbled `wsl.exe --status` output in diagnostics.
+- winget reports an explicit administrator-context error for user-scope packages,
+  retries packages with no offered upgrade when multiple versions are installed, and
+  removes all installed versions before installing fresh.
+- Windows registry scanning resolves Qt maintenance-tool icon paths to the real product
+  executable and chooses the newer version when the executable reports one.
+- Roblox keeps the newest installed entry when stale duplicates exist.
+
 ## v0.12.0 - 2026-12-22
 
 ### Desktop GUI

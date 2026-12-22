@@ -3,21 +3,25 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.12.0
+## chipacabra v0.13.0
 
-Broader disk cleanup, a storage usage command and safer leftover detection.
+WSL2 apps, progress and cleanup, smoother batch uninstall dialogs, and more reliable WSL2,
+winget and pip updates.
 
 ### Highlights
 
-- Source cleanup now also removes Rust `target/` build directories, browser and editor
-  caches, old temporary files and user logs. On macOS it can clear the CoreSimulator dyld
-  cache and system diagnostic logs with one administrator prompt.
-- The new `cpc storage` command shows the largest directories and files under a path
-  (`--path`, `--limit`, `--files`, `--json`).
-- Quarantine is pruned automatically on startup (7 days / 512 MB), and cleanup previews
-  for age-filtered actions count only files that will really be removed.
-- macOS orphan-data scanning now ignores helper bundles of installed applications and
-  chipacabra's own data, so live app data is no longer offered for cleanup.
+- The Apps tab now has a WSL2 section listing installed packages per distribution from OS
+  package managers and global ecosystems, with manager, versions and offered updates;
+  packages can be selected for batch uninstall.
+- WSL2 updates report download and installation stages with transfer speed, and the
+  Cleanup tab offers WSL2 cache and unused-package cleanup for APT, DNF, Pacman, Zypper,
+  npm, pip, Cargo, gem and Go.
+- Batch uninstall dialogs keep their card height and scroll instead of collapsing into
+  empty bars.
+- WSL2 pip checks ignore distribution-managed Python packages and WSL2 npm updates pin
+  the compatible version, so updates no longer fail with RECORD or EBADENGINE errors.
+- Diagnostics decode UTF-16 console output so `wsl.exe --status` is readable; winget,
+  registry scanning and Roblox handle duplicate versions and user-scope packages better.
 
 ### Important
 

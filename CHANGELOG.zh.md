@@ -4,6 +4,26 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.13.0 - 2026-12-22
+
+### 桌面 GUI
+
+- 应用标签页新增 **WSL2** 区域：按发行版分组列出 APT、DNF、Pacman、Zypper 以及全局 npm、nvm、Cargo、pip、pipx、gem 和 Go 环境的已安装包，显示包管理器、已安装版本和可用更新，并支持通过现有预览批量卸载。
+- WSL2 更新现在向底栏报告下载和安装阶段、已下载字节、已知总大小以及根据发行版缓存采样的传输速度。
+- 清理标签页新增 WSL2 操作：APT/DNF/Pacman/Zypper 缓存和 autoremove、npm 缓存/npx/日志、pip 缓存、Cargo 注册表和 git 缓存、`gem cleanup`/gem 缓存及 Go 缓存。
+- 选择大量应用进行批量卸载时，卸载列表不再折叠成空白条；模态卡片保持高度并可滚动。
+- WSL2 发行版标题和操作按钮会换行显示，不再溢出。
+- 用户范围的更新和按用户安装的工具现在在提权的 Windows 辅助进程之外运行，而机器范围的 winget 和 GitHub 安装仍共用一个 UAC 提示。
+
+### 提供程序与可靠性
+
+- WSL2 pip 检查会跳过 `/usr/lib` 下由 Debian/Ubuntu 管理的分发包，避免 `RECORD file not found` 失败；WSL2 npm 更新安装检查提供的兼容版本而非 `@latest`，修复旧 Node 版本上的 `EBADENGINE`。
+- 主机 npm 更新同样固定为提供的版本；pip 检查优先使用 `python -m pip`，并在启动器拒绝运行时回退到下一个候选。
+- 控制台输出解码现在识别带 BOM 和不带 BOM 的 UTF-16LE/UTF-16BE，修复诊断中乱码的 `wsl.exe --status` 输出。
+- winget 对用户范围包报告明确的管理员上下文错误；当安装多个版本且提示无可用升级时重试，并在全新安装前移除所有已安装版本。
+- Windows 注册表扫描将 Qt maintenance tool 图标路径解析为实际产品可执行文件，并在可执行文件报告较新版本时采用该版本。
+- 存在过期重复项时，Roblox 保留最新的已安装条目。
+
 ## v0.12.0 - 2026-12-22
 
 ### 桌面 GUI

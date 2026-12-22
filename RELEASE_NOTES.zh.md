@@ -3,16 +3,17 @@
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
 
-## chipacabra v0.12.0
+## chipacabra v0.13.0
 
-更全面的磁盘清理、存储占用分析命令以及更安全的残留项检测。
+WSL2 应用、进度和清理，更顺畅的批量卸载对话框，以及更可靠的 WSL2、winget 和 pip 更新。
 
 ### 主要更新
 
-- 来源清理现在也会删除 Rust `target/` 构建目录、浏览器和编辑器缓存、旧的临时文件和用户日志。在 macOS 上只需一次管理员授权即可清理 CoreSimulator dyld 缓存和系统诊断日志。
-- 新命令 `cpc storage` 显示指定路径下最大的目录和文件（`--path`、`--limit`、`--files`、`--json`）。
-- 隔离区在启动时自动按 7 天 / 512 MB 清理；按文件年龄过滤的清理操作在预览时只统计真正会被删除的文件。
-- macOS 孤立数据扫描现在会忽略已安装应用的 helper bundle 和 chipacabra 自身数据，不再把仍在使用的应用数据列为可清理项。
+- 应用标签页新增 WSL2 区域，按发行版列出系统包管理器和全局生态中已安装的软件包，显示包管理器、版本和可用更新，并可选择进行批量卸载。
+- WSL2 更新报告下载和安装阶段及传输速度；清理标签页提供 APT、DNF、Pacman、Zypper、npm、pip、Cargo、gem 和 Go 的 WSL2 缓存与未使用包清理。
+- 批量卸载对话框保持卡片高度并可滚动，不再折叠成空白条。
+- WSL2 pip 检查忽略发行版管理的 Python 包，WSL2 npm 更新固定为兼容版本，避免了 RECORD 和 EBADENGINE 错误。
+- 诊断可解码 UTF-16 控制台输出，`wsl.exe --status` 显示正常；winget、注册表扫描和 Roblox 也更好地处理重复版本和用户范围包。
 
 ### 重要
 
