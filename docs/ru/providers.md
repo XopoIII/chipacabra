@@ -70,7 +70,7 @@ chipacabra делит работу на две части: сканер стро
 | `roblox` | Windows | Находит Roblox Player и Studio по папкам установки `Roblox\Versions\version-*` и читает установленную версию из `Roblox*Beta.exe`; запрашивает `clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer` или `WindowsStudio64` (`channel/LIVE`) для текущего деплоя и ссылается на подходящую страницу release notes. | Скачивает версионный установщик с `setup.rbxcdn.com`, проверяет Authenticode и запускает его с `version-<hash>`. |
 | `scoop` | Windows | Находит пакеты в `~/scoop/apps/*/current/manifest.json` и `$SCOOP_GLOBAL`; проверяет устаревшие через `scoop status`. Если Scoop не установлен — пустой результат. | `scoop update <имя>` и `scoop uninstall <имя>` через `cmd /C scoop`. |
 | `chocolatey` | Windows | Находит пакеты в каталоге `lib` Chocolatey (`.nuspec`) и запускает `choco outdated -r --no-progress`; закреплённые пакеты пропускаются. | `choco upgrade`/`uninstall` выполняются с повышением прав через один запрос UAC. |
-| `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, оставляя только строки `msstore` (без UI-автоматизации). | `winget upgrade --id <id> --exact --source msstore --silent ...`. |
+| `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, оставляя только строки `msstore` (без UI-автоматизации); явные правила профиля берут последнюю совместимую версию пакета из публичного каталога Microsoft Store, с откатом на `winget show`. | `winget install --id <id> --exact --source msstore --silent ...` (Store обновляет установленный пакет на месте). |
 | `wsl` | Windows | Каждый WSL2-дистрибутив: глобальные системные пакеты (`apt`, `dnf`, `pacman`, `zypper`) и глобальные языковые экосистемы (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`); проектные пакеты пропускаются. См. [Обновления WSL2](wsl.md). | Неинтерактивное обновление внутри дистрибутива: системные менеджеры от root, экосистемы от пользователя по умолчанию. |
 | `npm` | Windows, macOS | `npm outdated -g --depth=0 --json` для системного npm и каждой версии Node из nvm. | `npm install -g <пакет>@latest`; удаление через `npm uninstall -g`. |
 | `nvm` | Windows, macOS | Сравнивает установленные версии Node из nvm с новейшим LTS из `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<старая> <новая>` и обновление default-alias при необходимости. |
@@ -115,6 +115,13 @@ chipacabra делит работу на две части: сканер стро
 
 ## Объединение результатов
 
+- Самообновляющиеся и управляемые ОС/вендором компоненты Windows (контент Steam,
+  Office Click-to-Run, Visual Studio Installer/SDK, компоненты Windows Update,
+  драйверы NVIDIA/Intel/Realtek и ПО принтеров HP) считаются управляемыми
+  (`steam`, `office`, `visual-studio`, `windows-update`, `nvidia`, `intel`,
+  `realtek`, `hp`) и показываются в **Актуальные**, а не в **Без источника**.
+- Вендорские приложения без автоматического источника (CryptoPro, Ростелеком)
+  остаются в **Без источника** с отдельным пояснением.
 - Сортировка детерминирована: приоритет провайдера (`roblox`/`brew`/`winget`, затем
   `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`, затем `sparkle`, `github`, `wsl`,
   `drivers`, затем языковые экосистемы `npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem` и

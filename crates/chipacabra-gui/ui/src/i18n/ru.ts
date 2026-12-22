@@ -556,6 +556,8 @@ const ru: Record<keyof typeof en, string> = {
   "reason.steam": "Контент Steam: обновления доставляются автоматически через Steam.",
   "reason.edge": "Microsoft Edge обновляется через встроенный механизм обновления браузера.",
   "reason.office": "Компонент обновляется через Windows Update, Microsoft Office Click-to-Run или Visual Studio Installer.",
+  "reason.cryptoPro": "Компонент CryptoPro: обновляйте через установщик КриптоПро CSP с сайта cryptopro.ru.",
+  "reason.rostelecom": "Плагин Ростелекома/Госуслуг: обновляйте с сайта Госуслуг или тем установщиком, из которого он был установлен.",
   "reason.msStore": "Приложение Microsoft Store: обновления доставляются через Store.",
   "reason.windowsDefault": "Приложение не найдено в winget или Microsoft Store, и ни одно правило профиля не подходит. Используйте «Найти источник», чтобы найти источник обновлений.",
   "reason.macosDefault": "Нет метаданных Homebrew, Mac App Store или Sparkle, и ни одно правило профиля не подходит к этому приложению.",

@@ -28,6 +28,28 @@ pub fn unmanaged_reason(app: &InstalledApp) -> String {
 /// Explains why an installed application has no update source as a translatable message.
 pub fn unmanaged_reason_message(app: &InstalledApp) -> crate::i18n::TextMessage {
     let name = app.name.to_lowercase();
+    let publisher = app.publisher.as_deref().unwrap_or_default().to_lowercase();
+    if publisher.contains("crypto-pro")
+        || publisher
+            .contains("\u{043a}\u{0440}\u{0438}\u{043f}\u{0442}\u{043e}\u{043f}\u{0440}\u{043e}")
+        || name.contains("crypto pro")
+        || name.contains("crypto-pro")
+        || name.contains("\u{043a}\u{0440}\u{0438}\u{043f}\u{0442}\u{043e}\u{043f}\u{0440}\u{043e}")
+    {
+        return crate::i18n::TextMessage::new(
+            "reason.cryptoPro",
+            "CryptoPro component: update through the CryptoPro CSP installer from cryptopro.ru.",
+        );
+    }
+    if publisher.contains("rostelecom")
+        || name.contains("rostelecom")
+        || name.contains("\u{044d}\u{043b}\u{0435}\u{043a}\u{0442}\u{0440}\u{043e}\u{043d}\u{043d}\u{043e}\u{0433}\u{043e} \u{043f}\u{0440}\u{0430}\u{0432}\u{0438}\u{0442}\u{0435}\u{043b}\u{044c}\u{0441}\u{0442}\u{0432}\u{0430}")
+    {
+        return crate::i18n::TextMessage::new(
+            "reason.rostelecom",
+            "Rostelecom/Gosuslugi plugin: update from the Gosuslugi website or the installer you downloaded it from.",
+        );
+    }
     if name.contains("realtek") {
         return crate::i18n::TextMessage::new(
             "reason.realtek",
@@ -166,7 +188,8 @@ pub fn unmanaged_apps_with_updates(
                 || winget_managed.contains(&app.entry_id)
                 || app.meta.scoop_package.is_some()
                 || app.meta.chocolatey_package.is_some()
-                || crate::providers::roblox::covers(app);
+                || crate::providers::roblox::covers(app)
+                || super::coverage::self_managed(app).is_some();
             #[cfg(not(any(windows, target_os = "macos")))]
             let covered = matched;
             !covered

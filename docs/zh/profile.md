@@ -58,7 +58,7 @@ sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 ## 规则如何生效
 
 - **`winget`**：带 `pin` 的规则会让该包 id 从 `check` 中隐藏；匹配时不区分大小写。发现的更新来自 `winget upgrade`；显式规则还会通过 `winget show` 检查包 id，从而映射未在该表中列出的已安装应用。
-- **`msstore`**：显式规则会把已安装应用映射到 Microsoft Store 产品 id；通过 `winget show --source msstore` 检查，并通过 `winget upgrade --source msstore` 更新。
+- **`msstore`**：显式规则会把已安装应用映射到 Microsoft Store 产品 id；最新兼容包版本来自公开的 Microsoft Store 显示目录（失败时回退到 `winget show --source msstore`），并通过 `winget install --source msstore` 安装更新。
 - **`github`**：只有当至少有一条 `provider = "github"` 的规则时才会运行。规则的 `name` 必须匹配已安装的应用；带 `pin` 的规则被跳过。发布版本与已安装版本比较，当版本更新或已安装版本未知时选择最新发布。没有 `distro` 的规则针对主机；带有 `distro = "<名称>"` 的规则针对该 WSL 发行版内已安装的生态包。
 - **`brew`**：`brew outdated --json=v2 --greedy` 中固定的 formula 和 cask 会被跳过；cask 按紧凑名称与扫描到的 `.app` 包匹配。
 - **任何来源**：`skip` 会隐藏列出的已提供版本，按规则名称或包 id 匹配；出现更新版本时会再次提供。`cpc skip <包>` 以及 GUI/TUI 的 Skip 操作会追加到该列表，`cpc unskip <包>` 会清空它。同步时两端的 skip 列表会取并集。

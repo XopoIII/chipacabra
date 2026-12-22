@@ -556,6 +556,8 @@ const zh: Record<keyof typeof en, string> = {
   "reason.steam": "Steam 内容：更新由 Steam 自动提供。",
   "reason.edge": "Microsoft Edge 通过浏览器内置更新程序自行更新。",
   "reason.office": "该组件由 Windows Update、Microsoft Office Click-to-Run 或 Visual Studio Installer 更新。",
+  "reason.cryptoPro": "CryptoPro 组件：请通过 cryptopro.ru 的 CryptoPro CSP 安装程序更新。",
+  "reason.rostelecom": "Rostelecom/Госуслуги 插件：请从 Госуслуги 网站或下载时使用的安装程序更新。",
   "reason.msStore": "Microsoft Store 应用：更新由商店提供。",
   "reason.windowsDefault": "winget 和 Microsoft Store 中均未列出该应用，且没有匹配的配置规则。请使用“查找来源”搜索更新来源。",
   "reason.macosDefault": "没有 Homebrew、Mac App Store 或 Sparkle 来源元数据，且没有匹配的配置规则。",

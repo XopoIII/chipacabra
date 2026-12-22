@@ -173,6 +173,28 @@ fn reports_only_apps_no_provider_or_rule_covers() {
     assert_eq!(unmanaged[0].name, "Loose App");
 }
 
+#[cfg(windows)]
+#[test]
+fn treats_self_managed_windows_components_as_covered() {
+    let mut office = scanned(InstallSource::WindowsRegistry, "Microsoft Office");
+    office.publisher = Some("Microsoft Corporation".to_owned());
+    let loose = scanned(InstallSource::WindowsRegistry, "Loose App");
+    let profile = Profile::default();
+    let unmanaged = unmanaged_apps(&profile, &[office.clone(), loose.clone()]);
+    assert_eq!(unmanaged.len(), 1);
+    assert_eq!(unmanaged[0].name, "Loose App");
+    let up_to_date = up_to_date_apps(
+        &profile,
+        &[office, loose.clone()],
+        &[],
+        &[],
+        std::slice::from_ref(&loose),
+    );
+    assert_eq!(up_to_date.len(), 1);
+    assert_eq!(up_to_date[0].app.name, "Microsoft Office");
+    assert_eq!(up_to_date[0].provider, "office");
+}
+
 #[test]
 fn excludes_apps_already_offered_or_skipped_from_unmanaged() {
     let profile = Profile::default();

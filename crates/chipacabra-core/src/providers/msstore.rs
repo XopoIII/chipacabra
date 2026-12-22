@@ -22,6 +22,11 @@ use crate::scan::normalize;
 #[cfg(windows)]
 use crate::version::AppVersion;
 
+#[cfg(any(windows, test))]
+mod catalog;
+#[cfg(windows)]
+use catalog::{StoreCatalog, select_package};
+
 /// Timeout for read-only queries.
 #[cfg(windows)]
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
@@ -33,22 +38,41 @@ const UPDATE_TIMEOUT: Duration = Duration::from_mins(15);
 /// The Microsoft Store provider.
 ///
 /// Explicit profile rules with `provider = "msstore"` map installed desktop
-/// applications to a Store product id.
-#[derive(Debug, Clone, Default)]
+/// applications to a Store product id. Versions come from the Store display
+/// catalog because `winget show --source msstore` reports `Version: Unknown`
+/// for most products.
+#[derive(Debug)]
 pub struct MsStore {
     rules: Vec<AppRule>,
+    #[cfg(windows)]
+    catalog: StoreCatalog,
+}
+
+impl Default for MsStore {
+    fn default() -> Self {
+        Self::new(&Profile::default())
+    }
 }
 
 impl MsStore {
     /// Creates the provider with explicit Store rules from the profile.
     pub fn new(profile: &Profile) -> Self {
-        Self {
-            rules: profile
-                .apps
-                .iter()
-                .filter(|rule| rule.provider == "msstore" && !rule.id.trim().is_empty())
-                .cloned()
-                .collect(),
+        let rules = profile
+            .apps
+            .iter()
+            .filter(|rule| rule.provider == "msstore" && !rule.id.trim().is_empty())
+            .cloned()
+            .collect();
+        #[cfg(windows)]
+        {
+            Self {
+                rules,
+                catalog: StoreCatalog::new(crate::cache::cache_dir()),
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            Self { rules }
         }
     }
 
@@ -62,6 +86,9 @@ impl MsStore {
             .cloned()
             .collect();
         let mut found = ProviderCheck::default();
+        #[cfg(windows)]
+        append_rule_updates(apps, &rules, &self.catalog, &mut found);
+        #[cfg(not(windows))]
         append_rule_updates(apps, &rules, &mut found);
         found
     }
@@ -81,52 +108,67 @@ fn find_rule_app<'a>(apps: &'a [InstalledApp], name: &str) -> Option<&'a Install
 }
 
 /// Adds updates for explicit Store rules not already present in the table.
-fn append_rule_updates(apps: &[InstalledApp], rules: &[AppRule], found: &mut ProviderCheck) {
-    #[cfg(windows)]
-    {
-        use std::collections::BTreeSet;
+#[cfg(windows)]
+fn append_rule_updates(
+    apps: &[InstalledApp],
+    rules: &[AppRule],
+    catalog: &StoreCatalog,
+    found: &mut ProviderCheck,
+) {
+    use std::collections::BTreeSet;
 
-        let existing: BTreeSet<String> = found
-            .updates
-            .iter()
-            .map(|update| update.package.to_ascii_lowercase())
-            .collect();
-        for rule in rules {
-            if rule.pin.is_some() || existing.contains(&rule.id.to_ascii_lowercase()) {
-                continue;
-            }
-            let Some(app) = find_rule_app(apps, &rule.name) else {
-                continue;
-            };
+    let existing: BTreeSet<String> = found
+        .updates
+        .iter()
+        .map(|update| update.package.to_ascii_lowercase())
+        .collect();
+    for rule in rules {
+        if rule.pin.is_some() || existing.contains(&rule.id.to_ascii_lowercase()) {
+            continue;
+        }
+        let Some(app) = find_rule_app(apps, &rule.name) else {
+            continue;
+        };
+        let selected = catalog
+            .lookup(&rule.id)
+            .ok()
+            .flatten()
+            .and_then(|product| select_package(&product, app).cloned());
+        let (version, released, notes) = if let Some(package) = selected {
+            (package.version, package.release_date, package.release_notes)
+        } else {
             let Some((version, released)) = winget_show_version(&rule.id, Some("msstore")) else {
                 continue;
             };
-            let available = AppVersion::parse(&version);
-            let newer = app
-                .version
-                .as_ref()
-                .is_none_or(|installed| installed < &available);
-            if !newer {
-                continue;
-            }
-            found.updates.push(AppUpdate {
-                app: app.clone(),
-                package: rule.id.clone(),
-                available: version,
-                provider: "msstore".to_owned(),
-                source: None,
-                current_released: None,
-                available_released: released,
-                release_notes: None,
-                release_url: None,
-                scope: Scope::Host,
-            });
+            (version, released, None)
+        };
+        let available = AppVersion::parse(&version);
+        let newer = app
+            .version
+            .as_ref()
+            .is_none_or(|installed| installed < &available);
+        if !newer {
+            continue;
         }
+        found.updates.push(AppUpdate {
+            app: app.clone(),
+            package: rule.id.clone(),
+            available: version,
+            provider: "msstore".to_owned(),
+            source: None,
+            current_released: None,
+            available_released: released,
+            release_notes: notes,
+            release_url: Some(format!("https://apps.microsoft.com/detail/{}", rule.id)),
+            scope: Scope::Host,
+        });
     }
-    #[cfg(not(windows))]
-    {
-        let _ = (apps, rules, found);
-    }
+}
+
+/// Store rules are only checked on Windows.
+#[cfg(not(windows))]
+fn append_rule_updates(apps: &[InstalledApp], rules: &[AppRule], found: &mut ProviderCheck) {
+    let _ = (apps, rules, found);
 }
 
 /// One row from the `msstore` source of a winget table.
@@ -193,7 +235,7 @@ impl Provider for MsStore {
                 errors: Vec::new(),
                 leftovers: Vec::new(),
             };
-            append_rule_updates(apps, &self.rules, &mut found);
+            append_rule_updates(apps, &self.rules, &self.catalog, &mut found);
             found
         }
         #[cfg(not(windows))]
@@ -209,7 +251,7 @@ impl Provider for MsStore {
             let output = crate::providers::process::run_command(
                 "winget",
                 &[
-                    "upgrade",
+                    "install",
                     "--id",
                     update.package.as_str(),
                     "--exact",

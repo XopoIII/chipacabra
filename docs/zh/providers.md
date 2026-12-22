@@ -41,7 +41,7 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 | `roblox` | Windows | 通过 `Roblox\Versions\version-*` 安装目录发现 Roblox Player 和 Studio，并从 `Roblox*Beta.exe` 读取已安装版本；向 `clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer` 或 `WindowsStudio64`（`channel/LIVE`）查询当前部署并链接对应版本的发布说明页面。 | 从 `setup.rbxcdn.com` 下载对应版本的安装程序，验证 Authenticode 后以 `version-<hash>` 参数运行。 |
 | `scoop` | Windows | 从 `~/scoop/apps/*/current/manifest.json` 和 `$SCOOP_GLOBAL` 发现包，并用 `scoop status` 检查过期包；未安装 Scoop 时返回空结果。 | 通过 `cmd /C scoop` 执行 `scoop update <名称>` 和 `scoop uninstall <名称>`。 |
 | `chocolatey` | Windows | 从 Chocolatey `lib` 目录（`.nuspec`）发现包，并运行 `choco outdated -r --no-progress`；跳过固定版本的包。 | 通过一次 UAC 提权执行 `choco upgrade`/`uninstall`。 |
-| `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`，只保留 `msstore` 行（不做 UI 自动化）。 | `winget upgrade --id <id> --exact --source msstore --silent ...`。 |
+| `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`，只保留 `msstore` 行（不做 UI 自动化）；显式配置规则从公开的 Microsoft Store 显示目录解析最新的兼容包版本，失败时回退到 `winget show`。 | `winget install --id <id> --exact --source msstore --silent ...`（Store 会就地更新已安装的包）。 |
 | `wsl` | Windows | 每个 WSL2 发行版：全局系统包（`apt`、`dnf`、`pacman`、`zypper`）和全局语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）；跳过项目本地包。见 [WSL2 更新](wsl.md)。 | 在发行版内非交互升级：系统管理器以 root 运行，生态以默认用户运行。 |
 | `npm` | Windows、macOS | 对系统 npm 和每个 nvm 管理的 Node 版本运行 `npm outdated -g --depth=0 --json`。 | `npm install -g <包>@latest`；使用 `npm uninstall -g` 卸载。 |
 | `nvm` | Windows、macOS | 将已安装的 nvm Node 版本与 `nodejs.org/dist/index.json` 的最新 LTS 比较。 | `nvm install --reinstall-packages-from=<旧> <新>`，必要时更新 default 别名。 |
@@ -69,6 +69,8 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 
 ## 结果合并
 
+- 自更新或由系统/厂商管理的 Windows 组件（Steam 内容、Office Click-to-Run、Visual Studio Installer/SDK 组件、Windows Update 组件、NVIDIA/Intel/Realtek 驱动和 HP 打印机软件）被视为已管理（`steam`、`office`、`visual-studio`、`windows-update`、`nvidia`、`intel`、`realtek`、`hp`），显示在 **已是最新** 而不是 **无来源**。
+- 没有自动来源的厂商应用（CryptoPro、Rostelecom）仍留在 **无来源**，并给出具体说明。
 - 排序是确定性的：来源优先级（`roblox`/`brew`/`winget`，然后 `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`，然后 `sparkle`、`github`、`wsl`、`drivers`，然后是语言生态 `npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem` 和 `go`），然后按规范化应用名称、包 id、来源和条目标识排序。
 - 每个已安装应用只保留一个更新；优先级更高的来源获胜。
 - 来源检查会同时返回更新和部分错误。失败的 GitHub 规则或失败的 WSL 发行版会被记录，其余检查继续。

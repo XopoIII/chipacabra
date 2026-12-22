@@ -112,6 +112,9 @@ fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
 /// Windows packages without a GitHub rule are tracked through their manager.
 #[cfg(windows)]
 fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
+    if let Some(managed) = super::coverage::self_managed(app) {
+        return (managed.provider.to_owned(), None);
+    }
     if let Some((provider, source)) = crate::providers::roblox::managed_source(app) {
         return (provider.to_owned(), Some(source));
     }

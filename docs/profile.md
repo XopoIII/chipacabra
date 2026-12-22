@@ -73,8 +73,9 @@ replaces the rule. An example profile with comments is in
   map installed applications that winget does not list there by checking their package
   id with `winget show`.
 - **`msstore`**: an explicit rule maps an installed application to a Microsoft Store
-  product id; it is checked with `winget show --source msstore` and updated with
-  `winget upgrade --source msstore`.
+  product id; its latest compatible package version comes from the public Microsoft
+  Store display catalog (falling back to `winget show --source msstore`) and the update
+  is installed with `winget install --source msstore`.
 - **`github`**: the provider only runs when at least one rule has `provider = "github"`.
   The rule's `name` must match an installed app; pinned rules are skipped. The release is
   compared with the installed version, and the newest release wins when the version is

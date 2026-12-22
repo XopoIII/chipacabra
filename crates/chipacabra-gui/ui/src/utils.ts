@@ -53,6 +53,14 @@ const SYSTEM_PROVIDERS = new Set([
   "macports",
   "appstore",
   "sparkle",
+  "steam",
+  "office",
+  "visual-studio",
+  "windows-update",
+  "nvidia",
+  "intel",
+  "realtek",
+  "hp",
 ]);
 
 export const THEME_STORAGE_KEY = "chipacabra.theme";

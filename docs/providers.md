@@ -67,7 +67,7 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 | `roblox` | Windows | Finds Roblox Player and Studio by their `Roblox\Versions\version-*` install folders and reads the installed version from `Roblox*Beta.exe`; asks `clientsettingscdn.roblox.com/v2/client-version/WindowsPlayer` or `WindowsStudio64` (`channel/LIVE`) for the current deployment and links the matching release notes page. | Downloads the versioned installer from `setup.rbxcdn.com`, verifies Authenticode and runs it with `version-<hash>`. |
 | `scoop` | Windows | Discovers packages from `~/scoop/apps/*/current/manifest.json` and `$SCOOP_GLOBAL`; checks `scoop status` for outdated packages. Unavailable Scoop is treated as no packages. | `scoop update <name>` and `scoop uninstall <name>` through `cmd /C scoop`. |
 | `chocolatey` | Windows | Discovers packages from the Chocolatey `lib` directory (`.nuspec`) and runs `choco outdated -r --no-progress`; pinned packages are skipped. | `choco upgrade`/`uninstall` run elevated through one UAC prompt. |
-| `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, keeping only `msstore` rows (no UI automation). | `winget upgrade --id <id> --exact --source msstore --silent ...`. |
+| `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, keeping only `msstore` rows (no UI automation); explicit profile rules resolve the newest compatible package version from the public Microsoft Store display catalog, falling back to `winget show`. | `winget install --id <id> --exact --source msstore --silent ...` (Store updates an installed package in place). |
 | `wsl` | Windows | Every WSL2 distribution: global OS packages (`apt`, `dnf`, `pacman`, `zypper`) and global language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`); project-local packages are skipped. See [WSL2 updates](wsl.md). | Non-interactive upgrade inside the distribution: OS managers as root, ecosystems as the default user. |
 | `npm` | Windows, macOS | `npm outdated -g --depth=0 --json` for the system npm and every nvm-managed Node version. | `npm install -g <package>@latest`; uninstalls with `npm uninstall -g`. |
 | `nvm` | Windows, macOS | Compares installed nvm Node versions with the newest LTS from `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<old> <new>` and updates the default alias when needed. |
@@ -112,6 +112,13 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 
 ## Merging results
 
+- Self-updating and OS/vendor-managed Windows components (Steam content, Office
+  Click-to-Run, Visual Studio Installer/SDK components, Windows Update components,
+  NVIDIA/Intel/Realtek drivers and HP printer software) are classified as managed
+  (`steam`, `office`, `visual-studio`, `windows-update`, `nvidia`, `intel`,
+  `realtek`, `hp`) and shown under **Up to date** instead of **No source**.
+- Vendor-only applications without an automated source (CryptoPro, Rostelecom)
+  remain in **No source** with a specific explanation.
 - Sorting is deterministic: provider priority (`roblox`/`brew`/`winget`, then
   `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`, then `sparkle`, `github`, `wsl`,
   `drivers`, then the language ecosystems `npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem` and

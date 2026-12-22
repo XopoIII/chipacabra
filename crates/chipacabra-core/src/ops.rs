@@ -32,6 +32,8 @@ use crate::scan::normalize;
 use crate::wsl::Wsl;
 
 mod check;
+#[cfg(windows)]
+mod coverage;
 mod learn;
 mod remove;
 mod up_to_date;

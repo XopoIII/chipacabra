@@ -555,6 +555,8 @@ const en = {
   "reason.steam": "Steam content: updates are delivered automatically by Steam.",
   "reason.edge": "Microsoft Edge updates itself through the browser's built-in updater.",
   "reason.office": "Component updated by Windows Update, Microsoft Office Click-to-Run or the Visual Studio Installer.",
+  "reason.cryptoPro": "CryptoPro component: update through the CryptoPro CSP installer from cryptopro.ru.",
+  "reason.rostelecom": "Rostelecom/Gosuslugi plugin: update from the Gosuslugi website or the installer you downloaded it from.",
   "reason.msStore": "Microsoft Store app: updates are delivered by the Store.",
   "reason.windowsDefault": "Not listed by winget or the Microsoft Store and no profile rule matches this application. Use Find source to search for a source.",
   "reason.macosDefault": "No Homebrew, Mac App Store or Sparkle source metadata and no profile rule matches this application.",
