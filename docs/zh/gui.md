@@ -33,7 +33,7 @@ npm run test:coverage
 - 键盘快捷键：`/` 或 `⌘K`/`Ctrl+K` 聚焦搜索，`1`–`4` 切换分区，`⌘R`/`Ctrl+R` 刷新检查，`Esc` 关闭弹窗、菜单或滑出面板。
 - 点击行会在 **Inspector** 中展示详情而不改变勾选状态；复选框用于批量安装主机更新，每行还提供快捷 **Update** 与 **Skip** 操作。版本号采用等宽字体和等宽数字，`+` 后的构建元数据在行中隐藏并在 Inspector 中保留，主版本升级（major）会高亮提示。
 - **Inspector** 展示来自 `chipacabra-core` 的完整元数据：发布者、来源与可一键复制的 package ID、发现方式、bundle ID、带 **Reveal in file manager** 的安装路径、原始版本、可复制的 `cpc update` CLI 命令，以及内联发布说明与 **Open release page** 按钮。待更新应用和 **Up to date** 应用均可从 Inspector 卸载。
-- **Apps** 分区通过分段筛选（`All` / `Up to date` / `No source`）统一展示已最新和无更新来源的应用。无来源应用会说明原因并提供 **Find source**，支持包管理器候选、按匹配度排序的 GitHub 仓库及手动 URL/`owner/repo` 预览与平台安装包选择。仅在验证通过后 **Add source** 才通过 `learn` 写入规则。
+- **Apps** 分区通过分段筛选（`All` / `Up to date` / `WSL2` / `No source`）统一展示 **Up to date**、**WSL2** 和无更新来源的应用；工具栏的来源筛选器也在主机来源旁提供 **WSL2** 和 **No source**。主机应用在主区域滚动，**WSL2**（每行显示所属发行版）和 **No source** 作为可折叠手风琴停靠在底部操作栏上方，标题始终可见，内部行宽与主机应用一致。无来源应用会说明原因并提供 **Find source**，支持包管理器候选、按匹配度排序的 GitHub 仓库及手动 URL/`owner/repo` 预览与平台安装包选择。仅在验证通过后 **Add source** 才通过 `learn` 写入规则。
 - **Cleanup** 分区列出检测到的残留项、原因、大致大小、风险标记及可清理总空间；清理后进入隔离区，隔离区在启动时自动按 7 天 / 512 MB 清理，左侧栏提供 **Undo cleanup**（`cpc undo`）。下方的 **Source cleanup** 用于清理来源缓存、旧包版本和日志、Cargo `target/` 构建目录、浏览器与编辑器缓存、用户临时目录中超过 7 天的文件以及用户日志；模拟器 dyld 缓存和系统诊断日志只需一次管理员授权。
 - **Activity** 启动时从 `history.json`（`cpc history`）加载，记录安装、卸载、跳过版本和清理操作，可在 Inspector 查看详情并提供 **Reveal log**。若因进程运行导致安装失败，横幅会标出阻塞进程并提供 **Close & retry**。
 - 点击左侧栏 **Doctor** 打开 **Environment diagnostics**，显示每项 `cpc doctor` 检查状态、详情与 **Check again**；提供方错误以可展开警告条显示。
@@ -43,11 +43,11 @@ npm run test:coverage
 
 ## WSL 区域
 
-WSL2 更新不会混入主机列表。它们显示在下方，按发行版分成默认折叠的单独区域，包含管理器名称、计数器和自己的 **Update N in <distro>** 操作。每行显示 `WSL · <管理器>`，存在变体目标时也会显示（例如 nvm Node 版本）。主 **Update** 按钮和 **Select all** 只作用于主机应用。WSL 软件包可以从展开列表中通过包管理器或生态命令预览来卸载；通过 GitHub 安装的 WSL 包需手动管理。见 [WSL2 更新](wsl.md)。
+WSL2 更新不会混入主机列表。它们显示在下方，按发行版分成默认折叠的单独区域，包含管理器名称、计数器和自己的 **Update N in <distro>** 操作。在 **Apps** 中，已安装的 WSL2 软件包收纳在停靠于操作栏上方的 WSL2 手风琴中并按发行版分组；每行显示 `WSL · <管理器>`，存在变体目标时也会显示（例如 nvm Node 版本）。主 **Update** 按钮和 **Select all** 只作用于主机应用。WSL 软件包可以从展开列表中通过包管理器或生态命令预览来卸载；通过 GitHub 安装的 WSL 包需手动管理。见 [WSL2 更新](wsl.md)。
 
 ## 卸载预览
 
-选择卸载会先打开预览和内联确认。
+选择卸载会先打开预览和内联确认。清理操作的内联确认把取消叉号放在确认按钮左侧的预留位置，使按钮的位置和尺寸保持不变。
 
 - **Windows**（`portable_plan`）：显示根据 `QuietUninstallString`、MSI 产品代码或适配后的 `UninstallString` 得到的卸载程序命令（`msiexec`、Inno Setup、NSIS，或使用 `Get-AppxPackage ... Remove-AppxPackage` 的 AppX 命令）。卸载程序成功后，chipacabra 会删除仍存在的原卸载注册表键、安装目录（仅严格位于 Program Files / LocalAppData Programs 或 `/Applications` 根目录内）、匹配的顶层临时条目和匹配的 `.lnk` 快捷方式。
 - **Windows 驱动程序**：当设备绑定了第三方驱动包时，预览会显示 `pnputil /delete-driver <oemNN.inf> /uninstall /force`。如果更新只是没有已安装第三方包的提议，预览会说明确认后将在 Windows Update 中隐藏该提议。两个操作都需要一次 UAC 提示；移除驱动包可能会导致设备在 Windows 重新安装驱动前无法工作。

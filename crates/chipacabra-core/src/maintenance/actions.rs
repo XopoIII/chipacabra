@@ -114,12 +114,29 @@ fn brew_actions() -> Vec<MaintenanceAction> {
     ]
 }
 
+/// npm cleanup root, honoring an explicit `npm_config_cache` or platform default.
+fn npm_cache_root() -> Option<PathBuf> {
+    if let Some(cache) =
+        std::env::var_os("npm_config_cache").or_else(|| std::env::var_os("NPM_CONFIG_CACHE"))
+        && !cache.is_empty()
+    {
+        return Some(PathBuf::from(cache));
+    }
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let cache = PathBuf::from(local).join("npm-cache");
+        if cache.is_dir() {
+            return Some(cache);
+        }
+    }
+    home_dir().map(|home| home.join(".npm"))
+}
+
 /// npm cleanup actions.
 fn npm_actions() -> Vec<MaintenanceAction> {
-    let Some(home) = home_dir() else {
+    let Some(root) = npm_cache_root() else {
         return Vec::new();
     };
-    let root = home.join(".npm");
     vec![
         action(
             "npm.cache",
@@ -362,20 +379,7 @@ fn chipacabra_actions() -> Vec<MaintenanceAction> {
         vec![logs],
         false,
     )];
-    #[cfg(target_os = "macos")]
-    let gui_caches: Vec<PathBuf> = home_dir().map_or_else(Vec::new, |home| {
-        [
-            home.join("Library/Caches/chipacabra-gui"),
-            home.join("Library/Caches/dev.chipacabra.gui"),
-            home.join("Library/WebKit/chipacabra-gui"),
-            home.join("Library/WebKit/dev.chipacabra.gui"),
-        ]
-        .into_iter()
-        .filter(|path| path.exists())
-        .collect()
-    });
-    #[cfg(not(target_os = "macos"))]
-    let gui_caches: Vec<PathBuf> = Vec::new();
+    let gui_caches = gui_cache_paths();
     if !gui_caches.is_empty() {
         actions.push(action(
             "chipacabra.gui-cache",
@@ -387,6 +391,50 @@ fn chipacabra_actions() -> Vec<MaintenanceAction> {
         ));
     }
     actions
+}
+
+/// Existing desktop webview cache directories for the current platform.
+fn gui_cache_paths() -> Vec<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(home) = home_dir() else {
+            return Vec::new();
+        };
+        [
+            home.join("Library/Caches/chipacabra-gui"),
+            home.join("Library/Caches/dev.chipacabra.gui"),
+            home.join("Library/WebKit/chipacabra-gui"),
+            home.join("Library/WebKit/dev.chipacabra.gui"),
+        ]
+        .into_iter()
+        .filter(|path| path.exists())
+        .collect()
+    }
+    #[cfg(windows)]
+    {
+        let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+            return Vec::new();
+        };
+        let root = PathBuf::from(local)
+            .join("dev.chipacabra.gui")
+            .join("EBWebView")
+            .join("Default");
+        [
+            "Cache",
+            "Code Cache",
+            "GPUCache",
+            "DawnGraphiteCache",
+            "DawnWebGPUCache",
+        ]
+        .into_iter()
+        .map(|name| root.join(name))
+        .filter(|path| path.is_dir())
+        .collect()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        Vec::new()
+    }
 }
 
 /// Size of files under `root` older than `threshold`, matching the cleanup filter.

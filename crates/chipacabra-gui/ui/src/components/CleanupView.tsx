@@ -209,33 +209,12 @@ export function CleanupView(props: {
                 {t("cleanup.free", { size: formatBytes(props.totalBytes) })}
               </span>
             </Show>
-            <Show
-              when={confirmAllLeftovers()}
-              fallback={
-                <button
-                  class="btn btn-sm"
-                  type="button"
-                  disabled={props.busy}
-                  onClick={() => setConfirmAllLeftovers(true)}
-                >
-                  {t("cleanup.deleteAll")}
-                </button>
-              }
+            <div
+              class={`confirm-anchor${confirmAllLeftovers() ? " bulk-confirm" : ""}`}
             >
-              <div class="bulk-confirm">
+              <Show when={confirmAllLeftovers()}>
                 <button
-                  class="btn btn-danger btn-sm"
-                  type="button"
-                  disabled={props.busy}
-                  onClick={() => {
-                    props.onConfirmDeleteAll(props.leftovers);
-                    setConfirmAllLeftovers(false);
-                  }}
-                >
-                  {t("cleanup.confirmDeleteAll")}
-                </button>
-                <button
-                  class="icon-btn"
+                  class="icon-btn confirm-cancel"
                   type="button"
                   aria-label={t("cleanup.cancelDeleteAria")}
                   disabled={props.busy}
@@ -243,8 +222,32 @@ export function CleanupView(props: {
                 >
                   <X class="icon-svg" aria-hidden="true" />
                 </button>
-              </div>
-            </Show>
+              </Show>
+              <button
+                class={`btn btn-sm confirm-button${confirmAllLeftovers() ? " btn-danger" : ""}`}
+                type="button"
+                disabled={props.busy}
+                onClick={() => {
+                  if (confirmAllLeftovers()) {
+                    props.onConfirmDeleteAll(props.leftovers);
+                    setConfirmAllLeftovers(false);
+                  } else {
+                    setConfirmAllLeftovers(true);
+                  }
+                }}
+              >
+                <span class="confirm-label-stack">
+                  <span class="confirm-label-measure" aria-hidden="true">
+                    {t("cleanup.confirmDeleteAll")}
+                  </span>
+                  <span class="confirm-label">
+                    {confirmAllLeftovers()
+                      ? t("cleanup.confirmDeleteAll")
+                      : t("cleanup.deleteAll")}
+                  </span>
+                </span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -269,36 +272,14 @@ export function CleanupView(props: {
                     </Show>
                     <span class="group-count">{group.items.length}</span>
                   </button>
-                  <Show
-                    when={confirmAllGroup() === group.kind}
-                    fallback={
-                      <button
-                        class="btn btn-sm"
-                        type="button"
-                        disabled={props.busy}
-                        aria-label={t("cleanup.deleteAllGroupAria", {
-                          name: group.title,
-                        })}
-                        onClick={() => setConfirmAllGroup(group.kind)}
-                      >
-                        {t("cleanup.deleteAll")}
-                      </button>
-                    }
+                  <div
+                    class={`confirm-anchor${
+                      confirmAllGroup() === group.kind ? " bulk-confirm" : ""
+                    }`}
                   >
-                    <div class="bulk-confirm">
+                    <Show when={confirmAllGroup() === group.kind}>
                       <button
-                        class="btn btn-danger btn-sm"
-                        type="button"
-                        disabled={props.busy}
-                        onClick={() => {
-                          props.onConfirmDeleteAll(group.items);
-                          setConfirmAllGroup(null);
-                        }}
-                      >
-                        {t("cleanup.confirmDeleteAll")}
-                      </button>
-                      <button
-                        class="icon-btn"
+                        class="icon-btn confirm-cancel"
                         type="button"
                         aria-label={t("cleanup.cancelDeleteAria")}
                         disabled={props.busy}
@@ -306,8 +287,41 @@ export function CleanupView(props: {
                       >
                         <X class="icon-svg" aria-hidden="true" />
                       </button>
-                    </div>
-                  </Show>
+                    </Show>
+                    <button
+                      class={`btn btn-sm confirm-button${
+                        confirmAllGroup() === group.kind ? " btn-danger" : ""
+                      }`}
+                      type="button"
+                      disabled={props.busy}
+                      aria-label={
+                        confirmAllGroup() === group.kind
+                          ? undefined
+                          : t("cleanup.deleteAllGroupAria", {
+                              name: group.title,
+                            })
+                      }
+                      onClick={() => {
+                        if (confirmAllGroup() === group.kind) {
+                          props.onConfirmDeleteAll(group.items);
+                          setConfirmAllGroup(null);
+                        } else {
+                          setConfirmAllGroup(group.kind);
+                        }
+                      }}
+                    >
+                      <span class="confirm-label-stack">
+                        <span class="confirm-label-measure" aria-hidden="true">
+                          {t("cleanup.confirmDeleteAll")}
+                        </span>
+                        <span class="confirm-label">
+                          {confirmAllGroup() === group.kind
+                            ? t("cleanup.confirmDeleteAll")
+                            : t("cleanup.deleteAll")}
+                        </span>
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
                 <Show when={open()}>
@@ -376,23 +390,23 @@ export function CleanupView(props: {
                                 </button>
                               }
                             >
-                              <div class="row-hover-actions">
+                              <div class="row-hover-actions confirm-anchor">
                                 <button
-                                  class="btn btn-danger btn-sm"
-                                  type="button"
-                                  disabled={props.busy}
-                                  onClick={() => props.onConfirmDelete(item)}
-                                >
-                                  {t("common.delete")}
-                                </button>
-                                <button
-                                  class="icon-btn"
+                                  class="icon-btn confirm-cancel"
                                   type="button"
                                   aria-label={t("cleanup.cancelDeleteAria")}
                                   disabled={props.busy}
                                   onClick={() => props.onRequestDelete(null)}
                                 >
                                   <X class="icon-svg" aria-hidden="true" />
+                                </button>
+                                <button
+                                  class="btn btn-danger btn-sm confirm-button"
+                                  type="button"
+                                  disabled={props.busy}
+                                  onClick={() => props.onConfirmDelete(item)}
+                                >
+                                  {t("common.delete")}
                                 </button>
                               </div>
                             </Show>
@@ -482,30 +496,14 @@ export function CleanupView(props: {
                             <Show when={action.requiresAdmin}>
                               <span class="chip warn">{t("common.admin")}</span>
                             </Show>
-                            <Show
-                              when={confirming()}
-                              fallback={
-                                <button
-                                  class="btn btn-sm maintenance-clean"
-                                  type="button"
-                                  disabled={props.busy || runningAction() !== null}
-                                  onClick={() => setConfirmAction(action.id)}
-                                >
-                                  {running() ? t("cleanup.cleaning") : t("cleanup.clean")}
-                                </button>
-                              }
+                            <div
+                              class={`confirm-anchor${
+                                confirming() ? " maintenance-confirm" : ""
+                              }`}
                             >
-                              <div class="maintenance-confirm">
+                              <Show when={confirming()}>
                                 <button
-                                  class="btn btn-danger btn-sm"
-                                  type="button"
-                                  disabled={running()}
-                                  onClick={() => void runAction(action)}
-                                >
-                                  {running() ? t("cleanup.cleaning") : t("cleanup.confirmClean")}
-                                </button>
-                                <button
-                                  class="icon-btn"
+                                  class="icon-btn confirm-cancel"
                                   type="button"
                                   aria-label={t("common.cancel")}
                                   disabled={running()}
@@ -513,8 +511,39 @@ export function CleanupView(props: {
                                 >
                                   <X class="icon-svg" aria-hidden="true" />
                                 </button>
-                              </div>
-                            </Show>
+                              </Show>
+                              <button
+                                class={`btn btn-sm confirm-button${
+                                  confirming() ? " btn-danger" : " maintenance-clean"
+                                }`}
+                                type="button"
+                                disabled={
+                                  confirming()
+                                    ? running()
+                                    : props.busy || runningAction() !== null
+                                }
+                                onClick={() => {
+                                  if (confirming()) void runAction(action);
+                                  else setConfirmAction(action.id);
+                                }}
+                              >
+                                <span class="confirm-label-stack">
+                                  <span class="confirm-label-measure" aria-hidden="true">
+                                    {t("cleanup.confirmClean")}
+                                  </span>
+                                  <span class="confirm-label-measure" aria-hidden="true">
+                                    {t("cleanup.cleaning")}
+                                  </span>
+                                  <span class="confirm-label">
+                                    {running()
+                                      ? t("cleanup.cleaning")
+                                      : confirming()
+                                        ? t("cleanup.confirmClean")
+                                        : t("cleanup.clean")}
+                                  </span>
+                                </span>
+                              </button>
+                            </div>
                           </div>
                           <Show when={result()}>
                             {(entry) => (

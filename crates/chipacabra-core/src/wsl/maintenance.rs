@@ -45,10 +45,13 @@ exit 0
 "#;
 
 /// User probe printing available ecosystem tools and user cache sizes.
-const USER_PROBE: &str = r#"for tool in npm cargo gem go; do
+const USER_PROBE: &str = r#"for tool in npm cargo gem go uv pnpm; do
   p=$(pick_bin "$tool") && printf 'tool %s\n' "$tool"
 done
 if [ -d "$NVM_DIR/versions/node" ]; then printf 'tool npm\n'; fi
+if [ -d "${NVM_DIR:-$HOME/.nvm}/.cache" ]; then printf 'tool nvm\n'; fi
+if [ -d "$HOME/.cache/uv" ]; then printf 'tool uv\n'; fi
+if [ -d "$HOME/.local/share/pnpm/store" ] || [ -d "$HOME/.cache/pnpm" ]; then printf 'tool pnpm\n'; fi
 p=$(pick_global_python) && printf 'tool pip\n'
 size_line() {
   [ -e "$2" ] || return 0
@@ -70,6 +73,10 @@ size_line npm.cache "$HOME/.npm/_cacache"
 size_line npm.npx "$HOME/.npm/_npx"
 size_line npm.logs "$HOME/.npm/_logs"
 size_line pip.cache "$HOME/.cache/pip"
+size_line nvm.cache "${NVM_DIR:-$HOME/.nvm}/.cache"
+size_line uv.cache "$HOME/.cache/uv"
+size_sum pnpm.store "$HOME/.local/share/pnpm/store" "$HOME/.cache/pnpm"
+size_line goimports.cache "$HOME/.cache/goimports"
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 size_sum cargo.cache "$cargo_home/registry/cache" "$cargo_home/registry/src"
 size_sum cargo.git "$cargo_home/git/checkouts" "$cargo_home/git/db"
@@ -87,6 +94,10 @@ struct ActionSpec {
 }
 
 /// Returns the command specification for one action suffix.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one flat table of WSL cleanup command specifications"
+)]
 fn action_spec(key: &str) -> Option<ActionSpec> {
     let spec = match key {
         "apt.cache" => ActionSpec {
@@ -140,6 +151,32 @@ fn action_spec(key: &str) -> Option<ActionSpec> {
             root: false,
             script: "rm -rf -- \"$HOME/.npm/_logs\"\n",
             preview: "rm -rf ~/.npm/_logs",
+        },
+        "nvm.cache" => ActionSpec {
+            root: false,
+            script: "rm -rf -- \"${NVM_DIR:-$HOME/.nvm}/.cache\"\n",
+            preview: "rm -rf ~/.nvm/.cache",
+        },
+        "uv.cache" => ActionSpec {
+            root: false,
+            script: "if p=$(pick_bin uv); then\n\
+                     exec \"$p\" cache clean\n\
+                     fi\n\
+                     rm -rf -- \"$HOME/.cache/uv\"\n",
+            preview: "uv cache clean",
+        },
+        "pnpm.store" => ActionSpec {
+            root: false,
+            script: "if p=$(pick_bin pnpm); then\n\
+                     exec \"$p\" store prune\n\
+                     fi\n\
+                     rm -rf -- \"$HOME/.local/share/pnpm/store\" \"$HOME/.cache/pnpm\"\n",
+            preview: "pnpm store prune",
+        },
+        "goimports.cache" => ActionSpec {
+            root: false,
+            script: "rm -rf -- \"$HOME/.cache/goimports\"\n",
+            preview: "rm -rf ~/.cache/goimports",
         },
         "pip.cache" => ActionSpec {
             root: false,
@@ -257,17 +294,20 @@ fn known_manager(value: &str) -> Option<&'static str> {
 fn known_tool(value: &str) -> Option<&'static str> {
     match value {
         "npm" => Some("npm"),
+        "nvm" => Some("nvm"),
         "pip" => Some("pip"),
         "cargo" => Some("cargo"),
         "gem" => Some("gem"),
         "go" => Some("go"),
+        "uv" => Some("uv"),
+        "pnpm" => Some("pnpm"),
         _ => None,
     }
 }
 
 /// Maps a probe size key to its static action suffix.
 fn known_size_key(value: &str) -> Option<&'static str> {
-    const KEYS: [&str; 13] = [
+    const KEYS: [&str; 17] = [
         "apt.cache",
         "dnf.cache",
         "pacman.cache",
@@ -276,6 +316,10 @@ fn known_size_key(value: &str) -> Option<&'static str> {
         "npm.npx",
         "npm.logs",
         "pip.cache",
+        "nvm.cache",
+        "uv.cache",
+        "pnpm.store",
+        "goimports.cache",
         "cargo.cache",
         "cargo.git",
         "gem.cache",
@@ -348,12 +392,14 @@ mod tests {
     fn parses_probe_output_and_sizes() {
         let mut probe = WslCleanupProbe::default();
         parse_probe_output(
-            "manager apt-get\nmanager pacman\ntool pip\ntool npm\nsize apt.cache 2048\nsize unknown 5\n",
+            "manager apt-get\nmanager pacman\ntool pip\ntool npm\ntool uv\ntool pnpm\nsize apt.cache 2048\nsize uv.cache 1024\nsize pnpm.store 512\nsize unknown 5\n",
             &mut probe,
         );
         assert_eq!(probe.managers, ["apt", "pacman"]);
-        assert_eq!(probe.tools, ["pip", "npm"]);
+        assert_eq!(probe.tools, ["pip", "npm", "uv", "pnpm"]);
         assert_eq!(probe.sizes.get("apt.cache"), Some(&2_097_152));
+        assert_eq!(probe.sizes.get("uv.cache"), Some(&1_048_576));
+        assert_eq!(probe.sizes.get("pnpm.store"), Some(&524_288));
         assert_eq!(known_size_key("unknown"), None);
     }
 
@@ -362,6 +408,14 @@ mod tests {
         assert_eq!(
             preview("Ubuntu", "apt.cache").as_deref(),
             Some("wsl.exe -d Ubuntu -- apt-get clean")
+        );
+        assert_eq!(
+            preview("Ubuntu", "uv.cache").as_deref(),
+            Some("wsl.exe -d Ubuntu -- uv cache clean")
+        );
+        assert_eq!(
+            preview("Ubuntu", "pnpm.store").as_deref(),
+            Some("wsl.exe -d Ubuntu -- pnpm store prune")
         );
         assert_eq!(preview("Ubuntu", "missing"), None);
     }

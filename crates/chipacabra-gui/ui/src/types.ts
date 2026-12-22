@@ -9,7 +9,7 @@ export type ThemeMode = "system" | "dark" | "light";
 
 export type NavTab = "updates" | "apps" | "cleanup" | "activity";
 
-export type AppsSubTab = "all" | "upToDate" | "unmanaged";
+export type AppsSubTab = "all" | "upToDate" | "wsl" | "unmanaged";
 
 export type GroupMode = "flat" | "provider";
 

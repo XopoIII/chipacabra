@@ -243,5 +243,64 @@ pub(crate) fn uninstall(distro: &str, update: &AppUpdate) -> Result<(), Provider
 
 /// Command preview for one npm uninstall.
 pub(crate) fn preview(update: &AppUpdate) -> Option<String> {
-    Some(format!("npm uninstall -g {}", update.package))
+    let package = update.package.as_str();
+    Some(match update.app.meta.ecosystem_target.as_deref() {
+        Some(version) if crate::ecosystems::nvm::valid_version(version) => format!(
+            "PATH=\"$NVM_DIR/versions/node/{version}/bin:$PATH\" npm uninstall -g {package}"
+        ),
+        _ => format!("npm uninstall -g {package}"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::preview;
+    use crate::model::{
+        AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+        Scope,
+    };
+
+    fn update(target: Option<&str>) -> AppUpdate {
+        AppUpdate {
+            app: InstalledApp {
+                entry_id: EntryId::new("npm:test"),
+                name: "pm2".to_owned(),
+                publisher: None,
+                version: None,
+                reported_versions: ReportedVersions::default(),
+                source: InstallSource::WslPackage,
+                install: InstallInfo::default(),
+                uninstall: None,
+                meta: AppMeta {
+                    ecosystem: Some("npm".to_owned()),
+                    ecosystem_package: Some("pm2".to_owned()),
+                    ecosystem_target: target.map(str::to_owned),
+                    ..AppMeta::default()
+                },
+            },
+            package: "pm2".to_owned(),
+            available: "1.0.0".to_owned(),
+            provider: "wsl".to_owned(),
+            source: Some("npm".to_owned()),
+            current_released: None,
+            available_released: None,
+            release_notes: None,
+            release_url: None,
+            scope: Scope::Wsl {
+                distro: "Ubuntu".to_owned(),
+            },
+        }
+    }
+
+    #[test]
+    fn preview_names_the_nvm_node_version() {
+        assert_eq!(
+            preview(&update(Some("v26.15.1"))).as_deref(),
+            Some("PATH=\"$NVM_DIR/versions/node/v26.15.1/bin:$PATH\" npm uninstall -g pm2")
+        );
+        assert_eq!(
+            preview(&update(None)).as_deref(),
+            Some("npm uninstall -g pm2")
+        );
+    }
 }

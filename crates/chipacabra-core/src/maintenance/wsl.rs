@@ -57,10 +57,17 @@ fn tool_actions(tool: &str) -> &'static [(&'static str, &'static str)] {
             ("npm.npx", "old"),
             ("npm.logs", "logs"),
         ],
+        "nvm" => &[("nvm.cache", "cache")],
+        "uv" => &[("uv.cache", "cache")],
+        "pnpm" => &[("pnpm.store", "old")],
         "pip" => &[("pip.cache", "cache")],
         "cargo" => &[("cargo.cache", "cache"), ("cargo.git", "old")],
         "gem" => &[("gem.cleanup", "old"), ("gem.cache", "cache")],
-        "go" => &[("go.cache", "cache"), ("go.modcache", "cache")],
+        "go" => &[
+            ("go.cache", "cache"),
+            ("go.modcache", "cache"),
+            ("goimports.cache", "cache"),
+        ],
         _ => &[],
     }
 }
@@ -214,5 +221,9 @@ mod tests {
         assert_eq!(manager_actions("unknown"), []);
         assert!(tool_actions("pip").contains(&("pip.cache", "cache")));
         assert!(tool_actions("go").contains(&("go.modcache", "cache")));
+        assert!(tool_actions("go").contains(&("goimports.cache", "cache")));
+        assert_eq!(tool_actions("nvm"), [("nvm.cache", "cache")]);
+        assert_eq!(tool_actions("uv"), [("uv.cache", "cache")]);
+        assert_eq!(tool_actions("pnpm"), [("pnpm.store", "old")]);
     }
 }

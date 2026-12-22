@@ -147,11 +147,7 @@ pub(crate) fn uninstall(distro: &str, update: &AppUpdate) -> Result<(), Provider
             "wsl {distro}/nvm: invalid version {version:?}"
         )));
     }
-    let body = format!(
-        "[ -s \"$NVM_DIR/nvm.sh\" ] || exit 127\n\
-         . \"$NVM_DIR/nvm.sh\"\n\
-         nvm uninstall {version}\n"
-    );
+    let body = uninstall_script(version);
     let Some(output) = run_bash_script(distro, &body, UPDATE_TIMEOUT)? else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/nvm: nvm is not available"
@@ -164,6 +160,34 @@ pub(crate) fn uninstall(distro: &str, update: &AppUpdate) -> Result<(), Provider
     }
 }
 
+/// Builds the bash script that uninstalls a version even when it is active.
+fn uninstall_script(version: &str) -> String {
+    format!(
+        "[ -s \"$NVM_DIR/nvm.sh\" ] || exit 127\n\
+         . \"$NVM_DIR/nvm.sh\"\n\
+         target='{version}'\n\
+         replacement=$(for d in \"$NVM_DIR\"/versions/node/v*; do\n\
+           [ -d \"$d\" ] || continue\n\
+           printf '%s\\n' \"${{d##*/}}\"\n\
+         done | grep -vx \"$target\" | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -n 1)\n\
+         if [ \"$(nvm version default 2>/dev/null)\" = \"$target\" ]; then\n\
+           if [ -n \"$replacement\" ]; then\n\
+             nvm alias default \"$replacement\" >/dev/null || exit $?\n\
+           else\n\
+             nvm unalias default >/dev/null 2>&1 || true\n\
+           fi\n\
+         fi\n\
+         if [ \"$(nvm current 2>/dev/null)\" = \"$target\" ]; then\n\
+           if [ -n \"$replacement\" ]; then\n\
+             nvm use \"$replacement\" >/dev/null || exit $?\n\
+           else\n\
+             nvm deactivate >/dev/null 2>&1 || true\n\
+           fi\n\
+         fi\n\
+         nvm uninstall \"$target\"\n"
+    )
+}
+
 /// Command preview for one nvm uninstall.
 pub(crate) fn preview(update: &AppUpdate) -> Option<String> {
     update
@@ -172,4 +196,19 @@ pub(crate) fn preview(update: &AppUpdate) -> Option<String> {
         .ecosystem_target
         .as_deref()
         .map(|version| format!("nvm uninstall {version}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::uninstall_script;
+
+    #[test]
+    fn switches_away_from_the_active_version_before_uninstalling() {
+        let script = uninstall_script("v22.18.0");
+        assert!(script.contains("target='v22.18.0'"));
+        assert!(script.contains("nvm alias default \"$replacement\""));
+        assert!(script.contains("nvm use \"$replacement\""));
+        assert!(script.contains("nvm deactivate"));
+        assert!(script.contains("nvm uninstall \"$target\""));
+    }
 }

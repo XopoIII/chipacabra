@@ -67,6 +67,7 @@ pub(crate) fn parse_tools_output(text: &str) -> Vec<host_go::GoTool> {
         tools.push(host_go::GoTool {
             name: host_go::tool_name(&path),
             module: build.module,
+            package_path: build.package_path,
             version: build.version,
             path,
         });
@@ -211,6 +212,21 @@ mod tests {
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0].name, "gopls");
         assert_eq!(tools[0].module, "golang.org/x/tools/gopls");
+        assert_eq!(tools[0].package_path, "golang.org/x/tools/gopls");
         assert_eq!(tools[0].version, "v0.16.2");
+    }
+
+    #[test]
+    fn keeps_nested_command_package_path() {
+        let text = "\
+===PATH /root/go/bin/staticcheck
+/root/go/bin/staticcheck: go1.25.0
+\tpath\thonnef.co/go/tools/cmd/staticcheck
+\tmod\thonnef.co/go/tools\tv0.7.0\th1:abc
+";
+        let tools = parse_tools_output(text);
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0].module, "honnef.co/go/tools");
+        assert_eq!(tools[0].package_path, "honnef.co/go/tools/cmd/staticcheck");
     }
 }

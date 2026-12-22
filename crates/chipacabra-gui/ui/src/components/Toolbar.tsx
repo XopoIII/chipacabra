@@ -6,6 +6,13 @@ import Search from "lucide-solid/icons/search";
 import X from "lucide-solid/icons/x";
 import { t } from "../i18n";
 import type { GroupMode, NavTab } from "../types";
+import { NO_SOURCE_FILTER } from "../utils";
+
+function providerOptionLabel(provider: string): string {
+  if (provider === "wsl") return "WSL2";
+  if (provider === NO_SOURCE_FILTER) return t("apps.noSourceTab");
+  return provider;
+}
 
 export function Toolbar(props: {
   activeTab: NavTab;
@@ -81,7 +88,9 @@ export function Toolbar(props: {
               aria-label={t("toolbar.filterProviderAria")}
               title={
                 props.providerFilter
-                  ? t("toolbar.providerTitle", { provider: props.providerFilter })
+                  ? t("toolbar.providerTitle", {
+                      provider: providerOptionLabel(props.providerFilter),
+                    })
                   : t("toolbar.filterByProvider")
               }
               aria-expanded={props.filterOpen ? "true" : "false"}
@@ -106,7 +115,7 @@ export function Toolbar(props: {
                       type="button"
                       onClick={() => props.onSelectProvider(provider)}
                     >
-                      <span>{provider}</span>
+                      <span>{providerOptionLabel(provider)}</span>
                       <span class="filter-count">{count}</span>
                     </button>
                   )}

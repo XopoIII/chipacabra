@@ -270,10 +270,29 @@ pub(crate) fn update_with_progress(
         )));
     };
     if output.status.success() {
-        Ok(())
-    } else {
-        Err(failed("pip install", &output))
+        return Ok(());
     }
+    if host_pip::needs_debian_ignore_installed(&output) {
+        let retry_args = [
+            "install",
+            "--upgrade",
+            "--ignore-installed",
+            "--disable-pip-version-check",
+            name,
+        ];
+        let Some(retry) =
+            run_pip_mutating_observed(distro, &retry_args, UPDATE_TIMEOUT, &mut observer)?
+        else {
+            return Err(ProviderError::Unavailable(format!(
+                "wsl {distro}/pip: pip is not available"
+            )));
+        };
+        if retry.status.success() {
+            return Ok(());
+        }
+        return Err(failed("pip install --ignore-installed", &retry));
+    }
+    Err(failed("pip install", &output))
 }
 
 /// Runs a monitored mutating pip command with PEP 668 and old-pip fallback.
@@ -342,6 +361,20 @@ pub(crate) fn preview(update: &AppUpdate) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{OUTDATED_SCRIPT, is_system_distribution, parse_outdated, pip_body};
+    use crate::ecosystems::pip::needs_debian_ignore_installed_text;
+
+    #[test]
+    fn retries_debian_owned_dependency_conflicts() {
+        assert!(needs_debian_ignore_installed_text(
+            "ERROR: Cannot uninstall SciPy 1.11.4, RECORD file not found. Hint: The package was installed by debian."
+        ));
+        assert!(!needs_debian_ignore_installed_text(
+            "ERROR: Cannot uninstall foo 1.0, RECORD file not found. Hint: The package was installed by brew."
+        ));
+        assert!(!needs_debian_ignore_installed_text(
+            "Successfully installed scikit-learn"
+        ));
+    }
 
     #[test]
     fn selects_a_global_python_for_pip() {

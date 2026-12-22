@@ -51,12 +51,16 @@ wsl.exe -d <distro> --exec env LC_ALL=C sh -c <script>
 | Manager | Check | Update | Uninstall |
 | --- | --- | --- | --- |
 | `npm` | `npm outdated -g --depth=0 --json` for the system npm and for every nvm-managed Node version. | `npm install -g <package>@<offered version>` (pins the compatible version reported by the check). | `npm uninstall -g <package>`. |
-| `nvm` | Node version directories under `$NVM_DIR/versions/node`; compares each installed version with the newest LTS release from `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<old> <new>`, and switches `nvm alias default` when it pointed to the old version. | `nvm uninstall <version>`. |
+| `nvm` | Node version directories under `$NVM_DIR/versions/node`; compares each installed version with the newest LTS release from `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<old> <new>`, and switches `nvm alias default` when it pointed to the old version. | `nvm uninstall <version>`; when the version is currently active, chipacabra switches to another installed version (or deactivates nvm) and updates the default alias first. |
 | `cargo` | Reads `$CARGO_HOME/.crates2.json` or `.crates.toml`; registry installs are compared with `crates.io`. Git sources are listed as installed but not checked automatically. | `cargo install --force <crate>` (or `--git <url>` for a git source). | `cargo uninstall <crate>`. |
 | `pip` | `python -m pip list --outdated --format=json` using a global base Python interpreter; virtual environments and packages installed by the distribution package manager under `/usr/lib` are skipped. | `python -m pip install --upgrade <distribution>`. | `python -m pip uninstall -y <distribution>`. |
 | `pipx` | `pipx list --json`; each main package is compared with its version on `pypi.org`. | `pipx upgrade <environment>`. | `pipx uninstall <environment>`. |
 | `gem` | `gem outdated`; installed versions come from `gem list --local`. | `gem update --no-document <gem>`. | `gem uninstall -aIx <gem>`. |
-| `go` | `go version -m` for every binary in `GOBIN` and `GOPATH/bin`; latest versions come from `proxy.golang.org`. | `go install <module>@latest`. | Removes the installed binary. |
+| `go` | `go version -m` for every binary in `GOBIN` and `GOPATH/bin`; latest versions come from `proxy.golang.org`. | `go install <package path>@latest` using the package path recorded in the binary metadata. | Removes the installed binary. |
+
+Upgrades blocked by a Debian-managed Python dependency (`RECORD file not found`) are retried
+with `--ignore-installed`, installing the newer dependency into `/usr/local` instead of
+removing the distribution copy.
 
 Only global installations are listed or changed. Repository checkouts, virtual
 environments, project `node_modules` and other project-local dependencies are never
@@ -118,9 +122,10 @@ It probes the distribution's OS package managers and global user ecosystem tools
 offers cache and old-install actions with command previews and approximate sizes:
 APT (`apt-get clean`, `apt-get autoremove --purge`), DNF (`dnf clean all`,
 `dnf autoremove`), Pacman (`pacman -Sc`), Zypper (`zypper clean --all`), plus npm
-(cache, old npx packages, logs), pip cache, Cargo registry/git caches, gem cleanup/cache
-and Go build/module caches. OS manager actions run as root inside the distribution;
-ecosystem actions run as the default user with project overrides removed.
+(cache, old npx packages, logs), nvm download cache, pip cache, uv cache, pnpm store,
+Cargo registry/git caches, gem cleanup/cache, Go build/module caches and goimports cache.
+OS manager actions run as root inside the distribution; ecosystem actions run as the
+default user with project overrides removed.
 
 ## Errors and display
 

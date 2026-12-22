@@ -18,6 +18,8 @@ use super::{EcosystemCheck, InstalledPackage, OutdatedPackage};
 pub(crate) struct GoBuild {
     /// Main module path.
     pub(crate) module: String,
+    /// Package path passed to `go install` (the module or a command under it).
+    pub(crate) package_path: String,
     /// Installed module version.
     pub(crate) version: String,
 }
@@ -51,28 +53,48 @@ pub(crate) fn bin_dirs() -> Vec<PathBuf> {
     parse_bin_dirs(&crate::text::decode_console(&output.stdout))
 }
 
-/// Parses the main `mod` line from `go version -m <binary>`.
+/// Parses the main `path` and `mod` lines from `go version -m <binary>`.
 pub(crate) fn parse_build_info(text: &str) -> Option<GoBuild> {
+    let mut module: Option<String> = None;
+    let mut version: Option<String> = None;
+    let mut package_path: Option<String> = None;
     for line in text.lines() {
-        let Some(rest) = line.trim_start().strip_prefix("mod\t") else {
+        let trimmed = line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("path\t") {
+            let candidate = rest.trim();
+            if valid_module_path(candidate) {
+                package_path = Some(candidate.to_owned());
+            }
+            continue;
+        }
+        let Some(rest) = trimmed.strip_prefix("mod\t") else {
             continue;
         };
         let mut fields = rest.split('\t');
-        let module = fields.next()?.trim();
-        let version = fields.next()?.trim();
-        if !valid_module_path(module)
-            || version.is_empty()
-            || version == "(devel)"
-            || !version.starts_with('v')
+        let Some(module_name) = fields.next().map(str::trim) else {
+            continue;
+        };
+        let Some(installed) = fields.next().map(str::trim) else {
+            continue;
+        };
+        if module.is_none()
+            && valid_module_path(module_name)
+            && !installed.is_empty()
+            && installed != "(devel)"
+            && installed.starts_with('v')
         {
-            return None;
+            module = Some(module_name.to_owned());
+            version = Some(installed.to_owned());
         }
-        return Some(GoBuild {
-            module: module.to_owned(),
-            version: version.to_owned(),
-        });
     }
-    None
+    let module = module?;
+    let version = version?;
+    let package_path = package_path.unwrap_or_else(|| module.clone());
+    Some(GoBuild {
+        module,
+        package_path,
+        version,
+    })
 }
 
 /// Whether a Go module path is safe to put into a proxy URL and install command.
@@ -119,6 +141,8 @@ pub(crate) struct GoTool {
     pub(crate) name: String,
     /// Main module path.
     pub(crate) module: String,
+    /// Package path passed to `go install`.
+    pub(crate) package_path: String,
     /// Installed module version.
     pub(crate) version: String,
     /// Binary path.
@@ -164,6 +188,7 @@ fn tools() -> Vec<GoTool> {
             tools.push(GoTool {
                 name,
                 module: build.module,
+                package_path: build.package_path,
                 version: build.version,
                 path,
             });
@@ -214,7 +239,7 @@ pub(crate) fn installed_tools(tools: Vec<GoTool>) -> Vec<InstalledPackage> {
         .map(|tool| InstalledPackage {
             entry_id: tool_entry_id(&tool),
             name: tool.name,
-            package: tool.module,
+            package: tool.package_path,
             version: Some(tool.version),
             target: None,
             location: tool.path.parent().map(Path::to_path_buf),
@@ -256,7 +281,7 @@ pub(crate) fn check_tools(tools: Vec<GoTool>) -> EcosystemCheck {
         found.updates.push(OutdatedPackage {
             entry_id: tool_entry_id(&tool),
             name: tool.name,
-            package: tool.module,
+            package: tool.package_path,
             installed: Some(tool.version),
             available,
             target: None,
@@ -339,7 +364,14 @@ mod tests {
 ";
         let build = parse_build_info(text).expect("build info");
         assert_eq!(build.module, "golang.org/x/tools/gopls");
+        assert_eq!(build.package_path, "golang.org/x/tools/gopls");
         assert_eq!(build.version, "v0.16.2");
+        let nested = parse_build_info(
+            "/root/go/bin/staticcheck: go1.25.0\n\tpath\thonnef.co/go/tools/cmd/staticcheck\n\tmod\thonnef.co/go/tools\tv0.7.0\th1:x\n",
+        )
+        .expect("nested package");
+        assert_eq!(nested.module, "honnef.co/go/tools");
+        assert_eq!(nested.package_path, "honnef.co/go/tools/cmd/staticcheck");
         assert!(parse_build_info("/x: go1.22\n\tmod\texample.com/x\t(devel)\n").is_none());
     }
 

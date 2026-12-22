@@ -192,15 +192,21 @@ pub(crate) fn check() -> EcosystemCheck {
     found
 }
 
-/// Shell script that installs `new` while keeping global packages from `old`.
+/// Shell script that installs `new`, keeps global packages from `old` and
+/// removes the superseded `old` version so it is not offered for update again.
 pub(crate) fn update_script(old: &str, new: &str) -> String {
     format!(
         "export NVM_DIR=\"${{NVM_DIR:-$HOME/.nvm}}\"\n\
          [ -s \"$NVM_DIR/nvm.sh\" ] || exit 127\n\
          . \"$NVM_DIR/nvm.sh\"\n\
          nvm install --reinstall-packages-from={old} {new} || exit $?\n\
-         current=\"$(nvm alias default 2>/dev/null | awk '{{print $3}}')\"\n\
-         if [ \"$current\" = \"{old}\" ]; then nvm alias default {new} || exit $?; fi\n"
+         if [ \"$(nvm version default 2>/dev/null)\" = \"{old}\" ]; then\n\
+           nvm alias default {new} || exit $?\n\
+         fi\n\
+         if [ \"$(nvm current 2>/dev/null)\" = \"{old}\" ]; then\n\
+           nvm use {new} >/dev/null || exit $?\n\
+         fi\n\
+         nvm uninstall {old}\n"
     )
 }
 
@@ -355,6 +361,8 @@ mod tests {
         assert!(!valid_version("v20;rm -rf /"));
         let script = update_script("v20.11.0", "v22.12.0");
         assert!(script.contains("nvm install --reinstall-packages-from=v20.11.0 v22.12.0"));
-        assert!(script.contains("nvm alias default"));
+        assert!(script.contains("nvm alias default v22.12.0"));
+        assert!(script.contains("nvm use v22.12.0"));
+        assert!(script.contains("nvm uninstall v20.11.0"));
     }
 }

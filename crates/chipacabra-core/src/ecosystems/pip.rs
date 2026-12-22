@@ -324,10 +324,32 @@ pub(crate) fn needs_ignore_installed_fallback(name: &str, output: &Output) -> bo
 
 /// Text-only form of [`needs_ignore_installed_fallback`] for tests.
 pub(crate) fn needs_ignore_installed_text(name: &str, text: &str) -> bool {
-    if !name.eq_ignore_ascii_case("pip") {
-        return false;
+    if name.eq_ignore_ascii_case("pip") {
+        return text.contains("uninstall-no-record-file") || text.contains("installed by brew");
     }
-    text.contains("uninstall-no-record-file") || text.contains("installed by brew")
+    false
+}
+
+/// Whether a failed package update is blocked by an OS-managed dependency.
+///
+/// Debian and Ubuntu install Python distributions without `RECORD` files in
+/// `/usr/lib`, so pip refuses to uninstall them when upgrading another package
+/// pulls a newer dependency. Retrying with `--ignore-installed` installs the
+/// dependency into `/usr/local` instead of removing the distribution copy.
+pub(crate) fn needs_debian_ignore_installed(output: &Output) -> bool {
+    let text = format!(
+        "{}\n{}",
+        crate::text::decode_console(&output.stdout),
+        crate::text::decode_console(&output.stderr)
+    );
+    needs_debian_ignore_installed_text(&text)
+}
+
+/// Text-only form of [`needs_debian_ignore_installed`] for tests.
+pub(crate) fn needs_debian_ignore_installed_text(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    (lower.contains("record file not found") || lower.contains("uninstall-no-record-file"))
+        && lower.contains("installed by debian")
 }
 
 /// Removes older `pip-*.dist-info` metadata left by the `--ignore-installed` fallback.

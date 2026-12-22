@@ -56,6 +56,7 @@ const SYSTEM_PROVIDERS = new Set([
 ]);
 
 export const THEME_STORAGE_KEY = "chipacabra.theme";
+export const NO_SOURCE_FILTER = "__no_source";
 
 export function readStoredTheme(): ThemeMode {
   try {

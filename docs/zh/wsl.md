@@ -35,12 +35,15 @@ wsl.exe -d <distro> --exec env LC_ALL=C sh -c <脚本>
 | 管理器 | 检查 | 更新 | 卸载 |
 | --- | --- | --- | --- |
 | `npm` | 对系统 npm 和每个 nvm 管理的 Node 版本运行 `npm outdated -g --depth=0 --json`。 | `npm install -g <包>@latest`。 | `npm uninstall -g <包>`。 |
-| `nvm` | 读取 `$NVM_DIR/versions/node` 下的版本目录；将每个已安装版本与 `nodejs.org/dist/index.json` 的最新 LTS 比较。 | `nvm install --reinstall-packages-from=<旧> <新>`，如果 `nvm alias default` 指向旧版本则一并切换。 | `nvm uninstall <版本>`。 |
+| `nvm` | 读取 `$NVM_DIR/versions/node` 下的版本目录；将每个已安装版本与 `nodejs.org/dist/index.json` 的最新 LTS 比较。 | `nvm install --reinstall-packages-from=<旧> <新>`，如果 `nvm alias default` 指向旧版本则一并切换。 | `nvm uninstall <版本>`；如果该版本正在使用，会先切换到其他已安装版本（或停用 nvm）并更新默认别名。 |
 | `cargo` | 读取 `$CARGO_HOME/.crates2.json` 或 `.crates.toml`；注册表安装与 `crates.io` 比较。git 来源仅列入清单，不自动检查。 | `cargo install --force <crate>`（git 来源使用 `--git <url>`）。 | `cargo uninstall <crate>`。 |
 | `pip` | 通过全局基础 Python 解释器运行 `python -m pip list --outdated --format=json`；跳过虚拟环境。 | `python -m pip install --upgrade <包>`。 | `python -m pip uninstall -y <包>`。 |
 | `pipx` | `pipx list --json`；每个主包与 `pypi.org` 上的版本比较。 | `pipx upgrade <环境>`。 | `pipx uninstall <环境>`。 |
 | `gem` | `gem outdated`；已安装版本来自 `gem list --local`。 | `gem update --no-document <gem>`。 | `gem uninstall -aIx <gem>`。 |
-| `go` | 对 `GOBIN` 和 `GOPATH/bin` 中的每个二进制运行 `go version -m`；最新版本来自 `proxy.golang.org`。 | `go install <模块>@latest`。 | 删除已安装的二进制文件。 |
+| `go` | 对 `GOBIN` 和 `GOPATH/bin` 中的每个二进制运行 `go version -m`；最新版本来自 `proxy.golang.org`。 | 使用二进制元数据记录的包路径运行 `go install <包路径>@latest`。 | 删除已安装的二进制文件。 |
+
+如果 Debian 管理的 Python 依赖导致升级失败（`RECORD file not found`），会使用
+`--ignore-installed` 重试，将新依赖安装到 `/usr/local` 而不删除系统副本。
 
 只会列出和更改全局安装。项目仓库、虚拟环境、项目 `node_modules` 及其他项目本地依赖永远不会被 chipacabra 更新。
 

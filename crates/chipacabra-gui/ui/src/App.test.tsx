@@ -673,13 +673,30 @@ describe("App (Obsidian Minimal)", () => {
     click(byText(host, "button.nav-item", "Apps"));
     await flush();
     expect(host.textContent).toContain("Ghostty");
+    expect(host.textContent).toContain("No update source (1)");
+    expect(host.textContent).not.toContain("AmneziaVPN");
+    click(byText(host, ".apps-accordion-toggle", "No update source"));
+    await flush();
     expect(host.textContent).toContain("AmneziaVPN");
+
+    // The toolbar provider filter includes the no-source group.
+    click(host.querySelector('button[aria-label="Filter by provider"]'));
+    await flush();
+    click(byText(host, ".filter-option", "No source"));
+    await flush();
+    expect(host.querySelector(".apps-accordion-body")).toBeTruthy();
+    expect(host.querySelector(".stage")?.textContent).not.toContain("Ghostty");
+    click(host.querySelector('button[aria-label="Filter by provider"]'));
+    await flush();
+    click(byText(host, ".filter-option", "All providers"));
+    await flush();
 
     // Switch sub-tabs
     click(byText(host, "button.segment-btn", "Up to date"));
     await flush();
     click(byText(host, "button.segment-btn", "No source"));
     await flush();
+    expect(host.textContent).toContain("AmneziaVPN");
     click(byText(host, "button.segment-btn", "All"));
     await flush();
 
@@ -1305,8 +1322,18 @@ describe("App (Obsidian Minimal)", () => {
     // Per-group delete-all confirmation and cancel.
     click(host.querySelector('.group-head button[aria-label^="Delete all leftovers in"]'));
     await flush();
-    expect(host.querySelector(".group-head .bulk-confirm")).toBeTruthy();
-    click(host.querySelector('.group-head .bulk-confirm button[aria-label="Cancel delete"]'));
+    const groupConfirm = host.querySelector(".group-head .bulk-confirm");
+    expect(groupConfirm).toBeTruthy();
+    const groupCancel = groupConfirm!.querySelector('button[aria-label="Cancel delete"]');
+    const groupConfirmButton = groupConfirm!.querySelector(".btn-danger");
+    expect(
+      groupCancel!.compareDocumentPosition(groupConfirmButton!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(groupConfirmButton!.querySelector(".confirm-label-measure")?.textContent).toBe(
+      "Delete all now",
+    );
+    click(groupCancel);
     await flush();
     expect(host.querySelector(".group-head .bulk-confirm")).toBeNull();
     click(host.querySelector('.group-head button[aria-label^="Delete all leftovers in"]'));
@@ -1600,6 +1627,8 @@ describe("App (Obsidian Minimal)", () => {
     expect(host.textContent).toContain("No applications shown");
     inputText(search, "");
     await flush();
+    click(byText(host, ".apps-accordion-toggle", "No update source"));
+    await flush();
 
     // Source dialog: empty candidates, manual URL validation, preview failure, package learn + errors
     invokeMap.search_sources = () => Promise.reject(new Error("rate limited"));
@@ -1847,6 +1876,8 @@ describe("App (Obsidian Minimal)", () => {
     await flush();
     click(byText(host, ".filter-option", "All providers"));
     await flush();
+    click(byText(host, ".apps-accordion-toggle", "No update source"));
+    await flush();
     click(byText(host, "button", "Find source"));
     await flush();
 
@@ -1884,6 +1915,8 @@ describe("App (Obsidian Minimal)", () => {
     invokeMap.learn_app = () => Promise.reject(new Error("save failed"));
 
     click(byText(host, "button.nav-item", "Apps"));
+    await flush();
+    click(byText(host, ".apps-accordion-toggle", "No update source"));
     await flush();
     click(byText(host, "button", "Find source"));
     await flush();
@@ -2214,18 +2247,26 @@ describe("App (Obsidian Minimal)", () => {
     click(byText(host, "button.nav-item", "Apps"));
     await flush();
     expect(host.textContent).toContain("WSL2 (2)");
-    const groupToggles = [...host.querySelectorAll<HTMLButtonElement>(".group-toggle")].map(
-      (button) => button.textContent,
-    );
-    expect(groupToggles[0]).toContain("Arch");
-    expect(groupToggles[1]).toContain("Ubuntu");
+    expect(host.querySelector(".apps-accordion-body")).toBeNull();
+    click(byText(host, "button.segment-btn", "WSL2"));
+    await flush();
+    expect(host.querySelector(".apps-accordion-body")).toBeTruthy();
+    click(byText(host, "button.segment-btn", "All"));
+    await flush();
+    click(byText(host, ".apps-accordion-toggle", "WSL2"));
+    await flush();
+    expect(host.querySelector(".apps-accordion-body")).toBeNull();
+    click(byText(host, ".apps-accordion-toggle", "WSL2"));
+    await flush();
+    expect(host.querySelector(".apps-accordion-body")?.textContent).toContain("Arch · pacman");
+    expect(host.querySelector(".apps-accordion-body")?.textContent).toContain("Ubuntu · apt");
+    expect(host.textContent).toContain("ripgrep-bin");
     inputText(host.querySelector(".search-input"), "ripgrep");
     await flush();
     expect(host.textContent).toContain("WSL2 (1)");
     expect(host.textContent).not.toContain("WSL2 (2)");
-    click(byText(host, ".group-toggle", "Arch"));
-    await flush();
-    expect(host.textContent).toContain("ripgrep-bin");
+    expect(host.querySelector(".apps-accordion-body")?.textContent).toContain("ripgrep-bin");
+    expect(host.querySelector(".apps-accordion-body")?.textContent).not.toContain("curl");
     inputText(host.querySelector(".search-input"), "");
     await flush();
     click(byText(host, "button", "Select all"));
@@ -2234,8 +2275,6 @@ describe("App (Obsidian Minimal)", () => {
     click(byText(host, "button", "Clear selection"));
     await flush();
     expect(byText(host, "button", "Uninstall 2")).toBeFalsy();
-    click(byText(host, ".group-toggle", "Ubuntu"));
-    await flush();
     expect(host.textContent).toContain("curl");
     expect(host.textContent).toContain("8.6.0");
     click(host.querySelector('button[aria-label="Select curl"]'));
@@ -2276,6 +2315,81 @@ describe("App (Obsidian Minimal)", () => {
     await flush();
     listeners.get("cleanup-finished")?.({ payload: null });
     await flush();
+  });
+
+  it("filters Apps by WSL2 and no source from the toolbar provider filter", async () => {
+    invokeMap.check_updates = (): CheckView => ({
+      updates: [],
+      skipped: [],
+      upToDate: [
+        {
+          key: "uptodate:brew:ghostty",
+          name: "Ghostty",
+          version: "1.2.0",
+          provider: "brew",
+          source: "ghostty",
+        },
+      ],
+      errors: [],
+      leftovers: [],
+      unmanaged: [{ name: "ManualApp", reason: "No source" }],
+      checkId: 43,
+      wslPending: true,
+    });
+    invokeMap.check_wsl_updates = (): CheckView => ({
+      updates: [],
+      skipped: [],
+      upToDate: [],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      wslApps: [
+        {
+          key: "wsl:Ubuntu:apt:curl",
+          name: "curl",
+          package: "curl",
+          distro: "Ubuntu",
+          manager: "apt",
+          target: null,
+          version: "8.5.0",
+          available: null,
+        },
+      ],
+      checkId: 43,
+      wslPending: false,
+    });
+
+    mountApp();
+    await flush();
+    await flush();
+    click(byText(host, "button.nav-item", "Apps"));
+    await flush();
+
+    click(host.querySelector('button[aria-label="Filter by provider"]'));
+    await flush();
+    expect(byText(host, ".filter-option", "WSL2")).toBeTruthy();
+    expect(byText(host, ".filter-option", "No source")).toBeTruthy();
+
+    click(byText(host, ".filter-option", "WSL2"));
+    await flush();
+    expect(host.textContent).toContain("WSL2 (1)");
+    expect(host.textContent).not.toContain("No update source (1)");
+    expect(host.querySelector(".stage")?.textContent).not.toContain("Ghostty");
+    expect(host.querySelector(".apps-accordion-body")?.textContent).toContain("curl");
+
+    click(host.querySelector('button[aria-label="Filter by provider"]'));
+    await flush();
+    click(byText(host, ".filter-option", "No source"));
+    await flush();
+    expect(host.textContent).toContain("No update source (1)");
+    expect(host.querySelector(".apps-accordion-body")?.textContent).toContain("ManualApp");
+
+    click(host.querySelector('button[aria-label="Filter by provider"]'));
+    await flush();
+    click(byText(host, ".filter-option", "All providers"));
+    await flush();
+    expect(host.textContent).toContain("WSL2 (1)");
+    expect(host.textContent).toContain("No update source (1)");
   });
 
   it("batch uninstalls selected Apps with preview, progress, failure retry and backdrop closes", async () => {

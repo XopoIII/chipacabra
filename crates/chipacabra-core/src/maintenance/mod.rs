@@ -53,7 +53,7 @@ pub struct MaintenanceAction {
     pub paths: Vec<String>,
     /// Approximate number of bytes that can be reclaimed, when known.
     pub size_bytes: Option<u64>,
-    /// Whether the action asks for administrator authorisation on macOS.
+    /// Whether the action asks for administrator authorisation.
     pub requires_admin: bool,
 }
 

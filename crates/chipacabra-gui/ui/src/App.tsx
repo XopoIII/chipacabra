@@ -70,6 +70,7 @@ import type {
 } from "./types";
 import {
   CLOSED_SOURCE_DIALOG,
+  NO_SOURCE_FILTER,
   activityDetail,
   activityTooltip,
   applyTheme,
@@ -93,7 +94,7 @@ import {
   upToDateKeyOf,
 } from "./utils";
 import { ActivityView } from "./components/ActivityView";
-import { AppsView } from "./components/AppsView";
+import { AppsDock, AppsView } from "./components/AppsView";
 import { CleanupView } from "./components/CleanupView";
 import {
   BatchUninstallDialog,
@@ -268,10 +269,14 @@ function App() {
     for (const app of upToDate()) {
       counts.set(app.provider, (counts.get(app.provider) ?? 0) + 1);
     }
+    const providers = [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
     if (wslApps().length > 0) {
-      counts.set("wsl", (counts.get("wsl") ?? 0) + wslApps().length);
+      providers.push(["wsl", wslApps().length]);
     }
-    return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
+    if (unmanaged().length > 0) {
+      providers.push([NO_SOURCE_FILTER, unmanaged().length]);
+    }
+    return providers;
   });
 
   const activeProviders = createMemo(() =>
@@ -345,6 +350,7 @@ function App() {
   const filteredUpToDate = createMemo(() => {
     const needle = query().trim().toLowerCase();
     const provider = providerFilter();
+    if (provider === "wsl" || provider === NO_SOURCE_FILTER) return [];
     return upToDate().filter((app) => {
       if (provider !== null && app.provider !== provider) return false;
       if (!needle) return true;
@@ -383,7 +389,8 @@ function App() {
 
   const filteredUnmanaged = createMemo(() => {
     const needle = query().trim().toLowerCase();
-    if (providerFilter() !== null) return [];
+    const provider = providerFilter();
+    if (provider !== null && provider !== NO_SOURCE_FILTER) return [];
     if (!needle) return unmanaged();
     return unmanaged().filter((app) =>
       [app.name, resolveText(app.reasonMessage, app.reason), app.publisher ?? "", app.version ?? ""]
@@ -2357,22 +2364,17 @@ function App() {
               unmanaged={filteredUnmanaged()}
               wslApps={filteredWslApps()}
               totalUpToDate={upToDate().length}
+              totalWsl={wslApps().length}
               totalUnmanaged={unmanaged().length}
               inspectorTarget={inspectorTarget()}
-              learning={learning()}
               busy={busy()}
               selectedKeys={uninstallSelection()}
               allSelected={allAppsSelected()}
-              allWslSelected={allWslSelected()}
               onToggleAppCheck={toggleAppSelection}
               onToggleAllApps={toggleAllApps}
-              onToggleWslApp={toggleWslAppSelection}
-              onToggleAllWslApps={toggleAllWslApps}
               onFocusUpToDate={(app) =>
                 focusInspector({ kind: "upToDate", key: upToDateKeyOf(app) })
               }
-              onFocusUnmanaged={(app) => focusInspector({ kind: "unmanaged", name: app.name })}
-              onFindSource={(name) => void openSourceDialog(name)}
             />
           </Show>
 
@@ -2402,6 +2404,25 @@ function App() {
             />
           </Show>
         </div>
+
+        <Show when={activeTab() === "apps"}>
+          <AppsDock
+            subTab={appsSubTab()}
+            providerFilter={providerFilter()}
+            query={query()}
+            wslApps={filteredWslApps()}
+            unmanaged={filteredUnmanaged()}
+            inspectorTarget={inspectorTarget()}
+            learning={learning()}
+            busy={busy()}
+            selectedKeys={uninstallSelection()}
+            allWslSelected={allWslSelected()}
+            onToggleWslApp={toggleWslAppSelection}
+            onToggleAllWslApps={toggleAllWslApps}
+            onFocusUnmanaged={(app) => focusInspector({ kind: "unmanaged", name: app.name })}
+            onFindSource={(name) => void openSourceDialog(name)}
+          />
+        </Show>
 
         <footer class="action-bar">
           <div class="action-bar-main">

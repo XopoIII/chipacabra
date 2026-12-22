@@ -1124,6 +1124,79 @@ select:focus-visible {
   gap: 4px;
 }
 
+/* Bottom-docked accordions for WSL2 and no-source apps. */
+
+.apps-dock {
+  flex-shrink: 0;
+  border-top: 1px solid var(--divider);
+  background: var(--bg-base);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.apps-accordion {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.apps-accordion + .apps-accordion {
+  border-top: 1px solid var(--divider);
+}
+
+.apps-accordion-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 6px 16px;
+}
+
+.apps-accordion-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: color 100ms ease;
+}
+
+.apps-accordion-toggle:hover {
+  color: var(--text-strong);
+}
+
+.apps-accordion-body {
+  border-top: 1px solid var(--divider);
+  padding: 8px 16px 10px;
+  max-height: min(420px, 46vh);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apps-accordion-body::-webkit-scrollbar {
+  width: 7px;
+}
+
+.apps-accordion-body::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+  background-clip: padding-box;
+}
+
+.apps-accordion-body::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+  background-clip: padding-box;
+}
+
 .section-bar {
   display: flex;
   align-items: center;
@@ -1151,6 +1224,41 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Inline confirmations keep the button anchored on the right while the
+   cancel cross appears in a reserved slot to its left. */
+
+.confirm-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding-left: calc(var(--control-height-sm) + 4px);
+}
+
+.confirm-cancel {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.confirm-label-stack {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.confirm-label-stack > * {
+  grid-area: 1 / 1;
+}
+
+.confirm-label-measure {
+  visibility: hidden;
+}
+
+.confirm-button {
+  white-space: nowrap;
 }
 
 /* Rows: breathable two-tier structure so package names never get crushed */

@@ -54,12 +54,16 @@ wsl.exe -d <distro> --exec env LC_ALL=C sh -c <script>
 | Менеджер | Проверка | Обновление | Удаление |
 | --- | --- | --- | --- |
 | `npm` | `npm outdated -g --depth=0 --json` для системного npm и для каждой версии Node из nvm. | `npm install -g <пакет>@latest`. | `npm uninstall -g <пакет>`. |
-| `nvm` | Каталоги версий в `$NVM_DIR/versions/node`; каждая версия сравнивается с новейшим LTS из `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<старая> <новая>` и переключение `nvm alias default`, если он указывал на старую версию. | `nvm uninstall <версия>`. |
+| `nvm` | Каталоги версий в `$NVM_DIR/versions/node`; каждая версия сравнивается с новейшим LTS из `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<старая> <новая>` и переключение `nvm alias default`, если он указывал на старую версию. | `nvm uninstall <версия>`; если версия активна, chipacabra сначала переключается на другую установленную (или деактивирует nvm) и обновляет alias default. |
 | `cargo` | Читает `$CARGO_HOME/.crates2.json` или `.crates.toml`; установки из реестра сравниваются с `crates.io`. Git-источники попадают в инвентарь, но автоматически не проверяются. | `cargo install --force <crate>` (или `--git <url>` для git-источника). | `cargo uninstall <crate>`. |
 | `pip` | `python -m pip list --outdated --format=json` через глобальный базовый Python; виртуальные окружения пропускаются. | `python -m pip install --upgrade <пакет>`. | `python -m pip uninstall -y <пакет>`. |
 | `pipx` | `pipx list --json`; основной пакет каждого окружения сравнивается с версией на `pypi.org`. | `pipx upgrade <окружение>`. | `pipx uninstall <окружение>`. |
 | `gem` | `gem outdated`; установленные версии — из `gem list --local`. | `gem update --no-document <гем>`. | `gem uninstall -aIx <гем>`. |
-| `go` | `go version -m` для каждого бинарника в `GOBIN` и `GOPATH/bin`; последние версии — из `proxy.golang.org`. | `go install <модуль>@latest`. | Удаляет установленный бинарник. |
+| `go` | `go version -m` для каждого бинарника в `GOBIN` и `GOPATH/bin`; последние версии — из `proxy.golang.org`. | `go install <путь пакета>@latest` по пути пакета из метаданных бинарника. | Удаляет установленный бинарник. |
+
+Обновления, заблокированные зависимостью Python из Debian (`RECORD file not found`),
+повторяются с `--ignore-installed`: новая зависимость ставится в `/usr/local` без
+удаления системной копии.
 
 Показываются и изменяются только глобальные установки. Репозитории, виртуальные
 окружения, проектные `node_modules` и другие локальные зависимости проектов chipacabra

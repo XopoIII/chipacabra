@@ -57,23 +57,27 @@ npm run test:coverage
   with **Reveal in file manager**, raw versions when build metadata is present, a
   copyable `cpc update` CLI command, and inline release notes with **Open release page**.
   Both pending updates and **Up to date** apps can be uninstalled from the Inspector.
-- **Apps** combines **Up to date** and **No update source** applications behind a
-  segmented filter (`All` / `Up to date` / `No source`), plus a collapsible **WSL2**
-  section per distribution listing installed WSL packages with their manager, version
-  and available update, selectable for batch uninstall. Unmanaged apps explain why no
-  source covers them and offer **Find source**, opening a picker with package manager
-  candidates, ranked GitHub repositories and a manual URL/`owner/repo` preview with
-  optional platform asset selection. **Add source** writes the rule via `learn` only
-  after validation.
+- **Apps** combines **Up to date**, **WSL2** and **No source** behind a segmented filter
+  (`All` / `Up to date` / `WSL2` / `No source`); the toolbar provider filter also offers
+  **WSL2** and **No source** alongside host providers. Host apps scroll in the main area
+  while **WSL2** (with rows showing their distribution) and **No source** are collapsible
+  accordions docked above the bottom action bar, so their headers stay visible and their
+  rows match the width of host app rows. Unmanaged apps explain why no source covers them and offer
+  **Find source**, opening a picker with package manager candidates, ranked GitHub
+  repositories and a manual URL/`owner/repo` preview with optional platform asset
+  selection. **Add source** writes the rule via `learn` only after validation.
 - **Cleanup** lists detected leftovers with detection reason, approximate size, risk
   tag and total cleanable space; cleaning moves items to quarantine, and the quarantine
   is pruned automatically on start (7 days / 512 MB), with **Undo cleanup** in the
   navigation rail (`cpc undo`). Below the leftovers, **Source cleanup** clears provider
   caches, old package versions and logs, Cargo `target/` build directories, browser and
   editor caches, files older than 7 days in the user temporary directory and user logs;
-  WSL2 distributions offer APT/DNF/Pacman/Zypper caches and unused packages plus npm,
-  pip, Cargo, gem and Go caches; simulator dyld caches and system diagnostic logs use one
-  administrator prompt.
+  Windows adds browser profile caches, Zed/VS Code caches, crash dumps, the npm cache in
+  `%LOCALAPPDATA%\npm-cache`, the GUI webview cache and system caches (Windows Update,
+  Delivery Optimization and error reports with one administrator prompt); WSL2
+  distributions offer APT/DNF/Pacman/Zypper caches and unused packages plus npm, nvm,
+  pip, uv, pnpm, Cargo, gem, Go and goimports caches; on macOS simulator dyld caches and
+  system diagnostic logs use one administrator prompt.
 - **Activity** is seeded on start from `history.json` (`cpc history`) and records
   installs, uninstalls, skipped versions and cleanups with selectable details and a
   **Reveal log** shortcut. When an install fails because a process is running, a banner
@@ -108,15 +112,19 @@ npm run test:coverage
 
 WSL2 updates are not mixed into the host list. They appear below it as a separate,
 collapsed-by-default section per distribution, with the manager name(s), a counter and
-its own **Update N in <distro>** action. Rows show `WSL · <manager>` and the ecosystem
-variant target when present (for example the nvm Node version). The main **Update**
-button and **Select all** only act on host applications. WSL packages can be uninstalled
-from the expanded list through a preview of the package-manager or ecosystem command;
-GitHub-installed WSL packages are managed manually. See [WSL2 updates](wsl.md).
+its own **Update N in <distro>** action. In **Apps**, installed WSL2 packages are
+collapsed into a WSL2 accordion docked above the action bar and grouped by distribution;
+rows show `WSL · <manager>` and the ecosystem variant target when present (for example
+the nvm Node version). The main **Update** button and **Select all** only act on host
+applications. WSL packages can be uninstalled from the expanded list through a preview
+of the package-manager or ecosystem command; GitHub-installed WSL packages are managed
+manually. See [WSL2 updates](wsl.md).
 
 ## Uninstall previews
 
-Choosing uninstall opens a preview and an inline confirmation first.
+Choosing uninstall opens a preview and an inline confirmation first. Inline
+confirmations for leftovers and source cleanup show the cancel cross in a reserved slot
+to the left of the confirm button, so the button keeps its position and size.
 
 - **Windows** (`portable_plan`): shows the uninstaller command derived from
   `QuietUninstallString`, the MSI product code or the adapted `UninstallString`
