@@ -14,6 +14,20 @@
 
 发布说明和更新日志与 README 一样使用英语、俄语和中文：`RELEASE_NOTES.md` / `RELEASE_NOTES.ru.md` / `RELEASE_NOTES.zh.md` 和 `CHANGELOG.md` / `CHANGELOG.ru.md` / `CHANGELOG.zh.md`。每次发布都要同步维护三个版本。
 
+## 发布
+
+发布从 `main` 切出：
+
+1. 更新 `Cargo.toml`、`crates/chipacabra-gui/Cargo.toml`、
+   `crates/chipacabra-gui/tauri.conf.json`、`crates/chipacabra-gui/ui/package.json` 和
+   三个 README 徽章中的版本，然后用三种语言更新 `CHANGELOG*.md` 与 `RELEASE_NOTES*.md`。
+2. 提交，在发布提交上创建带注释的 `vX.Y.Z` 标签并推送标签。
+3. `.github/workflows/release.yml` 会检查标签是否与 workspace 版本一致，构建适用于
+   Windows x64 和 macOS arm64/x86_64 的 `cpc`，对原生二进制做冒烟测试，并将归档、
+   `SHA256SUMS`、`scripts/install.sh`、`scripts/install.ps1` 以及 GitHub 构建来源证明
+   发布到 GitHub Release。带预发布后缀的标签会作为 prerelease 发布。重新运行 workflow
+   会覆盖上传现有发布的资源。
+
 ## 核心 workspace
 
 ```sh

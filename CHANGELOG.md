@@ -6,6 +6,21 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.16.0 - 2026-12-22
+
+### Releases and installation
+
+- GitHub Releases now publish prebuilt `cpc` archives for Windows x64, macOS Apple Silicon
+  and macOS Intel via `.github/workflows/release.yml`, with `SHA256SUMS` and GitHub build
+  provenance attestations. The workflow validates the tag against the workspace version
+  and smoke-tests the native binaries.
+- One-command installers `install.sh` (macOS) and `install.ps1` (Windows) download the
+  latest release, verify the archive against `SHA256SUMS`, install `cpc` into a per-user
+  directory and print next steps. `CHIPACABRA_VERSION` pins a release and
+  `CHIPACABRA_INSTALL_DIR` changes the destination.
+- The README, FAQ and development guide document downloads, checksum and attestation
+  verification, and the release process in English, Russian and Chinese.
+
 ## v0.15.0 - 2026-12-22
 
 ### Providers and Windows inventory

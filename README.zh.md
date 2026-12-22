@@ -3,13 +3,13 @@
 [English](README.md) · [Русский](README.ru.md) · 简体中文
 
 [![文档](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/zh/)
-[![版本](https://img.shields.io/badge/version-0.15.0-61afef?style=flat-square)](CHANGELOG.zh.md)
+[![版本](https://img.shields.io/badge/version-0.16.0-61afef?style=flat-square)](CHANGELOG.zh.md)
 [![许可证](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **面向 Windows 和 macOS 的个人优先软件更新工具。** 扫描真正已安装的软件，检查你已经在用的更新来源，在运行前验证每个安装程序，并通过 CLI（`cpc`）、交互式 TUI 或桌面 GUI 应用更新。
 
 > [!NOTE]
-> 这是 [@Xopoiii](https://github.com/Xopoiii) 的个人项目，首先为自己的机器而做。不承诺支持，暂不提供签名二进制包——请从源码构建并谨慎使用。
+> 这是 [@Xopoiii](https://github.com/Xopoiii) 的个人项目，首先为自己的机器而做。不承诺支持，暂不提供签名二进制包——CLI 预编译归档会发布到 GitHub Releases，也可照旧从源码构建；请谨慎使用。
 
 <p align="center">
   <picture>
@@ -47,7 +47,38 @@
 
 ## 快速开始
 
-需要 **Rust 1.98+**（桌面 GUI 另需 **Node.js 22.12+**）。
+用一条命令安装最新的 `cpc`。
+
+macOS：
+
+```sh
+curl -fsSL https://github.com/Xopoiii/chipacabra/releases/latest/download/install.sh | sh
+```
+
+Windows（PowerShell）：
+
+```powershell
+irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 | iex
+```
+
+安装脚本会在安装前用 `SHA256SUMS` 校验归档：macOS 上把 `cpc` 装到 `~/.local/bin`，
+Windows 上把 `cpc.exe` 装到 `%LOCALAPPDATA%\Programs\chipacabra`（并加入用户 `PATH`）。
+要固定版本或更换目录，请设置 `CHIPACABRA_VERSION=vX.Y.Z` 或
+`CHIPACABRA_INSTALL_DIR`；若想先检查脚本，可先把它下载为文件再运行。
+
+也可以从 [GitHub Releases](https://github.com/Xopoiii/chipacabra/releases) 手动下载预编译归档：
+
+| 归档 | 平台 |
+| --- | --- |
+| `cpc-x86_64-pc-windows-msvc.zip` | Windows x64 |
+| `cpc-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon |
+| `cpc-x86_64-apple-darwin.tar.gz` | macOS Intel |
+
+解压前请将归档哈希与 `SHA256SUMS` 中对应行比对。归档、校验和及安装脚本带有 GitHub
+构建来源证明（`gh attestation verify <archive> --repo Xopoiii/chipacabra`）。它们尚未
+代码签名或公证，因此 SmartScreen 和 Gatekeeper 可能会提示警告。
+
+从源码构建需要 **Rust 1.98+**（桌面 GUI 另需 **Node.js 22.12+**）。
 
 ```sh
 # 从源码安装 CLI（`cpc`）

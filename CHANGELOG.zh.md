@@ -4,6 +4,14 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.16.0 - 2026-12-22
+
+### 发布与安装
+
+- GitHub Releases 现在通过 `.github/workflows/release.yml` 发布适用于 Windows x64、macOS Apple Silicon 和 macOS Intel 的预编译 `cpc` 归档，并附上 `SHA256SUMS` 与 GitHub 构建来源证明。该 workflow 会校验标签与 workspace 版本是否一致，并对原生二进制做冒烟测试。
+- 一键安装脚本 `install.sh`（macOS）和 `install.ps1`（Windows）会下载最新发布，用 `SHA256SUMS` 校验归档，把 `cpc` 安装到用户目录并打印后续步骤。`CHIPACABRA_VERSION` 可固定版本，`CHIPACABRA_INSTALL_DIR` 可更改安装目录。
+- README、FAQ 和开发指南已用英语、俄语和中文说明下载、校验和与 attestation 验证以及发布流程。
+
 ## v0.15.0 - 2026-12-22
 
 ### 提供程序与 Windows 清单

@@ -16,8 +16,9 @@ part of the repository.
 
 ## Are there signed releases or installers?
 
-Not yet. Builds are not code-signed or notarized, and the GitHub releases currently carry
-no binary assets. Build the CLI and the GUI from source.
+Not yet. Prebuilt `cpc` CLI archives and `SHA256SUMS` are attached to GitHub Releases,
+with GitHub build provenance attestations, but the binaries are not code-signed or
+notarized and there are no GUI installers yet. Build the GUI from source.
 
 ## Why does `cargo install chipacabra-cli` install an older version?
 

@@ -7,6 +7,21 @@
 [English](RELEASE_NOTES.md), [Русский](RELEASE_NOTES.ru.md) и
 [简体中文](RELEASE_NOTES.zh.md).
 
+## v0.16.0 - 2026-12-22
+
+### Релизы и установка
+
+- В GitHub Releases теперь публикуются готовые архивы `cpc` для Windows x64, macOS Apple
+  Silicon и macOS Intel через `.github/workflows/release.yml`, вместе с `SHA256SUMS` и
+  GitHub attestations происхождения сборки. Workflow проверяет соответствие тега версии
+  workspace и запуск нативных бинарников.
+- Установщики одной командой `install.sh` (macOS) и `install.ps1` (Windows) скачивают
+  последний релиз, сверяют архив с `SHA256SUMS`, ставят `cpc` в пользовательский каталог
+  и печатают дальнейшие шаги. `CHIPACABRA_VERSION` закрепляет версию, а
+  `CHIPACABRA_INSTALL_DIR` меняет каталог установки.
+- README, FAQ и руководство по разработке описывают загрузки, проверку контрольных сумм
+  и attestations, а также процесс релиза на английском, русском и китайском.
+
 ## v0.15.0 - 2026-12-22
 
 ### Провайдеры и инвентаризация Windows

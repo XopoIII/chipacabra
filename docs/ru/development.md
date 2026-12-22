@@ -25,6 +25,23 @@ README: `RELEASE_NOTES.md` / `RELEASE_NOTES.ru.md` / `RELEASE_NOTES.zh.md` и
 `CHANGELOG.md` / `CHANGELOG.ru.md` / `CHANGELOG.zh.md`. Для каждого релиза обновляйте
 все три версии.
 
+## Релизы
+
+Релизы выпускаются из `main`:
+
+1. Поднимите версию в `Cargo.toml`, `crates/chipacabra-gui/Cargo.toml`,
+   `crates/chipacabra-gui/tauri.conf.json`, `crates/chipacabra-gui/ui/package.json` и
+   трёх бейджах README, затем обновите `CHANGELOG*.md` и `RELEASE_NOTES*.md` на всех
+   трёх языках.
+2. Сделайте коммит, создайте аннотированный тег `vX.Y.Z` на релизном коммите и
+   отправьте тег.
+3. `.github/workflows/release.yml` проверяет, что тег совпадает с версией workspace,
+   собирает `cpc` для Windows x64 и macOS arm64/x86_64, проверяет запуск нативных
+   бинарников и публикует архивы, `SHA256SUMS`, `scripts/install.sh`,
+   `scripts/install.ps1` и GitHub attestations происхождения сборки в GitHub Release.
+   Теги с суффиксом пререлиза публикуются как prerelease. Повторный запуск workflow
+   перезагружает ассеты поверх существующего релиза.
+
 ## Основной workspace
 
 ```sh

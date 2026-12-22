@@ -23,6 +23,22 @@ README: `RELEASE_NOTES.md` / `RELEASE_NOTES.ru.md` / `RELEASE_NOTES.zh.md` and
 `CHANGELOG.md` / `CHANGELOG.ru.md` / `CHANGELOG.zh.md`. Keep all three versions in sync
 for every release.
 
+## Releases
+
+Releases are cut from `main`:
+
+1. Bump the version in `Cargo.toml`, `crates/chipacabra-gui/Cargo.toml`,
+   `crates/chipacabra-gui/tauri.conf.json`, `crates/chipacabra-gui/ui/package.json` and
+   the three README badges, then update `CHANGELOG*.md` and `RELEASE_NOTES*.md` in all
+   three languages.
+2. Commit, create an annotated `vX.Y.Z` tag on the release commit and push the tag.
+3. `.github/workflows/release.yml` checks that the tag matches the workspace version,
+   builds `cpc` for Windows x64 and macOS arm64/x86_64, smoke-tests the native binaries,
+   and publishes the archives, `SHA256SUMS`, `scripts/install.sh`, `scripts/install.ps1`
+   and GitHub build provenance attestations to the GitHub Release. Tags with a
+   pre-release suffix are published as prereleases. Rerunning the workflow re-uploads
+   the assets over the existing release.
+
 ## Core workspace
 
 ```sh

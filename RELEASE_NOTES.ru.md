@@ -3,27 +3,26 @@
 [English](RELEASE_NOTES.md) · Русский · [简体中文](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.15.0
+## chipacabra v0.16.0
 
-Более точная проверка версий Microsoft Store и честная обработка самообновляющихся
-компонентов Windows.
+Готовые релизы CLI и установка одной командой для Windows и macOS.
 
 ### Главное
 
-- Явные правила профиля `msstore` теперь определяют последнюю совместимую версию
-  пакета через публичный каталог Microsoft Store с ETag-кэшем и откатом на
-  `winget show`. Обновления устанавливаются через `winget install --source msstore`,
-  потому что `winget upgrade` не видит версии из каталога Store. Приложения Store,
-  такие как Canary Mail, Realtek Audio Control и Intel Graphics Software, проверяются
-  по реальным версиям, а не по `Unknown`.
-- Самообновляющиеся и управляемые ОС/вендором компоненты Windows (контент Steam,
-  Office Click-to-Run, Visual Studio Installer/SDK, компоненты Windows Update,
-  драйверы NVIDIA/Intel/Realtek и ПО принтеров HP) классифицируются как управляемые
-  и показываются в **Актуальные**, а не в **Без источника**.
-- Вендорские приложения без автоматического источника (CryptoPro, плагин
-  Ростелекома/Госуслуг) остаются в **Без источника** с отдельными пояснениями.
+- В GitHub Releases теперь публикуются архивы `cpc` для Windows x64, macOS Apple Silicon
+  и macOS Intel, собранные `.github/workflows/release.yml`. Workflow проверяет
+  совпадение тега с версией workspace, проверяет запуск нативных бинарников, генерирует
+  `SHA256SUMS` и прикрепляет GitHub attestations происхождения сборки.
+- Последний CLI ставится одной командой:
+  `curl -fsSL https://github.com/Xopoiii/chipacabra/releases/latest/download/install.sh | sh`
+  на macOS или
+  `irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 | iex`
+  в PowerShell на Windows. Оба скрипта сверяют архив с `SHA256SUMS`, ставят `cpc` в
+  пользовательский каталог и печатают дальнейшие шаги.
+- README, FAQ и руководство по разработке описывают загрузки, проверку контрольных сумм,
+  attestations и процесс релиза на английском, русском и китайском.
 
 ### Важно
 
-- Бинарные сборки не прикрепляются к релизу; собирайте из исходников через `cargo build`
-  и `tauri build`.
+- Бинарники и скрипты установки пока не подписаны кодом и не нотаризованы, поэтому
+  SmartScreen и Gatekeeper могут предупреждать. Установщиков GUI пока нет.
