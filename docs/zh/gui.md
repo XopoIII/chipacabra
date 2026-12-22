@@ -34,7 +34,7 @@ npm run test:coverage
 - 点击行会在 **Inspector** 中展示详情而不改变勾选状态；复选框用于批量安装主机更新，每行还提供快捷 **Update** 与 **Skip** 操作。版本号采用等宽字体和等宽数字，`+` 后的构建元数据在行中隐藏并在 Inspector 中保留，主版本升级（major）会高亮提示。
 - **Inspector** 展示来自 `chipacabra-core` 的完整元数据：发布者、来源与可一键复制的 package ID、发现方式、bundle ID、带 **Reveal in file manager** 的安装路径、原始版本、可复制的 `cpc update` CLI 命令，以及内联发布说明与 **Open release page** 按钮。待更新应用和 **Up to date** 应用均可从 Inspector 卸载。
 - **Apps** 分区通过分段筛选（`All` / `Up to date` / `No source`）统一展示已最新和无更新来源的应用。无来源应用会说明原因并提供 **Find source**，支持包管理器候选、按匹配度排序的 GitHub 仓库及手动 URL/`owner/repo` 预览与平台安装包选择。仅在验证通过后 **Add source** 才通过 `learn` 写入规则。
-- **Cleanup** 分区列出检测到的残留项、原因、大致大小、风险标记及可释放总空间；清理后进入隔离区并在左侧栏显示 **Undo cleanup**（`cpc undo`）。
+- **Cleanup** 分区列出检测到的残留项、原因、大致大小、风险标记及可清理总空间；清理后进入隔离区，隔离区在启动时自动按 7 天 / 512 MB 清理，左侧栏提供 **Undo cleanup**（`cpc undo`）。下方的 **Source cleanup** 用于清理来源缓存、旧包版本和日志、Cargo `target/` 构建目录、浏览器与编辑器缓存、用户临时目录中超过 7 天的文件以及用户日志；模拟器 dyld 缓存和系统诊断日志只需一次管理员授权。
 - **Activity** 启动时从 `history.json`（`cpc history`）加载，记录安装、卸载、跳过版本和清理操作，可在 Inspector 查看详情并提供 **Reveal log**。若因进程运行导致安装失败，横幅会标出阻塞进程并提供 **Close & retry**。
 - 点击左侧栏 **Doctor** 打开 **Environment diagnostics**，显示每项 `cpc doctor` 检查状态、详情与 **Check again**；提供方错误以可展开警告条显示。
 - **Settings** 包含 **Appearance**（System / Dark / Light）、**Language**（System / English / Russian / Simplified Chinese）、**GitHub**（OAuth Device Flow 登录、个人访问令牌、登录名与 API 配额、退出；令牌仅存于系统钥匙串）和 **Sync across machines**（启用或关联私有 GitHub Gist、**Sync now**、**Disconnect** 以及需确认的 **Delete Gist**）。界面默认跟随系统语言，不支持的系统语言回退为英语，手动选择保存在本地；所有 GUI 文本及后端生成的提示会立即更新。macOS 上的 **Touch ID** 卡片可在 `/etc/pam.d/sudo_local` 中启用 `pam_tid.so`，让管理员授权和 App Store 更新改用指纹确认；未启用时仍使用密码。选中的 App Store 更新共用一个管理员授权提示，失败的更新保留在列表中并显示包含具体错误的汇总横幅。启用同步后在检查前拉取、在 `learn` 和修改跳过版本后推送；拉取失败显示 **Profile sync failed** 通知且不阻塞更新列表。

@@ -45,6 +45,32 @@ fn skips_unknown_sources() {
 }
 
 #[test]
+fn storage_cleanup_includes_temporary_files() {
+    let actions = plan(&["storage".to_owned()]);
+    let ids: Vec<&str> = actions.iter().map(|action| action.id.as_str()).collect();
+    assert!(ids.contains(&"storage.temp"));
+    assert!(actions.iter().all(|action| action.provider == "storage"));
+}
+
+#[test]
+fn age_filtered_actions_expire_after_seven_days() {
+    use super::run::older_than_for;
+    assert_eq!(
+        older_than_for("storage.temp"),
+        Some(Duration::from_hours(168))
+    );
+    assert_eq!(
+        older_than_for("storage.user-logs"),
+        Some(Duration::from_hours(168))
+    );
+    assert_eq!(
+        older_than_for("chipacabra.logs"),
+        Some(Duration::from_hours(168))
+    );
+    assert_eq!(older_than_for("storage.cargo-targets"), None);
+}
+
+#[test]
 fn clears_directory_contents_and_reports_size() {
     let root = std::env::temp_dir().join(format!("chipacabra-maintenance-{}", std::process::id()));
     let nested = root.join("nested");

@@ -165,6 +165,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .manage(github::GithubLoginState::default())
         .setup(|app| {
             let _ = chipacabra_core::journal::recover_interrupted();
+            chipacabra_core::quarantine::prune_defaults();
             tray::setup(app.handle())?;
             Ok(())
         })

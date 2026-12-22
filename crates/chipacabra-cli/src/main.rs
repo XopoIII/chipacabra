@@ -120,6 +120,21 @@ enum Command {
         #[command(subcommand)]
         action: ScheduleAction,
     },
+    /// Shows the largest directories and files under a path.
+    Storage {
+        /// Directory to scan; defaults to the home directory.
+        #[arg(long)]
+        path: Option<std::path::PathBuf>,
+        /// Number of entries to show.
+        #[arg(long, default_value_t = 15)]
+        limit: usize,
+        /// Also list files at least this many megabytes large.
+        #[arg(long)]
+        files: Option<u64>,
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Opens the interactive terminal UI.
     Tui,
     /// Synchronises the profile with a shared folder or private GitHub Gist.
@@ -184,6 +199,7 @@ enum ScheduleAction {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    chipacabra_core::quarantine::prune_defaults();
 
     match cli.command {
         Some(Command::Scan { json, unmanaged }) => commands::scan(json, unmanaged, &cli.profile)?,
@@ -209,6 +225,12 @@ fn main() -> Result<()> {
         Some(Command::Undo { id }) => tools::run_undo(id)?,
         Some(Command::History { json }) => tools::run_history(json)?,
         Some(Command::Schedule { action }) => tools::schedule(&cli.profile, action)?,
+        Some(Command::Storage {
+            path,
+            limit,
+            files,
+            json,
+        }) => tools::run_storage(path.as_deref(), limit, files, json)?,
         Some(Command::Tui) => {
             let sync_error = chipacabra_core::gist_sync::auto_sync(&cli.profile)
                 .err()
@@ -289,5 +311,27 @@ mod tests {
                 action: ScheduleAction::Enable { .. }
             })
         ));
+    }
+
+    #[test]
+    fn parses_storage_command() {
+        let cli = Cli::try_parse_from([
+            "cpc", "storage", "--path", "/tmp", "--limit", "5", "--files", "100", "--json",
+        ])
+        .expect("storage parses");
+        match cli.command {
+            Some(Command::Storage {
+                path,
+                limit,
+                files,
+                json,
+            }) => {
+                assert_eq!(path.as_deref(), Some(std::path::Path::new("/tmp")));
+                assert_eq!(limit, 5);
+                assert_eq!(files, Some(100));
+                assert!(json);
+            }
+            other => panic!("unexpected command {other:?}"),
+        }
     }
 }

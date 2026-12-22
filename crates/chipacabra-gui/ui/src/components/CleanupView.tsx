@@ -54,6 +54,10 @@ export function CleanupView(props: {
   const [results, setResults] = createSignal<
     Record<string, { ok: boolean; text: string; detail?: string | null }>
   >({});
+  const providerNames = (providers: { provider: string }[]) =>
+    [...providers.map((item) => item.provider), "storage", "chipacabra"].filter(
+      (provider, index, list) => list.indexOf(provider) === index,
+    );
   let lastProviders: string | null = null;
   let loadToken = 0;
 
@@ -78,14 +82,7 @@ export function CleanupView(props: {
       const key = providers.map((item) => item.provider).join("|");
       if (key === lastProviders) return;
       lastProviders = key;
-      const names = [...providers.map((item) => item.provider), "chipacabra"];
-      if (providers.length === 0) {
-        loadToken += 1;
-        setActions([]);
-        setLoadingActions(false);
-        return;
-      }
-      void loadActions(names, true);
+      void loadActions(providerNames(providers), true);
     },
   );
 
@@ -119,8 +116,7 @@ export function CleanupView(props: {
       }));
       setConfirmAction(null);
       props.onCleaned?.();
-      const names = [...props.providers.map((item) => item.provider), "chipacabra"];
-      await loadActions(names);
+      await loadActions(providerNames(props.providers));
     } catch (error) {
       setResults((previous) => ({
         ...previous,
@@ -135,10 +131,7 @@ export function CleanupView(props: {
   }
 
   const maintenanceGroups = createMemo(() => {
-    const order = [
-      ...props.providers.map((item) => item.provider),
-      "chipacabra",
-    ].filter((provider, index, list) => list.indexOf(provider) === index);
+    const order = providerNames(props.providers);
     const map = new Map<string, MaintenanceAction[]>();
     for (const action of actions()) {
       const list = map.get(action.provider) ?? [];
@@ -406,7 +399,7 @@ export function CleanupView(props: {
         </For>
       </Show>
 
-      <Show when={props.providers.length > 0}>
+      <Show when={props.providers.length > 0 || loadingActions() || actions().length > 0}>
         <div class="section-bar">
           <span class="section-label">{t("cleanup.sources")}</span>
           <span class="section-meta">{t("cleanup.sourcesDesc")}</span>

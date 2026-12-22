@@ -53,7 +53,10 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
         removed_paths: vec![path],
         removed_registry_keys: Vec::new(),
         removed_packages: Vec::new(),
-        notes: vec!["Review item removed; undo restores it from quarantine".to_owned()],
+        notes: vec![
+            "Moved to quarantine; undo restores it, and space is reclaimed after quarantine pruning"
+                .to_owned(),
+        ],
         warnings: Vec::new(),
     })
 }
@@ -113,6 +116,26 @@ fn path_size(path: &std::path::Path) -> u64 {
         .take(500)
         .map(|entry| path_size(&entry.path()))
         .sum()
+}
+
+/// Bundle identifier prefix owned by chipacabra itself.
+const OWN_BUNDLE_PREFIX: &str = "dev.chipacabra.";
+
+/// Whether `bundle` is `owner` or a helper/companion bundle nested under it.
+pub(crate) fn bundle_matches_owner(bundle: &str, owner: &str) -> bool {
+    bundle == owner || is_bundle_child(bundle, owner) || is_bundle_child(owner, bundle)
+}
+
+/// Whether `candidate` starts with `parent` followed by a dot separator.
+fn is_bundle_child(candidate: &str, parent: &str) -> bool {
+    candidate.len() > parent.len()
+        && candidate.starts_with(parent)
+        && candidate.as_bytes().get(parent.len()) == Some(&b'.')
+}
+
+/// Whether the bundle belongs to chipacabra itself.
+pub(crate) fn is_own_bundle(bundle: &str) -> bool {
+    bundle.starts_with(OWN_BUNDLE_PREFIX)
 }
 
 /// Whether an installed application appears to own a bundle-id-like folder.
@@ -183,7 +206,11 @@ fn scan_macos(apps: &[InstalledApp]) -> Vec<Leftover> {
             let Some(bundle) = candidate_bundle_id(name) else {
                 continue;
             };
-            if installed.contains(&bundle) {
+            if is_own_bundle(&bundle)
+                || installed
+                    .iter()
+                    .any(|owned| bundle_matches_owner(&bundle, owned))
+            {
                 continue;
             }
             let detail = format!("No installed application owns {}", path.display());
@@ -298,7 +325,7 @@ fn scan_windows(apps: &[InstalledApp]) -> Vec<Leftover> {
 
 #[cfg(test)]
 mod tests {
-    use super::{candidate_bundle_id, owned_by_installed};
+    use super::{bundle_matches_owner, candidate_bundle_id, is_own_bundle, owned_by_installed};
     use crate::model::{
         AppMeta, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
     };
@@ -344,6 +371,29 @@ mod tests {
                 meta: AppMeta::default(),
             }]
         ));
+    }
+
+    #[test]
+    fn treats_helper_and_companion_bundles_as_owned() {
+        assert!(bundle_matches_owner(
+            "ru.keepcoder.telegram.document",
+            "ru.keepcoder.telegram"
+        ));
+        assert!(bundle_matches_owner(
+            "com.adguard.mac",
+            "com.adguard.mac.vpn"
+        ));
+        assert!(bundle_matches_owner(
+            "com.bitwarden.desktop",
+            "com.bitwarden.desktop"
+        ));
+        assert!(!bundle_matches_owner(
+            "com.example.App",
+            "com.example.application"
+        ));
+        assert!(is_own_bundle("dev.chipacabra.gui"));
+        assert!(is_own_bundle("dev.chipacabra.gui.helper"));
+        assert!(!is_own_bundle("dev.other.app"));
     }
 
     #[test]

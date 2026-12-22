@@ -10,8 +10,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 mod actions;
+mod elevated;
 mod output;
 mod run;
+mod storage;
 #[cfg(test)]
 mod tests;
 

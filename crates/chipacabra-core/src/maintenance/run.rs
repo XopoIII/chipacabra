@@ -170,7 +170,10 @@ fn run_path_action(
     action: &MaintenanceAction,
     progress: &mut dyn FnMut(MaintenanceProgress),
 ) -> Result<MaintenanceOutcome, ProviderError> {
-    let older_than = (action.id == "chipacabra.logs").then(|| Duration::from_hours(168));
+    let older_than = older_than_for(&action.id);
+    if action.requires_admin {
+        return run_admin_path_action(action, older_than, progress);
+    }
     let mut total = 0_u64;
     for path in &action.paths {
         match count_removable(Path::new(path), older_than) {
@@ -219,6 +222,70 @@ fn run_path_action(
         output: None,
         warnings: job.warnings,
         cancelled: job.cancelled,
+    })
+}
+
+/// Age threshold for log and temporary-file cleanup actions.
+pub(super) fn older_than_for(action_id: &str) -> Option<Duration> {
+    match action_id {
+        "chipacabra.logs" | "storage.temp" | "storage.user-logs" => Some(Duration::from_hours(168)),
+        _ => None,
+    }
+}
+
+/// Executes a path-clearing action that needs administrator authorisation.
+fn run_admin_path_action(
+    action: &MaintenanceAction,
+    older_than: Option<Duration>,
+    progress: &mut dyn FnMut(MaintenanceProgress),
+) -> Result<MaintenanceOutcome, ProviderError> {
+    if crate::cancel::is_requested() {
+        return Ok(MaintenanceOutcome {
+            provider: action.provider.clone(),
+            action_id: action.id.clone(),
+            removed_items: 0,
+            freed_bytes: Some(0),
+            output: None,
+            warnings: vec!["cleanup stopped by user".to_owned()],
+            cancelled: true,
+        });
+    }
+    let mut total = 0_u64;
+    let mut before = 0_u64;
+    for path in &action.paths {
+        let path = Path::new(path);
+        if older_than.is_none() {
+            before = before.saturating_add(path_size(path));
+        }
+        total = total.saturating_add(count_removable(path, older_than)?);
+    }
+    progress(MaintenanceProgress {
+        provider: action.provider.clone(),
+        action_id: action.id.clone(),
+        current: Some("requesting administrator authorisation".to_owned()),
+        done: 0,
+        total: Some(total),
+        bytes: 0,
+    });
+    super::elevated::remove_paths(&action.paths)?;
+    let after: u64 = action
+        .paths
+        .iter()
+        .map(|path| path_size(Path::new(path)))
+        .fold(0_u64, u64::saturating_add);
+    let freed = if older_than.is_some() {
+        0
+    } else {
+        before.saturating_sub(after)
+    };
+    Ok(MaintenanceOutcome {
+        provider: action.provider.clone(),
+        action_id: action.id.clone(),
+        removed_items: usize::try_from(total).unwrap_or(usize::MAX),
+        freed_bytes: Some(freed),
+        output: None,
+        warnings: Vec::new(),
+        cancelled: false,
     })
 }
 

@@ -64,8 +64,12 @@ npm run test:coverage
   optional platform asset selection. **Add source** writes the rule via `learn` only
   after validation.
 - **Cleanup** lists detected leftovers with detection reason, approximate size, risk
-  tag and total reclaimable space; cleaning moves items to quarantine and reveals
-  **Undo cleanup** in the navigation rail (`cpc undo`).
+  tag and total cleanable space; cleaning moves items to quarantine, and the quarantine
+  is pruned automatically on start (7 days / 512 MB), with **Undo cleanup** in the
+  navigation rail (`cpc undo`). Below the leftovers, **Source cleanup** clears provider
+  caches, old package versions and logs, Cargo `target/` build directories, browser and
+  editor caches, files older than 7 days in the user temporary directory and user logs;
+  simulator dyld caches and system diagnostic logs use one administrator prompt.
 - **Activity** is seeded on start from `history.json` (`cpc history`) and records
   installs, uninstalls, skipped versions and cleanups with selectable details and a
   **Reveal log** shortcut. When an install fails because a process is running, a banner

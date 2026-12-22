@@ -29,6 +29,7 @@ cpc [--profile <路径>] <命令>
 | `cpc doctor [--json]` | 检查来源工具、GitHub 账号、缓存、最近快照和定时任务。有失败项时退出码为 1。 |
 | `cpc leftovers [--json]` | 不运行来源检查，直接扫描并打印清理残留：名称、类型、风险、大小、原因和 id。`--json` 输出完整 JSON 数组。 |
 | `cpc orphans [--json]` | 仅列出 `~/Library` 或 Windows `AppData` 下仅供复核的孤立应用数据及证据和大小；`--json` 输出 JSON 数组。 |
+| `cpc storage [--path <dir>] [--limit N] [--files <MB>] [--json]` | 显示指定路径（默认为主目录）下最大的目录；使用 `--files` 时还会列出大于指定 MB 的文件；`--json` 以 JSON 输出相同数据。 |
 | `cpc undo [op-id]` | 恢复最近（或指定）的隔离清理操作：放回文件并导入注册表导出。 |
 | `cpc history [--json]` | 打印记录的安装/卸载/清理历史（最新的在最后）。 |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent 或 Windows 任务计划程序）。 |

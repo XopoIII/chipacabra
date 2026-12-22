@@ -33,6 +33,7 @@ pub mod providers;
 pub mod quarantine;
 pub mod scan;
 pub mod state;
+pub mod storage;
 pub mod sync;
 pub mod text;
 pub mod uninstall;

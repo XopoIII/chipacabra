@@ -4,6 +4,7 @@ use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
 use chipacabra_core::automation::{self, ScheduleMode};
+use chipacabra_core::storage::{self, human_bytes};
 use chipacabra_core::{doctor, state};
 
 use crate::ScheduleAction;
@@ -176,4 +177,58 @@ pub(crate) fn schedule(profile_path: &Path, action: ScheduleAction) -> Result<()
         }
     }
     Ok(())
+}
+
+/// Prints the largest direct children and optional large files under a path.
+pub(crate) fn run_storage(
+    path: Option<&Path>,
+    limit: usize,
+    files_mb: Option<u64>,
+    json: bool,
+) -> Result<()> {
+    let root = path
+        .map(Path::to_path_buf)
+        .or_else(default_usage_root)
+        .ok_or_else(|| anyhow!("cannot determine the home directory; pass --path"))?;
+    if !root.is_dir() {
+        bail!("{} is not a directory", root.display());
+    }
+    let limit = limit.max(1);
+    let children = storage::top_children(&root, limit);
+    let files = files_mb.map(|megabytes| {
+        let min_bytes = megabytes.saturating_mul(1024 * 1024);
+        storage::largest_files(&root, min_bytes, limit)
+    });
+    if json {
+        let mut value = serde_json::json!({ "root": root, "children": children });
+        if let Some(files) = &files {
+            value["files"] = serde_json::json!(files);
+        }
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        return Ok(());
+    }
+    println!("Largest entries in {}", root.display());
+    for entry in &children {
+        println!(
+            "{:>10}  {}{}",
+            human_bytes(entry.bytes),
+            entry.path.display(),
+            if entry.is_dir { "/" } else { "" }
+        );
+    }
+    if let Some(files) = files {
+        println!("\nLargest files");
+        for entry in &files {
+            println!("{:>10}  {}", human_bytes(entry.bytes), entry.path.display());
+        }
+    }
+    Ok(())
+}
+
+/// Home directory used when `cpc storage` gets no explicit path.
+fn default_usage_root() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_dir())
 }

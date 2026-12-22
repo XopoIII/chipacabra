@@ -1,6 +1,7 @@
 //! Cleanup action definitions and previews for each source.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use super::MaintenanceAction;
 
@@ -15,12 +16,13 @@ pub(super) fn provider_actions(provider: &str) -> Vec<MaintenanceAction> {
         "appstore" => appstore_actions(),
         "github" => github_actions(),
         "chipacabra" => chipacabra_actions(),
+        "storage" => super::storage::storage_actions(),
         _ => Vec::new(),
     }
 }
 
 /// Builds one action, calculating preview sizes for its paths.
-fn action(
+pub(super) fn action(
     id: &str,
     provider: &str,
     kind: &str,
@@ -35,10 +37,16 @@ fn action(
     let size = if paths.is_empty() {
         None
     } else {
+        let older_than = super::run::older_than_for(id);
         Some(
             paths
                 .iter()
-                .map(|path| path_size(Path::new(path)))
+                .map(|path| {
+                    older_than.map_or_else(
+                        || path_size(Path::new(path)),
+                        |threshold| path_eligible_size(Path::new(path), threshold),
+                    )
+                })
                 .fold(0_u64, u64::saturating_add),
         )
     };
@@ -56,7 +64,7 @@ fn action(
 }
 
 /// Home directory helper.
-fn home_dir() -> Option<PathBuf> {
+pub(super) fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
@@ -188,7 +196,11 @@ fn cargo_actions() -> Vec<MaintenanceAction> {
             "cargo",
             "cache",
             None,
-            vec![registry.join("cache"), registry.join("src")],
+            vec![
+                registry.join("cache"),
+                registry.join("src"),
+                registry.join("index"),
+            ],
             false,
         ),
         action(
@@ -346,14 +358,67 @@ fn github_actions() -> Vec<MaintenanceAction> {
 /// chipacabra log and temporary cache actions.
 fn chipacabra_actions() -> Vec<MaintenanceAction> {
     let logs = crate::cache::cache_dir().join("logs");
-    vec![action(
+    let mut actions = vec![action(
         "chipacabra.logs",
         "chipacabra",
         "logs",
         None,
         vec![logs],
         false,
-    )]
+    )];
+    let mut gui_caches = Vec::new();
+    if let Some(home) = home_dir() {
+        #[cfg(target_os = "macos")]
+        {
+            for path in [
+                home.join("Library/Caches/chipacabra-gui"),
+                home.join("Library/Caches/dev.chipacabra.gui"),
+                home.join("Library/WebKit/chipacabra-gui"),
+                home.join("Library/WebKit/dev.chipacabra.gui"),
+            ] {
+                if path.exists() {
+                    gui_caches.push(path);
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = home;
+    }
+    if !gui_caches.is_empty() {
+        actions.push(action(
+            "chipacabra.gui-cache",
+            "chipacabra",
+            "cache",
+            None,
+            gui_caches,
+            false,
+        ));
+    }
+    actions
+}
+
+/// Size of files under `root` older than `threshold`, matching the cleanup filter.
+fn path_eligible_size(root: &Path, threshold: Duration) -> u64 {
+    let Ok(metadata) = std::fs::symlink_metadata(root) else {
+        return 0;
+    };
+    if metadata.is_dir() {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            return 0;
+        };
+        return entries.flatten().fold(0_u64, |total, entry| {
+            total.saturating_add(path_eligible_size(&entry.path(), threshold))
+        });
+    }
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| SystemTime::now().duration_since(time).ok());
+    if modified.is_none_or(|age| age < threshold) {
+        0
+    } else {
+        metadata.len()
+    }
 }
 
 /// Total size of files under `root`, without following symlinks.

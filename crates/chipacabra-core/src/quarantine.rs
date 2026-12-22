@@ -297,6 +297,11 @@ pub fn prune(max_age: Duration, max_bytes: u64) {
     prune_in(&root(), max_age, max_bytes);
 }
 
+/// Prunes the default quarantine store using the built-in age and size limits.
+pub fn prune_defaults() {
+    prune_in(&root(), MAX_AGE, MAX_BYTES);
+}
+
 /// Prunes an explicit quarantine root.
 fn prune_in(root: &Path, max_age: Duration, max_bytes: u64) {
     let Ok(entries) = std::fs::read_dir(root) else {
