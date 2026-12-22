@@ -12,7 +12,7 @@
 > applications with their leftovers and cleans orphaned uninstall entries and broken
 > shortcuts.
 
-Version: 0.11.0. Last verified: 2026-12-22.
+Version: 0.12.0. Last verified: 2026-12-22.
 
 Key facts:
 
@@ -20,7 +20,7 @@ Key facts:
 - CLI: `cpc scan [--json]`, `cpc check`, `cpc upgrade --id <package> | --all`, `cpc tui`,
   `cpc learn <name> [owner/repo] [--asset <substring>] [--silent-args <args>]`, `cpc sync`,
   `cpc auth login|status|logout`, `cpc doctor`, `cpc leftovers`, `cpc orphans`, `cpc undo`,
-  global `--profile <path>`. The binary is `cpc` from the `chipacabra-cli` crate.
+  `cpc storage [--path <dir>] [--files <MB>]`, global `--profile <path>`. The binary is `cpc` from the `chipacabra-cli` crate.
 - GUI: Tauri v2 host with a SolidJS 2 frontend in `crates/chipacabra-gui/ui`; requires
   Node.js 22.12+. It shows native icons, release dates, a provider filter, WSL2 sections
   with background progress and a detailed progress window, and uninstall previews with

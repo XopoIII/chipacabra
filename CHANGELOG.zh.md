@@ -4,6 +4,24 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.12.0 - 2026-12-22
+
+### 桌面 GUI
+
+- 来源清理现在也覆盖包管理器之外的存储：在 `~/Programming`、`~/Projects`、`~/Developer`、`~/src` 和 `~/code` 下通过 `CACHEDIR.TAG` 发现的 Cargo `target/` 构建目录（可用 `CHIPACABRA_PROJECT_ROOTS` 覆盖）、Chrome/Brave/Edge 缓存和浏览器更新下载、Zed 与 TabNine 缓存、超过 7 天的临时文件和用户日志，以及 chipacabra 的 WebView 缓存。macOS 还提供 CoreSimulator dyld 缓存和系统诊断日志清理，只需一次管理员授权。
+- 按文件年龄过滤的清理操作在预览时只统计真正会被删除的文件。即使没有活动的更新来源，清理标签页也会保留来源清理区域，并把残留项体积标为可清理而不是可释放。
+- Cargo 注册表缓存操作还会清理稀疏注册表索引。
+- 隔离区在 CLI 和 GUI 启动时自动按 7 天 / 512 MB 清理，残留项清理说明会提示文件在清理或 `cpc undo` 前仍保留在隔离区。
+- macOS 孤立数据检测不再把已安装应用的 helper/companion bundle（Telegram、Bitwarden、Keka 等）或 chipacabra 自身数据当作残留项。
+
+### CLI
+
+- 新增 `cpc storage [--path <dir>] [--limit N] [--files <MB>] [--json]`，显示指定路径下最大的目录以及可选的大文件。
+
+### 文档
+
+- 以英文、俄文和中文记录了存储清理、隔离区自动清理和 `cpc storage`。
+
 ## v0.11.0 - 2026-12-22
 
 ### 桌面 GUI

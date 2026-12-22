@@ -3,17 +3,16 @@
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
 
-## chipacabra v0.11.0
+## chipacabra v0.12.0
 
-带实时进度和停止控制的来源清理、更安全的版本比较，以及更可靠的 gem、pip 和 Cargo 更新。
+更全面的磁盘清理、存储占用分析命令以及更安全的残留项检测。
 
 ### 主要更新
 
-- 清理标签页为活动来源提供缓存和旧安装清理：Homebrew、npm、pip、Cargo、RubyGems、App Store、GitHub 和旧的 chipacabra 日志，并提供预览、大小和确认。清理操作和批量删除残留项在底栏显示实时进度，停止按钮会保留已完成的部分结果。
-- 残留项移到来源清理上方，支持删除全部和按组删除；加载清理选项时显示带加载动画的占位块。
-- 版本排序正确处理混合字母数字预发布版本，修复 Tunnelblick 等 beta 应用被误报降级的问题。Sparkle 按构建版本选择 appcast 项，修复 Ghostty 异常旧版本字符串造成的误报更新。
-- Cargo 更新保留安装时的 features（`--features cli`），重型构建最长等待 60 分钟并验证已安装版本。gem 优先使用 Homebrew Ruby，通过用户安装或管理员授权处理受保护目录，检测返回码为 0 的 `RubyGems` 错误并验证结果。pip 自升级处理 Homebrew 管理的 pip 和旧元数据。
-- 窄窗口下底栏进度条移到文字下方，不再遮挡下载速度；Touch ID 设置会在需要时引导开启完全磁盘访问权限。
+- 来源清理现在也会删除 Rust `target/` 构建目录、浏览器和编辑器缓存、旧的临时文件和用户日志。在 macOS 上只需一次管理员授权即可清理 CoreSimulator dyld 缓存和系统诊断日志。
+- 新命令 `cpc storage` 显示指定路径下最大的目录和文件（`--path`、`--limit`、`--files`、`--json`）。
+- 隔离区在启动时自动按 7 天 / 512 MB 清理；按文件年龄过滤的清理操作在预览时只统计真正会被删除的文件。
+- macOS 孤立数据扫描现在会忽略已安装应用的 helper bundle 和 chipacabra 自身数据，不再把仍在使用的应用数据列为可清理项。
 
 ### 重要
 

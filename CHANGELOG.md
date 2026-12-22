@@ -6,6 +6,38 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.12.0 - 2026-12-22
+
+### Desktop GUI
+
+- Source cleanup now covers storage outside package managers: Cargo `target/` build
+  directories discovered through `CACHEDIR.TAG` under `~/Programming`, `~/Projects`,
+  `~/Developer`, `~/src` and `~/code` (override with `CHIPACABRA_PROJECT_ROOTS`),
+  Chrome/Brave/Edge caches and browser updater downloads, Zed and TabNine caches,
+  temporary files and user logs older than 7 days, and the chipacabra webview cache.
+  macOS also offers the CoreSimulator dyld cache and system diagnostic logs with one
+  administrator prompt.
+- Cleanup previews for age-filtered actions count only files that will actually be
+  removed. The Cleanup tab keeps source cleanup available without active update
+  providers and labels leftover volume as cleanable instead of free.
+- The Cargo registry cache action also clears the sparse registry index.
+- Quarantine is pruned automatically at CLI and GUI startup (7 days / 512 MB), and
+  leftover cleanup notes explain that files stay in quarantine until pruning or
+  `cpc undo`.
+- macOS orphan-data detection no longer treats helper or companion bundles of installed
+  applications (Telegram, Bitwarden, Keka and similar) or chipacabra's own data as
+  leftovers.
+
+### CLI
+
+- Added `cpc storage [--path <dir>] [--limit N] [--files <MB>] [--json]` to show the
+  largest directories and, optionally, files under a path.
+
+### Documentation
+
+- Documented storage cleanup, quarantine pruning and `cpc storage` in English, Russian
+  and Chinese.
+
 ## v0.11.0 - 2026-12-22
 
 ### Desktop GUI
