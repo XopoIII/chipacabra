@@ -135,9 +135,11 @@ describe("Obsidian Minimal visual contract", () => {
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
   });
 
-  it("keeps stage children from shrinking so cleanup cards scroll instead of clipping", () => {
+  it("keeps stage and modal children from shrinking so cards scroll instead of clipping", () => {
     expect(css).toMatch(/\.stage\s*\{[^}]*overflow-y:\s*auto/s);
     expect(css).toMatch(/\.stage\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/s);
+    expect(css).toMatch(/\.modal-body\s*\{[^}]*overflow-y:\s*auto/s);
+    expect(css).toMatch(/\.modal-body\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/s);
   });
 
   it("has balanced braces", () => {

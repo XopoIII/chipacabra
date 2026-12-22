@@ -64,6 +64,7 @@ import type {
   UnmanagedView,
   UpToDateView,
   UpdateView,
+  WslAppView,
   WslCheckProgress,
   WslGroup,
 } from "./types";
@@ -123,6 +124,7 @@ function App() {
   const [skipped, setSkipped] = createSignal<UpdateView[]>([]);
   const [upToDate, setUpToDate] = createSignal<UpToDateView[]>([]);
   const [unmanaged, setUnmanaged] = createSignal<UnmanagedView[]>([]);
+  const [wslApps, setWslApps] = createSignal<WslAppView[]>([]);
   const [leftovers, setLeftovers] = createSignal<LeftoverView[]>([]);
   const [errors, setErrors] = createSignal<LocalizedText[]>([]);
 
@@ -238,11 +240,16 @@ function App() {
       restoringKey() !== null,
   );
 
-  const selectedAppKeys = createMemo(() =>
-    upToDate()
-      .filter((app) => uninstallSelection().has(upToDateKeyOf(app)))
-      .map(upToDateKeyOf),
-  );
+  const selectedAppKeys = createMemo(() => {
+    const selected = uninstallSelection();
+    const keys = upToDate()
+      .filter((app) => selected.has(upToDateKeyOf(app)))
+      .map(upToDateKeyOf);
+    for (const app of wslApps()) {
+      if (selected.has(app.key)) keys.push(app.key);
+    }
+    return keys;
+  });
 
   const leftoverTotal = createMemo(() =>
     leftovers().reduce((total, item) => total + (item.sizeBytes ?? 0), 0),
@@ -260,6 +267,9 @@ function App() {
     const counts = new Map<string, number>();
     for (const app of upToDate()) {
       counts.set(app.provider, (counts.get(app.provider) ?? 0) + 1);
+    }
+    if (wslApps().length > 0) {
+      counts.set("wsl", (counts.get("wsl") ?? 0) + wslApps().length);
     }
     return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
   });
@@ -343,6 +353,32 @@ function App() {
         .toLowerCase()
         .includes(needle);
     });
+  });
+
+  const filteredWslApps = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+    const provider = providerFilter();
+    if (provider !== null && provider !== "wsl") return [];
+    return wslApps().filter((app) => {
+      if (!needle) return true;
+      return [
+        app.name,
+        app.package,
+        app.distro,
+        app.manager,
+        app.target ?? "",
+        app.version ?? "",
+        app.available ?? "",
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle);
+    });
+  });
+
+  const allWslSelected = createMemo(() => {
+    const visible = filteredWslApps();
+    return visible.length > 0 && visible.every((app) => uninstallSelection().has(app.key));
   });
 
   const filteredUnmanaged = createMemo(() => {
@@ -476,6 +512,13 @@ function App() {
 
   const cleanupTitle = (task: CleanupProgress) => {
     if (task.kind === "maintenance" && task.actionId) {
+      if (task.actionId.startsWith("wsl:")) {
+        const parts = task.actionId.split(":");
+        const distro = parts[1] ?? "";
+        const key = parts.slice(2).join(":");
+        const title = t(`maintenance.wsl.${key}.title` as TranslationKey);
+        return distro ? `${title} · ${distro}` : title;
+      }
       return t(`maintenance.${task.actionId}.title` as TranslationKey);
     }
     return task.label;
@@ -604,6 +647,7 @@ function App() {
       setUpdates((previous) => mergeBy(previous, result.updates, keyOf));
       setSkipped((previous) => mergeBy(previous, result.skipped ?? [], keyOf));
       setUpToDate((previous) => mergeBy(previous, result.upToDate ?? [], (item) => item.name));
+      setWslApps((previous) => mergeBy(previous, result.wslApps ?? [], (app) => app.key));
       setLeftovers((previous) => mergeBy(previous, result.leftovers ?? [], (item) => item.id));
       setUnmanaged((previous) => mergeBy(previous, result.unmanaged ?? [], (item) => item.name));
       if (result.errors.length > 0) {
@@ -658,6 +702,7 @@ function App() {
       setUpdates(result.updates);
       setSkipped(result.skipped ?? []);
       setUpToDate(result.upToDate ?? []);
+      setWslApps(result.wslApps ?? []);
       setErrors(result.errors);
       setLeftovers(result.leftovers ?? []);
       setUnmanaged(result.unmanaged ?? []);
@@ -679,6 +724,7 @@ function App() {
       setUpdates([]);
       setSkipped([]);
       setUpToDate([]);
+      setWslApps([]);
       setErrors([]);
       setLeftovers([]);
       setUnmanaged([]);
@@ -1470,6 +1516,30 @@ function App() {
     });
   }
 
+  function toggleWslAppSelection(app: WslAppView) {
+    if (busy()) return;
+    setUninstallSelection((previous) => {
+      const next = new Set(previous);
+      if (next.has(app.key)) next.delete(app.key);
+      else next.add(app.key);
+      return next;
+    });
+  }
+
+  function toggleAllWslApps() {
+    if (busy()) return;
+    const visible = filteredWslApps();
+    setUninstallSelection((previous) => {
+      const next = new Set(previous);
+      if (allWslSelected()) {
+        for (const app of visible) next.delete(app.key);
+      } else {
+        for (const app of visible) next.add(app.key);
+      }
+      return next;
+    });
+  }
+
   function toggleAllApps() {
     if (busy()) return;
     const visible = filteredUpToDate();
@@ -1598,6 +1668,7 @@ function App() {
       removeUpdates((update) => keyOf(update) === key);
       setSkipped((previous) => previous.filter((update) => keyOf(update) !== key));
       setUpToDate((previous) => previous.filter((app) => upToDateKeyOf(app) !== key));
+      setWslApps((previous) => previous.filter((app) => app.key !== key));
       setSelected(
         (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== key)),
       );
@@ -1844,6 +1915,7 @@ function App() {
         removeUpdates((update) => keyOf(update) === result.key);
         setSkipped((previous) => previous.filter((update) => keyOf(update) !== result.key));
         setUpToDate((previous) => previous.filter((app) => upToDateKeyOf(app) !== result.key));
+        setWslApps((previous) => previous.filter((app) => app.key !== result.key));
         setSelected(
           (previous) => new Set([...previous].filter((selectedKey) => selectedKey !== result.key)),
         );
@@ -2283,6 +2355,7 @@ function App() {
               onSubTabChange={setAppsSubTab}
               upToDate={filteredUpToDate()}
               unmanaged={filteredUnmanaged()}
+              wslApps={filteredWslApps()}
               totalUpToDate={upToDate().length}
               totalUnmanaged={unmanaged().length}
               inspectorTarget={inspectorTarget()}
@@ -2290,8 +2363,11 @@ function App() {
               busy={busy()}
               selectedKeys={uninstallSelection()}
               allSelected={allAppsSelected()}
+              allWslSelected={allWslSelected()}
               onToggleAppCheck={toggleAppSelection}
               onToggleAllApps={toggleAllApps}
+              onToggleWslApp={toggleWslAppSelection}
+              onToggleAllWslApps={toggleAllWslApps}
               onFocusUpToDate={(app) =>
                 focusInspector({ kind: "upToDate", key: upToDateKeyOf(app) })
               }

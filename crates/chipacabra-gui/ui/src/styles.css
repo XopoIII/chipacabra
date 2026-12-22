@@ -865,6 +865,10 @@ select:focus-visible {
   flex-shrink: 0;
 }
 
+.modal-body > * {
+  flex-shrink: 0;
+}
+
 .stage::-webkit-scrollbar,
 .inspector-scroll::-webkit-scrollbar,
 .modal-body::-webkit-scrollbar {
@@ -1062,6 +1066,56 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+/* WSL distribution headers wrap onto several lines on narrow windows. */
+.wsl-group-head {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 6px;
+}
+
+.wsl-group-toggle {
+  flex: 1 1 220px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.wsl-group-toggle .group-title {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+.wsl-group-toggle .group-count {
+  margin-left: auto;
+}
+
+.wsl-group-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+.group-actions {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.group-actions .btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
 }
 
 .list-stack {

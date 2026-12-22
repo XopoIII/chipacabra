@@ -117,6 +117,7 @@ fn maps_updates_to_camel_case_views() {
         updates: vec![view],
         skipped: vec![skipped],
         up_to_date: vec![up_to_date],
+        wsl_apps: Vec::new(),
         errors: vec![chipacabra_core::i18n::TextMessage::new(
             "",
             "one rule failed",
@@ -253,6 +254,29 @@ fn app_state_ignores_stale_wsl_and_host_checks() {
     let cached = state.updates.lock().expect("lock");
     assert_eq!(cached.len(), 2);
     assert_eq!(cached[1].package, "curl");
+}
+
+#[test]
+fn app_state_caches_wsl_packages_for_uninstall() {
+    let state = AppState::default();
+    let check_id = state.next_check_id().expect("check id");
+    state
+        .replace_results(check_id, Vec::new(), Vec::new(), Vec::new())
+        .expect("replace results");
+    let package = wsl_update("tmux", "Ubuntu", "tmux");
+    let key = update_key(&package);
+    state
+        .cache_wsl_packages(check_id, std::slice::from_ref(&package))
+        .expect("cache packages");
+    let found = state
+        .find_uninstall_target(&key)
+        .expect("finds WSL package");
+    assert_eq!(found.package, "tmux");
+    assert!(matches!(found.scope, Scope::Wsl { .. }));
+    state
+        .replace_results(check_id, Vec::new(), Vec::new(), Vec::new())
+        .expect("clear cached packages");
+    assert!(state.find_uninstall_target(&key).is_err());
 }
 
 #[test]

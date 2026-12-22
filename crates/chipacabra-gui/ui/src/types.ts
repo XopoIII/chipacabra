@@ -53,6 +53,17 @@ export type UpToDateView = {
   installSource?: string | null;
 };
 
+export type WslAppView = {
+  key: string;
+  name: string;
+  package: string;
+  distro: string;
+  manager: string;
+  target?: string | null;
+  version: string | null;
+  available?: string | null;
+};
+
 export type LeftoverKind =
   | "orphanedApp"
   | "brokenShortcut"
@@ -77,6 +88,7 @@ export type LeftoverView = {
 export type MaintenanceAction = {
   id: string;
   provider: string;
+  target?: string | null;
   kind: string;
   titleKey: string;
   descriptionKey: string;
@@ -215,6 +227,7 @@ export type CheckView = {
   errors: LocalizedText[];
   leftovers?: LeftoverView[];
   unmanaged?: UnmanagedView[];
+  wslApps?: WslAppView[];
   syncError?: string | TextMessage | null;
   checkId?: number;
   wslPending?: boolean;

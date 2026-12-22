@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use crate::providers::ProviderError;
 
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
-use super::{PackageResidual, PackageUpdate, ResidualKind, command_label};
+use super::{InstalledSystemPackage, PackageResidual, PackageUpdate, ResidualKind, command_label};
 
 /// Lists packages `apt-get` would upgrade.
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
@@ -25,27 +25,27 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
 }
 
 /// Upgrades one installed package without prompts or conffile questions.
-pub(super) fn update(distro: &str, package: &str) -> Result<(), ProviderError> {
-    let env = [
-        ("DEBIAN_FRONTEND", "noninteractive"),
-        ("NEEDRESTART_MODE", "a"),
-        ("APT_LISTCHANGES_FRONTEND", "none"),
-    ];
-    let output = run_wsl(
+pub(super) fn update_with_progress(
+    distro: &str,
+    package: &str,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
+    let command = format!(
+        "apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install --only-upgrade {}",
+        crate::ecosystems::command::shell_quote(package)
+    );
+    let script = format!(
+        "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a APT_LISTCHANGES_FRONTEND=none\n{}",
+        super::super::progress::monitored_script("\"/var/cache/apt/archives\"", &command)
+    );
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let output = super::super::exec::run_observed_script(
         distro,
-        &env,
-        "apt-get",
-        &[
-            "-y",
-            "-o",
-            "Dpkg::Options::=--force-confdef",
-            "-o",
-            "Dpkg::Options::=--force-confold",
-            "install",
-            "--only-upgrade",
-            package,
-        ],
+        Some("root"),
+        "sh",
+        &script,
         UPDATE_TIMEOUT,
+        &mut observer,
     )?;
     if output.status.success() {
         Ok(())
@@ -73,6 +73,50 @@ pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError
     } else {
         Err(command_label("apt-get purge", &output))
     }
+}
+
+/// Lists installed packages via `dpkg-query`.
+pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
+    let output = run_wsl(
+        distro,
+        &[],
+        "dpkg-query",
+        &["-W", "-f=${Status}\t${Package}\t${Version}\n"],
+        CHECK_TIMEOUT,
+    )?;
+    if !output.status.success() {
+        return Err(command_label("dpkg-query", &output));
+    }
+    Ok(parse_installed(&crate::text::decode_console(
+        &output.stdout,
+    )))
+}
+
+/// Parses installed rows from `dpkg-query`.
+fn parse_installed(text: &str) -> Vec<InstalledSystemPackage> {
+    let mut seen = BTreeSet::new();
+    let mut packages: Vec<InstalledSystemPackage> = text
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let status = fields.next()?.trim();
+            let package = fields.next()?.trim();
+            let version = fields.next()?.trim();
+            if status != "install ok installed"
+                || version.is_empty()
+                || !super::valid_package_name(package)
+            {
+                return None;
+            }
+            seen.insert(package.to_owned())
+                .then(|| InstalledSystemPackage {
+                    package: package.to_owned(),
+                    version: version.to_owned(),
+                })
+        })
+        .collect();
+    packages.sort_by(|left, right| left.package.cmp(&right.package));
+    packages
 }
 
 /// Removes a residual configuration package or an orphaned package.
@@ -197,9 +241,32 @@ fn parse_inst_line(line: &str) -> Option<PackageUpdate> {
 #[cfg(test)]
 mod tests {
     use super::{
-        PackageResidual, PackageUpdate, ResidualKind, parse_autoremove, parse_residual_configs,
-        parse_upgradable,
+        InstalledSystemPackage, PackageResidual, PackageUpdate, ResidualKind, parse_autoremove,
+        parse_installed, parse_residual_configs, parse_upgradable,
     };
+
+    #[test]
+    fn parses_installed_dpkg_rows() {
+        let items = parse_installed(
+            "install ok installed\tcurl\t8.5.0-2ubuntu10.5\n\
+             deinstall ok config-files\told\t1.0\n\
+             install ok installed\tlibc6\t2.39\n\
+             broken\tbad\t1\n",
+        );
+        assert_eq!(
+            items,
+            vec![
+                InstalledSystemPackage {
+                    package: "curl".to_owned(),
+                    version: "8.5.0-2ubuntu10.5".to_owned(),
+                },
+                InstalledSystemPackage {
+                    package: "libc6".to_owned(),
+                    version: "2.39".to_owned(),
+                },
+            ]
+        );
+    }
 
     const SAMPLE: &str = "\
 Reading package lists...

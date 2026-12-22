@@ -50,10 +50,10 @@ wsl.exe -d <distro> --exec env LC_ALL=C sh -c <script>
 
 | Manager | Check | Update | Uninstall |
 | --- | --- | --- | --- |
-| `npm` | `npm outdated -g --depth=0 --json` for the system npm and for every nvm-managed Node version. | `npm install -g <package>@latest`. | `npm uninstall -g <package>`. |
+| `npm` | `npm outdated -g --depth=0 --json` for the system npm and for every nvm-managed Node version. | `npm install -g <package>@<offered version>` (pins the compatible version reported by the check). | `npm uninstall -g <package>`. |
 | `nvm` | Node version directories under `$NVM_DIR/versions/node`; compares each installed version with the newest LTS release from `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<old> <new>`, and switches `nvm alias default` when it pointed to the old version. | `nvm uninstall <version>`. |
 | `cargo` | Reads `$CARGO_HOME/.crates2.json` or `.crates.toml`; registry installs are compared with `crates.io`. Git sources are listed as installed but not checked automatically. | `cargo install --force <crate>` (or `--git <url>` for a git source). | `cargo uninstall <crate>`. |
-| `pip` | `python -m pip list --outdated --format=json` using a global base Python interpreter; virtual environments are skipped. | `python -m pip install --upgrade <distribution>`. | `python -m pip uninstall -y <distribution>`. |
+| `pip` | `python -m pip list --outdated --format=json` using a global base Python interpreter; virtual environments and packages installed by the distribution package manager under `/usr/lib` are skipped. | `python -m pip install --upgrade <distribution>`. | `python -m pip uninstall -y <distribution>`. |
 | `pipx` | `pipx list --json`; each main package is compared with its version on `pypi.org`. | `pipx upgrade <environment>`. | `pipx uninstall <environment>`. |
 | `gem` | `gem outdated`; installed versions come from `gem list --local`. | `gem update --no-document <gem>`. | `gem uninstall -aIx <gem>`. |
 | `go` | `go version -m` for every binary in `GOBIN` and `GOPATH/bin`; latest versions come from `proxy.golang.org`. | `go install <module>@latest`. | Removes the installed binary. |
@@ -63,6 +63,10 @@ environments, project `node_modules` and other project-local dependencies are ne
 updated by chipacabra.
 
 Check queries time out after 180 seconds; one update times out after 15 minutes.
+
+Updates stream download and installation phases to the GUI. The in-distribution
+cache directories (APT/DNF/Pacman/Zypper caches, npm, pip, Cargo, gem and Go caches)
+are sampled while a command runs to report downloaded bytes and transfer speed.
 
 ## GitHub Releases inside WSL
 
@@ -107,6 +111,17 @@ Residual packages are listed in the **Leftovers** section next to Windows orphan
 WSL leftovers use `wsl:<distro>:<manager>:<kind>:<package>` ids and the CLI prints them
 as `leftover` lines with kind `wsl-config` or `wsl-orphan`.
 
+## Cleanup
+
+The **Cleanup** tab includes a WSL2 source group for every registered distribution.
+It probes the distribution's OS package managers and global user ecosystem tools, then
+offers cache and old-install actions with command previews and approximate sizes:
+APT (`apt-get clean`, `apt-get autoremove --purge`), DNF (`dnf clean all`,
+`dnf autoremove`), Pacman (`pacman -Sc`), Zypper (`zypper clean --all`), plus npm
+(cache, old npx packages, logs), pip cache, Cargo registry/git caches, gem cleanup/cache
+and Go build/module caches. OS manager actions run as root inside the distribution;
+ecosystem actions run as the default user with project overrides removed.
+
 ## Errors and display
 
 - A failing distribution or manager is recorded as a provider error; other
@@ -119,6 +134,10 @@ as `leftover` lines with kind `wsl-config` or `wsl-orphan`.
   (`Update all in <distro>` or `Update N in <distro>`). The main **Update** button,
   **Select all** and search filter treat them separately from host applications.
 - `pacman` rows stay locked because one row upgrades the whole distribution.
+- The **Apps** tab includes a **WSL2** section per distribution with all installed OS
+  and ecosystem packages. Packages with an offered update show the newer version next
+  to the installed one, and any installed WSL package can be selected for batch
+  uninstall through the normal preview dialog.
 - WSL packages can be uninstalled from the GUI; GitHub-installed WSL packages are
   managed manually.
 - WSL support is Windows-only; on other platforms the provider is inert.

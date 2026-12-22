@@ -16,6 +16,7 @@ mod run;
 mod storage;
 #[cfg(test)]
 mod tests;
+mod wsl;
 
 use actions::provider_actions;
 pub use run::{run, run_with_progress};
@@ -37,6 +38,9 @@ pub struct MaintenanceAction {
     pub id: String,
     /// Source/provider identifier.
     pub provider: String,
+    /// WSL distribution name, when the action targets WSL2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
     /// Category: `cache`, `old` or `logs`.
     pub kind: String,
     /// Translation key for the action title.

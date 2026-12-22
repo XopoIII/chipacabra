@@ -142,15 +142,19 @@ pub(crate) fn installed(distro: &str) -> Vec<InstalledPackage> {
     packages
 }
 
-/// Updates one global npm package inside `distro`.
-pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderError> {
+/// Updates one global npm package inside `distro`, reporting progress.
+pub(crate) fn update_with_progress(
+    distro: &str,
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
     let package = update.package.as_str();
-    if !host_npm::valid_package(package) {
+    let Some(spec) = host_npm::install_spec(package, &update.available) else {
         return Err(ProviderError::Unavailable(format!(
-            "wsl {distro}/npm: invalid package name {package:?}"
+            "wsl {distro}/npm: invalid package or version {package:?}@{}",
+            update.available
         )));
-    }
-    let spec = format!("{package}@latest");
+    };
     let args = [
         "install",
         "-g",
@@ -160,7 +164,9 @@ pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderErr
         &spec,
     ];
     let target = update.app.meta.ecosystem_target.as_deref();
-    let Some(output) = run_npm(distro, target, &args, UPDATE_TIMEOUT)? else {
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let Some(output) = run_npm_observed(distro, target, &args, UPDATE_TIMEOUT, &mut observer)?
+    else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/npm: npm is not available"
         )));
@@ -170,6 +176,40 @@ pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderErr
     } else {
         Err(failed("npm install -g", &output))
     }
+}
+
+/// Runs one monitored npm command inside `distro`.
+fn run_npm_observed(
+    distro: &str,
+    target: Option<&str>,
+    args: &[&str],
+    timeout: std::time::Duration,
+    observer: &mut super::super::progress::UpdateObserver<'_>,
+) -> Result<Option<Output>, ProviderError> {
+    let quoted: Vec<String> = args.iter().map(|arg| shell_quote(arg)).collect();
+    let args = quoted.join(" ");
+    let monitor = r#""$HOME/.npm/_cacache""#;
+    let body = if let Some(version) = target {
+        if !crate::ecosystems::nvm::valid_version(version) {
+            return Err(ProviderError::Unavailable(format!(
+                "wsl {distro}/npm: invalid Node version {version:?}"
+            )));
+        }
+        let command = format!("PATH=\"$d/bin:$PATH\" \"$d/bin/npm\" {args}");
+        format!(
+            "d=\"$NVM_DIR/versions/node/{version}\"\n\
+             [ -x \"$d/bin/npm\" ] || exit 127\n\
+             {}",
+            super::super::progress::monitored_script(monitor, &command)
+        )
+    } else {
+        let command = format!("\"$p\" {args}");
+        format!(
+            "p=$(pick_bin npm) || exit 127\n{}",
+            super::super::progress::monitored_script(monitor, &command)
+        )
+    };
+    super::super::ecosystems::run_script_observed(distro, &body, timeout, observer)
 }
 
 /// Uninstalls one global npm package inside `distro`.

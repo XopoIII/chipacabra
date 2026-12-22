@@ -29,7 +29,14 @@ const CP866_HIGH: [char; 128] = [
 ];
 
 /// Decodes captured stdout/stderr bytes without corrupting OEM text.
+///
+/// Windows tools such as `wsl.exe` print UTF-16LE with or without a BOM.
+/// Those bytes are detected before UTF-8/CP866 because plain ASCII halves of
+/// UTF-16 text are valid UTF-8 (and contain NUL bytes).
 pub fn decode_console(bytes: &[u8]) -> Cow<'_, str> {
+    if let Some(text) = decode_utf16(bytes) {
+        return Cow::Owned(text);
+    }
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Cow::Borrowed(text);
     }
@@ -42,6 +49,69 @@ pub fn decode_console(bytes: &[u8]) -> Cow<'_, str> {
         }
     }
     Cow::Owned(decoded)
+}
+
+/// Decodes UTF-16 with a BOM or BOM-less UTF-16 with NUL bytes on one byte parity.
+fn decode_utf16(bytes: &[u8]) -> Option<String> {
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        return Some(decode_utf16_units(rest, true));
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        return Some(decode_utf16_units(rest, false));
+    }
+    if bytes.len() < 4 || !bytes.len().is_multiple_of(2) {
+        return None;
+    }
+    let little_nuls = bytes
+        .iter()
+        .enumerate()
+        .filter(|(index, byte)| **byte == 0 && index % 2 == 1)
+        .count();
+    let big_nuls = bytes
+        .iter()
+        .enumerate()
+        .filter(|(index, byte)| **byte == 0 && index % 2 == 0)
+        .count();
+    let total_nuls = bytes
+        .iter()
+        .map(|byte| usize::from(*byte == 0))
+        .sum::<usize>();
+    if total_nuls == 0 {
+        return None;
+    }
+    let little = little_nuls == total_nuls;
+    let big = big_nuls == total_nuls;
+    if little == big {
+        return None;
+    }
+    let text = decode_utf16_units(bytes, little);
+    is_plausible_text(&text).then_some(text)
+}
+
+/// Decodes 2-byte UTF-16 units with the selected byte order.
+fn decode_utf16_units(bytes: &[u8], little_endian: bool) -> String {
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| {
+            if little_endian {
+                u16::from_le_bytes(*pair)
+            } else {
+                u16::from_be_bytes(*pair)
+            }
+        })
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// Whether decoded text looks like console output rather than arbitrary bytes.
+fn is_plausible_text(text: &str) -> bool {
+    !text.is_empty()
+        && !text.contains('\0')
+        && text
+            .chars()
+            .all(|character| !character.is_control() || matches!(character, '\n' | '\r' | '\t'))
 }
 
 #[cfg(test)]
@@ -75,5 +145,31 @@ mod tests {
             decode_console(&bytes),
             "exit 2: \u{41e}\u{448}\u{438}\u{431}\u{43a}\u{430}"
         );
+    }
+
+    #[test]
+    fn decodes_utf16le_console_output_without_bom() {
+        let expected = "\u{414}\u{438}\u{441}\u{442}\u{440}\u{438}\u{431}\u{443}\u{442}\u{438}\u{432} WSL: Ubuntu\r\n";
+        let mut bytes = Vec::new();
+        for unit in expected.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(decode_console(&bytes), expected);
+    }
+
+    #[test]
+    fn decodes_utf16_with_bom_in_both_byte_orders() {
+        let text = "WSL: Ubuntu";
+        let mut little = vec![0xFF, 0xFE];
+        for unit in text.encode_utf16() {
+            little.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(decode_console(&little), text);
+
+        let mut big = vec![0xFE, 0xFF];
+        for unit in text.encode_utf16() {
+            big.extend_from_slice(&unit.to_be_bytes());
+        }
+        assert_eq!(decode_console(&big), text);
     }
 }

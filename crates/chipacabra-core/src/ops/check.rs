@@ -135,12 +135,14 @@ where
             &mut report,
             crate::wsl::check_with_progress(|label, percent| progress(label, percent)),
         );
+        progress("Listing installed WSL2 packages", 92);
+        report.wsl_packages = crate::wsl::installed_packages();
         if profile
             .apps
             .iter()
             .any(|rule| rule.provider == "github" && rule.distro.is_some())
         {
-            progress("Checking WSL2 GitHub releases", 92);
+            progress("Checking WSL2 GitHub releases", 94);
             extend(&mut report, github_provider(profile).check_wsl());
         }
     }

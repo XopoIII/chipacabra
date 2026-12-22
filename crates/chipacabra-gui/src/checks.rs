@@ -7,9 +7,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::{
-    AppState, CheckView, LeftoverListView, UnmanagedView, UpToDateView, UpdateView, load_profile,
-    messages::progress_message, resolve_profile, tray, up_to_date_as_update, up_to_date_key,
-    update_key,
+    AppState, CheckView, LeftoverListView, UnmanagedView, UpToDateView, UpdateView, WslAppView,
+    load_profile, messages::progress_message, resolve_profile, tray, up_to_date_as_update,
+    up_to_date_key, update_key,
 };
 
 /// Builds the webview view from one check report.
@@ -32,6 +32,20 @@ pub(crate) fn check_view(
             .unmanaged
             .iter()
             .map(|app| UnmanagedView::from_app(app, ops::unmanaged_reason_message(app)))
+            .collect(),
+        wsl_apps: report
+            .wsl_packages
+            .iter()
+            .map(|package| {
+                let key = update_key(package);
+                let available = report
+                    .updates
+                    .iter()
+                    .chain(report.skipped.iter())
+                    .find(|update| update_key(update) == key)
+                    .map(|update| update.available.clone());
+                WslAppView::from_package(package, available)
+            })
             .collect(),
         leftovers: report
             .leftovers
@@ -85,9 +99,14 @@ impl AppState {
             .up_to_date
             .lock()
             .map_err(|_| "up-to-date cache is poisoned".to_owned())?;
+        let mut wsl_packages = self
+            .wsl_packages
+            .lock()
+            .map_err(|_| "WSL package cache is poisoned".to_owned())?;
         *cached = updates;
         *skipped_cache = skipped;
         *up_to_date_cache = up_to_date;
+        wsl_packages.clear();
         Ok(Some(cached.len()))
     }
 
@@ -124,6 +143,37 @@ impl AppState {
         Ok(Some(cached.len()))
     }
 
+    /// Caches the installed WSL2 package inventory for uninstall planning.
+    pub(crate) fn cache_wsl_packages(
+        &self,
+        check_id: u64,
+        packages: &[AppUpdate],
+    ) -> Result<(), String> {
+        let generation = self
+            .check_generation
+            .lock()
+            .map_err(|_| "check generation is poisoned".to_owned())?;
+        if *generation != check_id {
+            return Ok(());
+        }
+        let mut cached = self
+            .wsl_packages
+            .lock()
+            .map_err(|_| "WSL package cache is poisoned".to_owned())?;
+        for package in packages {
+            let key = update_key(package);
+            if let Some(existing) = cached
+                .iter_mut()
+                .find(|existing| update_key(existing) == key)
+            {
+                *existing = package.clone();
+            } else {
+                cached.push(package.clone());
+            }
+        }
+        Ok(())
+    }
+
     /// Resolves a cached update, skipped update or up-to-date app for uninstall.
     pub(crate) fn find_uninstall_target(&self, key: &str) -> Result<AppUpdate, String> {
         {
@@ -141,6 +191,15 @@ impl AppState {
                 .lock()
                 .map_err(|_| "skipped update cache is poisoned".to_owned())?;
             if let Some(found) = skipped.iter().find(|update| update_key(update) == key) {
+                return Ok(found.clone());
+            }
+        }
+        {
+            let wsl_packages = self
+                .wsl_packages
+                .lock()
+                .map_err(|_| "WSL package cache is poisoned".to_owned())?;
+            if let Some(found) = wsl_packages.iter().find(|update| update_key(update) == key) {
                 return Ok(found.clone());
             }
         }
@@ -170,6 +229,9 @@ impl AppState {
         cached.retain(|update| update_key(update) != key);
         if let Ok(mut skipped) = self.skipped.lock() {
             skipped.retain(|update| update_key(update) != key);
+        }
+        if let Ok(mut wsl_packages) = self.wsl_packages.lock() {
+            wsl_packages.retain(|update| update_key(update) != key);
         }
         if let Ok(mut up_to_date) = self.up_to_date.lock() {
             up_to_date.retain(|item| {
@@ -241,6 +303,7 @@ pub(crate) async fn check_wsl_updates(
         &report.skipped,
         &report.up_to_date,
     )?;
+    state.cache_wsl_packages(check_id, &report.wsl_packages)?;
     if let Some(count) = count {
         merge_snapshot(&report);
         tray::set_count(&tray_app, count);

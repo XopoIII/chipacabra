@@ -9,8 +9,11 @@ mod distros;
 mod ecosystems;
 mod exec;
 mod github;
+mod inventory;
 mod leftovers;
+pub(crate) mod maintenance;
 mod managers;
+mod progress;
 mod provider;
 
 use crate::config::AppRule;
@@ -18,6 +21,7 @@ use crate::leftovers::LeftoverOutcome;
 use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::ProviderError;
 
+pub(crate) use inventory::installed_packages;
 pub use provider::Wsl;
 pub(crate) use provider::check_with_progress;
 

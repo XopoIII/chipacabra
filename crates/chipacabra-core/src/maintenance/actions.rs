@@ -17,6 +17,7 @@ pub(super) fn provider_actions(provider: &str) -> Vec<MaintenanceAction> {
         "github" => github_actions(),
         "chipacabra" => chipacabra_actions(),
         "storage" => super::storage::storage_actions(),
+        "wsl" => super::wsl::actions(),
         _ => Vec::new(),
     }
 }
@@ -53,6 +54,7 @@ pub(super) fn action(
     MaintenanceAction {
         id: id.to_owned(),
         provider: provider.to_owned(),
+        target: None,
         kind: kind.to_owned(),
         title_key: format!("maintenance.{id}.title"),
         description_key: format!("maintenance.{id}.desc"),

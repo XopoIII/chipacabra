@@ -23,6 +23,15 @@ impl Provider for Wsl {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
+        let mut ignore = crate::progress::ignore;
+        self.update_with_progress(update, &mut ignore)
+    }
+
+    fn update_with_progress(
+        &self,
+        update: &AppUpdate,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
         let Scope::Wsl { distro } = &update.scope else {
             return Err(ProviderError::Unsupported);
         };
@@ -30,9 +39,9 @@ impl Provider for Wsl {
             ProviderError::Unavailable(format!("wsl {}: missing package manager", update.app.name))
         })?;
         if let Some(package_manager) = PackageManager::parse(manager) {
-            return package_manager.update(distro, &update.package);
+            return package_manager.update_with_progress(distro, &update.package, progress);
         }
-        super::ecosystems::update(distro, manager, update)
+        super::ecosystems::update_with_progress(distro, manager, update, progress)
     }
 }
 

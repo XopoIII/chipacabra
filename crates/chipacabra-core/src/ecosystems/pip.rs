@@ -28,17 +28,17 @@ pub(crate) fn run_pip(
     timeout: std::time::Duration,
 ) -> Result<Option<Output>, ProviderError> {
     let mut candidates: Vec<(std::path::PathBuf, Vec<String>)> = Vec::new();
-    for program in ["pip3", "pip"] {
-        if let Some(path) = find_program(program) {
-            candidates.push((path, Vec::new()));
-        }
-    }
-    for program in ["python3", "python"] {
+    for program in ["python", "python3"] {
         if let Some(path) = find_program(program) {
             let prefix = vec!["-m".to_owned(), "pip".to_owned()];
-            if !candidates.iter().any(|(existing, _)| existing == &path) {
-                candidates.push((path, prefix));
-            }
+            candidates.push((path, prefix));
+        }
+    }
+    for program in ["pip3", "pip"] {
+        if let Some(path) = find_program(program)
+            && !candidates.iter().any(|(existing, _)| existing == &path)
+        {
+            candidates.push((path, Vec::new()));
         }
     }
     run_pip_candidates(candidates, args, timeout)
@@ -53,28 +53,32 @@ fn run_pip_via_interpreter(
     timeout: std::time::Duration,
 ) -> Result<Option<Output>, ProviderError> {
     let prefix = vec!["-m".to_owned(), "pip".to_owned()];
-    let candidates: Vec<(std::path::PathBuf, Vec<String>)> = ["python3", "python"]
+    let candidates: Vec<(std::path::PathBuf, Vec<String>)> = ["python", "python3"]
         .iter()
         .filter_map(|program| find_program(program).map(|path| (path, prefix.clone())))
         .collect();
     run_pip_candidates(candidates, args, timeout)
 }
 
-/// Runs the first available pip candidate with the given arguments.
+/// Runs the first pip candidate that succeeds, keeping the last failure.
 fn run_pip_candidates(
     candidates: Vec<(std::path::PathBuf, Vec<String>)>,
     args: &[&str],
     timeout: std::time::Duration,
 ) -> Result<Option<Output>, ProviderError> {
+    let mut last_failure = None;
     for (program, prefix) in candidates {
         let mut all: Vec<String> = prefix;
         all.extend(args.iter().map(|arg| (*arg).to_owned()));
         let borrowed: Vec<&str> = all.iter().map(String::as_str).collect();
         if let Some(output) = run_tool(&program, &borrowed, timeout)? {
-            return Ok(Some(output));
+            if output.status.success() {
+                return Ok(Some(output));
+            }
+            last_failure = Some(output);
         }
     }
-    Ok(None)
+    Ok(last_failure)
 }
 
 /// Whether pip asks to be rerun as `python -m pip` to modify itself.

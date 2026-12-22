@@ -8,7 +8,7 @@ mod nvm;
 mod pip;
 mod pipx;
 
-use std::process::Output;
+use std::process::{Command, Output};
 use std::time::Duration;
 
 use crate::ecosystems::command::shell_quote;
@@ -79,6 +79,12 @@ pub(crate) struct WslEcosystemCheck {
     pub(crate) errors: Vec<ProviderError>,
 }
 
+/// Builds a shell command that runs a script body with the shared preamble.
+pub(crate) fn user_script_command(distro: &str, body: &str) -> Command {
+    let script = format!("{PREAMBLE}{body}");
+    super::exec::script_command(distro, None, &script)
+}
+
 /// Runs a POSIX shell script inside `distro` as the default user.
 pub(crate) fn run_script(
     distro: &str,
@@ -98,6 +104,31 @@ pub(crate) fn run_bash_script(
 ) -> Result<Option<Output>, ProviderError> {
     let script = format!("{PREAMBLE}{body}");
     let output = run_wsl_user_bash_script(distro, &script, timeout)?;
+    Ok(missing_tool(output))
+}
+
+/// Runs an observed user shell script inside `distro`.
+pub(crate) fn run_script_observed(
+    distro: &str,
+    body: &str,
+    timeout: Duration,
+    observer: &mut super::progress::UpdateObserver<'_>,
+) -> Result<Option<Output>, ProviderError> {
+    let script = format!("{PREAMBLE}{body}");
+    let output = super::exec::run_observed_script(distro, None, "sh", &script, timeout, observer)?;
+    Ok(missing_tool(output))
+}
+
+/// Runs an observed user bash script inside `distro`.
+pub(crate) fn run_bash_script_observed(
+    distro: &str,
+    body: &str,
+    timeout: Duration,
+    observer: &mut super::progress::UpdateObserver<'_>,
+) -> Result<Option<Output>, ProviderError> {
+    let script = format!("{PREAMBLE}{body}");
+    let output =
+        super::exec::run_observed_script(distro, None, "bash", &script, timeout, observer)?;
     Ok(missing_tool(output))
 }
 
@@ -238,16 +269,21 @@ fn installed_app(manager: &str, item: InstalledPackage) -> InstalledApp {
     }
 }
 
-/// Updates one package inside a WSL distribution.
-pub(crate) fn update(distro: &str, manager: &str, update: &AppUpdate) -> Result<(), ProviderError> {
+/// Updates one package inside a WSL distribution, reporting progress.
+pub(crate) fn update_with_progress(
+    distro: &str,
+    manager: &str,
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
     match manager {
-        "npm" => npm::update(distro, update),
-        "nvm" => nvm::update(distro, update),
-        "cargo" => cargo::update(distro, update),
-        "pip" => pip::update(distro, update),
-        "pipx" => pipx::update(distro, update),
-        "gem" => gem::update(distro, update),
-        "go" => go::update(distro, update),
+        "npm" => npm::update_with_progress(distro, update, progress),
+        "nvm" => nvm::update_with_progress(distro, update, progress),
+        "cargo" => cargo::update_with_progress(distro, update, progress),
+        "pip" => pip::update_with_progress(distro, update, progress),
+        "pipx" => pipx::update_with_progress(distro, update, progress),
+        "gem" => gem::update_with_progress(distro, update, progress),
+        "go" => go::update_with_progress(distro, update, progress),
         other => Err(ProviderError::Unavailable(format!(
             "wsl {distro}: unknown ecosystem {other:?}"
         ))),

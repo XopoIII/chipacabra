@@ -77,6 +77,9 @@ pub fn managed_app_source(profile: &Profile, app: &InstalledApp) -> (String, Opt
     }) {
         return (rule.provider.clone(), Some(rule.id.clone()));
     }
+    if app.source == crate::model::InstallSource::WslPackage {
+        return ("wsl".to_owned(), app.meta.ecosystem_package.clone());
+    }
     if let Some(ecosystem) = &app.meta.ecosystem {
         return (ecosystem.clone(), app.meta.ecosystem_package.clone());
     }

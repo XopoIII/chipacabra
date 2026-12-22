@@ -6,7 +6,7 @@ use crate::model::AppUpdate;
 use crate::providers::ProviderError;
 
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT};
-use super::{failed, run_script, tool_exec_script};
+use super::{failed, run_script, run_script_observed, tool_exec_script};
 
 /// Reads pipx environments from `distro`.
 fn read_list(distro: &str) -> Result<Vec<host_pipx::PipxApp>, ProviderError> {
@@ -41,16 +41,30 @@ pub(crate) fn installed(distro: &str) -> Vec<InstalledPackage> {
     }
 }
 
-/// Upgrades one pipx environment.
-pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderError> {
+/// Upgrades one pipx environment, reporting progress.
+pub(crate) fn update_with_progress(
+    distro: &str,
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
     let app = update.package.as_str();
     if !host_pipx::valid_name(app) {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/pipx: invalid environment name {app:?}"
         )));
     }
-    let body = tool_exec_script("pipx", &["upgrade".to_owned(), app.to_owned()]);
-    let Some(output) = run_script(distro, &body, UPDATE_TIMEOUT)? else {
+    let quoted = [
+        crate::ecosystems::command::shell_quote("upgrade"),
+        crate::ecosystems::command::shell_quote(app),
+    ];
+    let command = format!("\"$p\" {}", quoted.join(" "));
+    let monitor = r#""$HOME/.local/pipx/.cache" "$HOME/.cache/pip""#;
+    let body = format!(
+        "p=$(pick_bin pipx) || exit 127\n{}",
+        super::super::progress::monitored_script(monitor, &command)
+    );
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let Some(output) = run_script_observed(distro, &body, UPDATE_TIMEOUT, &mut observer)? else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/pipx: pipx is not available"
         )));

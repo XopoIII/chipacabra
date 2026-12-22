@@ -300,9 +300,9 @@ export function UpdatesView(props: {
                 group.updates.filter((update) => props.selected.has(keyOf(update))).length;
               return (
                 <div class="group-card">
-                  <div class="group-head">
+                  <div class="group-head wsl-group-head">
                     <button
-                      class="group-toggle"
+                      class="group-toggle wsl-group-toggle"
                       type="button"
                       aria-expanded={expanded() ? "true" : "false"}
                       onClick={() => props.onToggleDistro(group.distro)}
@@ -312,35 +312,37 @@ export function UpdatesView(props: {
                       </span>
                       <span class="chip fam-wsl">WSL</span>
                       <span class="group-title">{group.distro}</span>
-                      <span class="group-meta">{wslManagers(group)}</span>
                       <span class="group-count">{group.updates.length}</span>
+                      <span class="group-meta wsl-group-meta">{wslManagers(group)}</span>
                     </button>
-                    <button
-                      class="btn btn-sm"
-                      type="button"
-                      disabled={props.busy}
-                      onClick={() => props.onInstallWslGroup(group)}
-                    >
-                      {selectedInGroup() > 0
-                        ? t("updates.updateInDistro", {
-                            count: selectedInGroup(),
-                            distro: group.distro,
-                          })
-                        : t("updates.updateAllInDistro", { distro: group.distro })}
-                    </button>
-                    <button
-                      class="btn btn-sm btn-danger"
-                      type="button"
-                      disabled={props.busy}
-                      onClick={() => props.onUninstallWslGroup(group)}
-                    >
-                      {selectedInGroup() > 0
-                        ? t("updates.uninstallInDistro", {
-                            count: selectedInGroup(),
-                            distro: group.distro,
-                          })
-                        : t("updates.uninstallAllInDistro", { distro: group.distro })}
-                    </button>
+                    <div class="group-actions">
+                      <button
+                        class="btn btn-sm"
+                        type="button"
+                        disabled={props.busy}
+                        onClick={() => props.onInstallWslGroup(group)}
+                      >
+                        {selectedInGroup() > 0
+                          ? t("updates.updateInDistro", {
+                              count: selectedInGroup(),
+                              distro: group.distro,
+                            })
+                          : t("updates.updateAllInDistro", { distro: group.distro })}
+                      </button>
+                      <button
+                        class="btn btn-sm btn-danger"
+                        type="button"
+                        disabled={props.busy}
+                        onClick={() => props.onUninstallWslGroup(group)}
+                      >
+                        {selectedInGroup() > 0
+                          ? t("updates.uninstallInDistro", {
+                              count: selectedInGroup(),
+                              distro: group.distro,
+                            })
+                          : t("updates.uninstallAllInDistro", { distro: group.distro })}
+                      </button>
+                    </div>
                   </div>
                   <Show when={expanded()}>
                     <div class="group-body">

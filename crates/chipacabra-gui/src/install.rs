@@ -17,6 +17,7 @@ use crate::{AppState, load_profile, resolve_profile, tray, update_key};
 
 #[cfg(target_os = "macos")]
 mod appstore;
+mod elevation;
 
 /// Prefix returned when the user declines the single UAC prompt.
 pub(crate) const ELEVATION_CANCELLED: &str = "elevation cancelled";
@@ -135,35 +136,38 @@ pub(crate) async fn install_updates(
     tauri::async_runtime::spawn_blocking(move || {
         let profile = load_profile(&path)?;
         chipacabra_core::cancel::clear();
-        let result = if should_elevate(&selected, elevate_mode.as_deref()) {
-            match crate::elevated_install::install_elevated(&path, &selected, &app) {
-                Ok(summary) => Ok(summary),
-                Err(crate::elevated_install::ElevatedInstallError::Cancelled) => Err(format!(
-                    "{ELEVATION_CANCELLED}: administrator authorisation was cancelled"
-                )),
-                Err(crate::elevated_install::ElevatedInstallError::Failed(message)) => Err(message),
-            }
-        } else {
-            Ok(install_selected(&profile, &selected, &app))
+        let (elevated, direct) = elevation::partition_updates(&selected, elevate_mode.as_deref());
+        let mut combined = InstallSummary {
+            succeeded: 0,
+            failed: 0,
+            log_path: None,
+            cancelled: false,
         };
+        if !elevated.is_empty() {
+            let summary = match crate::elevated_install::install_elevated(&path, &elevated, &app) {
+                Ok(summary) => summary,
+                Err(crate::elevated_install::ElevatedInstallError::Cancelled) => {
+                    chipacabra_core::cancel::clear();
+                    return Err(format!(
+                        "{ELEVATION_CANCELLED}: administrator authorisation was cancelled"
+                    ));
+                }
+                Err(crate::elevated_install::ElevatedInstallError::Failed(message)) => {
+                    chipacabra_core::cancel::clear();
+                    return Err(message);
+                }
+            };
+            elevation::merge_summary(&mut combined, summary);
+        }
+        if !combined.cancelled && !direct.is_empty() {
+            let summary = install_selected(&profile, &direct, &app);
+            elevation::merge_summary(&mut combined, summary);
+        }
         chipacabra_core::cancel::clear();
-        result
+        Ok(combined)
     })
     .await
     .map_err(|error| format!("install task failed: {error}"))?
-}
-
-/// Whether a batch should run through the elevated helper on Windows.
-fn should_elevate(updates: &[AppUpdate], mode: Option<&str>) -> bool {
-    #[cfg(windows)]
-    {
-        mode != Some("never") && updates.iter().any(|update| update.scope.is_host())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (updates, mode);
-        false
-    }
 }
 
 /// Installs updates one by one, logging and emitting progress events.

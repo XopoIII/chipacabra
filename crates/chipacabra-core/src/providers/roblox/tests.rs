@@ -146,3 +146,21 @@ fn compares_deployments_by_version() {
     assert!(installed < available);
     assert!(AppVersion::parse("0.751.0.7511602") >= AppVersion::parse("0.751.0.7511602"));
 }
+
+#[test]
+fn picks_the_newest_duplicate_install() {
+    use super::newest_installed;
+
+    let old = app(
+        "Roblox Studio for Me",
+        r"C:\Users\Me\AppData\Local\Roblox\Versions\version-6b0e880a1a144428\RobloxStudioBeta.exe",
+        Some("0.740.19.7400003"),
+    );
+    let new = app(
+        "Roblox Studio",
+        r"C:\Program Files\Roblox\Versions\version-f4c79f07a7ec40d0\RobloxStudioBeta.exe",
+        Some("0.751.0.7511598"),
+    );
+    let picked = newest_installed(&[&old, &new]).expect("newest exists");
+    assert_eq!(picked.entry_id, new.entry_id);
+}

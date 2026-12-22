@@ -235,6 +235,44 @@ impl From<&ops::UpToDateApp> for UpToDateView {
     }
 }
 
+/// Installed package inside a WSL2 distribution, sent to the Apps tab.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WslAppView {
+    /// Stable uninstall key matching `update_key`.
+    pub(crate) key: String,
+    /// Display name.
+    pub(crate) name: String,
+    /// Package identifier passed to the package manager.
+    pub(crate) package: String,
+    /// WSL distribution name.
+    pub(crate) distro: String,
+    /// Package manager or ecosystem (`apt`, `pip`, `npm`, ...).
+    pub(crate) manager: String,
+    /// Variant target such as an nvm Node version.
+    pub(crate) target: Option<String>,
+    /// Installed version.
+    pub(crate) version: Option<String>,
+    /// Newer version offered by the check, when one exists.
+    pub(crate) available: Option<String>,
+}
+
+impl WslAppView {
+    /// Builds a view from an inventory package and optional offered version.
+    pub(crate) fn from_package(update: &AppUpdate, available: Option<String>) -> Self {
+        Self {
+            key: update_key(update),
+            name: update.app.name.clone(),
+            package: update.package.clone(),
+            distro: update.scope.wsl_distro().unwrap_or_default().to_owned(),
+            manager: update.source.clone().unwrap_or_default(),
+            target: update.app.meta.ecosystem_target.clone(),
+            version: update.app.version.as_ref().map(ToString::to_string),
+            available,
+        }
+    }
+}
+
 /// Progress event emitted while a check is running.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -343,6 +381,8 @@ pub(crate) struct CheckView {
     pub(crate) leftovers: Vec<LeftoverListView>,
     /// Installed applications no provider or rule can update, with reasons.
     pub(crate) unmanaged: Vec<UnmanagedView>,
+    /// Installed packages inside WSL2 distributions, for the Apps tab.
+    pub(crate) wsl_apps: Vec<WslAppView>,
     /// Failure of the automatic profile sync, when Gist sync is configured.
     pub(crate) sync_error: Option<TextMessage>,
     /// Identifier used to discard stale background WSL2 results.

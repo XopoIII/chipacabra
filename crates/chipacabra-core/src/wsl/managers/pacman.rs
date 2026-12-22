@@ -5,7 +5,7 @@ use crate::providers::ProviderError;
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
 use super::PackageUpdate;
 use super::command_label;
-use super::{PackageResidual, ResidualKind};
+use super::{InstalledSystemPackage, PackageResidual, ResidualKind};
 
 /// Lists outdated packages reported by `pacman -Qu`.
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
@@ -24,13 +24,23 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
 }
 
 /// Upgrades the whole system; partial Arch upgrades are unsupported.
-pub(super) fn update(distro: &str, _package: &str) -> Result<(), ProviderError> {
-    let output = run_wsl(
+pub(super) fn update_with_progress(
+    distro: &str,
+    _package: &str,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
+    let script = super::super::progress::monitored_script(
+        "\"/var/cache/pacman/pkg\"",
+        "pacman -Syu --noconfirm",
+    );
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let output = super::super::exec::run_observed_script(
         distro,
-        &[],
-        "pacman",
-        &["-Syu", "--noconfirm"],
+        Some("root"),
+        "sh",
+        &script,
         UPDATE_TIMEOUT,
+        &mut observer,
     )?;
     if output.status.success() {
         Ok(())
@@ -53,6 +63,29 @@ pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError
     } else {
         Err(command_label("pacman -R", &output))
     }
+}
+
+/// Lists installed packages via `pacman -Q`.
+pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
+    let output = run_wsl(distro, &[], "pacman", &["-Q"], CHECK_TIMEOUT)?;
+    if !output.status.success() {
+        return Err(command_label("pacman -Q", &output));
+    }
+    let mut packages: Vec<InstalledSystemPackage> = crate::text::decode_console(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (package, version) = line.trim().split_once(char::is_whitespace)?;
+            (super::valid_package_name(package) && !version.trim().is_empty()).then(|| {
+                InstalledSystemPackage {
+                    package: package.to_owned(),
+                    version: version.trim().to_owned(),
+                }
+            })
+        })
+        .collect();
+    packages.sort_by(|left, right| left.package.cmp(&right.package));
+    packages.dedup_by(|later, earlier| later.package == earlier.package);
+    Ok(packages)
 }
 
 /// Removes one orphaned package together with its unneeded dependencies.

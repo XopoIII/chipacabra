@@ -57,6 +57,29 @@ pub(crate) fn run_wsl_root_script(
     run_command(command, timeout)
 }
 
+/// Runs an update shell script and streams its progress to `observer`.
+pub(crate) fn run_observed_script(
+    distro: &str,
+    user: Option<&str>,
+    shell: &str,
+    script: &str,
+    timeout: Duration,
+    observer: &mut super::progress::UpdateObserver<'_>,
+) -> Result<Output, ProviderError> {
+    #[cfg(windows)]
+    {
+        let command = shell_command(distro, user, shell, script);
+        super::progress::run_observed_command(command, timeout, observer)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (distro, user, shell, script, timeout, observer);
+        Err(ProviderError::Unavailable(
+            "WSL is only available on Windows".to_owned(),
+        ))
+    }
+}
+
 /// Runs a prepared `wsl.exe` command on Windows.
 fn run_command(command: Command, timeout: Duration) -> Result<Output, ProviderError> {
     #[cfg(windows)]
@@ -73,7 +96,7 @@ fn run_command(command: Command, timeout: Duration) -> Result<Output, ProviderEr
 }
 
 /// Builds a `wsl.exe ... sh -c <script>` invocation.
-fn script_command(distro: &str, user: Option<&str>, script: &str) -> Command {
+pub(crate) fn script_command(distro: &str, user: Option<&str>, script: &str) -> Command {
     shell_command(distro, user, "sh", script)
 }
 

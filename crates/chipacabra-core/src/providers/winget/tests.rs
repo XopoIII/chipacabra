@@ -197,4 +197,6 @@ fn passes_the_source_when_upgrading() {
     assert_eq!(uninstall[0], "uninstall");
     assert!(uninstall.contains(&"--id"));
     assert!(!uninstall.contains(&"--source"));
+    let all = super::uninstall_all_args(&update);
+    assert!(all.contains(&"--all-versions"));
 }

@@ -447,6 +447,7 @@ mod tests {
             errors: Vec::new(),
             leftovers: Vec::new(),
             unmanaged: Vec::new(),
+            wsl_packages: Vec::new(),
         }));
         let mut terminal = Terminal::new(TestBackend::new(90, 24)).expect("test terminal");
         let mut state = TableState::default();

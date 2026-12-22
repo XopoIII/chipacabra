@@ -151,6 +151,24 @@ pub(crate) fn valid_package(name: &str) -> bool {
         })
 }
 
+/// Whether an npm version is safe to pin in a `package@version` spec.
+pub(crate) fn valid_version(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 64
+        && !version.starts_with('-')
+        && version.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '+')
+        })
+}
+
+/// Builds an exact `package@version` install spec from an offered update.
+///
+/// Pinning the version selected during the check avoids installing `@latest`
+/// when the newest release does not support the active Node.js version.
+pub(crate) fn install_spec(package: &str, available: &str) -> Option<String> {
+    (valid_package(package) && valid_version(available)).then(|| format!("{package}@{available}"))
+}
+
 /// Trims a version and drops npm's `missing`/empty placeholders.
 fn clean_version(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
@@ -264,7 +282,12 @@ pub(crate) fn update(update: &crate::model::AppUpdate) -> Result<(), ProviderErr
         )));
     }
     let env = environment_for(update.app.meta.ecosystem_target.as_deref())?;
-    let spec = format!("{package}@latest");
+    let Some(spec) = install_spec(package, &update.available) else {
+        return Err(ProviderError::Unavailable(format!(
+            "npm: invalid version {:?} for {package}",
+            update.available
+        )));
+    };
     let Some(output) = run_tool(
         &env.program,
         &[
@@ -341,6 +364,20 @@ mod tests {
                 ("typescript".to_owned(), "5.4.5".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn builds_exact_npm_install_specs() {
+        assert_eq!(
+            super::install_spec("npm", "11.21.3").as_deref(),
+            Some("npm@11.21.3")
+        );
+        assert_eq!(
+            super::install_spec("@scope/pkg", "1.0.0-rc.1").as_deref(),
+            Some("@scope/pkg@1.0.0-rc.1")
+        );
+        assert_eq!(super::install_spec("npm", "1.0.0; rm -rf /"), None);
+        assert_eq!(super::install_spec("npm", "-bad"), None);
     }
 
     #[test]

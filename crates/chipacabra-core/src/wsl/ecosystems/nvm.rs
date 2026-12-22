@@ -97,7 +97,11 @@ pub(crate) fn installed(distro: &str) -> Vec<InstalledPackage> {
 }
 
 /// Installs the newer Node version while keeping global packages.
-pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderError> {
+pub(crate) fn update_with_progress(
+    distro: &str,
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
     let old = update.app.meta.ecosystem_target.as_deref().ok_or_else(|| {
         ProviderError::Unavailable(format!("wsl {distro}/nvm: missing installed version"))
     })?;
@@ -113,7 +117,15 @@ pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderErr
         return Ok(());
     }
     let script = crate::ecosystems::nvm::update_script(old, &update.available);
-    let Some(output) = run_bash_script(distro, &script, UPDATE_TIMEOUT)? else {
+    let command = format!(
+        "bash -c {}",
+        crate::ecosystems::command::shell_quote(&script)
+    );
+    let body = super::super::progress::monitored_script(r#""$HOME/.nvm/.cache""#, &command);
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let Some(output) =
+        super::run_bash_script_observed(distro, &body, UPDATE_TIMEOUT, &mut observer)?
+    else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/nvm: bash is not available"
         )));

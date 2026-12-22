@@ -5,9 +5,8 @@ use std::collections::BTreeMap;
 use crate::providers::ProviderError;
 
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
-use super::PackageUpdate;
 use super::command_label;
-use super::{PackageResidual, ResidualKind};
+use super::{InstalledSystemPackage, PackageResidual, PackageUpdate, ResidualKind};
 
 /// Lists packages `dnf check-update` reports (exit code 100 means updates).
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
@@ -34,13 +33,24 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
 }
 
 /// Upgrades one package non-interactively.
-pub(super) fn update(distro: &str, package: &str) -> Result<(), ProviderError> {
-    let output = run_wsl(
+pub(super) fn update_with_progress(
+    distro: &str,
+    package: &str,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
+    let command = format!(
+        "dnf -y --color=never upgrade {}",
+        crate::ecosystems::command::shell_quote(package)
+    );
+    let script = super::super::progress::monitored_script("\"/var/cache/dnf\"", &command);
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let output = super::super::exec::run_observed_script(
         distro,
-        &[],
-        "dnf",
-        &["-y", "--color=never", "upgrade", package],
+        Some("root"),
+        "sh",
+        &script,
         UPDATE_TIMEOUT,
+        &mut observer,
     )?;
     if output.status.success() {
         Ok(())
@@ -63,6 +73,15 @@ pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError
     } else {
         Err(command_label("dnf remove", &output))
     }
+}
+
+/// Lists installed packages via `rpm -qa`.
+pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
+    let versions = installed_versions(distro)?;
+    Ok(versions
+        .into_iter()
+        .map(|(package, version)| InstalledSystemPackage { package, version })
+        .collect())
 }
 
 /// Lists packages `dnf repoquery --unneeded` reports, when available.

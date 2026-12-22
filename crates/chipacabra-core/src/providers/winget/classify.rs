@@ -20,6 +20,8 @@ pub(super) enum FailureKind {
     NoUpgrade,
     /// The installed package uses a different installer technology.
     DifferentTechnology,
+    /// User-scope packages cannot be changed from an administrator context.
+    AdminContext,
     /// Anything else winget reported.
     Other,
 }
@@ -71,6 +73,12 @@ pub(super) fn classify(output: &Output) -> FailureKind {
     {
         return FailureKind::DifferentTechnology;
     }
+    if code == Some(0x8a15_007d)
+        || text.contains("administrator context on packages installed within the user scope")
+        || text.contains("0x8a15007d")
+    {
+        return FailureKind::AdminContext;
+    }
     FailureKind::Other
 }
 
@@ -97,6 +105,9 @@ pub(super) fn failure_error(output: &Output, kind: FailureKind) -> ProviderError
         FailureKind::NoUpgrade => "no newer version is offered by winget any more",
         FailureKind::DifferentTechnology => {
             "the newer version uses a different installer technology; uninstall the old version and run a new check"
+        }
+        FailureKind::AdminContext => {
+            "winget refused this operation from an administrator context; user-scope packages must be updated without elevation"
         }
         FailureKind::Other => "winget reported an error",
     };
@@ -199,6 +210,11 @@ mod tests {
             "A newer version was found, but the install technology is different",
         );
         assert_eq!(classify(&different), FailureKind::DifferentTechnology);
+        let admin = output(
+            Some(0),
+            "The requested operation is not permitted from an administrator context on packages installed within the user scope.",
+        );
+        assert_eq!(classify(&admin), FailureKind::AdminContext);
         let other = output(Some(0), "some unknown error");
         assert_eq!(classify(&other), FailureKind::Other);
     }

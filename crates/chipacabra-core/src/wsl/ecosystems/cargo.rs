@@ -7,7 +7,7 @@ use crate::model::AppUpdate;
 use crate::providers::ProviderError;
 
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT};
-use super::{failed, run_script};
+use super::{failed, run_script, run_script_observed};
 
 /// Reads Cargo metadata files from the distribution and parses them.
 fn read_installs(distro: &str) -> Result<Vec<host_cargo::CrateInstall>, ProviderError> {
@@ -48,8 +48,12 @@ pub(crate) fn installed(distro: &str) -> Vec<InstalledPackage> {
     }
 }
 
-/// Reinstalls one crate at the latest version.
-pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderError> {
+/// Reinstalls one crate at the latest version, reporting progress.
+pub(crate) fn update_with_progress(
+    distro: &str,
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
     let name = update.package.as_str();
     if !host_cargo::valid_crate_name(name) {
         return Err(ProviderError::Unavailable(format!(
@@ -70,11 +74,15 @@ pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderErr
     }
     args.push(name.to_owned());
     let quoted: Vec<String> = args.iter().map(|arg| shell_quote(arg)).collect();
+    let command = format!("\"$p\" {}", quoted.join(" "));
+    let monitor =
+        r#""${CARGO_HOME:-$HOME/.cargo}/registry/cache" "${CARGO_HOME:-$HOME/.cargo}/git/db""#;
     let body = format!(
-        "p=$(pick_bin cargo) || exit 127\nexec \"$p\" {}\n",
-        quoted.join(" ")
+        "p=$(pick_bin cargo) || exit 127\n{}",
+        super::super::progress::monitored_script(monitor, &command)
     );
-    let Some(output) = run_script(distro, &body, UPDATE_TIMEOUT)? else {
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let Some(output) = run_script_observed(distro, &body, UPDATE_TIMEOUT, &mut observer)? else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/cargo: cargo is not available"
         )));

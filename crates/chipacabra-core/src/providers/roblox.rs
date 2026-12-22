@@ -127,28 +127,38 @@ impl Roblox {
         };
         let available = AppVersion::parse(&deployment.version);
         let release_url = release_url(&deployment.version);
-        for app in apps {
-            let newer = app
-                .version
-                .as_ref()
-                .is_none_or(|installed| installed < &available);
-            if !newer {
-                continue;
-            }
-            found.updates.push(AppUpdate {
-                app: (*app).clone(),
-                package: flavor.package().to_owned(),
-                available: deployment.version.clone(),
-                provider: "roblox".to_owned(),
-                source: Some("roblox".to_owned()),
-                current_released: None,
-                available_released: None,
-                release_notes: None,
-                release_url: release_url.clone(),
-                scope: Scope::Host,
-            });
+        let Some(app) = newest_installed(apps) else {
+            return;
+        };
+        let newer = app
+            .version
+            .as_ref()
+            .is_none_or(|installed| installed < &available);
+        if !newer {
+            return;
         }
+        found.updates.push(AppUpdate {
+            app: app.clone(),
+            package: flavor.package().to_owned(),
+            available: deployment.version.clone(),
+            provider: "roblox".to_owned(),
+            source: Some("roblox".to_owned()),
+            current_released: None,
+            available_released: None,
+            release_notes: None,
+            release_url,
+            scope: Scope::Host,
+        });
     }
+}
+
+/// Picks the newest installed Roblox entry when stale duplicates remain.
+fn newest_installed<'a>(apps: &[&'a InstalledApp]) -> Option<&'a InstalledApp> {
+    apps.iter().copied().max_by(|left, right| {
+        left.version
+            .cmp(&right.version)
+            .then_with(|| right.entry_id.as_str().cmp(left.entry_id.as_str()))
+    })
 }
 
 /// Roblox flavor of an installed application, based on its install layout.

@@ -39,7 +39,7 @@ use tauri::{AppHandle, Emitter, State};
 
 pub(crate) use views::{
     CheckProgress, CheckView, LeftoverListView, UnmanagedView, UpToDateView, UpdateView,
-    up_to_date_as_update, up_to_date_key, update_key,
+    WslAppView, up_to_date_as_update, up_to_date_key, update_key,
 };
 
 /// Cached results from the last check, used to resolve selected and up-to-date packages.
@@ -48,6 +48,7 @@ pub(crate) struct AppState {
     updates: Mutex<Vec<AppUpdate>>,
     skipped: Mutex<Vec<AppUpdate>>,
     up_to_date: Mutex<Vec<ops::UpToDateApp>>,
+    wsl_packages: Mutex<Vec<AppUpdate>>,
     check_generation: Mutex<u64>,
 }
 

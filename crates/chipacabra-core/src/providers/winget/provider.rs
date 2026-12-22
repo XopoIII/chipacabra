@@ -203,6 +203,9 @@ impl Provider for Winget {
                 FailureKind::NotInstalled => {
                     return install_directly(update, progress);
                 }
+                FailureKind::NoUpgrade => {
+                    return repair_no_upgrade(update, progress);
+                }
                 FailureKind::Other => {
                     if let Some(result) = retry_after_closing_blockers(update, progress) {
                         return result;
@@ -251,6 +254,77 @@ fn install_directly(update: &AppUpdate, progress: ProgressSink<'_>) -> Result<()
     } else {
         Err(failure_error(&installed, classify(&installed)))
     }
+}
+
+/// Handles winget reporting no available upgrade despite listing one.
+///
+/// Some packages (notably Visual C++ redistributables) have several installed
+/// versions and refuse an in-place upgrade. A forced install is tried first;
+/// when winget still refuses, every installed version is removed and the
+/// offered version is installed fresh.
+fn repair_no_upgrade(update: &AppUpdate, progress: ProgressSink<'_>) -> Result<(), ProviderError> {
+    match install_directly(update, progress) {
+        Ok(()) => return Ok(()),
+        Err(error) if !is_no_upgrade_error(&error) => return Err(error),
+        Err(_) => {}
+    }
+    if !has_multiple_installed_versions(update) {
+        return Err(ProviderError::Unavailable(format!(
+            "winget reports no available upgrade for {}; run a new check",
+            update.package
+        )));
+    }
+    progress(
+        ProgressEvent::stage(InstallStage::Installing)
+            .with_detail("Removing old installed versions first"),
+    );
+    let removed = run_command("winget", &super::uninstall_all_args(update), UPDATE_TIMEOUT)?;
+    if !removed.status.success() {
+        return Err(failure_error(&removed, classify(&removed)));
+    }
+    progress(
+        ProgressEvent::stage(InstallStage::Preparing).with_detail("Installing the new version"),
+    );
+    let installed = super::progress::run_install(update, true, progress)?;
+    if installed.status.success() {
+        Ok(())
+    } else {
+        Err(failure_error(&installed, classify(&installed)))
+    }
+}
+
+/// Whether an error says winget found no applicable upgrade.
+fn is_no_upgrade_error(error: &ProviderError) -> bool {
+    matches!(
+        error,
+        ProviderError::CommandFailed { stderr, .. }
+            if stderr.contains("no newer version is offered")
+                || stderr.contains("No available upgrade found")
+                || stderr.contains("no available upgrade found")
+    )
+}
+
+/// Whether winget lists more than one installed version for this package id.
+fn has_multiple_installed_versions(update: &AppUpdate) -> bool {
+    let Ok(output) = run_command(
+        "winget",
+        &[
+            "list",
+            "--id",
+            update.package.as_str(),
+            "--exact",
+            "--disable-interactivity",
+        ],
+        CHECK_TIMEOUT,
+    ) else {
+        return false;
+    };
+    let needle = update.package.to_ascii_lowercase();
+    crate::text::decode_console(&output.stdout)
+        .lines()
+        .filter(|line| line.to_ascii_lowercase().contains(&needle))
+        .count()
+        > 1
 }
 
 /// Closes running application processes blocking an installer and retries once.

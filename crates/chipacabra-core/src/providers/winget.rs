@@ -81,6 +81,13 @@ fn uninstall_args(update: &AppUpdate) -> Vec<&str> {
     ]
 }
 
+/// Builds `winget uninstall` arguments that remove every installed version.
+fn uninstall_all_args(update: &AppUpdate) -> Vec<&str> {
+    let mut args = uninstall_args(update);
+    args.insert(5, "--all-versions");
+    args
+}
+
 /// One row of the `winget upgrade` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WingetRow {

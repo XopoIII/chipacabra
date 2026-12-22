@@ -55,6 +55,7 @@ fn ready_app() -> App {
         errors: Vec::new(),
         leftovers: Vec::new(),
         unmanaged: Vec::new(),
+        wsl_packages: Vec::new(),
     }));
     app
 }
@@ -202,6 +203,7 @@ fn app_with_unmanaged(name: &str, path: &std::path::Path) -> App {
         errors: Vec::new(),
         leftovers: Vec::new(),
         unmanaged: vec![app_item],
+        wsl_packages: Vec::new(),
     }));
     app
 }

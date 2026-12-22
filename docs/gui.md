@@ -58,7 +58,9 @@ npm run test:coverage
   copyable `cpc update` CLI command, and inline release notes with **Open release page**.
   Both pending updates and **Up to date** apps can be uninstalled from the Inspector.
 - **Apps** combines **Up to date** and **No update source** applications behind a
-  segmented filter (`All` / `Up to date` / `No source`). Unmanaged apps explain why no
+  segmented filter (`All` / `Up to date` / `No source`), plus a collapsible **WSL2**
+  section per distribution listing installed WSL packages with their manager, version
+  and available update, selectable for batch uninstall. Unmanaged apps explain why no
   source covers them and offer **Find source**, opening a picker with package manager
   candidates, ranked GitHub repositories and a manual URL/`owner/repo` preview with
   optional platform asset selection. **Add source** writes the rule via `learn` only
@@ -69,7 +71,9 @@ npm run test:coverage
   navigation rail (`cpc undo`). Below the leftovers, **Source cleanup** clears provider
   caches, old package versions and logs, Cargo `target/` build directories, browser and
   editor caches, files older than 7 days in the user temporary directory and user logs;
-  simulator dyld caches and system diagnostic logs use one administrator prompt.
+  WSL2 distributions offer APT/DNF/Pacman/Zypper caches and unused packages plus npm,
+  pip, Cargo, gem and Go caches; simulator dyld caches and system diagnostic logs use one
+  administrator prompt.
 - **Activity** is seeded on start from `history.json` (`cpc history`) and records
   installs, uninstalls, skipped versions and cleanups with selectable details and a
   **Reveal log** shortcut. When an install fails because a process is running, a banner

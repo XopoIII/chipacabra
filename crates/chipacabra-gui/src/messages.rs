@@ -103,6 +103,7 @@ pub(crate) fn progress_message(label: &str) -> TextMessage {
         "No WSL2 distributions found" => Some("progress.stage.noWslDistros"),
         "Checking WSL2 leftovers" => Some("progress.stage.checkingWslLeftovers"),
         "Sorting WSL2 results" => Some("progress.stage.sortingWsl"),
+        "Listing installed WSL2 packages" => Some("progress.stage.listingWslPackages"),
         _ => None,
     };
     if let Some(key) = static_key {

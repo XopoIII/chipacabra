@@ -340,6 +340,9 @@ fn run_command_action(
     command: &str,
     notify: &mut dyn FnMut(MaintenanceProgress),
 ) -> Result<MaintenanceOutcome, ProviderError> {
+    if action.provider == "wsl" {
+        return super::wsl::run_command_action(action, notify);
+    }
     let before: u64 = action
         .paths
         .iter()

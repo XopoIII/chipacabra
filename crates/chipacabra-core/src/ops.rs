@@ -66,6 +66,8 @@ pub struct CheckReport {
     pub leftovers: Vec<Leftover>,
     /// Installed applications no provider or rule knows how to update.
     pub unmanaged: Vec<InstalledApp>,
+    /// Installed packages inside WSL2 distributions, including up-to-date ones.
+    pub wsl_packages: Vec<AppUpdate>,
 }
 
 /// Installs one update through the provider that offers it.

@@ -9,7 +9,7 @@ use crate::model::AppUpdate;
 use crate::providers::ProviderError;
 
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT};
-use super::{entry_id, failed, run_script, tool_exec_script};
+use super::{entry_id, failed, run_script, run_script_observed, tool_exec_script};
 
 /// Runs a gem command inside `distro`.
 fn run_gem(
@@ -80,15 +80,28 @@ pub(crate) fn installed(distro: &str) -> Vec<InstalledPackage> {
         .collect()
 }
 
-/// Updates one gem inside `distro`.
-pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderError> {
+/// Updates one gem inside `distro`, reporting progress.
+pub(crate) fn update_with_progress(
+    distro: &str,
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
     let name = update.package.as_str();
     if !host_gem::valid_name(name) {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/gem: invalid gem name {name:?}"
         )));
     }
-    let Some(output) = run_gem(distro, &["update", "--no-document", name], UPDATE_TIMEOUT)? else {
+    let command = format!(
+        "\"$p\" update --no-document {}",
+        crate::ecosystems::command::shell_quote(name)
+    );
+    let body = format!(
+        "p=$(pick_bin gem) || exit 127\n{}",
+        super::super::progress::monitored_script(r#""$HOME/.gem""#, &command)
+    );
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let Some(output) = run_script_observed(distro, &body, UPDATE_TIMEOUT, &mut observer)? else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/gem: gem is not available"
         )));

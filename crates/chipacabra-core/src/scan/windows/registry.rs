@@ -64,6 +64,11 @@ fn read_entry(parent: &Key, parent_path: &str, subkey: &str) -> Option<Installed
         match string(&key, "DisplayIcon").and_then(|icon| executable_from_icon(&icon)) {
             Some(path) => {
                 let (path, replaced) = product_executable(path);
+                let (path, replaced) = if replaced {
+                    (path, true)
+                } else {
+                    resolve_helper_executable(path, &name, location.as_deref())
+                };
                 (Some(path), replaced)
             }
             None => (None, false),
@@ -85,10 +90,7 @@ fn read_entry(parent: &Key, parent_path: &str, subkey: &str) -> Option<Installed
             .clone()
             .or_else(|| meta.file_version.clone())
     });
-    let version = executable_version
-        .as_deref()
-        .or(installer.as_deref())
-        .map(AppVersion::parse);
+    let version = select_version(installer.as_deref(), executable_version.as_deref());
     let publisher = string(&key, "Publisher")
         .or_else(|| exe.as_ref().and_then(|meta| meta.company_name.clone()));
 
@@ -262,6 +264,86 @@ fn product_executable(path: PathBuf) -> (PathBuf, bool) {
     }
 }
 
+/// Replaces a Qt maintenance or uninstaller icon path with the real app binary.
+fn resolve_helper_executable(
+    path: PathBuf,
+    display_name: &str,
+    location: Option<&std::path::Path>,
+) -> (PathBuf, bool) {
+    if !is_helper_executable(&path) {
+        return (path, false);
+    }
+    let Some(dir) = location
+        .filter(|dir| dir.is_dir())
+        .or_else(|| path.parent())
+    else {
+        return (path, false);
+    };
+    let wanted = normalize::name(display_name);
+    let dir_name = dir
+        .file_name()
+        .map_or_else(String::new, |name| normalize::name(&name.to_string_lossy()));
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return (path, false);
+    };
+    let mut candidates: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|candidate| {
+            candidate.is_file()
+                && candidate
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+                && !is_helper_executable(candidate)
+        })
+        .collect();
+    candidates.sort();
+    candidates
+        .into_iter()
+        .find(|candidate| {
+            let stem = candidate
+                .file_stem()
+                .map_or_else(String::new, |stem| normalize::name(&stem.to_string_lossy()));
+            (!wanted.is_empty() && stem == wanted) || (!dir_name.is_empty() && stem == dir_name)
+        })
+        .map_or((path, false), |candidate| (candidate, true))
+}
+
+/// Whether a path names a maintenance tool or uninstaller rather than the app.
+fn is_helper_executable(path: &std::path::Path) -> bool {
+    let Some(name) = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_ascii_lowercase)
+    else {
+        return false;
+    };
+    name == "maintenancetool.exe"
+        || name == "setup.exe"
+        || name == "update.exe"
+        || name == "installer.exe"
+        || name.starts_with("unins")
+        || name.starts_with("uninstall")
+}
+
+/// Chooses the newest version reported by the registry or the executable.
+fn select_version(installer: Option<&str>, executable: Option<&str>) -> Option<AppVersion> {
+    match (installer, executable) {
+        (Some(installer), Some(executable)) => {
+            let installer = AppVersion::parse(installer);
+            let executable = AppVersion::parse(executable);
+            Some(if executable > installer {
+                executable
+            } else {
+                installer
+            })
+        }
+        (Some(installer), None) => Some(AppVersion::parse(installer)),
+        (None, Some(executable)) => Some(AppVersion::parse(executable)),
+        (None, None) => None,
+    }
+}
+
 /// Converts `0, 740, 19, 7400003` style versions to dot-separated form.
 fn normalize_meta_versions(meta: &mut ExeMeta) {
     for value in [&mut meta.file_version, &mut meta.product_version] {
@@ -286,7 +368,7 @@ mod tests {
 
     use super::{
         executable_from_icon, is_orphaned, normalize_meta_versions, product_code,
-        product_executable,
+        product_executable, resolve_helper_executable, select_version,
     };
     use crate::model::{ExeMeta, UninstallInfo};
     use std::path::Path;
@@ -330,6 +412,33 @@ mod tests {
         assert_eq!(chosen, product);
         assert!(replaced);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn resolves_qt_maintenance_tool_to_product_executable() {
+        let root = std::env::temp_dir().join(format!("chipacabra-qt-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("temp dir");
+        let helper = root.join("maintenancetool.exe");
+        let product = root.join("AmneziaVPN.exe");
+        std::fs::write(&helper, b"").expect("helper file");
+        let (unchanged, replaced) =
+            resolve_helper_executable(helper.clone(), "AmneziaVPN", Some(&root));
+        assert_eq!(unchanged, helper);
+        assert!(!replaced);
+        std::fs::write(&product, b"").expect("product file");
+        let (resolved, replaced) = resolve_helper_executable(helper, "AmneziaVPN", Some(&root));
+        assert_eq!(resolved, product);
+        assert!(replaced);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn selects_the_newer_reported_version() {
+        let version = select_version(Some("5.1.1.10"), Some("4.8.1.0")).expect("version");
+        assert_eq!(version.as_str(), "5.1.1.10");
+        let version = select_version(Some("1.0"), Some("2.0")).expect("version");
+        assert_eq!(version.as_str(), "2.0");
+        assert_eq!(select_version(None, None), None);
     }
 
     #[test]

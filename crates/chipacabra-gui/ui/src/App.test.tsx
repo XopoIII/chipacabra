@@ -2149,6 +2149,135 @@ describe("App (Obsidian Minimal)", () => {
     expect(host.querySelectorAll(".item-row").length).toBeGreaterThan(12);
   });
 
+  it("shows installed WSL2 packages in Apps and plans their uninstall", async () => {
+    invokeMap.check_updates = (): CheckView => ({
+      updates: [],
+      skipped: [],
+      upToDate: [],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      wslApps: [],
+      checkId: 42,
+      wslPending: true,
+    });
+    invokeMap.check_wsl_updates = (): CheckView => ({
+      updates: [],
+      skipped: [],
+      upToDate: [],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      wslApps: [
+        {
+          key: "wsl:Ubuntu:apt:curl",
+          name: "curl",
+          package: "curl",
+          distro: "Ubuntu",
+          manager: "apt",
+          target: null,
+          version: "8.5.0",
+          available: "8.6.0",
+        },
+        {
+          key: "wsl:Arch:pacman:ripgrep-bin",
+          name: "ripgrep",
+          package: "ripgrep-bin",
+          distro: "Arch",
+          manager: "pacman",
+          target: null,
+          version: "14.0.0",
+          available: null,
+        },
+      ],
+      checkId: 42,
+      wslPending: false,
+    });
+    const wslPlan: UninstallPlan = {
+      name: "curl",
+      bundleId: null,
+      bundlePath: "WSL Ubuntu",
+      method: "WSL package (apt)",
+      command: "apt-get -y purge curl",
+      items: [],
+      adminRequired: false,
+      notes: ["WSL note"],
+      autoCleanup: false,
+    };
+    invokeMap.plan_uninstall_batch = vi.fn((args) =>
+      Promise.resolve(((args?.keys as string[]) ?? []).map((key) => ({ key, plan: wslPlan }))),
+    );
+
+    mountApp();
+    await flush();
+    await flush();
+    click(byText(host, "button.nav-item", "Apps"));
+    await flush();
+    expect(host.textContent).toContain("WSL2 (2)");
+    const groupToggles = [...host.querySelectorAll<HTMLButtonElement>(".group-toggle")].map(
+      (button) => button.textContent,
+    );
+    expect(groupToggles[0]).toContain("Arch");
+    expect(groupToggles[1]).toContain("Ubuntu");
+    inputText(host.querySelector(".search-input"), "ripgrep");
+    await flush();
+    expect(host.textContent).toContain("WSL2 (1)");
+    expect(host.textContent).not.toContain("WSL2 (2)");
+    click(byText(host, ".group-toggle", "Arch"));
+    await flush();
+    expect(host.textContent).toContain("ripgrep-bin");
+    inputText(host.querySelector(".search-input"), "");
+    await flush();
+    click(byText(host, "button", "Select all"));
+    await flush();
+    expect(byText(host, "button", "Uninstall 2")).toBeTruthy();
+    click(byText(host, "button", "Clear selection"));
+    await flush();
+    expect(byText(host, "button", "Uninstall 2")).toBeFalsy();
+    click(byText(host, ".group-toggle", "Ubuntu"));
+    await flush();
+    expect(host.textContent).toContain("curl");
+    expect(host.textContent).toContain("8.6.0");
+    click(host.querySelector('button[aria-label="Select curl"]'));
+    await flush();
+    click(byText(host, "button", "Uninstall 1"));
+    await flush();
+    expect(invokeMap.plan_uninstall_batch).toHaveBeenCalledWith({
+      keys: ["wsl:Ubuntu:apt:curl"],
+    });
+    const modal = host.querySelector<HTMLElement>(".modal-card");
+    expect(modal?.textContent).toContain("Uninstall 1 applications?");
+    expect(modal?.textContent).toContain("curl");
+    expect(modal?.textContent).toContain("apt-get -y purge curl");
+    listeners.get("cleanup-progress")?.({
+      payload: {
+        kind: "maintenance",
+        actionId: "wsl:Ubuntu:apt.cache",
+        label: "cleanup",
+        current: "apt-get clean",
+        done: 0,
+        total: 1,
+        cancellable: true,
+      },
+    });
+    await flush();
+    expect(host.querySelector(".action-bar-status")?.textContent).toContain("Ubuntu");
+    listeners.get("cleanup-progress")?.({
+      payload: {
+        kind: "maintenance",
+        actionId: "wsl::apt.cache",
+        label: "cleanup",
+        current: "apt-get clean",
+        done: 0,
+        total: 1,
+        cancellable: true,
+      },
+    });
+    await flush();
+    listeners.get("cleanup-finished")?.({ payload: null });
+    await flush();
+  });
+
   it("batch uninstalls selected Apps with preview, progress, failure retry and backdrop closes", async () => {
     const ghosttyPlan: UninstallPlan = {
       name: "Ghostty",

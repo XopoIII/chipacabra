@@ -97,10 +97,12 @@ export function CleanupView(props: {
       const base = outcome?.cancelled
         ? t("cleanup.stopped")
         : freed != null && freed > 0
-          ? t("cleanup.cleaned", {
-              size: formatBytes(freed),
-              count: outcome.removedItems,
-            })
+          ? outcome.removedItems > 0
+            ? t("cleanup.cleaned", {
+                size: formatBytes(freed),
+                count: outcome.removedItems,
+              })
+            : t("cleanup.cleanedSize", { size: formatBytes(freed) })
           : outcome && outcome.removedItems > 0
             ? t("cleanup.cleanedNoSize", { count: outcome.removedItems })
             : t("cleanup.done");
@@ -151,6 +153,13 @@ export function CleanupView(props: {
       ? `${shown} · +${action.paths.length - 2}`
       : shown;
   };
+
+  const providerLabel = (provider: string) => (provider === "wsl" ? "WSL2" : provider);
+
+  const actionTitle = (action: MaintenanceAction) =>
+    action.target
+      ? `${t(action.titleKey as TranslationKey)} · ${action.target}`
+      : t(action.titleKey as TranslationKey);
 
   function toggleKind(kind: string) {
     setCollapsedKinds((previous) => {
@@ -408,7 +417,7 @@ export function CleanupView(props: {
           <For each={props.providers}>
             {(item) => (
               <span class={providerChipClass(item.provider)}>
-                {item.provider} · {item.count}
+                {providerLabel(item.provider)} · {item.count}
               </span>
             )}
           </For>
@@ -434,7 +443,7 @@ export function CleanupView(props: {
               <div class="group-card maintenance-card">
                 <div class="maintenance-head">
                   <span class={providerChipClass(group.provider)}>
-                    {group.provider}
+                    {providerLabel(group.provider)}
                   </span>
                   <span class="group-meta">{group.actions.length}</span>
                 </div>
@@ -448,7 +457,7 @@ export function CleanupView(props: {
                         <div class="maintenance-row">
                           <div class="maintenance-info">
                             <span class="maintenance-title">
-                              {t(action.titleKey as TranslationKey)}
+                              {actionTitle(action)}
                             </span>
                             <span class="maintenance-desc">
                               {t(action.descriptionKey as TranslationKey)}

@@ -9,7 +9,7 @@ use crate::model::AppUpdate;
 use crate::providers::ProviderError;
 
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT};
-use super::{failed, run_script};
+use super::{failed, run_script, run_script_observed};
 
 /// Shell script that prints metadata for every Go tool binary.
 const TOOLS_SCRIPT: &str = r#"p=$(pick_bin go) || exit 127
@@ -116,8 +116,12 @@ pub(crate) fn installed(distro: &str) -> Vec<InstalledPackage> {
     }
 }
 
-/// Reinstalls one Go tool at the latest module version.
-pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderError> {
+/// Reinstalls one Go tool at the latest module version, reporting progress.
+pub(crate) fn update_with_progress(
+    distro: &str,
+    update: &AppUpdate,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
     let module = update.package.as_str();
     if !host_go::valid_module_path(module) {
         return Err(ProviderError::Unavailable(format!(
@@ -125,11 +129,14 @@ pub(crate) fn update(distro: &str, update: &AppUpdate) -> Result<(), ProviderErr
         )));
     }
     let spec = format!("{module}@latest");
+    let command = format!("\"$p\" install {}", shell_quote(&spec));
+    let monitor = r#""${GOMODCACHE:-$HOME/go/pkg/mod}/cache/download""#;
     let body = format!(
-        "p=$(pick_bin go) || exit 127\nexec \"$p\" install {}\n",
-        shell_quote(&spec)
+        "p=$(pick_bin go) || exit 127\n{}",
+        super::super::progress::monitored_script(monitor, &command)
     );
-    let Some(output) = run_script(distro, &body, UPDATE_TIMEOUT)? else {
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let Some(output) = run_script_observed(distro, &body, UPDATE_TIMEOUT, &mut observer)? else {
         return Err(ProviderError::Unavailable(format!(
             "wsl {distro}/go: go is not available"
         )));

@@ -20,6 +20,15 @@ pub(crate) struct PackageUpdate {
     pub(crate) available: String,
 }
 
+/// One installed package reported by an OS package manager.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InstalledSystemPackage {
+    /// Package name used to remove it.
+    pub(crate) package: String,
+    /// Installed version.
+    pub(crate) version: String,
+}
+
 /// Why a package is considered a cleanup leftover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum ResidualKind {
@@ -118,14 +127,32 @@ impl PackageManager {
         }
     }
 
+    /// Lists installed packages in `distro`.
+    pub(crate) fn installed(
+        self,
+        distro: &str,
+    ) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
+        match self {
+            Self::Apt => apt::installed(distro),
+            Self::Dnf => dnf::installed(distro),
+            Self::Pacman => pacman::installed(distro),
+            Self::Zypper => zypper::installed(distro),
+        }
+    }
+
     /// Upgrades one package in `distro` non-interactively as root.
-    pub(crate) fn update(self, distro: &str, package: &str) -> Result<(), ProviderError> {
+    pub(crate) fn update_with_progress(
+        self,
+        distro: &str,
+        package: &str,
+        progress: crate::progress::ProgressSink<'_>,
+    ) -> Result<(), ProviderError> {
         self.check_package(distro, package)?;
         match self {
-            Self::Apt => apt::update(distro, package),
-            Self::Dnf => dnf::update(distro, package),
-            Self::Pacman => pacman::update(distro, package),
-            Self::Zypper => zypper::update(distro, package),
+            Self::Apt => apt::update_with_progress(distro, package, progress),
+            Self::Dnf => dnf::update_with_progress(distro, package, progress),
+            Self::Pacman => pacman::update_with_progress(distro, package, progress),
+            Self::Zypper => zypper::update_with_progress(distro, package, progress),
         }
     }
 

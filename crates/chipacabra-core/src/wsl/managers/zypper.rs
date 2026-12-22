@@ -3,9 +3,7 @@
 use crate::providers::ProviderError;
 
 use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
-use super::PackageUpdate;
-use super::command_label;
-use super::{PackageResidual, ResidualKind};
+use super::{InstalledSystemPackage, PackageResidual, PackageUpdate, ResidualKind, command_label};
 
 /// Lists available updates using zypper's XML output.
 pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
@@ -24,18 +22,24 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
 }
 
 /// Upgrades one package non-interactively.
-pub(super) fn update(distro: &str, package: &str) -> Result<(), ProviderError> {
-    let output = run_wsl(
+pub(super) fn update_with_progress(
+    distro: &str,
+    package: &str,
+    progress: crate::progress::ProgressSink<'_>,
+) -> Result<(), ProviderError> {
+    let command = format!(
+        "zypper --non-interactive --auto-agree-with-licenses update {}",
+        crate::ecosystems::command::shell_quote(package)
+    );
+    let script = super::super::progress::monitored_script("\"/var/cache/zypp/packages\"", &command);
+    let mut observer = super::super::progress::UpdateObserver::new(progress);
+    let output = super::super::exec::run_observed_script(
         distro,
-        &[],
-        "zypper",
-        &[
-            "--non-interactive",
-            "--auto-agree-with-licenses",
-            "update",
-            package,
-        ],
+        Some("root"),
+        "sh",
+        &script,
         UPDATE_TIMEOUT,
+        &mut observer,
     )?;
     if output.status.success() {
         Ok(())
@@ -58,6 +62,35 @@ pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError
     } else {
         Err(command_label("zypper remove", &output))
     }
+}
+
+/// Lists installed packages via `rpm -qa`.
+pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
+    let output = run_wsl(
+        distro,
+        &[],
+        "rpm",
+        &["-qa", "--qf", "%{NAME}\t%{EVR}\n"],
+        CHECK_TIMEOUT,
+    )?;
+    if !output.status.success() {
+        return Err(command_label("rpm -qa", &output));
+    }
+    let mut packages: Vec<InstalledSystemPackage> = crate::text::decode_console(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (package, version) = line.trim().split_once('\t')?;
+            (super::valid_package_name(package) && !version.is_empty()).then(|| {
+                InstalledSystemPackage {
+                    package: package.to_owned(),
+                    version: version.to_owned(),
+                }
+            })
+        })
+        .collect();
+    packages.sort_by(|left, right| left.package.cmp(&right.package));
+    packages.dedup_by(|later, earlier| later.package == earlier.package);
+    Ok(packages)
 }
 
 /// Lists packages zypper marks as unneeded, when the command is available.
