@@ -366,24 +366,20 @@ fn chipacabra_actions() -> Vec<MaintenanceAction> {
         vec![logs],
         false,
     )];
-    let mut gui_caches = Vec::new();
-    if let Some(home) = home_dir() {
-        #[cfg(target_os = "macos")]
-        {
-            for path in [
-                home.join("Library/Caches/chipacabra-gui"),
-                home.join("Library/Caches/dev.chipacabra.gui"),
-                home.join("Library/WebKit/chipacabra-gui"),
-                home.join("Library/WebKit/dev.chipacabra.gui"),
-            ] {
-                if path.exists() {
-                    gui_caches.push(path);
-                }
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = home;
-    }
+    #[cfg(target_os = "macos")]
+    let gui_caches: Vec<PathBuf> = home_dir().map_or_else(Vec::new, |home| {
+        [
+            home.join("Library/Caches/chipacabra-gui"),
+            home.join("Library/Caches/dev.chipacabra.gui"),
+            home.join("Library/WebKit/chipacabra-gui"),
+            home.join("Library/WebKit/dev.chipacabra.gui"),
+        ]
+        .into_iter()
+        .filter(|path| path.exists())
+        .collect()
+    });
+    #[cfg(not(target_os = "macos"))]
+    let gui_caches: Vec<PathBuf> = Vec::new();
     if !gui_caches.is_empty() {
         actions.push(action(
             "chipacabra.gui-cache",

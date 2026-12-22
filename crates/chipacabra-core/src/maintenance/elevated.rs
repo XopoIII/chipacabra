@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::providers::ProviderError;
 
+#[cfg(target_os = "macos")]
 use super::COMMAND_TIMEOUT;
 
 /// Removes the listed paths through one administrator prompt.
