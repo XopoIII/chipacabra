@@ -6,6 +6,23 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.16.1 - 2026-12-22
+
+### Releases and installation
+
+- GitHub Releases now include the desktop GUI: `chipacabra.app` tarballs for macOS Apple
+  Silicon and Intel (ad-hoc signed) and a per-user NSIS installer for Windows x64. The
+  release workflow validates every project version against the tag, checks the macOS
+  bundle metadata, ad-hoc signs the macOS app, and generates `SHA256SUMS` and provenance
+  attestations for both CLI and GUI assets.
+- `install.sh` and `install.ps1` now install the desktop app together with `cpc`, verify
+  both archives against `SHA256SUMS` before changing the system, and ask what to launch
+  afterwards: the desktop app, `cpc tui`, or nothing. `CHIPACABRA_LAUNCH=gui|tui|none` or
+  `CHIPACABRA_NO_LAUNCH=1` controls the prompt, and `CHIPACABRA_APP_DIR` changes the
+  macOS app destination.
+- README, FAQ, GUI and development guides in English, Russian and Chinese describe the
+  desktop downloads, installation locations and unsigned-binary warnings.
+
 ## v0.16.0 - 2026-12-22
 
 ### Releases and installation

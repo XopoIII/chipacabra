@@ -4,6 +4,15 @@
 
 桌面窗口位于 `crates/chipacabra-gui`：Tauri v2 宿主以及 `ui/` 中的 SolidJS 2 + Vite 前端。它是独立的 workspace，避免 Tauri/WebView 依赖进入核心 crate。
 
+## 安装
+
+README 中的快速开始命令会从 GitHub Releases 同时安装桌面应用和 `cpc` CLI。在 macOS
+上，`chipacabra.app` 会被复制到 `/Applications`（当 `/Applications` 不可写时使用
+`~/Applications`）。在 Windows 上，当前用户的 NSIS 安装程序会创建开始菜单和桌面快捷方式。
+安装完成后，两个脚本都会询问要启动桌面应用、`cpc tui` 还是什么都不启动；设置
+`CHIPACABRA_LAUNCH=gui|tui|none` 可跳过询问。macOS 应用仅有 ad-hoc 签名，Windows
+安装程序未签名，因此 Gatekeeper 和 SmartScreen 可能会警告。
+
 ## 构建和运行
 
 需要：Rust 工具链、Node.js 22.12 或更高版本（CI 使用 Node 24）以及 Tauri 平台前置条件（Windows 上的 WebView2，macOS 上的 Xcode 命令行工具）。
@@ -16,7 +25,7 @@ cd ..
 ./ui/node_modules/.bin/tauri build      # 打包
 ```
 
-在 Windows cmd 或 PowerShell 中使用 `ui\node_modules\.bin\tauri.cmd dev`。Tauri 配置为 `crates/chipacabra-gui/tauri.conf.json`；启动前会在 `ui/` 中运行 `npm run dev` 或 `npm run build`。打包目标为 `app`：`tauri build` 在 `target/release/bundle/macos` 生成 macOS `.app`。
+在 Windows cmd 或 PowerShell 中使用 `ui\node_modules\.bin\tauri.cmd dev`。Tauri 配置为 `crates/chipacabra-gui/tauri.conf.json`；启动前会在 `ui/` 中运行 `npm run dev` 或 `npm run build`。打包目标为 `app`：`tauri build` 在 `target/release/bundle/macos` 生成 macOS `.app`；在 Windows 上 `tauri build --bundles nsis` 会在 `target/release/bundle/nsis` 生成 NSIS 安装程序。
 
 前端测试：
 

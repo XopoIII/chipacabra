@@ -16,9 +16,11 @@ part of the repository.
 
 ## Are there signed releases or installers?
 
-Not yet. Prebuilt `cpc` CLI archives and `SHA256SUMS` are attached to GitHub Releases,
-with GitHub build provenance attestations, but the binaries are not code-signed or
-notarized and there are no GUI installers yet. Build the GUI from source.
+Not yet. GitHub Releases attach prebuilt `cpc` CLI archives and desktop GUI packages
+(`chipacabra.app` for macOS and a per-user NSIS installer for Windows) with `SHA256SUMS`
+and GitHub build provenance attestations. Nothing is code-signed or notarized yet; the
+macOS app is ad-hoc signed only, so SmartScreen and Gatekeeper may warn. Install with the
+Quick start scripts or build from source.
 
 ## Why does `cargo install chipacabra-cli` install an older version?
 

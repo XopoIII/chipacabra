@@ -29,20 +29,54 @@ jobs:
       prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
-      - name: Validate tag against workspace version
+      - name: Validate versions against tag
         id: meta
         shell: bash
         run: |
           version=$(python3 - <<'PY'
+          import json
+          import pathlib
+          import re
           import tomllib
 
           with open("Cargo.toml", "rb") as manifest:
-              print(tomllib.load(manifest)["workspace"]["package"]["version"])
+              workspace = tomllib.load(manifest)["workspace"]
+          version = workspace["package"]["version"]
+          core_version = workspace["dependencies"]["chipacabra-core"]["version"]
+          with open("crates/chipacabra-gui/Cargo.toml", "rb") as manifest:
+              gui_version = tomllib.load(manifest)["package"]["version"]
+          tauri_version = json.loads(
+              pathlib.Path("crates/chipacabra-gui/tauri.conf.json").read_text()
+          )["version"]
+          ui_package = json.loads(
+              pathlib.Path("crates/chipacabra-gui/ui/package.json").read_text()
+          )["version"]
+          ui_lock = json.loads(
+              pathlib.Path("crates/chipacabra-gui/ui/package-lock.json").read_text()
+          )
+          sidebar = pathlib.Path(
+              "crates/chipacabra-gui/ui/src/components/Sidebar.tsx"
+          ).read_text()
+          match = re.search(r'class="brand-sub">v([^<]+)<', sidebar)
+          sidebar_version = match.group(1) if match else ""
+          versions = {
+              "crates/chipacabra-core dependency": core_version,
+              "crates/chipacabra-gui/Cargo.toml": gui_version,
+              "crates/chipacabra-gui/tauri.conf.json": tauri_version,
+              "crates/chipacabra-gui/ui/package.json": ui_package,
+              "crates/chipacabra-gui/ui/package-lock.json": ui_lock["version"],
+              "crates/chipacabra-gui/ui/package-lock.json packages": ui_lock["packages"][""]["version"],
+              "crates/chipacabra-gui/ui/src/components/Sidebar.tsx": sidebar_version,
+          }
+          mismatched = {name: value for name, value in versions.items() if value != version}
+          if mismatched:
+              raise SystemExit(f"version mismatch against {version}: {mismatched}")
+          print(version)
           PY
           )
           tag="${GITHUB_REF_NAME#v}"
           if [ "$tag" != "$version" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match workspace version ${version}"
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match project version ${version}"
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
@@ -68,19 +102,38 @@ jobs:
             os: macos-latest
             rustflags: "-D warnings"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: crates/chipacabra-gui/ui/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      - name: Install frontend dependencies
+        run: npm ci --prefix crates/chipacabra-gui/ui
       - name: Build CLI
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
         run: cargo build --release --locked --target ${{ matrix.target }} -p chipacabra-cli
+      - name: Build GUI (Windows)
+        if: runner.os == 'Windows'
+        working-directory: crates/chipacabra-gui
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ./ui/node_modules/.bin/tauri build --target "$TARGET" --bundles nsis --ci
+      - name: Build GUI (macOS)
+        if: runner.os == 'macOS'
+        working-directory: crates/chipacabra-gui
+        env:
+          TARGET: ${{ matrix.target }}
+        run: ./ui/node_modules/.bin/tauri build --target "$TARGET" --bundles app --ci
       - name: Package and smoke test (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -123,6 +176,50 @@ jobs:
           mkdir -p dist
           COPYFILE_DISABLE=1 tar -czf "dist/cpc-${TARGET}.tar.gz" \
             -C "target/${TARGET}/release" cpc
+      - name: Package GUI (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          installer=$(find crates/chipacabra-gui/target -type f -name '*-setup.exe' | head -n 1)
+          if [ -z "${installer}" ] || [ ! -s "${installer}" ]; then
+            echo "::error::NSIS installer was not produced"
+            exit 1
+          fi
+          case "$(basename "${installer}")" in
+            "chipacabra_${VERSION}_"*-setup.exe) ;;
+            *)
+              echo "::error::Unexpected installer name: $(basename "${installer}")"
+              exit 1
+              ;;
+          esac
+          mkdir -p dist
+          cp "${installer}" "dist/chipacabra-gui-${TARGET}-setup.exe"
+      - name: Package GUI (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          app="crates/chipacabra-gui/target/${TARGET}/release/bundle/macos/chipacabra.app"
+          if [ ! -x "${app}/Contents/MacOS/chipacabra-gui" ]; then
+            echo "::error::macOS app bundle was not produced"
+            exit 1
+          fi
+          plist_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+            "${app}/Contents/Info.plist")
+          if [ "${plist_version}" != "${VERSION}" ]; then
+            echo "::error::Unexpected bundle version: ${plist_version}"
+            exit 1
+          fi
+          codesign --force --deep --sign - "${app}"
+          codesign --verify --deep --strict "${app}"
+          mkdir -p dist
+          COPYFILE_DISABLE=1 tar -czf "dist/chipacabra-gui-${TARGET}.tar.gz" \
+            -C "$(dirname "${app}")" chipacabra.app
       - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.target }}
@@ -154,7 +251,8 @@ jobs:
         working-directory: dist
         shell: bash
         run: |
-          LC_ALL=C sha256sum cpc-* install.sh install.ps1 | LC_ALL=C sort -k 2 > SHA256SUMS
+          LC_ALL=C sha256sum cpc-* chipacabra-gui-* install.sh install.ps1 \
+            | LC_ALL=C sort -k 2 > SHA256SUMS
           cat SHA256SUMS
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4

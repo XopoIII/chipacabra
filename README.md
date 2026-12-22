@@ -3,7 +3,7 @@
 English · [Russian](README.ru.md) · [Chinese](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/)
-[![Version](https://img.shields.io/badge/version-0.16.0-61afef?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.16.1-61afef?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **A personal-first software updater for Windows and macOS.** Scans what is actually
@@ -12,8 +12,9 @@ running it, and applies updates from the CLI (`cpc`), interactive TUI, or deskto
 
 > [!NOTE]
 > Personal project by [@Xopoiii](https://github.com/Xopoiii), built for my own machines
-> first. No support promise, no signed binaries yet — prebuilt CLI archives are published
-> on GitHub Releases and the source is built as before; use with caution.
+> first. No support promise, no signed binaries yet — prebuilt desktop app and CLI
+> archives are published on GitHub Releases and the source is built as before; use with
+> caution.
 
 <p align="center">
   <picture>
@@ -61,7 +62,7 @@ running it, and applies updates from the CLI (`cpc`), interactive TUI, or deskto
 
 ## Quick start
 
-Install the latest `cpc` with one command.
+Install the latest chipacabra desktop app and `cpc` CLI with one command.
 
 macOS:
 
@@ -75,25 +76,34 @@ Windows (PowerShell):
 irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 | iex
 ```
 
-The install scripts verify the archive against `SHA256SUMS` before installing: `cpc`
-goes to `~/.local/bin` on macOS, and `cpc.exe` goes to
-`%LOCALAPPDATA%\Programs\chipacabra` on Windows (added to the user `PATH`). To pin a
-release or change the directory, set `CHIPACABRA_VERSION=vX.Y.Z` or
-`CHIPACABRA_INSTALL_DIR`; to inspect the script first, download it to a file and run it.
+The install scripts verify both archives against `SHA256SUMS` before installing. On
+macOS, `chipacabra.app` goes to `/Applications` (or `~/Applications` when `/Applications`
+is not writable) and `cpc` goes to `~/.local/bin`. On Windows, the desktop app is
+installed per-user with Start menu and desktop shortcuts, and `cpc.exe` goes to
+`%LOCALAPPDATA%\Programs\chipacabra` (added to the user `PATH`). After installing, the
+script asks what to launch: the desktop app, `cpc tui`, or nothing. To pin a release or
+change locations, set `CHIPACABRA_VERSION=vX.Y.Z`, `CHIPACABRA_INSTALL_DIR`,
+`CHIPACABRA_APP_DIR` (macOS) or `CHIPACABRA_LAUNCH=gui|tui|none`; set
+`CHIPACABRA_NO_LAUNCH=1` to skip the prompt. To inspect a script first, download it to a
+file and run it.
 
 Prebuilt archives can also be downloaded manually from
 [GitHub Releases](https://github.com/Xopoiii/chipacabra/releases):
 
 | Archive | Platform |
 | --- | --- |
-| `cpc-x86_64-pc-windows-msvc.zip` | Windows x64 |
-| `cpc-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon |
-| `cpc-x86_64-apple-darwin.tar.gz` | macOS Intel |
+| `cpc-x86_64-pc-windows-msvc.zip` | Windows x64 CLI (`cpc.exe`) |
+| `chipacabra-gui-x86_64-pc-windows-msvc-setup.exe` | Windows x64 desktop app |
+| `cpc-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon CLI (`cpc`) |
+| `chipacabra-gui-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon desktop app (`chipacabra.app`) |
+| `cpc-x86_64-apple-darwin.tar.gz` | macOS Intel CLI (`cpc`) |
+| `chipacabra-gui-x86_64-apple-darwin.tar.gz` | macOS Intel desktop app (`chipacabra.app`) |
 
-Compare the archive hash with the matching line in `SHA256SUMS` before extracting. The
-archives, checksums and install scripts carry GitHub build provenance attestations
-(`gh attestation verify <archive> --repo Xopoiii/chipacabra`). They are not code-signed
-or notarized yet, so SmartScreen and Gatekeeper may warn.
+Compare each archive hash with the matching line in `SHA256SUMS` before extracting. The
+archives, installers, checksums and install scripts carry GitHub build provenance
+attestations (`gh attestation verify <archive> --repo Xopoiii/chipacabra`). They are not
+code-signed or notarized yet, so SmartScreen and Gatekeeper may warn; the macOS app is
+ad-hoc signed only.
 
 Building from source requires **Rust 1.98+** (and **Node.js 22.12+** for the desktop GUI).
 

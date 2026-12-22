@@ -6,6 +6,16 @@ The desktop window lives in `crates/chipacabra-gui`: a Tauri v2 host with a Soli
 and Vite frontend in `ui/`. It is a separate workspace so the Tauri/WebView dependencies
 do not enter the core crates.
 
+## Installing
+
+The Quick start command in the README installs the desktop app together with the `cpc`
+CLI from GitHub Releases. On macOS, `chipacabra.app` is copied to `/Applications` (or
+`~/Applications` when `/Applications` is not writable). On Windows, the per-user NSIS
+installer creates Start menu and desktop shortcuts. After installing, both scripts ask
+what to launch: the desktop app, `cpc tui`, or nothing; set
+`CHIPACABRA_LAUNCH=gui|tui|none` to skip the prompt. The macOS app is ad-hoc signed and
+the Windows installer is unsigned, so Gatekeeper and SmartScreen may warn.
+
 ## Building and running
 
 Requirements: Rust toolchain, Node.js 22.12 or newer (CI uses Node 24) and the Tauri
@@ -22,7 +32,8 @@ cd ..
 On Windows cmd or PowerShell use `ui\node_modules\.bin\tauri.cmd dev`. The Tauri
 configuration is `crates/chipacabra-gui/tauri.conf.json`; it runs `npm run dev` or
 `npm run build` in `ui/` before starting. The bundle target is `app`: `tauri build`
-produces a macOS `.app` in `target/release/bundle/macos`.
+produces a macOS `.app` in `target/release/bundle/macos`; `tauri build --bundles nsis` on
+Windows produces the NSIS installer in `target/release/bundle/nsis`.
 
 Frontend tests:
 

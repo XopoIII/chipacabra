@@ -12,7 +12,10 @@ Windows（包括 WSL2 发行版内的软件包）和 macOS。核心为了测试�
 
 ## 有签名的发布版本或安装程序吗？
 
-还没有。CLI `cpc` 的预编译归档和 `SHA256SUMS` 会附在 GitHub Releases 中，并带有 GitHub 构建来源证明，但二进制文件尚未代码签名或公证，也还没有 GUI 安装程序。请从源码构建 GUI。
+还没有。GitHub Releases 会附上预编译的 CLI `cpc` 归档和桌面 GUI 安装包（macOS 的
+`chipacabra.app` 和 Windows 的当前用户 NSIS 安装程序），以及 `SHA256SUMS` 和 GitHub
+构建来源证明。它们尚未代码签名或公证；macOS 应用只有 ad-hoc 签名，因此 SmartScreen
+和 Gatekeeper 可能会警告。请使用快速开始脚本安装，或从源码构建。
 
 ## 为什么 `cargo install chipacabra-cli` 安装的是旧版本？
 

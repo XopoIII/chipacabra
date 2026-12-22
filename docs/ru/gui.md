@@ -6,6 +6,17 @@
 Vite в `ui/`. Это отдельный workspace, чтобы зависимости Tauri/WebView не попадали в
 основные крейты.
 
+## Установка
+
+Команда быстрого старта из README устанавливает настольное приложение вместе с CLI
+`cpc` из GitHub Releases. На macOS `chipacabra.app` копируется в `/Applications` (или в
+`~/Applications`, если `/Applications` недоступен для записи). На Windows
+пользовательский установщик NSIS создаёт ярлыки в меню «Пуск» и на рабочем столе. После
+установки оба скрипта спрашивают, что запустить: настольное приложение, `cpc tui` или
+ничего; `CHIPACABRA_LAUNCH=gui|tui|none` пропускает вопрос. Приложение для macOS
+подписано ad-hoc, а установщик Windows не подписан, поэтому Gatekeeper и SmartScreen
+могут предупреждать.
+
 ## Сборка и запуск
 
 Требования: тулчейн Rust, Node.js 22.12 или новее (в CI используется Node 24) и
@@ -23,7 +34,8 @@ cd ..
 В Windows cmd или PowerShell используйте `ui\node_modules\.bin\tauri.cmd dev`. Конфиг
 Tauri — `crates/chipacabra-gui/tauri.conf.json`; перед запуском он выполняет
 `npm run dev` или `npm run build` в `ui/`. Цель бандла — `app`: `tauri build` создаёт
-macOS `.app` в `target/release/bundle/macos`.
+macOS `.app` в `target/release/bundle/macos`; `tauri build --bundles nsis` в Windows
+создаёт установщик NSIS в `target/release/bundle/nsis`.
 
 Тесты фронтенда:
 

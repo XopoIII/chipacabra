@@ -3,7 +3,7 @@
 [English](README.md) · Русский · [简体中文](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/ru/)
-[![Version](https://img.shields.io/badge/version-0.16.0-61afef?style=flat-square)](CHANGELOG.ru.md)
+[![Version](https://img.shields.io/badge/version-0.16.1-61afef?style=flat-square)](CHANGELOG.ru.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **Персональный апдейтер для Windows и macOS.** Сканирует реально установленное ПО,
@@ -13,8 +13,8 @@
 > [!NOTE]
 > Личный проект [@Xopoiii](https://github.com/Xopoiii), сделанный в первую очередь для
 > своих машин. Без обещаний поддержки и пока без подписанных бинарников — готовые архивы
-> CLI публикуются в GitHub Releases, а исходники собираются как раньше; используйте
-> осторожно.
+> настольного приложения и CLI публикуются в GitHub Releases, а исходники собираются как
+> раньше; используйте осторожно.
 
 <p align="center">
   <picture>
@@ -63,7 +63,7 @@
 
 ## Быстрый старт
 
-Установите последнюю версию `cpc` одной командой.
+Установите последнее настольное приложение chipacabra и CLI `cpc` одной командой.
 
 macOS:
 
@@ -77,25 +77,34 @@ Windows (PowerShell):
 irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 | iex
 ```
 
-Скрипты установки перед установкой сверяют архив с `SHA256SUMS`: `cpc` ставится в
-`~/.local/bin` на macOS, а `cpc.exe` — в `%LOCALAPPDATA%\Programs\chipacabra` на Windows
-(с добавлением в пользовательский `PATH`). Чтобы закрепить версию или выбрать другой
-каталог, задайте `CHIPACABRA_VERSION=vX.Y.Z` или `CHIPACABRA_INSTALL_DIR`; чтобы сначала
-посмотреть скрипт, скачайте его в файл и запустите.
+Скрипты установки перед установкой сверяют оба архива с `SHA256SUMS`. На macOS
+`chipacabra.app` ставится в `/Applications` (или в `~/Applications`, если
+`/Applications` недоступен для записи), а `cpc` — в `~/.local/bin`. На Windows
+настольное приложение ставится для текущего пользователя с ярлыками в меню «Пуск» и на
+рабочем столе, а `cpc.exe` — в `%LOCALAPPDATA%\Programs\chipacabra` (с добавлением в
+пользовательский `PATH`). После установки скрипт спрашивает, что запустить: настольное
+приложение, `cpc tui` или ничего. Чтобы закрепить версию или выбрать другие каталоги,
+задайте `CHIPACABRA_VERSION=vX.Y.Z`, `CHIPACABRA_INSTALL_DIR`, `CHIPACABRA_APP_DIR`
+(macOS) или `CHIPACABRA_LAUNCH=gui|tui|none`; `CHIPACABRA_NO_LAUNCH=1` отключает
+вопрос. Чтобы сначала посмотреть скрипт, скачайте его в файл и запустите.
 
 Готовые архивы также можно скачать вручную со страницы
 [релизов GitHub](https://github.com/Xopoiii/chipacabra/releases):
 
 | Архив | Платформа |
 | --- | --- |
-| `cpc-x86_64-pc-windows-msvc.zip` | Windows x64 |
-| `cpc-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon |
-| `cpc-x86_64-apple-darwin.tar.gz` | macOS Intel |
+| `cpc-x86_64-pc-windows-msvc.zip` | Windows x64 CLI (`cpc.exe`) |
+| `chipacabra-gui-x86_64-pc-windows-msvc-setup.exe` | Windows x64, настольное приложение |
+| `cpc-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon CLI (`cpc`) |
+| `chipacabra-gui-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon, настольное приложение (`chipacabra.app`) |
+| `cpc-x86_64-apple-darwin.tar.gz` | macOS Intel CLI (`cpc`) |
+| `chipacabra-gui-x86_64-apple-darwin.tar.gz` | macOS Intel, настольное приложение (`chipacabra.app`) |
 
-Перед распаковкой сверьте хеш архива с нужной строкой в `SHA256SUMS`. Архивы,
-контрольные суммы и скрипты установки имеют GitHub attestations происхождения сборки
-(`gh attestation verify <archive> --repo Xopoiii/chipacabra`). Они пока не подписаны
-кодом и не нотаризованы, поэтому SmartScreen и Gatekeeper могут предупреждать.
+Перед распаковкой сверьте хеш каждого архива с нужной строкой в `SHA256SUMS`. Архивы,
+установщики, контрольные суммы и скрипты установки имеют GitHub attestations
+происхождения сборки (`gh attestation verify <archive> --repo Xopoiii/chipacabra`). Они
+пока не подписаны кодом и не нотаризованы, поэтому SmartScreen и Gatekeeper могут
+предупреждать; приложение для macOS подписано только ad-hoc.
 
 Для сборки из исходников нужен **Rust 1.98+** (и **Node.js 22.12+** для настольного GUI).
 

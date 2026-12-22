@@ -4,6 +4,14 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.16.1 - 2026-12-22
+
+### 发布与安装
+
+- GitHub Releases 现在包含桌面 GUI：适用于 macOS Apple Silicon 和 Intel 的 `chipacabra.app` 归档（ad-hoc 签名），以及 Windows x64 的当前用户 NSIS 安装程序。发布 workflow 会根据标签校验所有项目版本，检查 macOS 包元数据，对 macOS 应用进行 ad-hoc 签名，并为 CLI 和 GUI 资源生成 `SHA256SUMS` 与来源证明。
+- `install.sh` 和 `install.ps1` 现在会同时安装桌面应用和 `cpc`，在修改系统前用 `SHA256SUMS` 校验两个归档，并在安装后询问要启动桌面应用、`cpc tui` 还是什么都不启动。`CHIPACABRA_LAUNCH=gui|tui|none` 或 `CHIPACABRA_NO_LAUNCH=1` 控制该询问，`CHIPACABRA_APP_DIR` 可更改 macOS 应用目录。
+- 英文、俄文和中文的 README、FAQ、GUI 与开发指南说明了桌面下载、安装位置和未签名二进制文件的警告。
+
 ## v0.16.0 - 2026-12-22
 
 ### 发布与安装

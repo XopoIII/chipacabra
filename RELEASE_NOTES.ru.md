@@ -3,26 +3,28 @@
 [English](RELEASE_NOTES.md) · Русский · [简体中文](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.16.0
+## chipacabra v0.16.1
 
-Готовые релизы CLI и установка одной командой для Windows и macOS.
+Установка одной командой теперь ставит полноценное настольное приложение и CLI `cpc`.
 
 ### Главное
 
-- В GitHub Releases теперь публикуются архивы `cpc` для Windows x64, macOS Apple Silicon
-  и macOS Intel, собранные `.github/workflows/release.yml`. Workflow проверяет
-  совпадение тега с версией workspace, проверяет запуск нативных бинарников, генерирует
-  `SHA256SUMS` и прикрепляет GitHub attestations происхождения сборки.
-- Последний CLI ставится одной командой:
-  `curl -fsSL https://github.com/Xopoiii/chipacabra/releases/latest/download/install.sh | sh`
-  на macOS или
-  `irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 | iex`
-  в PowerShell на Windows. Оба скрипта сверяют архив с `SHA256SUMS`, ставят `cpc` в
-  пользовательский каталог и печатают дальнейшие шаги.
-- README, FAQ и руководство по разработке описывают загрузки, проверку контрольных сумм,
-  attestations и процесс релиза на английском, русском и китайском.
+- GitHub Releases теперь публикуют настольный GUI вместе с `cpc`: архивы
+  `chipacabra.app` для macOS Apple Silicon и Intel (подписаны ad-hoc) и пользовательский
+  установщик NSIS для Windows x64. Workflow проверяет все версии проекта по тегу,
+  проверяет метаданные macOS-бандла, подписывает приложение macOS ad-hoc и аттестует
+  ассеты CLI и GUI.
+- `install.sh` (macOS) и `install.ps1` (Windows) теперь ставят настольное приложение и
+  `cpc`, сверяют оба архива с `SHA256SUMS` до изменения системы и после установки
+  спрашивают, что запустить: настольное приложение, `cpc tui` или ничего.
+  `CHIPACABRA_LAUNCH` выбирает `gui`, `tui` или `none` без вопроса,
+  `CHIPACABRA_NO_LAUNCH=1` пропускает вопрос, а `CHIPACABRA_APP_DIR` меняет каталог
+  приложения на macOS.
+- README, FAQ, руководства по GUI и разработке на английском, русском и китайском
+  описывают новые загрузки, каталоги установки и вопрос о запуске.
 
 ### Важно
 
-- Бинарники и скрипты установки пока не подписаны кодом и не нотаризованы, поэтому
-  SmartScreen и Gatekeeper могут предупреждать. Установщиков GUI пока нет.
+- Приложение для macOS подписано только ad-hoc, а установщик Windows не подписан кодом и
+  не нотаризован, поэтому Gatekeeper и SmartScreen могут предупреждать. Установщик ничего
+  не обновляет автоматически.

@@ -12,7 +12,7 @@
 > applications with their leftovers and cleans orphaned uninstall entries and broken
 > shortcuts.
 
-Version: 0.16.0. Last verified: 2026-12-22.
+Version: 0.16.1. Last verified: 2026-12-22.
 
 Key facts:
 
@@ -22,16 +22,21 @@ Key facts:
   `cpc auth login|status|logout`, `cpc doctor`, `cpc leftovers`, `cpc orphans`, `cpc undo`,
   `cpc storage [--path <dir>] [--files <MB>]`, global `--profile <path>`. The binary is `cpc` from the `chipacabra-cli` crate.
 - GUI: Tauri v2 host with a SolidJS 2 frontend in `crates/chipacabra-gui/ui`; requires
-  Node.js 22.12+. It shows native icons, release dates, a provider filter, WSL2 sections
-  with background progress and a detailed progress window, and uninstall previews with
-  leftover cleanup.
+  Node.js 22.12+. Prebuilt desktop packages are published on GitHub Releases
+  (`chipacabra.app` tarballs for macOS and a per-user NSIS installer for Windows x64). It
+  shows native icons, release dates, a provider filter, WSL2 sections with background
+  progress and a detailed progress window, and uninstall previews with leftover cleanup.
+- Installation: `install.sh` on macOS and `install.ps1` on Windows verify both the GUI and
+  CLI archives against `SHA256SUMS`, install the desktop app and `cpc`, then ask what to
+  launch (`gui`, `tui` or `none`).
 - Profile (`apps.toml`) is private machine state and git-ignored; rules with fields
   `name`, `provider` (`winget`, `msstore` or `github`), `id`, `pin`, `asset`, `silent_args`, `sha256`,
   `distro` (GitHub rule targeting a WSL distribution).
 - Verification: SHA-256 plus Authenticode (`WinVerifyTrust`) on Windows; codesign + Gatekeeper
   or Sparkle EdDSA signatures on macOS; WSL GitHub assets require a matching SHA-256 or
   asset digest. Unverifiable downloads are refused.
-- Builds are not code-signed or notarized and GitHub releases carry no binaries.
+- Builds are not code-signed or notarized yet; the macOS app is ad-hoc signed only.
+  GitHub Releases carry `SHA256SUMS` and build provenance attestations.
 - License: MIT OR Apache-2.0. No telemetry.
 
 Docs:
