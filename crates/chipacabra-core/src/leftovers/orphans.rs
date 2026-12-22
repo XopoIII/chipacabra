@@ -119,14 +119,17 @@ fn path_size(path: &std::path::Path) -> u64 {
 }
 
 /// Bundle identifier prefix owned by chipacabra itself.
+#[cfg(any(target_os = "macos", test))]
 const OWN_BUNDLE_PREFIX: &str = "dev.chipacabra.";
 
 /// Whether `bundle` is `owner` or a helper/companion bundle nested under it.
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn bundle_matches_owner(bundle: &str, owner: &str) -> bool {
     bundle == owner || is_bundle_child(bundle, owner) || is_bundle_child(owner, bundle)
 }
 
 /// Whether `candidate` starts with `parent` followed by a dot separator.
+#[cfg(any(target_os = "macos", test))]
 fn is_bundle_child(candidate: &str, parent: &str) -> bool {
     candidate.len() > parent.len()
         && candidate.starts_with(parent)
@@ -134,6 +137,7 @@ fn is_bundle_child(candidate: &str, parent: &str) -> bool {
 }
 
 /// Whether the bundle belongs to chipacabra itself.
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn is_own_bundle(bundle: &str) -> bool {
     bundle.starts_with(OWN_BUNDLE_PREFIX)
 }
