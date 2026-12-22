@@ -3,7 +3,7 @@
 [English](README.md) · Русский · [简体中文](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/ru/)
-[![Version](https://img.shields.io/badge/version-0.13.0-61afef?style=flat-square)](CHANGELOG.ru.md)
+[![Version](https://img.shields.io/badge/version-0.14.0-61afef?style=flat-square)](CHANGELOG.ru.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **Персональный апдейтер для Windows и macOS.** Сканирует реально установленное ПО,

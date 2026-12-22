@@ -4,6 +4,23 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.14.0 - 2026-12-22
+
+### 桌面 GUI
+
+- 清理范围新增 Windows 存储：浏览器配置文件缓存（Chrome、Edge、Brave、Chromium、Yandex 和 Firefox）、Zed、VS Code 和 TabNine 缓存、崩溃转储和 VS Code 日志、`%LOCALAPPDATA%\npm-cache` 中的 npm 缓存、GUI WebView 缓存，以及通过一次管理员授权清理 Windows Update、传递优化和错误报告等系统缓存。
+- WSL2 清理新增 nvm 下载缓存、uv 缓存、pnpm 存储和 goimports 缓存操作。
+- 应用标签页新增分段筛选 **All / Up to date / WSL2 / No source**；**WSL2** 和 **No source** 改为停靠在操作栏上方的可折叠手风琴，标题始终可见，内部行宽与主机应用一致。工具栏来源筛选器也列出 **WSL2** 和 **No source**。
+- 清理操作的内联确认将取消叉号放在确认按钮左侧的预留位置，使按钮的位置和尺寸保持不变。
+
+### 提供程序与可靠性
+
+- nvm 更新（宿主机和 WSL2）在安装新版本并迁移全局包后会移除被替换的 Node 版本，修复 Node.js 更新反复出现的问题。
+- WSL2 中通过 nvm 卸载 Node 版本时，会先切换到其他已安装版本（如果它是唯一版本则停用 nvm）并更新默认别名，然后再卸载。
+- WSL2 中 pip 更新遇到 Debian 管理的依赖导致 `RECORD file not found` 时，会使用 `--ignore-installed` 重试。
+- Go 工具（宿主机和 WSL2）使用 `go version -m` 记录的包路径进行安装，修复 `staticcheck` 等嵌套命令的 `go install` 失败。
+- WSL2 npm 卸载预览和日志会标明目标 nvm Node 版本。
+
 ## v0.13.0 - 2026-12-22
 
 ### 桌面 GUI

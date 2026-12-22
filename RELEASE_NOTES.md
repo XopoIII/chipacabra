@@ -3,25 +3,27 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.13.0
+## chipacabra v0.14.0
 
-WSL2 apps, progress and cleanup, smoother batch uninstall dialogs, and more reliable WSL2,
-winget and pip updates.
+Refined Apps accordions and filters, broader Windows cleanup, and more reliable WSL and
+ecosystem updates.
 
 ### Highlights
 
-- The Apps tab now has a WSL2 section listing installed packages per distribution from OS
-  package managers and global ecosystems, with manager, versions and offered updates;
-  packages can be selected for batch uninstall.
-- WSL2 updates report download and installation stages with transfer speed, and the
-  Cleanup tab offers WSL2 cache and unused-package cleanup for APT, DNF, Pacman, Zypper,
-  npm, pip, Cargo, gem and Go.
-- Batch uninstall dialogs keep their card height and scroll instead of collapsing into
-  empty bars.
-- WSL2 pip checks ignore distribution-managed Python packages and WSL2 npm updates pin
-  the compatible version, so updates no longer fail with RECORD or EBADENGINE errors.
-- Diagnostics decode UTF-16 console output so `wsl.exe --status` is readable; winget,
-  registry scanning and Roblox handle duplicate versions and user-scope packages better.
+- The Apps tab now filters by **All / Up to date / WSL2 / No source**, and the toolbar
+  provider filter includes **WSL2** and **No source**. **WSL2** and **No source** are
+  collapsible accordions docked above the action bar with always-visible headers and
+  full-width rows matching host applications; WSL2 rows show their distribution directly.
+- Cleanup now covers Windows browser profile caches, Zed/VS Code/TabNine caches, crash
+  dumps and logs, the npm and GUI webview caches, and Windows Update, Delivery
+  Optimization and error-report caches with one administrator prompt. WSL2 cleanup adds
+  nvm download cache, uv cache, pnpm store and goimports cache actions.
+- Inline cleanup confirmations keep the confirm button in place while the cancel cross
+  appears in a reserved slot to its left.
+- nvm updates remove the superseded Node version after migrating global packages, fixing
+  repeated Node.js update offers; WSL2 nvm uninstall switches away from active versions,
+  WSL2 pip updates retry with `--ignore-installed`, and Go tools install using the path
+  recorded by `go version -m`.
 
 ### Important
 

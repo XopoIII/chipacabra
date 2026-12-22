@@ -6,6 +6,36 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.14.0 - 2026-12-22
+
+### Desktop GUI
+
+- Cleanup now covers Windows storage: browser profile caches (Chrome, Edge, Brave,
+  Chromium, Yandex and Firefox), Zed, VS Code and TabNine caches, crash dumps and VS Code
+  logs, the Windows npm cache in `%LOCALAPPDATA%\npm-cache`, the GUI webview cache, and
+  system Windows Update, Delivery Optimization and error-report caches with one
+  administrator prompt.
+- WSL2 cleanup adds nvm download cache, uv cache, pnpm store and goimports cache actions.
+- The Apps tab now has a segmented **All / Up to date / WSL2 / No source** filter;
+  **WSL2** and **No source** are collapsible accordions docked above the action bar with
+  always-visible headers and full-width rows matching host applications. The toolbar
+  provider filter also lists **WSL2** and **No source**.
+- Inline cleanup confirmations place the cancel cross in a reserved slot to the left of
+  the confirm button so the button keeps its position and size.
+
+### Providers and reliability
+
+- nvm updates (host and WSL2) now remove the superseded Node version after installing
+  the new one and migrating global packages, fixing repeated Node.js update offers.
+- WSL2 nvm uninstall now switches away from the currently-active Node version (or
+  deactivates nvm when it is the only version) and updates the default alias before
+  removing it.
+- WSL2 pip updates retry with `--ignore-installed` when a Debian-managed dependency
+  blocks the upgrade with `RECORD file not found`.
+- Go tools (host and WSL2) install using the package path recorded by `go version -m`,
+  fixing `go install` failures for nested commands such as `staticcheck`.
+- WSL2 npm uninstall previews and logs name the nvm Node version they target.
+
 ## v0.13.0 - 2026-12-22
 
 ### Desktop GUI
