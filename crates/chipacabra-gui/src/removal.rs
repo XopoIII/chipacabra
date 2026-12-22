@@ -165,7 +165,7 @@ fn note_message(note: &str) -> TextMessage {
 }
 
 /// Builds the preview for platforms without a selectable leftover checklist.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(test, not(target_os = "macos")))]
 pub(crate) fn portable_plan(update: &AppUpdate) -> Result<PortablePlanView, String> {
     let plan =
         chipacabra_app::removal::plan_uninstall(update).map_err(|error| error.to_string())?;
