@@ -3,27 +3,25 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.14.0
+## chipacabra v0.15.0
 
-Refined Apps accordions and filters, broader Windows cleanup, and more reliable WSL and
-ecosystem updates.
+Better Microsoft Store version checks and honest handling of Windows components that
+update themselves.
 
 ### Highlights
 
-- The Apps tab now filters by **All / Up to date / WSL2 / No source**, and the toolbar
-  provider filter includes **WSL2** and **No source**. **WSL2** and **No source** are
-  collapsible accordions docked above the action bar with always-visible headers and
-  full-width rows matching host applications; WSL2 rows show their distribution directly.
-- Cleanup now covers Windows browser profile caches, Zed/VS Code/TabNine caches, crash
-  dumps and logs, the npm and GUI webview caches, and Windows Update, Delivery
-  Optimization and error-report caches with one administrator prompt. WSL2 cleanup adds
-  nvm download cache, uv cache, pnpm store and goimports cache actions.
-- Inline cleanup confirmations keep the confirm button in place while the cancel cross
-  appears in a reserved slot to its left.
-- nvm updates remove the superseded Node version after migrating global packages, fixing
-  repeated Node.js update offers; WSL2 nvm uninstall switches away from active versions,
-  WSL2 pip updates retry with `--ignore-installed`, and Go tools install using the path
-  recorded by `go version -m`.
+- Explicit `msstore` profile rules now resolve the newest compatible package version
+  from the public Microsoft Store display catalog, with ETag caching and fallback to
+  `winget show`. Updates install through `winget install --source msstore` because
+  `winget upgrade` does not see Store catalog versions. Store apps such as Canary Mail,
+  Realtek Audio Control and Intel Graphics Software are checked with real versions
+  instead of `Unknown`.
+- Self-updating and OS/vendor-managed Windows components (Steam content, Office
+  Click-to-Run, Visual Studio Installer/SDK components, Windows Update components,
+  NVIDIA/Intel/Realtek drivers and HP printer software) are classified as managed and
+  shown under **Up to date** instead of **No source**.
+- Vendor-only applications without an automated source (CryptoPro, Rostelecom/Gosuslugi
+  plugin) remain under **No source** with specific explanations.
 
 ### Important
 

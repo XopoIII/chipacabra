@@ -7,6 +7,22 @@
 [English](RELEASE_NOTES.md), [Русский](RELEASE_NOTES.ru.md) и
 [简体中文](RELEASE_NOTES.zh.md).
 
+## v0.15.0 - 2026-12-22
+
+### Провайдеры и инвентаризация Windows
+
+- Явные правила профиля `msstore` теперь определяют последнюю совместимую версию
+  пакета через публичный каталог Microsoft Store с ETag-кэшем и откатом на
+  `winget show`. Обновления устанавливаются через `winget install --source msstore`,
+  потому что `winget upgrade` не видит версии из каталога Store.
+- Самообновляющиеся и управляемые ОС/вендором компоненты Windows (контент Steam,
+  Office Click-to-Run, Visual Studio Installer/SDK, компоненты Windows Update,
+  драйверы NVIDIA/Intel/Realtek и ПО принтеров HP) классифицируются как управляемые
+  (`steam`, `office`, `visual-studio`, `windows-update`, `nvidia`, `intel`,
+  `realtek`, `hp`) и показываются в **Актуальные**, а не в **Без источника**.
+- Вендорские приложения без автоматического источника (CryptoPro, плагин
+  Ростелекома/Госуслуг) остаются в **Без источника** с отдельными пояснениями.
+
 ## v0.14.0 - 2026-12-22
 
 ### Настольный GUI

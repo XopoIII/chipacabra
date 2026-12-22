@@ -6,6 +6,22 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.15.0 - 2026-12-22
+
+### Providers and Windows inventory
+
+- Explicit `msstore` profile rules now resolve the newest compatible package version
+  from the public Microsoft Store display catalog, with ETag caching and fallback to
+  `winget show`. Updates are installed through `winget install --source msstore`
+  because `winget upgrade` does not see Store catalog versions.
+- Self-updating and OS/vendor-managed Windows components (Steam content, Office
+  Click-to-Run, Visual Studio Installer/SDK components, Windows Update components,
+  NVIDIA/Intel/Realtek drivers and HP printer software) are classified as managed
+  (`steam`, `office`, `visual-studio`, `windows-update`, `nvidia`, `intel`, `realtek`,
+  `hp`) and shown under **Up to date** instead of **No source**.
+- Vendor-only applications without an automated source (CryptoPro, Rostelecom/Gosuslugi
+  plugin) remain under **No source** with specific explanations.
+
 ## v0.14.0 - 2026-12-22
 
 ### Desktop GUI

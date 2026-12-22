@@ -3,16 +3,15 @@
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
 
-## chipacabra v0.14.0
+## chipacabra v0.15.0
 
-优化的应用手风琴与筛选器、更全面的 Windows 清理，以及更可靠的 WSL 和生态更新。
+更准确的 Microsoft Store 版本检查，以及对自更新 Windows 组件的诚实处理。
 
 ### 主要更新
 
-- 应用标签页现在支持 **All / Up to date / WSL2 / No source** 筛选，工具栏来源筛选器也包含 **WSL2** 和 **No source**。**WSL2** 和 **No source** 改为停靠在操作栏上方的可折叠手风琴，标题始终可见，内部行宽与主机应用一致；WSL2 行直接显示所属发行版。
-- 清理范围新增 Windows 浏览器配置文件缓存、Zed/VS Code/TabNine 缓存、崩溃转储和日志、npm 与 GUI WebView 缓存，以及通过一次管理员授权清理 Windows Update、传递优化和错误报告缓存。WSL2 清理新增 nvm 下载缓存、uv 缓存、pnpm 存储和 goimports 缓存操作。
-- 清理操作的内联确认保持确认按钮位置不变，取消叉号显示在按钮左侧的预留位置。
-- nvm 更新在迁移全局包后会移除被替换的 Node 版本，修复 Node.js 反复提示更新的问题；WSL2 的 nvm 卸载会先切换到其他版本，WSL2 pip 更新使用 `--ignore-installed` 重试，Go 工具使用 `go version -m` 记录的路径安装。
+- 显式 `msstore` 配置规则现在从公开的 Microsoft Store 显示目录解析最新的兼容包版本，支持 ETag 缓存并在失败时回退到 `winget show`。更新通过 `winget install --source msstore` 安装，因为 `winget upgrade` 看不到 Store 目录版本。Canary Mail、Realtek Audio Control 和 Intel Graphics Software 等 Store 应用现在使用真实版本而不是 `Unknown` 进行检查。
+- 自更新或由系统/厂商管理的 Windows 组件（Steam 内容、Office Click-to-Run、Visual Studio Installer/SDK 组件、Windows Update 组件、NVIDIA/Intel/Realtek 驱动和 HP 打印机软件）被归类为已管理，并显示在 **已是最新** 而不是 **无来源**。
+- 没有自动来源的厂商应用（CryptoPro、Rostelecom/Госуслуги 插件）仍留在 **无来源**，并给出具体说明。
 
 ### 重要
 
