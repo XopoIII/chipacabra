@@ -124,7 +124,7 @@ fn read_bounded<R: Read>(reader: &mut R, limit: u64) -> Result<Vec<u8>, SelfUpda
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_binary, safe_entry_name};
+    use super::{expected_binary, extract_binary, safe_entry_name};
     use crate::self_update::SelfUpdateError;
     use std::path::Path;
 
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn extracts_tar_gz_binary_and_rejects_missing_or_unsupported() {
-        let archive = tar_gz(&[("other.txt", b"x"), ("cpc", b"binary")]);
+        let archive = tar_gz(&[("other.txt", b"x"), (expected_binary(), b"binary")]);
         assert_eq!(
             extract_binary("cpc-aarch64-apple-darwin.tar.gz", &archive).expect("extracts"),
             b"binary"

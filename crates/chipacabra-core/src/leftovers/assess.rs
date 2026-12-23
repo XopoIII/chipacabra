@@ -42,6 +42,7 @@ impl OrphanAssessment {
     }
 
     /// Total number of matching entries.
+    #[cfg(any(target_os = "macos", windows))]
     pub(crate) fn total(&self) -> usize {
         self.documents + self.executables
     }

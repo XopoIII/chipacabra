@@ -129,7 +129,7 @@ fn orphan_data_item(bundle: String, path: std::path::PathBuf) -> Leftover {
 }
 
 /// Whether `path` is a real directory rather than a symlink or reparse point.
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(any(target_os = "macos", windows))]
 fn is_real_directory(path: &std::path::Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_dir())
 }
