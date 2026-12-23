@@ -11,7 +11,7 @@ pre-commit:
       run: sh -c 'cargo fmt --all -- --check && cargo fmt --manifest-path crates/chipacabra-gui/Cargo.toml -- --check'
 
     static-checks:
-      run: sh -c 'sh scripts/check-file-size.sh && sh scripts/check-english.sh && sh scripts/check-docs.sh && sh scripts/check-links.sh'
+      run: sh -c 'sh scripts/check-file-size.sh && sh scripts/check-english.sh && sh scripts/check-docs.sh && sh scripts/check-links.sh && sh scripts/check-actions.sh'
 
     taplo:
       run: taplo fmt --check

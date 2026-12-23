@@ -62,6 +62,8 @@ Other checks from `.github/workflows/ci.yml`:
   lines.
 - `taplo fmt --check` — TOML formatting.
 - `actionlint` — workflow syntax.
+- `sh scripts/check-actions.sh` — every workflow action is pinned to a full
+  commit SHA and no workflow fetches scripts from a mutable branch.
 - `cargo deny check` — dependency policy (core and GUI).
 - `cargo machete` — unused dependencies.
 

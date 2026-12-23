@@ -50,6 +50,8 @@ CI 在 Linux x86_64、macOS aarch64 和 Windows x86_64 上运行 `cargo build --
 - `sh scripts/check-file-size.sh` —— 每个被跟踪的 `.rs` 文件不得超过 500 行。
 - `taplo fmt --check` —— TOML 格式。
 - `actionlint` —— workflow 语法。
+- `sh scripts/check-actions.sh` —— 每个 workflow action 都固定到完整 commit SHA，
+  且 workflow 不从可变分支下载脚本。
 - `cargo deny check` —— 依赖策略（core 和 GUI）。
 - `cargo machete` —— 未使用的依赖。
 

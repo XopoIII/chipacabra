@@ -64,6 +64,8 @@ CI запускает `cargo build --locked`, `cargo clippy --all-targets --lock
   строк.
 - `taplo fmt --check` — форматирование TOML.
 - `actionlint` — синтаксис workflow.
+- `sh scripts/check-actions.sh` — каждое action в workflow закреплено полным
+  SHA коммита, а workflow не скачивают скрипты с изменяемых веток.
 - `cargo deny check` — политика зависимостей (core и GUI).
 - `cargo machete` — неиспользуемые зависимости.
 
