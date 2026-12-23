@@ -2,9 +2,12 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
-use super::{GistBackend, GistSyncError, normalize_gist_id, sync_with_backend};
+use super::{
+    GistBackend, GistSyncError, normalize_gist_id, sync_with_backend, sync_with_backend_resolutions,
+};
 use crate::config::{AppRule, Profile};
 use crate::providers::ProviderError;
+use crate::sync::{ConflictResolution, ConflictSide};
 
 struct MockGist {
     id: String,
@@ -196,12 +199,94 @@ fn conflicts_leave_both_profiles_untouched() {
     local_profile.upsert(local_rule);
     local_profile.save(&local).expect("local saves");
     let error = sync_with_backend(&local, Some("gist1"), &mock, &base).expect_err("conflict");
-    assert!(matches!(error, GistSyncError::Conflicts(_)));
+    assert!(matches!(error, GistSyncError::Conflicts { .. }));
     assert_eq!(*mock.updates.borrow(), 0);
     assert_eq!(
         Profile::load(&local).expect("loads").apps[0].pin.as_deref(),
         Some("3.0")
     );
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn resolutions_apply_the_chosen_side_for_conflicting_rules() {
+    let root = temp_root("resolve");
+    let base = root.join("base");
+    let local = root.join("local/apps.toml");
+    let mut base_profile = Profile::default();
+    let mut original = rule("Krita", "KDE/krita");
+    original.pin = Some("1.0".to_owned());
+    base_profile.upsert(original.clone());
+    std::fs::create_dir_all(&base).expect("base dir");
+    base_profile
+        .save(&base.join("gist1.toml"))
+        .expect("base saves");
+    let mut local_profile = Profile::default();
+    let mut local_rule = rule("Krita", "KDE/krita");
+    local_rule.pin = Some("3.0".to_owned());
+    local_profile.upsert(local_rule);
+    local_profile.save(&local).expect("local saves");
+    let mut remote_profile = Profile::default();
+    let mut remote_rule = rule("Krita", "KDE/krita");
+    remote_rule.pin = Some("2.0".to_owned());
+    remote_profile.upsert(remote_rule);
+    let remote_text = toml::to_string_pretty(&remote_profile).expect("serializes");
+
+    let mock = MockGist::with(&remote_text);
+    let local_choice = ConflictResolution {
+        name: "Krita".to_owned(),
+        provider: "github".to_owned(),
+        distro: None,
+        side: ConflictSide::Local,
+    };
+    sync_with_backend_resolutions(
+        &local,
+        Some("gist1"),
+        &mock,
+        &base,
+        std::slice::from_ref(&local_choice),
+    )
+    .expect("local resolution syncs");
+    assert_eq!(
+        Profile::load(&local).expect("loads").apps[0].pin.as_deref(),
+        Some("3.0")
+    );
+    assert!(
+        mock.content
+            .borrow()
+            .as_deref()
+            .is_some_and(|text| text.contains("3.0"))
+    );
+
+    // A delete/edit conflict resolved toward the Gist restores the rule.
+    let deleted_local = root.join("local/deleted.toml");
+    Profile::default().save(&deleted_local).expect("saves");
+    let mut edited_remote = Profile::default();
+    let mut edited = rule("Krita", "KDE/krita");
+    edited.pin = Some("4.0".to_owned());
+    edited_remote.upsert(edited);
+    let edited_text = toml::to_string_pretty(&edited_remote).expect("serializes");
+    let mock = MockGist::with(&edited_text);
+    let base_again = root.join("base-again");
+    std::fs::create_dir_all(&base_again).expect("base dir");
+    base_profile
+        .save(&base_again.join("gist1.toml"))
+        .expect("base saves");
+    let remote_choice = ConflictResolution {
+        name: "Krita".to_owned(),
+        provider: "github".to_owned(),
+        distro: None,
+        side: ConflictSide::Remote,
+    };
+    sync_with_backend_resolutions(
+        &deleted_local,
+        Some("gist1"),
+        &mock,
+        &base_again,
+        &[remote_choice],
+    )
+    .expect("remote resolution syncs");
+    assert_eq!(Profile::load(&deleted_local).expect("loads").apps.len(), 1);
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 

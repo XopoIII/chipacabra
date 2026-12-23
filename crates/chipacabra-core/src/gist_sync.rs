@@ -1,5 +1,6 @@
 //! Synchronising the profile through a private GitHub Gist.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -13,7 +14,10 @@ use crate::providers::ProviderError;
 use crate::providers::github::gist::GistClient;
 pub use crate::providers::github::gist::GistSummary;
 use crate::state::now_unix;
-use crate::sync::{merge_profiles, report_for, write_profile};
+use crate::sync::{
+    ConflictResolution, ConflictSide, RuleKey, SyncConflict, format_conflicts, merge_profiles_with,
+    report_for, resolution_map, write_profile,
+};
 
 /// How many times a concurrent remote change is retried.
 const MAX_SYNC_ATTEMPTS: usize = 3;
@@ -52,8 +56,13 @@ pub enum GistSyncError {
     #[error(transparent)]
     Profile(#[from] ProfileError),
     /// Both sides changed the same rule field differently.
-    #[error("profile sync conflicts:\n{0}")]
-    Conflicts(String),
+    #[error("profile sync conflicts:\n{}", format_conflicts(conflicts))]
+    Conflicts {
+        /// Gist id that was compared.
+        gist_id: String,
+        /// Rule-level conflicts that stopped the merge.
+        conflicts: Vec<SyncConflict>,
+    },
     /// Writing the local profile or base snapshot failed.
     #[error(transparent)]
     Io(#[from] crate::sync::SyncError),
@@ -122,9 +131,29 @@ pub fn sync_with_gist(
     local_path: &Path,
     gist_id: Option<&str>,
 ) -> Result<GistSyncReport, GistSyncError> {
+    sync_with_gist_resolutions(local_path, gist_id, &[])
+}
+
+/// Synchronises `local_path` with the given Gist using explicit conflict
+/// resolutions for individual rules.
+///
+/// # Errors
+/// Returns [`GistSyncError`] when authentication fails, the API fails,
+/// unresolved conflicts remain or local files cannot be written.
+pub fn sync_with_gist_resolutions(
+    local_path: &Path,
+    gist_id: Option<&str>,
+    resolutions: &[ConflictResolution],
+) -> Result<GistSyncReport, GistSyncError> {
     let (token, _source) = github_auth::resolve_token().ok_or(GistSyncError::NotAuthenticated)?;
     let client = GistClient::new(token);
-    let report = sync_with_backend(local_path, gist_id, &client, &default_base_root())?;
+    let report = sync_with_backend_resolutions(
+        local_path,
+        gist_id,
+        &client,
+        &default_base_root(),
+        resolutions,
+    )?;
     record_sync(&report);
     Ok(report)
 }
@@ -140,15 +169,31 @@ pub fn sync_with_backend<B: GistBackend>(
     client: &B,
     base_root: &Path,
 ) -> Result<GistSyncReport, GistSyncError> {
+    sync_with_backend_resolutions(local_path, gist_id, client, base_root, &[])
+}
+
+/// Runs the synchronisation applying per-rule conflict resolutions.
+///
+/// # Errors
+/// Returns [`GistSyncError`] when the API fails, unresolved conflicts remain or
+/// files cannot be written.
+pub fn sync_with_backend_resolutions<B: GistBackend>(
+    local_path: &Path,
+    gist_id: Option<&str>,
+    client: &B,
+    base_root: &Path,
+    resolutions: &[ConflictResolution],
+) -> Result<GistSyncReport, GistSyncError> {
+    let choices = resolution_map(resolutions);
     let local = Profile::load_or_default(local_path)?;
     if let Some(id) = gist_id {
-        return sync_existing(local_path, base_root, client, id, local);
+        return sync_existing(local_path, base_root, client, id, local, &choices);
     }
     if let Some(id) = client
         .find_gist()
         .map_err(|error| GistSyncError::Provider(error.to_string()))?
     {
-        return sync_existing(local_path, base_root, client, &id, local);
+        return sync_existing(local_path, base_root, client, &id, local, &choices);
     }
     let text = toml::to_string_pretty(&local).map_err(ProfileError::Serialize)?;
     let id = client
@@ -176,6 +221,7 @@ fn sync_existing<B: GistBackend>(
     client: &B,
     id: &str,
     local: Profile,
+    choices: &BTreeMap<RuleKey, ConflictSide>,
 ) -> Result<GistSyncReport, GistSyncError> {
     let mut last_error = String::from("remote changed concurrently");
     for _ in 0..MAX_SYNC_ATTEMPTS {
@@ -192,8 +238,12 @@ fn sync_existing<B: GistBackend>(
             toml::from_str::<Profile>(&remote_text).map_err(ProfileError::from)?
         };
         let base = Profile::load_or_default(&base_path_in(base_root, id))?;
-        let merged = merge_profiles(&base, &local, &remote)
-            .map_err(|conflicts| GistSyncError::Conflicts(conflicts.join("\n")))?;
+        let merged = merge_profiles_with(&base, &local, &remote, choices).map_err(|conflicts| {
+            GistSyncError::Conflicts {
+                gist_id: id.to_owned(),
+                conflicts,
+            }
+        })?;
         let report = report_for(&local, &merged, false);
         if remote != merged {
             match client.get_file(id) {

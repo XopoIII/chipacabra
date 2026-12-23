@@ -20,12 +20,14 @@ import type {
   CheckProgress,
   CheckView,
   CleanupProgress,
+  ConflictPick,
+  ConflictResolution,
+  ConflictSide,
   DeviceLogin,
   DoctorCheck,
   DoctorFixReport,
   FailedUpdate,
   GistSummary,
-  GistSyncReport,
   GithubStatus,
   GroupMode,
   HistoryEntry,
@@ -50,7 +52,9 @@ import type {
   RepoPreview,
   SourceCandidate,
   SourceDialogState,
+  SyncConflict,
   SyncInfo,
+  SyncOutcome,
   TextMessage,
   ThemeMode,
   TouchIdStatus,
@@ -110,6 +114,10 @@ import { Toolbar } from "./components/Toolbar";
 import { UpdatesView } from "./components/UpdatesView";
 
 const ACTIVITY_LIMIT = 200;
+
+function conflictKey(conflict: SyncConflict): string {
+  return `${conflict.provider}\u0000${conflict.distro ?? ""}\u0000${conflict.name}`;
+}
 
 function App() {
   const initialTheme = readStoredTheme();
@@ -211,6 +219,10 @@ function App() {
   const [syncInfo, setSyncInfo] = createSignal<SyncInfo | null>(null);
   const [syncBusy, setSyncBusy] = createSignal(false);
   const [syncMessage, setSyncMessage] = createSignal<string | null>(null);
+  const [syncConflicts, setSyncConflicts] = createSignal<SyncConflict[]>([]);
+  const [syncResolutions, setSyncResolutions] = createSignal<
+    Record<string, ConflictResolution>
+  >({});
   const [touchIdStatus, setTouchIdStatus] = createSignal<TouchIdStatus | null>(null);
   const [touchIdBusy, setTouchIdBusy] = createSignal(false);
   const [touchIdError, setTouchIdError] = createSignal<string | null>(null);
@@ -1154,12 +1166,15 @@ function App() {
     setGithubBusy(false);
   }
 
-  async function syncWithGist(command: string, args: Record<string, unknown>) {
-    setSyncBusy(true);
-    setGithubError(null);
-    setSyncMessage(null);
-    const report = await invokeGithub<GistSyncReport>(command, args);
-    if (report) {
+  function applySyncOutcome(outcome: SyncOutcome) {
+    if (outcome.gistId) {
+      setSyncInfo((previous) => ({
+        ...(previous ?? { lastSync: null }),
+        gistId: outcome.gistId,
+      }));
+    }
+    if (outcome.report) {
+      const report = outcome.report;
       setSyncInfo({
         gistId: report.gistId,
         lastSync: {
@@ -1178,8 +1193,47 @@ function App() {
           rules: report.rules,
         }),
       );
+      setSyncConflicts([]);
+      setSyncResolutions({});
+      setSyncError(null);
       void loadGists();
     }
+    if (outcome.conflicts && outcome.conflicts.length > 0) {
+      setSyncConflicts(outcome.conflicts);
+      setSyncMessage(null);
+    }
+  }
+
+  async function syncWithGist(command: string, args: Record<string, unknown>) {
+    setSyncBusy(true);
+    setGithubError(null);
+    setSyncMessage(null);
+    setSyncConflicts([]);
+    setSyncResolutions({});
+    const outcome = await invokeGithub<SyncOutcome>(command, args);
+    if (outcome) applySyncOutcome(outcome);
+    setSyncBusy(false);
+  }
+
+  async function resolveSyncConflicts(picks: ConflictPick[]) {
+    const chosen = { ...syncResolutions() };
+    for (const pick of picks) {
+      chosen[conflictKey(pick.conflict)] = {
+        name: pick.conflict.name,
+        provider: pick.conflict.provider,
+        distro: pick.conflict.distro ?? null,
+        side: pick.side,
+      };
+    }
+    setSyncResolutions(chosen);
+    setSyncBusy(true);
+    setGithubError(null);
+    setSyncMessage(null);
+    const outcome = await invokeGithub<SyncOutcome>("github_sync_resolve", {
+      profilePath: null,
+      resolutions: Object.values(chosen),
+    });
+    if (outcome) applySyncOutcome(outcome);
     setSyncBusy(false);
   }
 
@@ -1187,6 +1241,8 @@ function App() {
     setSyncBusy(true);
     setGithubError(null);
     setSyncMessage(null);
+    setSyncConflicts([]);
+    setSyncResolutions({});
     const info = await invokeGithub<SyncInfo>("github_sync_delete");
     if (info) {
       setSyncInfo(info);
@@ -1201,6 +1257,8 @@ function App() {
     setGithubError(null);
     setSyncMessage(null);
     setSyncConfirmDelete(false);
+    setSyncConflicts([]);
+    setSyncResolutions({});
     const info = await invokeGithub<SyncInfo>("github_sync_disconnect");
     if (info) {
       setSyncInfo(info);
@@ -2641,6 +2699,7 @@ function App() {
         syncInfo={syncInfo()}
         syncBusy={syncBusy()}
         syncMessage={syncMessage()}
+        syncConflicts={syncConflicts()}
         syncConfirmDelete={syncConfirmDelete()}
         gistInput={gistInput()}
         gists={gists()}
@@ -2659,6 +2718,7 @@ function App() {
           void syncWithGist("github_sync_link", { profilePath: null, gistId: gistInput() })
         }
         onSyncNow={() => void syncWithGist("github_sync_now", { profilePath: null })}
+        onResolveConflicts={(picks) => void resolveSyncConflicts(picks)}
         onDisconnectSync={() => void disconnectSync()}
         onRequestDeleteSync={setSyncConfirmDelete}
         onDeleteSync={() => void deleteSync()}

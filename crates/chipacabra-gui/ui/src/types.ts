@@ -479,6 +479,33 @@ export type GistSyncReport = {
   rules: number;
 };
 
+export type SyncConflict = {
+  name: string;
+  provider: string;
+  distro?: string | null;
+  detail: string;
+};
+
+export type ConflictSide = "local" | "remote";
+
+export type ConflictResolution = {
+  name: string;
+  provider: string;
+  distro?: string | null;
+  side: ConflictSide;
+};
+
+export type SyncOutcome = {
+  gistId?: string | null;
+  report?: GistSyncReport;
+  conflicts?: SyncConflict[];
+};
+
+export type ConflictPick = {
+  conflict: SyncConflict;
+  side: ConflictSide;
+};
+
 export type GistSummary = {
   id: string;
   description?: string | null;

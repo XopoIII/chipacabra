@@ -1,7 +1,8 @@
 //! Tauri commands for profile sync through a private GitHub Gist.
 
-use chipacabra_app::settings::{self, SyncInfo};
-use chipacabra_core::gist_sync::{GistSummary, GistSyncReport};
+use chipacabra_app::settings::{self, SyncInfo, SyncOutcome};
+use chipacabra_core::gist_sync::GistSummary;
+use chipacabra_core::sync::ConflictResolution;
 
 use crate::resolve_profile;
 
@@ -25,10 +26,10 @@ pub(crate) async fn github_sync_list_gists() -> Result<Vec<GistSummary>, String>
 #[tauri::command]
 pub(crate) async fn github_sync_enable(
     profile_path: Option<String>,
-) -> Result<GistSyncReport, String> {
+) -> Result<SyncOutcome, String> {
     let path = resolve_profile(profile_path);
     tauri::async_runtime::spawn_blocking(move || {
-        settings::sync_enable(&path).map_err(|error| error.to_string())
+        settings::sync_enable_outcome(&path).map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| format!("sync task failed: {error}"))?
@@ -39,10 +40,10 @@ pub(crate) async fn github_sync_enable(
 pub(crate) async fn github_sync_link(
     profile_path: Option<String>,
     gist_id: String,
-) -> Result<GistSyncReport, String> {
+) -> Result<SyncOutcome, String> {
     let path = resolve_profile(profile_path);
     tauri::async_runtime::spawn_blocking(move || {
-        settings::sync_link(&path, &gist_id).map_err(|error| error.to_string())
+        settings::sync_link_outcome(&path, &gist_id).map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| format!("sync task failed: {error}"))?
@@ -50,12 +51,24 @@ pub(crate) async fn github_sync_link(
 
 /// Syncs the profile with the currently linked Gist.
 #[tauri::command]
-pub(crate) async fn github_sync_now(
-    profile_path: Option<String>,
-) -> Result<GistSyncReport, String> {
+pub(crate) async fn github_sync_now(profile_path: Option<String>) -> Result<SyncOutcome, String> {
     let path = resolve_profile(profile_path);
     tauri::async_runtime::spawn_blocking(move || {
-        settings::sync_now(&path).map_err(|error| error.to_string())
+        settings::sync_now_outcome(&path).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| format!("sync task failed: {error}"))?
+}
+
+/// Syncs the linked Gist applying per-rule conflict resolutions.
+#[tauri::command]
+pub(crate) async fn github_sync_resolve(
+    profile_path: Option<String>,
+    resolutions: Vec<ConflictResolution>,
+) -> Result<SyncOutcome, String> {
+    let path = resolve_profile(profile_path);
+    tauri::async_runtime::spawn_blocking(move || {
+        settings::sync_resolve(&path, &resolutions).map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| format!("sync task failed: {error}"))?

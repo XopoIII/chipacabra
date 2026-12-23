@@ -6,7 +6,9 @@
 //! merge, so rules added on either side are combined and conflicting edits are
 //! reported instead of being silently overwritten.
 
-use std::collections::{BTreeMap, BTreeSet};
+mod merge;
+
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
@@ -14,7 +16,11 @@ use thiserror::Error;
 
 use crate::cache;
 use crate::config::{AppRule, Profile, ProfileError};
-use crate::version::AppVersion;
+
+pub use merge::{
+    ConflictResolution, ConflictSide, RuleKey, SyncConflict, format_conflicts, merge_profiles,
+    merge_profiles_with, resolution_map,
+};
 
 /// Summary of one successful profile synchronisation.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -117,244 +123,16 @@ pub(crate) fn report_for(local: &Profile, merged: &Profile, remote_created: bool
     report
 }
 
-/// Merges three profiles field by field.
-///
-/// # Errors
-/// Returns a list of human-readable conflicts when both sides changed the same
-/// rule field differently.
-pub fn merge_profiles(
-    base: &Profile,
-    local: &Profile,
-    remote: &Profile,
-) -> Result<Profile, Vec<String>> {
-    let base_map = index(base);
-    let local_map = index(local);
-    let remote_map = index(remote);
-    let mut keys: Vec<RuleKey> = base_map
-        .keys()
-        .chain(local_map.keys())
-        .chain(remote_map.keys())
-        .cloned()
-        .collect();
-    keys.sort();
-    keys.dedup();
-    let mut conflicts = Vec::new();
-    let mut rules = Vec::new();
-    for key in keys {
-        let base_rule = base_map.get(&key);
-        let local_rule = local_map.get(&key);
-        let remote_rule = remote_map.get(&key);
-        if let Some(rule) = merge_rule(base_rule, local_rule, remote_rule, &key, &mut conflicts) {
-            rules.push(rule);
-        }
-    }
-    if conflicts.is_empty() {
-        Ok(Profile { apps: rules })
-    } else {
-        Err(conflicts)
-    }
-}
-
-/// Merges one rule, recording conflicts with `key` context.
-/// Identity of one profile rule: name, provider and optional WSL distribution.
-type RuleKey = (String, String, Option<String>);
-
-/// Merges one rule, recording conflicts with `key` context.
-fn merge_rule(
-    base: Option<&AppRule>,
-    local: Option<&AppRule>,
-    remote: Option<&AppRule>,
-    key: &RuleKey,
-    conflicts: &mut Vec<String>,
-) -> Option<AppRule> {
-    if local == remote {
-        return local.cloned();
-    }
-    if local == base {
-        return remote.cloned();
-    }
-    if remote == base {
-        return local.cloned();
-    }
-    let label = match &key.2 {
-        Some(distro) => format!("{} ({}, {distro})", key.0, key.1),
-        None => format!("{} ({})", key.0, key.1),
-    };
-    let (Some(local_rule), Some(remote_rule)) = (local, remote) else {
-        conflicts.push(format!(
-            "{label}: removed on one side and edited on the other"
-        ));
-        return None;
-    };
-    let base_rule = base;
-    let field = |name: &str,
-                 base: Option<&str>,
-                 local: Option<&str>,
-                 remote: Option<&str>,
-                 conflicts: &mut Vec<String>|
-     -> Option<String> {
-        if local == remote {
-            return local.map(str::to_owned);
-        }
-        if local == base {
-            return remote.map(str::to_owned);
-        }
-        if remote == base {
-            return local.map(str::to_owned);
-        }
-        conflicts.push(format!(
-            "{label}: {name} differs (local {:?}, remote {:?})",
-            local.unwrap_or_default(),
-            remote.unwrap_or_default()
-        ));
-        local.map(str::to_owned)
-    };
-    let id = field(
-        "id",
-        base_rule.map(|rule| rule.id.as_str()),
-        Some(local_rule.id.as_str()),
-        Some(remote_rule.id.as_str()),
-        conflicts,
-    )
-    .unwrap_or_default();
-    let pin = field(
-        "pin",
-        base_rule.and_then(|rule| rule.pin.as_deref()),
-        local_rule.pin.as_deref(),
-        remote_rule.pin.as_deref(),
-        conflicts,
-    );
-    let asset = field(
-        "asset",
-        base_rule.and_then(|rule| rule.asset.as_deref()),
-        local_rule.asset.as_deref(),
-        remote_rule.asset.as_deref(),
-        conflicts,
-    );
-    let silent_args = field(
-        "silent_args",
-        base_rule.and_then(|rule| rule.silent_args.as_deref()),
-        local_rule.silent_args.as_deref(),
-        remote_rule.silent_args.as_deref(),
-        conflicts,
-    );
-    let sha256 = field(
-        "sha256",
-        base_rule.and_then(|rule| rule.sha256.as_deref()),
-        local_rule.sha256.as_deref(),
-        remote_rule.sha256.as_deref(),
-        conflicts,
-    );
-    let skip = union_skip(base_rule, Some(local_rule), Some(remote_rule));
-    let auto = merge_auto(base_rule, local_rule, remote_rule, &label, conflicts);
-    let assets = merge_assets(base_rule, local_rule, remote_rule, &label, conflicts);
-    Some(AppRule {
-        name: key.0.clone(),
-        provider: key.1.clone(),
-        id,
-        pin,
-        asset,
-        silent_args,
-        sha256,
-        skip,
-        auto,
-        assets,
-        distro: key.2.clone(),
-    })
-}
-
-/// Three-way merge of per-platform asset overrides, key by key.
-fn merge_assets(
-    base: Option<&AppRule>,
-    local: &AppRule,
-    remote: &AppRule,
-    label: &str,
-    conflicts: &mut Vec<String>,
-) -> BTreeMap<String, String> {
-    let mut keys = BTreeSet::new();
-    for rule in [base, Some(local), Some(remote)].into_iter().flatten() {
-        keys.extend(rule.assets.keys().cloned());
-    }
-    let mut merged = BTreeMap::new();
-    for key in keys {
-        let base_value = base
-            .and_then(|rule| rule.assets.get(&key))
-            .map(String::as_str);
-        let local_value = local.assets.get(&key).map(String::as_str);
-        let remote_value = remote.assets.get(&key).map(String::as_str);
-        let value = if local_value == remote_value {
-            local_value
-        } else if local_value == base_value {
-            remote_value
-        } else if remote_value == base_value {
-            local_value
-        } else {
-            conflicts.push(format!(
-                "{label}: assets.{key} differs (local {local_value:?}, remote {remote_value:?})"
-            ));
-            local_value
-        };
-        if let Some(value) = value {
-            merged.insert(key, value.to_owned());
-        }
-    }
-    merged
-}
-
-/// Three-way merge of the `auto` flag; a real conflict is reported.
-fn merge_auto(
-    base: Option<&AppRule>,
-    local: &AppRule,
-    remote: &AppRule,
-    label: &str,
-    conflicts: &mut Vec<String>,
-) -> bool {
-    let base = base.is_some_and(|rule| rule.auto);
-    if local.auto == remote.auto {
-        local.auto
-    } else if local.auto == base {
-        remote.auto
-    } else if remote.auto == base {
-        local.auto
-    } else {
-        conflicts.push(format!("{label}: auto differs"));
-        local.auto
-    }
-}
-
-/// Unions skipped versions from all three sides without duplicates.
-fn union_skip(
-    base: Option<&AppRule>,
-    local: Option<&AppRule>,
-    remote: Option<&AppRule>,
-) -> Vec<String> {
-    let mut skip: Vec<String> = Vec::new();
-    for version in [base, local, remote]
-        .into_iter()
-        .flatten()
-        .flat_map(|rule| rule.skip.iter())
-    {
-        let parsed = AppVersion::parse(version);
-        if !skip
-            .iter()
-            .any(|existing| AppVersion::parse(existing) == parsed)
-        {
-            skip.push(version.clone());
-        }
-    }
-    skip
-}
-
 /// Indexes rules by their `(name, provider, distro)` identity.
 fn index(profile: &Profile) -> BTreeMap<RuleKey, AppRule> {
     let mut map = BTreeMap::new();
     for rule in &profile.apps {
         map.insert(
-            (
-                rule.name.clone(),
-                rule.provider.clone(),
-                rule.distro.clone(),
-            ),
+            RuleKey {
+                name: rule.name.clone(),
+                provider: rule.provider.clone(),
+                distro: rule.distro.clone(),
+            },
             rule.clone(),
         );
     }

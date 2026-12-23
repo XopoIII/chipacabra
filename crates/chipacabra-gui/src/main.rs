@@ -201,6 +201,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             sync_cmd::github_sync_enable,
             sync_cmd::github_sync_link,
             sync_cmd::github_sync_now,
+            sync_cmd::github_sync_resolve,
             sync_cmd::github_sync_disconnect,
             sync_cmd::github_sync_delete,
             commands::system_locale,

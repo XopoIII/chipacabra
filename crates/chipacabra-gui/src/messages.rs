@@ -21,8 +21,9 @@ pub(crate) fn gist_sync_error_message(error: &GistSyncError) -> TextMessage {
         GistSyncError::Provider(detail) => {
             TextMessage::new("sync.error.provider", fallback).with_param("detail", detail)
         }
-        GistSyncError::Conflicts(detail) => {
-            TextMessage::new("sync.error.conflicts", fallback).with_param("detail", detail)
+        GistSyncError::Conflicts { conflicts, .. } => {
+            TextMessage::new("sync.error.conflicts", fallback)
+                .with_param("detail", chipacabra_core::sync::format_conflicts(conflicts))
         }
         GistSyncError::Profile(_) | GistSyncError::Io(_) => TextMessage::new("", fallback),
     }

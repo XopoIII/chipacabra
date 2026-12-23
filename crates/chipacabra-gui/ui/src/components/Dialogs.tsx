@@ -28,6 +28,8 @@ import type {
   PackageCandidate,
   SourceCandidate,
   SourceDialogState,
+  ConflictPick,
+  SyncConflict,
   SyncInfo,
   TextMessage,
   ThemeMode,
@@ -154,6 +156,7 @@ export function SettingsDialog(props: {
   syncInfo: SyncInfo | null;
   syncBusy: boolean;
   syncMessage: string | null;
+  syncConflicts: SyncConflict[];
   syncConfirmDelete: boolean;
   gistInput: string;
   gists: GistSummary[];
@@ -168,6 +171,7 @@ export function SettingsDialog(props: {
   onEnableSync: () => void;
   onLinkGist: () => void;
   onSyncNow: () => void;
+  onResolveConflicts: (picks: ConflictPick[]) => void;
   onDisconnectSync: () => void;
   onRequestDeleteSync: (val: boolean) => void;
   onDeleteSync: () => void;
@@ -558,6 +562,75 @@ export function SettingsDialog(props: {
                     </div>
                   </>
                 )}
+              </Show>
+              <Show when={props.syncConflicts.length > 0}>
+                <div class="sync-conflicts">
+                  <p class="settings-line sync-conflicts-title">
+                    {t("settings.syncConflictsTitle")}
+                  </p>
+                  <p class="settings-line muted">{t("settings.syncConflictsHint")}</p>
+                  <For each={props.syncConflicts}>
+                    {(conflict) => (
+                      <div class="sync-conflict">
+                        <span class="sync-conflict-detail">{conflict.detail}</span>
+                        <div class="settings-actions">
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            disabled={props.syncBusy}
+                            onClick={() =>
+                              props.onResolveConflicts([{ conflict, side: "local" }])
+                            }
+                          >
+                            {t("settings.keepLocal")}
+                          </button>
+                          <button
+                            class="btn btn-sm"
+                            type="button"
+                            disabled={props.syncBusy}
+                            onClick={() =>
+                              props.onResolveConflicts([{ conflict, side: "remote" }])
+                            }
+                          >
+                            {t("settings.takeRemote")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </For>
+                  <div class="settings-actions">
+                    <button
+                      class="btn btn-sm"
+                      type="button"
+                      disabled={props.syncBusy}
+                      onClick={() =>
+                        props.onResolveConflicts(
+                          props.syncConflicts.map((conflict) => ({
+                            conflict,
+                            side: "local" as const,
+                          })),
+                        )
+                      }
+                    >
+                      {t("settings.keepAllLocal")}
+                    </button>
+                    <button
+                      class="btn btn-sm"
+                      type="button"
+                      disabled={props.syncBusy}
+                      onClick={() =>
+                        props.onResolveConflicts(
+                          props.syncConflicts.map((conflict) => ({
+                            conflict,
+                            side: "remote" as const,
+                          })),
+                        )
+                      }
+                    >
+                      {t("settings.takeAllRemote")}
+                    </button>
+                  </div>
+                </div>
               </Show>
               <Show when={props.syncMessage}>
                 {(msg) => <p class="settings-line muted">{msg()}</p>}
