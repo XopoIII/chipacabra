@@ -22,7 +22,7 @@ export const en = {
   },
   descriptions: {
     overview:
-      'A personal-first software updater for Windows and macOS: scans installed software, verifies installers and applies updates from CLI, TUI and GUI.',
+      'A personal-first software updater for Windows, macOS and Linux: scans installed software, verifies installers and applies updates from CLI, TUI and GUI.',
     docs: 'The documentation table of contents: CLI, profile, providers, GUI, WSL2, security, development and FAQ.',
     cli: 'The cpc commands, output formats, the TUI key map and operation logs.',
     profile: 'The private apps.toml profile: fields, pinning, asset selection, silent arguments, SHA-256 and learn.',

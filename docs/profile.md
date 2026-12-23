@@ -51,16 +51,16 @@ sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | Display name of the installed application, as printed by `scan` (or the package name inside a WSL distribution). Matching is by normalized name. |
-| `provider` | yes | Provider identifier: `winget`, `msstore` or `github`. Other providers (`wsl`, `brew`, `appstore`, `sparkle`) and language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`) work without profile rules. |
+| `provider` | yes | Provider identifier: `winget`, `msstore` or `github`. Other providers (`wsl`, `linux`, `flatpak`, `snap`, `brew`, `appstore`, `sparkle`) and language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`) work without profile rules. |
 | `id` | yes | Provider-specific identifier: the winget package id, Microsoft Store product id, or `owner/repo` for GitHub. |
 | `pin` | no | Pinned version. While set, updates for this rule are skipped. |
 | `asset` | no | Substring of the GitHub release asset name to install, for example `-setup.exe`. |
 | `assets` | no | Per-platform overrides, for example `assets = { "macos-aarch64" = "macos-arm64", "windows-x86_64" = "win-x64.exe" }`. The lookup tries `os-arch`, then `os`, then legacy `asset`. |
-| `silent_args` | no | Arguments passed to the installer for a silent install; split with Windows quoting rules. For WSL archives this is the extraction directory (default `/usr/local`), and for `.sh` assets these are the script arguments. |
-| `sha256` | no | Expected SHA-256 of the downloaded asset, hex or prefixed with `sha256:`. Required for WSL installs unless GitHub publishes an asset digest. |
+| `silent_args` | no | Arguments passed to the installer for a silent install; split with Windows quoting rules. For WSL archives this is the extraction directory (default `/usr/local`); on a Linux host archives extract into `silent_args` or `~/.local/opt/<name>`; for `.sh` assets these are the script arguments. |
+| `sha256` | no | Expected SHA-256 of the downloaded asset, hex or prefixed with `sha256:`. Required for Linux host and WSL installs unless GitHub publishes an asset digest. |
 | `skip` | no | Offered versions to skip until a different version is released; compared as versions (`v1.0` equals `1.0`). |
 | `auto` | no | `true` lets unattended runs (`cpc upgrade --auto`, `cpc auto --mode auto`) install this rule's updates. Default `false`. |
-| `distro` | no | WSL distribution the rule targets for GitHub Releases; absent means the Windows/macOS host. |
+| `distro` | no | WSL distribution the rule targets for GitHub Releases; absent means the host (Windows, macOS or Linux). |
 
 A rule is identified by `name` + `provider` + `distro`; saving the same combination
 replaces the rule. An example profile with comments is in
@@ -97,22 +97,25 @@ replaces the rule. An example profile with comments is in
 ## Asset choice and verification
 
 For a GitHub release, the provider keeps only installer assets for the current platform
-(`.exe`/`.msi` on Windows; `.dmg`/`.pkg`/`.zip` on macOS). If `assets` has an entry for
-the current `os-arch` or `os`, its substring selects the asset; otherwise legacy `asset`
-applies. Without a pattern the provider prefers the current CPU architecture
-(`arm64`/`aarch64` or `x64`/`x86_64`, with universal builds accepted) and then the usual
-MSI/preferred macOS archive order. A synced rule can therefore carry both macOS and
-Windows assets without breaking either machine.
+(`.exe`/`.msi` on Windows; `.dmg`/`.pkg`/`.zip` on macOS; Linux packages and archives on
+Linux). If `assets` has an entry for the current `os-arch` or `os`, its substring selects
+the asset; otherwise legacy `asset` applies. Without a pattern the provider prefers the
+current CPU architecture (`arm64`/`aarch64` or `x64`/`x86_64`, with universal builds
+accepted) and then the usual MSI, macOS archive or Linux package order. A synced rule can
+therefore carry Windows, macOS and Linux assets without breaking any machine.
 For a rule with `distro`, asset selection uses Linux packages and archives (`.deb`,
 `.rpm`, `.tar.gz`/`.tgz`/`.tar.xz`, `.zip`, `.AppImage`, `.sh`) unless an explicit
-`asset`/`assets` pattern matches another file. The SHA-256 is mandatory for WSL installs
-(rule `sha256` or GitHub asset digest); the asset is then installed as root inside the
-distribution as described in [WSL2 updates](wsl.md). Generic Linux distributions have no
-platform signature check, so the checksum is the trust anchor.
+`asset`/`assets` pattern matches another file. The SHA-256 is mandatory for Linux host and
+WSL installs (rule `sha256` or GitHub asset digest). On a Linux host `.deb`/`.rpm`
+packages install through the distribution manager with administrator rights, while
+AppImages, archives, `.sh` installers and binaries install per-user under `~/.local`;
+inside WSL the asset is installed as root as described in [WSL2 updates](wsl.md). Generic
+Linux distributions have no platform signature check, so the checksum is the trust anchor.
 
 The SHA-256 comes from `sha256` in the rule or the asset digest GitHub publishes; the
-installer runs only when it matches. Then the file must pass platform signature
-verification before execution — see [Security and trust](security.md).
+installer runs only when it matches. On Windows and macOS the file must then pass platform
+signature verification before execution; on Linux the mandatory SHA-256 is the trust
+anchor — see [Security and trust](security.md).
 
 ## Synchronising between machines
 

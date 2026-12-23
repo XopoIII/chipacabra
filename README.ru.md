@@ -61,14 +61,16 @@
 
 ## Главное
 
-- **Реальный инвентарь и провайдеры** — сканирует установленные программы на Windows и
-  macOS и проверяет `winget`, `roblox`, Scoop, Chocolatey, Microsoft Store, драйверы
-  Windows Update, Homebrew, MacPorts, Mac App Store, Sparkle, GitHub Releases,
-  дистрибутивы WSL2 и глобальные языковые экосистемы (`npm`, `nvm`, `cargo`, `pip`,
+- **Реальный инвентарь и провайдеры** — сканирует установленные программы на Windows,
+  macOS и Linux и проверяет `winget`, `roblox`, Scoop, Chocolatey, Microsoft Store,
+  драйверы Windows Update, Homebrew, MacPorts, Mac App Store, Sparkle, GitHub Releases,
+  дистрибутивы WSL2, пакеты Linux-дистрибутивов (`apt`, `dnf`, `pacman`, `zypper`),
+  Flatpak, Snap и глобальные языковые экосистемы (`npm`, `nvm`, `cargo`, `pip`,
   `pipx`, `gem`, `go`). См. [Сканирование, провайдеры и проверка](docs/ru/providers.md) и
   [Обновления WSL2](docs/ru/wsl.md).
 - **Проверка каждого установщика** — SHA-256 и Authenticode на Windows; codesign,
-  Gatekeeper и Sparkle EdDSA на macOS. Непроверяемые файлы отклоняются.
+  Gatekeeper и Sparkle EdDSA на macOS; обязательный SHA-256 на Linux, где пакеты
+  дистрибутивов доверяются по подписям репозиториев. Непроверяемые файлы отклоняются.
   См. [Безопасность и доверие](docs/ru/security.md).
 - **Безопасное удаление и очистка** — превью остатков перед удалением, перенос в карантин
   с откатом (`cpc undo`), поиск осиротевших записей, битых ярлыков, автозапуска и
@@ -81,7 +83,7 @@
 
 Установите последнее настольное приложение chipacabra и CLI `cpc` одной командой.
 
-macOS:
+macOS и Linux:
 
 ```sh
 curl -fsSL https://github.com/Xopoiii/chipacabra/releases/latest/download/install.sh | sh
@@ -125,7 +127,8 @@ irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 |
 установщики, контрольные суммы и скрипты установки имеют GitHub attestations
 происхождения сборки (`gh attestation verify <archive> --repo Xopoiii/chipacabra`). Они
 пока не подписаны кодом и не нотаризованы, поэтому SmartScreen и Gatekeeper могут
-предупреждать; приложение для macOS подписано только ad-hoc.
+предупреждать; приложение для macOS подписано только ad-hoc, а архивы Linux и пакеты
+`.deb` не подписаны.
 
 Для сборки из исходников нужен **Rust 1.98+** (и **Node.js 22.12+** для настольного GUI).
 

@@ -22,7 +22,7 @@ export const zh = {
   },
   descriptions: {
     overview:
-      '面向 Windows 和 macOS 的个人优先软件更新工具：扫描已安装软件，验证安装程序，并从 CLI、TUI 和 GUI 应用更新。',
+      '面向 Windows、macOS 和 Linux 的个人优先软件更新工具：扫描已安装软件，验证安装程序，并从 CLI、TUI 和 GUI 应用更新。',
     docs: '文档目录：CLI、配置文件、更新来源、GUI、WSL2、安全、开发与 FAQ。',
     cli: 'cpc 命令、输出格式、TUI 按键和操作日志。',
     profile: '私有 apps.toml 配置文件：字段、固定版本、安装包选择、静默参数、SHA-256 与 learn。',

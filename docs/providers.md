@@ -98,7 +98,7 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 | `linux` | Linux | Detects `apt`, `dnf`, `pacman` and `zypper`; checks `apt-get --just-print upgrade`, `dnf check-update`, `pacman -Qu` or `zypper list-updates`. Installed packages are listed in the **System packages** category. | Non-interactive upgrade through the distribution manager, one privileged command at a time. |
 | `flatpak` | Linux | `flatpak list --app` and `flatpak remote-ls --app --updates`. | `flatpak update --noninteractive -y <id>`; uninstalls with `flatpak uninstall`. |
 | `snap` | Linux | `snap list` and `snap refresh --list`. | `snap refresh <name>` as root; uninstalls with `snap remove`. |
-| `github` | All | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. Rules with `distro` target ecosystem packages inside that WSL distribution. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. For WSL rules a Linux asset is installed inside the distribution after the required checksum check. |
+| `github` | All | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. Rules with `distro` target ecosystem packages inside that WSL distribution. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. For WSL rules a Linux asset is installed inside the distribution after the required checksum check. On Linux hosts the checksum-gated Linux asset installer runs instead: packages through the distribution manager and other formats per-user under `~/.local`. |
 
 ### GitHub Releases details
 
@@ -130,18 +130,9 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 - Linux hosts use the same Linux asset selection and mandatory SHA-256 check for host
   rules. `.deb`/`.rpm` packages install through the distribution manager with
   administrator rights; AppImages and bare binaries go to `~/.local/bin`, archives to
-  `~/.local/opt/<name>` (or `silent_args`), and `.sh` installers run as the user. The
-  selected helper must be able to use `pkexec` without a terminal.
-- Linux hosts use the same Linux asset selection and mandatory SHA-256 check for host
-  rules. `.deb`/`.rpm` packages install through the distribution manager with
-  administrator rights; AppImages and bare binaries go to `~/.local/bin`, archives to
-  `~/.local/opt/<name>` (or `silent_args`), and `.sh` installers run as the user. The
-  selected helper must be able to use `pkexec` without a terminal.
-- Linux hosts use the same Linux asset selection and mandatory SHA-256 check for host
-  rules. `.deb`/`.rpm` packages install through the distribution manager with
-  administrator rights; AppImages and bare binaries go to `~/.local/bin`, archives to
-  `~/.local/opt/<name>` (or `silent_args`), and `.sh` installers run as the user. The
-  selected helper must be able to use `pkexec` without a terminal.
+  `~/.local/opt/<name>` (or `silent_args`), and `.sh` installers run as the user.
+  Privileged commands use `sudo` (after a terminal prompt) or `pkexec`; in a desktop GUI
+  without a terminal `pkexec` is used.
 
 ## Merging results
 
@@ -153,7 +144,8 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 - Vendor-only applications without an automated source (CryptoPro, Rostelecom)
   remain in **No source** with a specific explanation.
 - Sorting is deterministic: provider priority (`roblox`/`brew`/`winget`, then
-  `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`, then `sparkle`, `github`, `wsl`,
+  `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`/`linux`/`flatpak`/`snap`, then
+  `sparkle`, `github`, `wsl`,
   `drivers`, then the language ecosystems `npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem` and
   `go`), then normalized app name, package id, provider and entry id.
 - WSL checks and driver searches continue on partial errors; a failing leftover scan is

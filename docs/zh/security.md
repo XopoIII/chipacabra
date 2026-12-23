@@ -23,6 +23,7 @@ chipacabra 会运行安装程序，因此其能力等同于下载器。它的核
 - 不在这些规则内的残留会报告在 `kept_paths` 中而不是被删除。
 - 临时文件和快捷方式清理匹配由应用名称派生的名称；前缀匹配至少需要四个字符。
 - 卸载程序失败时会在任何清理之前停止。
+- 在 Linux 上，应用通过所属包管理器、Flatpak 或 Snap 卸载；`~/.local` 下的用户级桌面条目和二进制文件会移入隔离区。特权命令逐条通过 `sudo` 或 `pkexec` 执行。
 
 ## 配置文件是可执行输入
 
@@ -30,11 +31,11 @@ chipacabra 会运行安装程序，因此其能力等同于下载器。它的核
 
 ## 秘密与网络
 
-- GitHub 凭据通过 `cpc auth login` / GUI 设置面板保存在 macOS Keychain 或 Windows 凭据管理器中；`GITHUB_TOKEN` 和 `GH_TOKEN` 仍作为环境变量后备。令牌绝不会写入 `apps.toml`、日志、诊断或同步文件。
+- GitHub 凭据通过 `cpc auth login` / GUI 设置面板保存在 macOS Keychain 或 Windows 凭据管理器中；在 Linux 上写入权限为 `0600` 的 `<cache>/chipacabra/github-token`。`GITHUB_TOKEN` 和 `GH_TOKEN` 仍作为环境变量后备。令牌绝不会写入 `apps.toml`、日志、诊断或同步文件。
 - OAuth Device Flow 请求 `gist read:user` scope，使同一次登录可以通过私有 Gist 同步配置并读取账号登录名。也可以改用 PAT（Gist 同步需要 `gist` scope）。
 - 所有 GitHub API 请求都经过同一个客户端，令牌只发送给 GitHub，认证和限流错误不会回显密钥。
 - HTTP 响应缓存在 `<cache>/chipacabra/` 中用于 ETag 重新验证；缓存未命中或写入失败只会多发一次请求。
-- 来源命令带超时运行且没有交互提示。不收集遥测，也不会上传任何内容。
+- 来源命令带超时运行；在 Linux 上唯一的交互步骤是 `sudo -v` 授权提示。不收集遥测，也不会上传任何内容。
 
 ## 报告漏洞
 

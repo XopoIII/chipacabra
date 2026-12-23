@@ -29,14 +29,14 @@ cpc [--profile <路径>] <命令>
 | `cpc doctor [--fix] [--json]` | 检查来源工具、GitHub 账号、缓存、最近快照和定时任务。`--fix` 应用安全的自动修复（缓存目录、默认通知计划、后续检查、macOS 的 `mas`）。有失败项时退出码为 1。 |
 | `cpc leftovers [--json]` | 不运行来源检查，直接扫描并打印清理残留：名称、类型、风险、大小、原因和 id。`--json` 输出完整 JSON 数组。 |
 | `cpc clean [--id <id>]... [--all] [--include-review] [--dry-run] [--yes] [--json]`（别名 `cleanup`） | 显示残留清理计划并在确认后删除所选项目。未选择时只打印计划；`--all` 选择安全项目，`--include-review` 加入 review 风险项目；显式 `--id` 可选择任意项目。非交互终端需要 `--yes`。 |
-| `cpc maintenance [--provider <p>]... [--id <action>]... [--dry-run] [--yes] [--json]` | 预览并运行来源缓存清理操作（`brew.cleanup`、`npm.cache`、`storage.*`、`chipacabra.logs`、WSL 缓存等）。未指定 `--provider` 时预览所有已知来源。 |
-| `cpc uninstall <名称\|包\|键> [--leftover <id>]... [--dry-run] [--yes] [--json]` | 检查已安装软件，解析一个应用，显示卸载计划并在确认后删除。macOS 残留可通过 `--leftover` 选择；默认使用计划默认值。 |
+| `cpc maintenance [--provider <p>]... [--id <action>]... [--dry-run] [--yes] [--json]` | 预览并运行来源缓存清理操作（`brew.cleanup`、`npm.cache`、`storage.*`、`chipacabra.logs`、`linux.*`、`flatpak.unused`、WSL 缓存等）。未指定 `--provider` 时预览所有已知来源。 |
+| `cpc uninstall <名称\|包\|键> [--leftover <id>]... [--dry-run] [--yes] [--json]` | 检查已安装软件，解析一个应用，显示卸载计划并在确认后删除。macOS 残留可通过 `--leftover` 选择；默认使用计划默认值。在 Linux 上，应用由所属发行版软件包、Flatpak 或 Snap 卸载，`~/.local` 下的用户级桌面条目会移入隔离区。 |
 | `cpc quarantine [--json]` | 列出隔离区中的清理操作（id、时间、标签、项目数）。 |
 | `cpc orphans [--json]` | 仅列出 `~/Library` 或 Windows `AppData` 下仅供复核的孤立应用数据及证据和大小；`--json` 输出 JSON 数组。 |
 | `cpc storage [--path <dir>] [--limit N] [--files <MB>] [--json]` | 显示指定路径（默认为主目录）下最大的目录；使用 `--files` 时还会列出大于指定 MB 的文件；`--json` 以 JSON 输出相同数据。 |
 | `cpc undo [op-id]` | 恢复最近（或指定）的隔离清理操作：放回文件并导入注册表导出。 |
 | `cpc history [--json]` | 打印记录的安装/卸载/清理历史（最新的在最后）。 |
-| `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent 或 Windows 任务计划程序）。 |
+| `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent、Windows 任务计划程序或 Linux systemd 用户定时器）。 |
 | `cpc schedule disable` / `cpc schedule status` | 删除定时任务 / 查看是否已安装。 |
 | `cpc tui` | 打开交互式终端界面，包含 Updates、Apps、Cleanup、Maintenance、Activity 和 Doctor 分区。 |
 | `cpc sync [--remote <path>] [--gist] [--id <gist-id-or-url>] | 与同步文件夹或私有 GitHub Gist 进行三方合并（不带参数时使用设置中配置的 Gist）。 |
@@ -47,7 +47,8 @@ cpc [--profile <路径>] <命令>
 - `cpc learn` 还接受 `--asset <子串>`（安装包名称过滤）和 `--silent-args <参数>`（静默安装参数）。显式 `--asset` 保存在当前 `os-arch` 键下的 `assets` 中，不影响其他平台。
 - `cpc upgrade` 需要 `--id`、`--all` 或 `--auto` 之一，可组合使用。`--close-blockers` 会在安装失败时关闭属于该应用的进程并重试一次；在交互式终端中会先询问。不指定时只打印阻塞进程并给出提示。
 - `cpc check` 退出码：`0` 表示没有更新，`10` 表示有可用更新，`1` 表示至少一个来源失败（详情在标准错误）。
-- `cpc schedule enable` 会把配置文件和可执行文件解析为绝对路径，并每天在指定本地时间运行 `<cpc> --profile <路径> auto --mode <模式>`。任务以当前用户身份运行，不需要管理员权限。`cpc auto` 使用与普通检查相同的 `GITHUB_TOKEN`/`GH_TOKEN` 环境变量。
+- `cpc schedule enable` 会把配置文件和可执行文件解析为绝对路径，并每天在指定本地时间运行 `<cpc> --profile <路径> auto --mode <模式>`。任务以当前用户身份运行，不需要管理员权限。`cpc auto` 使用与普通检查相同的 `GITHUB_TOKEN`/`GH_TOKEN` 环境变量。在 Linux 上，计划任务是 systemd 用户定时器（`chipacabra.timer`），需要可用的 `systemctl --user` 会话。
+- 在 Linux 上，特权包管理器操作逐条通过 `sudo`（在终端完成交互式 `sudo -v` 授权后）或 `pkexec` 执行；chipacabra 本身从不以 root 运行，非交互运行需要已缓存的 sudo 凭据或 polkit。
 - `cpc history` 输出以制表符分隔的行：Unix 时间戳、操作（`install`、`uninstall`、`cleanup`）、`ok`/`failed`、名称、详情。历史保存在 `<cache>/chipacabra/history.json`（最近 200 条）。
 - `cpc clean`、`cpc maintenance` 和 `cpc uninstall` 将数据输出到标准输出，进度和警告输出到标准错误。`--dry-run` 只打印计划；非 TTY 环境下修改系统需要 `--yes`。三者都支持 `--json`。
 
@@ -61,8 +62,8 @@ ripgrep	14.1.0 -> 14.1.1	BurntSushi/ripgrep	[github]
 curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 ```
 
-- 来源列为 `[provider]`，WSL2 发行版内的软件包为 `[wsl:<distro>]`。
-- 同一次扫描发现的残留以 `leftover<TAB>名称<TAB>类型<TAB>详情` 打印，`类型` 为 `app`（孤立的卸载条目）、`shortcut`（损坏的 `.lnk`）、`wsl-config`/`wsl-orphan`（WSL 残留）、`autostart`（指向不存在程序的 LaunchAgent/Run 值）或 `orphan-data`（仅审查的 macOS 孤立应用数据）。
+- 来源列为 `[provider]`，WSL2 发行版内的软件包为 `[wsl:<distro>]`。Linux 主机软件包使用 `[linux]`、`[flatpak]` 或 `[snap]`。
+- 同一次扫描发现的残留以 `leftover<TAB>名称<TAB>类型<TAB>详情` 打印，`类型` 为 `app`（孤立的卸载条目）、`shortcut`（损坏的 `.lnk`）、`wsl-config`/`wsl-orphan`（WSL 残留）、`linux-config`（已移除但遗留配置文件的 Linux 包）、`linux-orphan`（孤立的 Linux 依赖）、`autostart`（指向不存在程序的 LaunchAgent/Run 值）或 `orphan-data`（仅审查的 macOS 孤立应用数据）。
 - 来源错误以 `error: ...` 输出到标准错误；某条规则失败不会隐藏其他规则发现的更新。只要有来源失败，`check` 就以非零状态退出。
 - 没有可用更新时，`check` 打印 `everything is up to date`。
 
@@ -77,7 +78,7 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 | 按键 | 动作 |
 | --- | --- |
 | `1`–`4`、`Tab`、`Shift+Tab` | 切换主要分区。 |
-| `[`/`]` 或 `Left`/`Right` | 切换 Apps（`All`/`Up to date`/`WSL2`/`No source`）和 Cleanup（`Leftovers`/`Source cleanup`）子标签。 |
+| `[`/`]` 或 `Left`/`Right` | 切换 Apps（`All`/`Up to date`/`WSL2` 或 Linux 上的 `System`/`No source`）和 Cleanup（`Leftovers`/`Source cleanup`）子标签。 |
 | `Up`/`Down` 或 `k`/`j` | 移动光标。 |
 | `J`/`K` | 滚动右侧检查器面板。 |
 | `PageUp`/`PageDown`、`Home`/`G` | 跳转 10 行或首行/末行。 |
@@ -105,14 +106,14 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 - `<cache>/chipacabra/history.json` —— 有上限的操作历史，供 `cpc history` 读取，GUI 启动时加载到 Activity 列表。
 - `<cache>/chipacabra/logs/` —— 每次运行的操作日志。
 - `<cache>/chipacabra/quarantine/<op-id>/` —— 清理/卸载移除的文件、删除注册表值的 `.reg` 导出和 `manifest.json`。超过 7 天或总共超过 512 MB 的条目会自动清理。`cpc undo` 恢复最近一次（或按 id）操作；`cpc leftovers` 显示每个条目的检测原因、大致大小和风险（`safe`、`review`、`risky`）。
-- 定时运行：`cpc schedule enable --at 03:30 --mode notify`（默认）只检查并在有更新时发送系统通知。`--mode auto` 还会安装配置规则中 `auto = true` 的更新，正常验证签名/SHA；失败项记录到历史和日志，其余继续。
+- 定时运行：`cpc schedule enable --at 03:30 --mode notify`（默认）只检查并在有更新时发送系统通知。`--mode auto` 还会安装配置规则中 `auto = true` 的更新，正常验证签名/SHA；失败项记录到历史和日志，其余继续。在 Linux 上任务是 systemd 用户定时器，通知在可用时通过 `notify-send` 发送。
 
 ## GitHub 认证
 
 `cpc auth login` 通过内置的 chipacabra OAuth 应用启动 GitHub Device Flow（开发时可用
 `CHIPACABRA_GITHUB_CLIENT_ID` 覆盖公开 client id），打印一次性代码、打开浏览器并等待确认。
 `printf %s "$TOKEN" | cpc auth login --token-stdin` 改为验证 personal access
-token。令牌保存在 macOS Keychain 或 Windows 凭据管理器中；其他系统保存到私有文件。
+token。令牌保存在 macOS Keychain 或 Windows 凭据管理器中；其他系统（包括 Linux）保存到权限为 `0600` 的 `<cache>/chipacabra/github-token`。
 `GITHUB_TOKEN` 和 `GH_TOKEN` 仍可作为环境变量后备。令牌用于搜索、发布和后续 Gist
 同步，绝不会写入 `apps.toml`、日志或诊断。`cpc auth status` 显示登录名、令牌来源和
 API 剩余配额和重置时间；`cpc auth logout` 删除已存储的令牌。Device Flow 的 OAuth App 注册见[开发文档](development.md#github-oauth-app)。
@@ -127,6 +128,7 @@ API 剩余配额和重置时间；`cpc auth logout` 删除已存储的令牌。D
 
 - Windows：`%LOCALAPPDATA%\chipacabra\`
 - macOS：`~/Library/Caches/chipacabra/`
+- Linux：`$XDG_CACHE_HOME/chipacabra/` 或 `~/.cache/chipacabra/`
 
 其中：`logs/` 存放操作日志，`github/` 存放带 ETag 缓存的 GitHub API 响应，`appstore/` 存放 iTunes 查询响应，`sparkle/` 存放缓存的 appcast。缓存未命中或写入失败只会多发一次请求。
 

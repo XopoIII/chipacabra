@@ -2,7 +2,7 @@
 
 [English](../wsl.md) · [Русский](../ru/wsl.md) · 简体中文
 
-在 Windows 上，`wsl` 来源检查每个已注册 WSL2 发行版内的软件包。系统软件包和语言生态无需配置规则：发行版、包管理器和生态工具会自动发现。带有 `distro = "<名称>"` 的 GitHub Releases 规则可以明确指定一个发行版。
+在 Windows 上，`wsl` 来源检查每个已注册 WSL2 发行版内的软件包。系统软件包和语言生态无需配置规则：发行版、包管理器和生态工具会自动发现。带有 `distro = "<名称>"` 的 GitHub Releases 规则可以明确指定一个发行版。在 Linux 主机上，相同的 `apt`/`dnf`/`pacman`/`zypper` 支持通过 `linux` 来源在本地运行；参见 [扫描、更新来源与验证](providers.md#linux-清单)。
 
 ## 发现
 

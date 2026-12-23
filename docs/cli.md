@@ -32,14 +32,14 @@ profile file is treated as an empty profile.
 | `cpc doctor [--fix] [--json]` | Checks provider tools, GitHub account, cache, last snapshot and scheduler. `--fix` applies safe automatic fixes (cache directory, default notification schedule, follow-up check, macOS `mas`). Exits 1 when a check fails. |
 | `cpc leftovers [--json]` | Scans and prints cleanup leftovers without provider checks: name, kind, risk, size, reason and id. `--json` prints the full JSON array. |
 | `cpc clean [--id <id>]... [--all] [--include-review] [--dry-run] [--yes] [--json]` (alias `cleanup`) | Shows a leftover cleanup plan and removes selected items after confirmation. Without a selection it prints the plan; `--all` selects safe items, `--include-review` adds review-risk items; explicit `--id` may select any item. Non-interactive terminals require `--yes`. |
-| `cpc maintenance [--provider <p>]... [--id <action>]... [--dry-run] [--yes] [--json]` | Previews and runs source cache cleanup actions (`brew.cleanup`, `npm.cache`, `storage.*`, `chipacabra.logs`, WSL caches and others). Without `--provider` all known providers are previewed. |
-| `cpc uninstall <name\|package\|key> [--leftover <id>]... [--dry-run] [--yes] [--json]` | Checks installed software, resolves one application, shows the uninstall plan and removes it after confirmation. macOS leftovers can be selected with `--leftover`; by default the plan defaults are used. |
+| `cpc maintenance [--provider <p>]... [--id <action>]... [--dry-run] [--yes] [--json]` | Previews and runs source cache cleanup actions (`brew.cleanup`, `npm.cache`, `storage.*`, `chipacabra.logs`, `linux.*`, `flatpak.unused`, WSL caches and others). Without `--provider` all known providers are previewed. |
+| `cpc uninstall <name\|package\|key> [--leftover <id>]... [--dry-run] [--yes] [--json]` | Checks installed software, resolves one application, shows the uninstall plan and removes it after confirmation. macOS leftovers can be selected with `--leftover`; by default the plan defaults are used. On Linux the owning distribution package, Flatpak or Snap removes the application, and user-local desktop entries under `~/.local` are quarantined. |
 | `cpc quarantine [--json]` | Lists quarantined cleanup operations (id, creation time, label and item count). |
 | `cpc orphans [--json]` | Lists only review-only orphaned application data under `~/Library` or Windows `AppData` with evidence and size; `--json` prints the JSON array. |
 | `cpc storage [--path <dir>] [--limit N] [--files <MB>] [--json]` | Shows the largest directories under the chosen path (home by default) and, with `--files`, the largest files above the given size in MB; `--json` prints the same data as JSON. |
 | `cpc undo [op-id]` | Restores the newest (or named) quarantined cleanup operation: puts files back and imports registry exports. |
 | `cpc history [--json]` | Prints recorded install/uninstall/cleanup history (newest last). |
-| `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Installs a per-user daily scheduled run (macOS LaunchAgent or Windows Task Scheduler). |
+| `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Installs a per-user daily scheduled run (macOS LaunchAgent, Windows Task Scheduler or Linux systemd user timer). |
 | `cpc schedule disable` / `cpc schedule status` | Removes the schedule / shows whether it is installed. |
 | `cpc tui` | Opens the interactive terminal UI with Updates, Apps, Cleanup, Maintenance, Activity and Doctor sections. |
 | `cpc sync [--remote <path>] [--gist] [--id <gist-id-or-url>] | Three-way merges the local profile with a synced folder or a private GitHub Gist (configured in settings when no flag is given). |
@@ -61,7 +61,13 @@ profile file is treated as an empty profile.
   invokes `<cpc> --profile <path> auto --mode <mode>` daily at the given local time.
   The job runs as the current user; no administrator rights are needed. `cpc auto`
   uses the same `GITHUB_TOKEN`/`GH_TOKEN` environment as normal checks, so set the
-  token in the environment the scheduler inherits (or omit it, which still works).
+  token in the environment the scheduler inherits (or omit it, which still works). On
+  Linux the schedule is a systemd user timer (`chipacabra.timer`) and requires a working
+  `systemctl --user` session.
+- On Linux, privileged package-manager operations run one command at a time through
+  `sudo` (after an interactive `sudo -v` prompt in a terminal) or `pkexec`; chipacabra
+  itself never runs as root, and a non-interactive run needs cached sudo credentials or
+  polkit.
 - `cpc history` prints tab-separated lines: unix timestamp, action (`install`,
   `uninstall`, `cleanup`), `ok`/`failed`, name, detail. History is kept in
   `<cache>/chipacabra/history.json` (last 200 entries).
@@ -80,11 +86,11 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 ```
 
 - The provider column is `[provider]`, or `[wsl:<distro>]` for packages inside a WSL2
-  distribution.
+  distribution. Host Linux packages use `[linux]`, `[flatpak]` or `[snap]`.
 - Leftovers found during the same scan are printed as
   `leftover<TAB>name<TAB>kind<TAB>detail`, where `kind` is `app` (an orphaned uninstall
   entry), `shortcut` (a broken `.lnk`), `wsl-config` (apt residual configuration),
-  `wsl-orphan` (an orphaned WSL dependency), `autostart` (LaunchAgent/daemon, Windows
+  `wsl-orphan` (an orphaned WSL dependency), `linux-config` (a removed Linux package with residual configuration), `linux-orphan` (an orphaned Linux dependency), `autostart` (LaunchAgent/daemon, Windows
   Run value or scheduled task pointing at a missing program) or `orphan-data`
   (review-only orphaned application data under `~/Library` or Windows `AppData`).
 - Provider errors go to standard error as `error: ...`; a failed rule does not hide the
@@ -113,7 +119,7 @@ Switch with `1`–`4` or `Tab` / `Shift+Tab`, and open `Doctor` (`d`), `Settings
 | Key | Action |
 | --- | --- |
 | `1`–`4`, `Tab`, `Shift+Tab` | Switch primary sections. |
-| `[`/`]` or `Left`/`Right` | Switch sub-tabs in Apps (`All`/`Up to date`/`WSL2`/`No source`) and Cleanup (`Leftovers`/`Source cleanup`). |
+| `[`/`]` or `Left`/`Right` | Switch sub-tabs in Apps (`All`/`Up to date`/`WSL2` or `System` on Linux/`No source`) and Cleanup (`Leftovers`/`Source cleanup`). |
 | `Up`/`Down` or `k`/`j` | Move the cursor. |
 | `J`/`K` | Scroll the right Inspector panel. |
 | `PageUp`/`PageDown`, `Home`/`G` | Jump by 10 rows or to the first/last row. |
@@ -156,7 +162,9 @@ prefixes; the path is printed in the TUI on exit.
 - Scheduled runs: `cpc schedule enable --at 03:30 --mode notify` (default) only checks
   and sends a native notification when updates exist. `--mode auto` additionally
   installs updates whose profile rule has `auto = true`, verifying signatures/SHA as
-  usual; failed items are recorded in history and the log, and the rest continue.
+  usual; failed items are recorded in history and the log, and the rest continue. On
+  Linux the job is a systemd user timer and notifications use `notify-send` when
+  available.
 
 ## GitHub authentication
 
@@ -165,7 +173,8 @@ prefixes; the path is printed in the TUI on exit.
 prints the one-time code, opens the browser and waits for approval. `printf %s "$TOKEN" | cpc auth login
 --token-stdin` validates a classic or fine-grained personal access token instead.
 Tokens are stored in the macOS Keychain or Windows Credential Manager; on other
-systems they are written to a private file. `GITHUB_TOKEN` and `GH_TOKEN` still
+systems, including Linux, they are written to `<cache>/chipacabra/github-token` with
+mode `0600`. `GITHUB_TOKEN` and `GH_TOKEN` still
 work as environment fallbacks. The token is used for search, releases and later
 Gist sync, and is never written to `apps.toml`, logs or diagnostics.
 `cpc auth status` shows the login, token source, remaining API quota and reset
@@ -194,6 +203,7 @@ path given by `--profile` (default `apps.toml`).
 
 - Windows: `%LOCALAPPDATA%\chipacabra\`
 - macOS: `~/Library/Caches/chipacabra/`
+- Linux: `$XDG_CACHE_HOME/chipacabra/` or `~/.cache/chipacabra/`
 
 Inside it: `logs/` for operation logs, `github/` for ETag-cached GitHub API responses,
 `appstore/` for iTunes lookup responses, `sparkle/` for cached appcasts and

@@ -3,10 +3,12 @@
 > chipacabra is a personal-first software updater for Windows, macOS and Linux, written in Rust.
 > It scans what is actually installed (uninstall registry, install directories and AppX/MSIX
 > packages on Windows; `.app` bundles, Spotlight, `system_profiler`, Homebrew and `pkgutil`
-> receipts on macOS), checks the update sources you already use (`winget`, Roblox Player and Studio via `roblox`, Scoop, Chocolatey, Microsoft Store,
-> language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`), WSL2 packages via
-> apt/dnf/pacman/zypper plus the same global ecosystems and GitHub Releases, Homebrew,
-> MacPorts, Mac App Store and Sparkle appcasts),
+> receipts on macOS; XDG desktop entries, Flatpak and Snap on Linux), checks the update
+> sources you already use (`winget`, Roblox Player and Studio via `roblox`, Scoop,
+> Chocolatey, Microsoft Store, language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`,
+> `gem`, `go`), WSL2 packages via apt/dnf/pacman/zypper plus the same global ecosystems and
+> GitHub Releases, Linux host packages via apt/dnf/pacman/zypper, Flatpak and Snap,
+> Homebrew, MacPorts, Mac App Store and Sparkle appcasts),
 > verifies every downloaded installer before running it, and applies the updates you select
 > from the CLI (`cpc`), the interactive TUI or the Tauri/Solid desktop GUI. It also removes
 > applications with their leftovers and cleans orphaned uninstall entries and broken
@@ -24,20 +26,24 @@ Key facts:
   `cpc storage [--path <dir>] [--files <MB>]`, global `--profile <path>`. The binary is `cpc` from the `chipacabra-cli` crate.
 - GUI: Tauri v2 host with a SolidJS 2 frontend in `crates/chipacabra-gui/ui`; requires
   Node.js 22.12+. Prebuilt desktop packages are published on GitHub Releases
-  (`chipacabra.app` tarballs for macOS and a per-user NSIS installer for Windows x64). It
+  (`chipacabra.app` tarballs for macOS, a per-user NSIS installer for Windows x64, and Linux
+  x64 archives plus a `.deb`). It
   shows native icons, release dates, a provider filter, WSL2 sections with background
   progress and a detailed progress window, and uninstall previews with leftover cleanup.
-- Installation: `install.sh` on macOS and `install.ps1` on Windows verify both the GUI and
-  CLI archives against `SHA256SUMS`, install the desktop app and `cpc`, then ask what to
-  launch (`gui`, `tui` or `none`).
+- Installation: `install.sh` on macOS and Linux and `install.ps1` on Windows verify both
+  the GUI and CLI archives against `SHA256SUMS`, install the desktop app and `cpc`, then
+  ask what to launch (`gui`, `tui` or `none`).
 - Profile (`apps.toml`) is private machine state and git-ignored; rules with fields
   `name`, `provider` (`winget`, `msstore` or `github`), `id`, `pin`, `asset`, `silent_args`, `sha256`,
   `distro` (GitHub rule targeting a WSL distribution).
 - Verification: SHA-256 plus Authenticode (`WinVerifyTrust`) on Windows; codesign + Gatekeeper
-  or Sparkle EdDSA signatures on macOS; WSL GitHub assets require a matching SHA-256 or
-  asset digest. Unverifiable downloads are refused.
-- Builds are not code-signed or notarized yet; the macOS app is ad-hoc signed only.
-  GitHub Releases carry `SHA256SUMS` and build provenance attestations.
+  or Sparkle EdDSA signatures on macOS; Linux GitHub assets require a matching SHA-256 or
+  asset digest, and distribution packages rely on repository signatures. Unverifiable
+  downloads are refused. On Linux chipacabra never runs as root: privileged commands use
+  `sudo` (after a terminal prompt) or `pkexec`.
+- Builds are not code-signed or notarized yet; the macOS app is ad-hoc signed only and
+  Linux archives are unsigned. GitHub Releases carry `SHA256SUMS` and build provenance
+  attestations.
 - License: MIT OR Apache-2.0. No telemetry.
 
 Docs:

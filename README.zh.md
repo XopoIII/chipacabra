@@ -65,7 +65,7 @@
 
 用一条命令安装最新的 chipacabra 桌面应用和 `cpc` CLI。
 
-macOS：
+macOS 和 Linux：
 
 ```sh
 curl -fsSL https://github.com/Xopoiii/chipacabra/releases/latest/download/install.sh | sh
@@ -103,7 +103,7 @@ irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 |
 解压前请将每个归档哈希与 `SHA256SUMS` 中对应行比对。归档、安装程序、校验和及安装脚本
 带有 GitHub 构建来源证明（`gh attestation verify <archive> --repo Xopoiii/chipacabra`）。
 它们尚未代码签名或公证，因此 SmartScreen 和 Gatekeeper 可能会提示警告；macOS 应用仅有
-ad-hoc 签名。
+ad-hoc 签名，Linux 归档和 `.deb` 包也未签名。
 
 从源码构建需要 **Rust 1.98+**（桌面 GUI 另需 **Node.js 22.12+**）。
 

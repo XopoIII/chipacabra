@@ -11,15 +11,20 @@ do not enter the core crates.
 The Quick start command in the README installs the desktop app together with the `cpc`
 CLI from GitHub Releases. On macOS, `chipacabra.app` is copied to `/Applications` (or
 `~/Applications` when `/Applications` is not writable). On Windows, the per-user NSIS
-installer creates Start menu and desktop shortcuts. After installing, both scripts ask
-what to launch: the desktop app, `cpc tui`, or nothing; set
+installer creates Start menu and desktop shortcuts. On Linux, `install.sh` installs
+`cpc` and `chipacabra-gui` into `~/.local/bin` and adds a desktop entry under
+`~/.local/share/applications`; a `.deb` package is also published. After installing,
+both scripts ask what to launch: the desktop app, `cpc tui`, or nothing; set
 `CHIPACABRA_LAUNCH=gui|tui|none` to skip the prompt. The macOS app is ad-hoc signed and
-the Windows installer is unsigned, so Gatekeeper and SmartScreen may warn.
+the Windows installer and Linux archives are unsigned, so Gatekeeper and SmartScreen may
+warn.
 
 ## Building and running
 
 Requirements: Rust toolchain, Node.js 22.12 or newer (CI uses Node 24) and the Tauri
-platform prerequisites (WebView2 on Windows, Xcode command line tools on macOS).
+platform prerequisites (WebView2 on Windows, Xcode command line tools on macOS, and
+`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`,
+`librsvg2-dev`, `patchelf`, `libxdo-dev` and `libssl-dev` on Linux).
 
 ```sh
 cd crates/chipacabra-gui/ui
@@ -33,7 +38,7 @@ On Windows cmd or PowerShell use `ui\node_modules\.bin\tauri.cmd dev`. The Tauri
 configuration is `crates/chipacabra-gui/tauri.conf.json`; it runs `npm run dev` or
 `npm run build` in `ui/` before starting. The bundle target is `app`: `tauri build`
 produces a macOS `.app` in `target/release/bundle/macos`; `tauri build --bundles nsis` on
-Windows produces the NSIS installer in `target/release/bundle/nsis`.
+Windows produces the NSIS installer in `target/release/bundle/nsis`; `tauri build --bundles deb` on Linux produces a `.deb` in `target/release/bundle/deb`.
 
 Frontend tests:
 
@@ -69,8 +74,10 @@ npm run test:coverage
   copyable `cpc update` CLI command, and inline release notes with **Open release page**.
   Both pending updates and **Up to date** apps can be uninstalled from the Inspector.
 - **Apps** combines **Up to date**, **WSL2** and **No source** behind a segmented filter
-  (`All` / `Up to date` / `WSL2` / `No source`); the toolbar provider filter also offers
-  **WSL2** and **No source** alongside host providers. Host apps scroll in the main area
+  (`All` / `Up to date` / `WSL2` or **System** on Linux / `No source`); the toolbar provider
+  filter also offers **WSL2** (or **System** on Linux) and **No source** alongside host
+  providers. On Linux the **System** accordion lists distribution packages such as
+  `linux · apt`. Host apps scroll in the main area
   while **WSL2** (with rows showing their distribution) and **No source** are collapsible
   accordions docked above the bottom action bar, so their headers stay visible and their
   rows match the width of host app rows. Unmanaged apps explain why no source covers them and offer
@@ -88,7 +95,9 @@ npm run test:coverage
   Delivery Optimization and error reports with one administrator prompt); WSL2
   distributions offer APT/DNF/Pacman/Zypper caches and unused packages plus npm, nvm,
   pip, uv, pnpm, Cargo, gem, Go and goimports caches; on macOS simulator dyld caches and
-  system diagnostic logs use one administrator prompt.
+  system diagnostic logs use one administrator prompt; on Linux APT/DNF/Pacman/Zypper
+  caches and unused packages, unused Flatpak runtimes and the GUI cache under
+  `~/.cache/chipacabra-gui` are offered.
 - **Activity** is seeded on start from `history.json` (`cpc history`) and records
   installs, uninstalls, skipped versions and cleanups with selectable details and a
   **Reveal log** shortcut. When an install fails because a process is running, a banner
@@ -103,7 +112,8 @@ npm run test:coverage
   **Sync now**, **Disconnect** and confirmed **Delete Gist**). The interface follows
   the system locale by default, falls back to English for unsupported locales, and
   the override is stored locally; all GUI text and backend-authored messages update
-  immediately. On macOS a **Touch ID** card can enable `pam_tid.so` in
+  immediately. On Linux administrator prompts use `pkexec` (or `sudo` when launched from a
+  terminal). On macOS a **Touch ID** card can enable `pam_tid.so` in
   `/etc/pam.d/sudo_local` so administrator prompts and App Store updates use the
   fingerprint instead of the password; without it the password prompt remains.
   Selected App Store updates share one administrator prompt, and failed updates stay in
@@ -129,7 +139,8 @@ rows show `WSL · <manager>` and the ecosystem variant target when present (for 
 the nvm Node version). The main **Update** button and **Select all** only act on host
 applications. WSL packages can be uninstalled from the expanded list through a preview
 of the package-manager or ecosystem command; GitHub-installed WSL packages are managed
-manually. See [WSL2 updates](wsl.md).
+manually. See [WSL2 updates](wsl.md). WSL2 is Windows-only; on Linux the same accordion
+is labeled **System** and lists distribution packages.
 
 ## Uninstall previews
 
@@ -158,6 +169,11 @@ to the left of the confirm button, so the button keeps its position and size.
   files, installer receipts, privacy permissions and cask zap items. Risky shared items
   are unchecked by default and marked; items are removed selectively, with one
   administrator prompt when system folders are involved.
+- **Linux**: the preview shows the owning distribution package (`dpkg-query -S`,
+  `pacman -Qo` or `rpm -qf`) and removes it with the package manager, removes Flatpak
+  applications with `flatpak uninstall` and Snap packages with `snap remove`, or
+  quarantines user-local desktop entries and binaries under `~/.local`. Privileged
+  commands use `sudo` or `pkexec`; chipacabra never runs as root.
 - **Windows elevation**: when an uninstall entry is machine-wide (HKLM), the uninstaller
   lives under `Program Files`, or the install directory does, chipacabra runs the
   uninstaller and machine-wide cleanup through one elevated PowerShell helper and shows
@@ -174,7 +190,8 @@ to the left of the confirm button, so the button keeps its position and size.
 ## Leftovers section
 
 Orphaned uninstall entries (whose recorded files are gone), broken `.lnk` shortcuts in
-the Start menu and on the desktop, WSL residual config or orphaned packages, orphaned
+the Start menu and on the desktop, WSL residual config or orphaned packages, Linux residual config or orphaned packages
+(`linux-config` / `linux-orphan`), orphaned
 autostart entries (LaunchAgents/daemons, Windows Run values and scheduled tasks) and
 review-only application data under `~/Library` or Windows `AppData` are listed in a
 **Leftovers** section. Review-only data is also available separately as `cpc orphans`. They are excluded from the update list. Each row has a

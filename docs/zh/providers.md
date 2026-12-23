@@ -65,7 +65,7 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 | `linux` | Linux | 检测 `apt`、`dnf`、`pacman` 和 `zypper`；检查 `apt-get --just-print upgrade`、`dnf check-update`、`pacman -Qu` 或 `zypper list-updates`。已安装的包列在 **系统软件包** 分类中。 | 通过发行版管理器非交互升级，一次运行一条特权命令。 |
 | `flatpak` | Linux | `flatpak list --app` 和 `flatpak remote-ls --app --updates`。 | `flatpak update --noninteractive -y <id>`；使用 `flatpak uninstall` 卸载。 |
 | `snap` | Linux | `snap list` 和 `snap refresh --list`。 | 以 root 运行 `snap refresh <名称>`；使用 `snap remove` 卸载。 |
-| `github` | 全部 | 配置文件规则将应用映射到仓库；向 GitHub API 请求最新发布并比较版本。带有 `distro` 的规则针对该 WSL 发行版内的生态包。 | 下载选中的包，检查 SHA-256，验证安装程序并静默运行。对于 WSL 规则，在必需的校验和检查后将 Linux 资源安装到发行版内。 |
+| `github` | 全部 | 配置文件规则将应用映射到仓库；向 GitHub API 请求最新发布并比较版本。带有 `distro` 的规则针对该 WSL 发行版内的生态包。 | 下载选中的包，检查 SHA-256，验证安装程序并静默运行。对于 WSL 规则，在必需的校验和检查后将 Linux 资源安装到发行版内。在 Linux 主机上则运行带强制校验和的 Linux 资源安装器：软件包通过发行版管理器安装，其他格式安装到 `~/.local`。 |
 
 ### GitHub Releases 细节
 
@@ -76,13 +76,13 @@ chipacabra 把工作分成两部分：扫描器构建已安装应用的清单，
 - `silent_args` 按 Windows 引号规则拆分。
 - 下载的安装程序写入唯一的临时目录，安装结束或失败后删除。
 - 带有 `distro = "<发行版>"` 的规则针对该 WSL 发行版内已安装的生态包。未指定 `asset`/`assets` 模式时，Linux 资源按 `.deb`、`.rpm`、`.tar.gz`/`.tgz`/`.tar.xz`、`.zip`、`.AppImage`、`.sh` 顺序并优先 CPU 架构选择。WSL 安装需要规则中的 `sha256` 或 GitHub 资源摘要，并在发行版内以 root 身份安装（`.deb` 使用 `apt-get`/`dpkg`，`.rpm` 使用 `dnf`/`rpm`，归档解压到 `silent_args` 或 `/usr/local`，`.sh` 带 `silent_args` 运行，其他文件安装到 `/usr/local/bin`）。通过 GitHub 安装的 WSL 包不会自动卸载。
-- Linux 主机的宿主规则使用相同的 Linux 资源选择和强制 SHA-256 校验。`.deb`/`.rpm` 包通过发行版管理器以管理员权限安装；AppImage 和二进制放入 `~/.local/bin`，归档解压到 `~/.local/opt/<名称>`（或 `silent_args`），`.sh` 以用户身份运行。
+- Linux 主机的宿主规则使用相同的 Linux 资源选择和强制 SHA-256 校验。`.deb`/`.rpm` 包通过发行版管理器以管理员权限安装；AppImage 和二进制放入 `~/.local/bin`，归档解压到 `~/.local/opt/<名称>`（或 `silent_args`），`.sh` 以用户身份运行。特权命令通过 `sudo`（终端授权后）或 `pkexec` 执行；没有终端的桌面 GUI 使用 `pkexec`。
 
 ## 结果合并
 
 - 自更新或由系统/厂商管理的 Windows 组件（Steam 内容、Office Click-to-Run、Visual Studio Installer/SDK 组件、Windows Update 组件、NVIDIA/Intel/Realtek 驱动和 HP 打印机软件）被视为已管理（`steam`、`office`、`visual-studio`、`windows-update`、`nvidia`、`intel`、`realtek`、`hp`），显示在 **已是最新** 而不是 **无来源**。
 - 没有自动来源的厂商应用（CryptoPro、Rostelecom）仍留在 **无来源**，并给出具体说明。
-- 排序是确定性的：来源优先级（`roblox`/`brew`/`winget`，然后 `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`，然后 `sparkle`、`github`、`wsl`、`drivers`，然后是语言生态 `npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem` 和 `go`），然后按规范化应用名称、包 id、来源和条目标识排序。
+- 排序是确定性的：来源优先级（`roblox`/`brew`/`winget`，然后 `scoop`/`chocolatey`/`macports`/`msstore`/`appstore`/`linux`/`flatpak`/`snap`，然后 `sparkle`、`github`、`wsl`、`drivers`，然后是语言生态 `npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem` 和 `go`），然后按规范化应用名称、包 id、来源和条目标识排序。
 - 每个已安装应用只保留一个更新；优先级更高的来源获胜。
 - 来源检查会同时返回更新和部分错误。失败的 GitHub 规则或失败的 WSL 发行版会被记录，其余检查继续。
 - 为孤立清单条目报告的更新会被丢弃。

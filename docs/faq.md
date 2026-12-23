@@ -10,16 +10,17 @@ applications from XDG desktop entries, Flatpak, Snap, distribution packages from
 
 ## Why is it "personal-first"?
 
-It was built for one Windows PC and one MacBook. There is no support promise and no
+It was built for personal machines — a Windows PC, a MacBook and Linux desktops. There is no support promise and no
 roadmap commitment. The `apps.toml` profile describes personal machines and is never
 part of the repository.
 
 ## Are there signed releases or installers?
 
 Not yet. GitHub Releases attach prebuilt `cpc` CLI archives and desktop GUI packages
-(`chipacabra.app` for macOS and a per-user NSIS installer for Windows) with `SHA256SUMS`
+(`chipacabra.app` for macOS, a per-user NSIS installer for Windows, and Linux archives plus a `.deb`) with `SHA256SUMS`
 and GitHub build provenance attestations. Nothing is code-signed or notarized yet; the
-macOS app is ad-hoc signed only, so SmartScreen and Gatekeeper may warn. Install with the
+macOS app is ad-hoc signed only and Linux archives are unsigned, so SmartScreen and
+Gatekeeper may warn. Install with the
 Quick start scripts or build from source.
 
 ## Why does `cargo install chipacabra-cli` install an older version?
@@ -30,7 +31,7 @@ or build with `cargo build --release`.
 
 ## Do I need to write rules for every app?
 
-No. `winget`, `wsl`, `brew`, `appstore`, `sparkle` and the language ecosystems (`npm`,
+No. `winget`, `wsl`, `linux`, `flatpak`, `snap`, `brew`, `appstore`, `sparkle` and the language ecosystems (`npm`,
 `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`) discover updates on their own, including
 inside WSL2 distributions. Rules are only needed for `github` Releases mappings (host or
 a WSL `distro`) and for pins/silent arguments. Use `cpc learn` to create GitHub rules.
@@ -38,8 +39,16 @@ a WSL `distro`) and for pins/silent arguments. Use `cpc learn` to create GitHub 
 ## How are installers verified?
 
 SHA-256 when a checksum is known, then Authenticode on Windows or codesign + Gatekeeper
-on macOS, plus Sparkle EdDSA signatures for Sparkle updates. Unverifiable files are
-deleted and refused. Full details are in [Security and trust](security.md).
+on macOS, plus Sparkle EdDSA signatures for Sparkle updates. On Linux a matching SHA-256
+is mandatory for downloaded GitHub assets, and distribution packages rely on their
+repository signatures. Unverifiable files are deleted and refused. Full details are in
+[Security and trust](security.md).
+
+## Does chipacabra run as root on Linux?
+
+No. chipacabra runs as a regular user and elevates only individual package-manager
+commands: `sudo` after an interactive `sudo -v` prompt in a terminal, or `pkexec` on a
+desktop. Running `cpc` itself as root is refused for privileged operations.
 
 ## What happens to my profile when I run `learn`?
 
@@ -56,10 +65,19 @@ updated; project checkouts and local dependencies are left alone. GitHub-install
 packages are managed manually. Removed packages whose configuration files remain (apt
 `rc`) and orphaned dependencies are listed in Leftovers for cleanup.
 
+## How are applications uninstalled on Linux?
+
+Distribution packages are removed through the package manager that owns their desktop
+entry or executable (`dpkg-query -S`, `pacman -Qo` or `rpm -qf`), Flatpak applications
+with `flatpak uninstall`, and Snap packages with `snap remove`. Desktop entries and
+binaries installed per-user under `~/.local` are moved to quarantine. Privileged
+commands use `sudo` or `pkexec`; chipacabra itself never runs as root.
+
 ## What are Leftovers?
 
 Orphaned Windows uninstall entries whose files are gone, broken `.lnk` shortcuts in the
-Start menu or on the desktop, and residual/orphaned packages inside WSL2 distributions.
+Start menu or on the desktop, residual/orphaned packages inside WSL2 distributions, and
+residual configuration or orphaned packages reported by Linux package managers.
 They are excluded from updates and can be cleaned from the GUI's Leftovers section or
 seen in `cpc check` output.
 

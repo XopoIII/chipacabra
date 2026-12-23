@@ -7,9 +7,10 @@
 - [`profile.md`](profile.md) — приватный профиль `apps.toml`: поля, фиксация версий,
   выбор ассета, тихие аргументы, SHA-256 и `learn`.
 - [`providers.md`](providers.md) — что находят сканеры и как провайдеры `winget`, `wsl`,
-  `brew`, Mac App Store, Sparkle и GitHub Releases проверяют и верифицируют обновления.
-- [`gui.md`](gui.md) — настольное окно на Tauri/Solid, его сборка, секции WSL и превью
-  удаления на Windows и macOS.
+  `linux`, `flatpak`, `snap`, `brew`, Mac App Store, Sparkle и GitHub Releases
+  проверяют и верифицируют обновления.
+- [`gui.md`](gui.md) — настольное окно на Tauri/Solid, его сборка, секции WSL и системных
+  пакетов Linux и превью удаления на Windows, macOS и Linux.
 - [`wsl.md`](wsl.md) — обнаружение WSL2-дистрибутивов, `apt`/`dnf`/`pacman`/`zypper`,
   неинтерактивные обновления от root и обработка ошибок.
 - [`security.md`](security.md) — проверка установщиков, временные файлы, профиль как

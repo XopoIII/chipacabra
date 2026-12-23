@@ -61,13 +61,15 @@ running it, and applies updates from the CLI (`cpc`), interactive TUI, or deskto
 
 ## Highlights
 
-- **Real inventory & providers** — scans installed apps on Windows and macOS and checks
-  `winget`, `roblox`, Scoop, Chocolatey, Microsoft Store, Windows Update drivers,
-  Homebrew, MacPorts, Mac App Store, Sparkle, GitHub Releases, WSL2 distros, and global
+- **Real inventory & providers** — scans installed apps on Windows, macOS and Linux and
+  checks `winget`, `roblox`, Scoop, Chocolatey, Microsoft Store, Windows Update drivers,
+  Homebrew, MacPorts, Mac App Store, Sparkle, GitHub Releases, WSL2 distros, Linux
+  distribution packages (`apt`, `dnf`, `pacman`, `zypper`), Flatpak, Snap, and global
   language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`).
   See [Scanning, providers and verification](docs/providers.md) and [WSL2 updates](docs/wsl.md).
 - **Verified installers** — SHA-256 + Authenticode on Windows; codesign, Gatekeeper and
-  Sparkle EdDSA on macOS. Unverifiable downloads are refused.
+  Sparkle EdDSA on macOS; mandatory SHA-256 on Linux, where distribution packages rely on
+  repository signatures. Unverifiable downloads are refused.
   See [Security and trust](docs/security.md).
 - **Safe uninstall & cleanup** — previews leftovers before removal, moves cleaned items
   to quarantine (`cpc undo`), and detects orphaned entries, broken shortcuts, autostart
@@ -80,7 +82,7 @@ running it, and applies updates from the CLI (`cpc`), interactive TUI, or deskto
 
 Install the latest chipacabra desktop app and `cpc` CLI with one command.
 
-macOS:
+macOS and Linux:
 
 ```sh
 curl -fsSL https://github.com/Xopoiii/chipacabra/releases/latest/download/install.sh | sh
@@ -124,7 +126,7 @@ Compare each archive hash with the matching line in `SHA256SUMS` before extracti
 archives, installers, checksums and install scripts carry GitHub build provenance
 attestations (`gh attestation verify <archive> --repo Xopoiii/chipacabra`). They are not
 code-signed or notarized yet, so SmartScreen and Gatekeeper may warn; the macOS app is
-ad-hoc signed only.
+ad-hoc signed only, and the Linux archives and `.deb` packages are unsigned.
 
 Building from source requires **Rust 1.98+** (and **Node.js 22.12+** for the desktop GUI).
 

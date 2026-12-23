@@ -42,6 +42,9 @@ the old bundle until the replacement copy succeeds and restore it on failure.
 - Temporary and shortcut cleanup matches names derived from the application name;
   prefix matches require at least four characters.
 - A failed uninstaller stops before any cleanup.
+- On Linux, applications are removed through the owning package manager, Flatpak or
+  Snap; user-local desktop entries and binaries under `~/.local` are quarantined.
+  Privileged commands run one at a time through `sudo` or `pkexec`.
 
 ## Profiles are executable input
 
@@ -53,7 +56,8 @@ credentials.
 ## Secrets and network
 
 - GitHub credentials are stored in the macOS Keychain or Windows Credential Manager via
-  `cpc auth login` / the GUI Settings panel; `GITHUB_TOKEN` and `GH_TOKEN` remain
+  `cpc auth login` / the GUI Settings panel; on Linux they are written to
+  `<cache>/chipacabra/github-token` with mode `0600`. `GITHUB_TOKEN` and `GH_TOKEN` remain
   environment fallbacks. The token is never written to `apps.toml`, logs, diagnostics or
   sync files.
 - OAuth Device Flow requests the `gist read:user` scopes so the same login can sync
@@ -63,8 +67,8 @@ credentials.
   reports authentication and rate-limit errors without echoing the secret.
 - HTTP responses are cached under `<cache>/chipacabra/` for ETag revalidation; a cache
   miss or a failed write only costs a request.
-- Provider commands run with timeouts and without interactive prompts. No telemetry is
-  collected and nothing is uploaded.
+- Provider commands run with timeouts; on Linux the single `sudo -v` authorisation
+  prompt is the only interactive step. No telemetry is collected and nothing is uploaded.
 
 ## Reporting a vulnerability
 

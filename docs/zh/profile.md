@@ -42,16 +42,16 @@ sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 | 字段 | 必填 | 含义 |
 | --- | --- | --- |
 | `name` | 是 | 已安装应用的显示名称，与 `scan` 输出一致（或 WSL 发行版内的包名）。按规范化名称匹配。 |
-| `provider` | 是 | 来源标识：`winget`、`msstore` 或 `github`。其他来源（`wsl`、`brew`、`appstore`、`sparkle`）和语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）无需配置规则。 |
+| `provider` | 是 | 来源标识：`winget`、`msstore` 或 `github`。其他来源（`wsl`、`linux`、`flatpak`、`snap`、`brew`、`appstore`、`sparkle`）和语言生态（`npm`、`nvm`、`cargo`、`pip`、`pipx`、`gem`、`go`）无需配置规则。 |
 | `id` | 是 | 来源特定的标识：winget 包 id、Microsoft Store 产品 id，或 GitHub 的 `owner/repo`。 |
 | `pin` | 否 | 固定的版本。设置后该规则的更新会被跳过。 |
 | `asset` | 否 | GitHub 发布包名称的子串，例如 `-setup.exe`。 |
 | `assets` | 否 | 按平台覆盖的映射，例如 `assets = { "macos-aarch64" = "macos-arm64", "windows-x86_64" = "win-x64.exe" }`。查找顺序为 `os-arch`、`os`，最后是旧的 `asset`。 |
-| `silent_args` | 否 | 传给安装程序的静默安装参数；按 Windows 引号规则拆分。对于 WSL 归档，这是解压目录（默认 `/usr/local`）；对于 `.sh` 资源，这是脚本参数。 |
-| `sha256` | 否 | 下载文件的预期 SHA-256，十六进制或带 `sha256:` 前缀。除非 GitHub 发布资源摘要，否则 WSL 安装必须提供。 |
+| `silent_args` | 否 | 传给安装程序的静默安装参数；按 Windows 引号规则拆分。对于 WSL 归档，这是解压目录（默认 `/usr/local`）；在 Linux 主机上归档解压到 `silent_args` 或 `~/.local/opt/<名称>`；对于 `.sh` 资源，这是脚本参数。 |
+| `sha256` | 否 | 下载文件的预期 SHA-256，十六进制或带 `sha256:` 前缀。除非 GitHub 发布资源摘要，否则 Linux 主机和 WSL 安装都必须提供。 |
 | `skip` | 否 | 要跳过的已提供版本，直到出现其他版本；按版本比较（`v1.0` 等于 `1.0`）。 |
 | `auto` | 否 | `true` 允许无人值守运行（`cpc upgrade --auto`、`cpc auto --mode auto`）安装该规则的更新。默认 `false`。 |
-| `distro` | 否 | GitHub Releases 规则针对的 WSL 发行版；省略时表示 Windows/macOS 主机。 |
+| `distro` | 否 | GitHub Releases 规则针对的 WSL 发行版；省略时表示主机（Windows、macOS 或 Linux）。 |
 
 规则由 `name` + `provider` + `distro` 标识；保存相同的组合会替换原规则。同步时 `skip` 列表取并集，`auto` 按普通字段合并（单侧修改会保留）。带注释的示例配置见 [`configs/apps.example.toml`](../../configs/apps.example.toml)。
 
@@ -66,7 +66,7 @@ sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 ## 安装包选择与验证
 
-对于 GitHub 发布，来源只保留当前平台的安装包（Windows 上 `.exe`/`.msi`；macOS 上 `.dmg`/`.pkg`/`.zip`）。如果 `assets` 中有当前 `os-arch` 或 `os` 的条目，就用它的子串选择安装包；否则使用旧的 `asset`。没有模式时优先当前 CPU 架构（`arm64`/`aarch64` 或 `x64`/`x86_64`，接受 universal 构建），然后按通常的 MSI/macOS 归档顺序选择。因此同步的规则可以同时包含 macOS 和 Windows 的安装包。对于带有 `distro` 的规则，除非显式 `asset`/`assets` 模式匹配其他文件，否则使用 Linux 包和归档（`.deb`、`.rpm`、`.tar.gz`/`.tgz`/`.tar.xz`、`.zip`、`.AppImage`、`.sh`）。WSL 安装必须提供 SHA-256（规则的 `sha256` 或 GitHub 资源摘要）；随后资源在发行版内以 root 身份安装，详见 [WSL2 更新](wsl.md)。普通 Linux 发行版没有平台签名校验，因此校验和是信任基础。SHA-256 来自规则中的 `sha256` 或 GitHub 发布的包摘要；只有匹配时才会运行安装程序。之后文件必须通过平台签名验证才能执行——见 [安全与信任](security.md)。
+对于 GitHub 发布，来源只保留当前平台的安装包（Windows 上 `.exe`/`.msi`；macOS 上 `.dmg`/`.pkg`/`.zip`；Linux 上为 Linux 软件包和归档）。如果 `assets` 中有当前 `os-arch` 或 `os` 的条目，就用它的子串选择安装包；否则使用旧的 `asset`。没有模式时优先当前 CPU 架构（`arm64`/`aarch64` 或 `x64`/`x86_64`，接受 universal 构建），然后按通常的 MSI、macOS 归档或 Linux 软件包顺序选择。因此同步的规则可以同时包含 Windows、macOS 和 Linux 的安装包。对于带有 `distro` 的规则，除非显式 `asset`/`assets` 模式匹配其他文件，否则使用 Linux 包和归档（`.deb`、`.rpm`、`.tar.gz`/`.tgz`/`.tar.xz`、`.zip`、`.AppImage`、`.sh`）。Linux 主机和 WSL 安装都必须提供 SHA-256（规则的 `sha256` 或 GitHub 资源摘要）。在 Linux 主机上，`.deb`/`.rpm` 包通过发行版管理器以管理员权限安装，AppImage、归档、`.sh` 安装程序和二进制文件安装到 `~/.local`；在 WSL 内资源以 root 身份安装，详见 [WSL2 更新](wsl.md)。普通 Linux 发行版没有平台签名校验，因此校验和是信任基础。SHA-256 来自规则中的 `sha256` 或 GitHub 发布的包摘要；只有匹配时才会运行安装程序。在 Windows 和 macOS 上文件之后还必须通过平台签名验证才能执行；在 Linux 上强制 SHA-256 就是信任基础——见 [安全与信任](security.md)。
 
 ## 多机同步
 

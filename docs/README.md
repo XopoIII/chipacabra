@@ -7,9 +7,10 @@ English · [Russian](ru/README.md) · [Chinese](zh/README.md)
 - [`profile.md`](profile.md) — the private `apps.toml` profile: fields, pinning, asset
   selection, silent arguments, SHA-256 and `learn`.
 - [`providers.md`](providers.md) — what the scanners find and how the `winget`, `wsl`,
-  `brew`, Mac App Store, Sparkle and GitHub Releases providers check and verify updates.
-- [`gui.md`](gui.md) — the Tauri/Solid desktop window, building it, WSL sections and the
-  uninstall preview on Windows and macOS.
+  `linux`, `flatpak`, `snap`, `brew`, Mac App Store, Sparkle and GitHub Releases
+  providers check and verify updates.
+- [`gui.md`](gui.md) — the Tauri/Solid desktop window, building it, WSL and Linux system
+  sections and uninstall previews on Windows, macOS and Linux.
 - [`wsl.md`](wsl.md) — WSL2 distribution discovery, `apt`/`dnf`/`pacman`/`zypper`,
   non-interactive root upgrades and error handling.
 - [`security.md`](security.md) — installer verification, temporary files, the profile as

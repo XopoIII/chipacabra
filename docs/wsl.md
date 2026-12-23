@@ -5,7 +5,9 @@ English · [Russian](ru/wsl.md) · [Chinese](zh/wsl.md)
 On Windows the `wsl` provider checks packages inside every registered WSL2 distribution.
 No profile rules are needed for OS packages or language ecosystems: distributions,
 package managers and ecosystem tools are discovered automatically. A GitHub Releases
-rule with `distro = "<name>"` can target one distribution explicitly.
+rule with `distro = "<name>"` can target one distribution explicitly. On a Linux host
+the same `apt`/`dnf`/`pacman`/`zypper` support runs locally through the `linux`
+provider; see [Scanning, providers and verification](providers.md#linux-inventory).
 
 ## Discovery
 
