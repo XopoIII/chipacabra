@@ -71,6 +71,16 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
+/** Serializes a value as JSON that is safe to embed inside a `<script>` element. */
+function jsonForScript(value) {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 function backdropCss(theme) {
   if (theme === "light") {
     return `
@@ -92,10 +102,10 @@ function guiMockBootstrap(lang, theme, view, mockData) {
   return `
     <script>
       (function () {
-        const LANG = ${JSON.stringify(lang)};
-        const THEME = ${JSON.stringify(theme)};
-        const VIEW = ${JSON.stringify(view)};
-        const MOCK = ${JSON.stringify(mockData)};
+        const LANG = ${jsonForScript(lang)};
+        const THEME = ${jsonForScript(theme)};
+        const VIEW = ${jsonForScript(view)};
+        const MOCK = ${jsonForScript(mockData)};
 
         localStorage.setItem("chipacabra.language", LANG);
         localStorage.setItem("chipacabra.theme", THEME);
@@ -484,25 +494,55 @@ async function startAssetServer(tuiFrames, mockData) {
   const server = createServer((req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
     if (url.pathname === "/gui") {
-      const lang = url.searchParams.get("lang") || "en";
-      const theme = url.searchParams.get("theme") || "dark";
-      const view = url.searchParams.get("view") || "overview";
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      // Query parameters are mapped to fixed constants so no request text is
+      // reflected into the rendered page.
+      const langParam = url.searchParams.get("lang");
+      const lang = langParam === "ru" ? "ru" : langParam === "zh" ? "zh" : "en";
+      const themeParam = url.searchParams.get("theme");
+      const theme = themeParam === "light" ? "light" : "dark";
+      const viewParam = url.searchParams.get("view");
+      const view =
+        viewParam === "wsl2"
+          ? "wsl2"
+          : viewParam === "cleanup"
+            ? "cleanup"
+            : viewParam === "apps"
+              ? "apps"
+              : viewParam === "settings"
+                ? "settings"
+                : "overview";
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+      });
       res.end(buildGuiShotHtml(indexHtml, lang, theme, view, mockData));
       return;
     }
     if (url.pathname === "/tui") {
-      const lang = url.searchParams.get("lang") || "en";
-      const shot = url.searchParams.get("shot") || "tui-overview-dark";
-      const theme = url.searchParams.get("theme") || "dark";
+      const langParam = url.searchParams.get("lang");
+      const lang = langParam === "ru" ? "ru" : langParam === "zh" ? "zh" : "en";
+      const shotParam = url.searchParams.get("shot");
+      const shot =
+        shotParam === "tui-overview-light"
+          ? "tui-overview-light"
+          : shotParam === "tui-cleanup"
+            ? "tui-cleanup"
+            : shotParam === "tui-apps"
+              ? "tui-apps"
+              : "tui-overview-dark";
+      const themeParam = url.searchParams.get("theme");
+      const theme = themeParam === "light" ? "light" : "dark";
       const frame = tuiFrames[lang]?.[shot];
       if (!frame) {
         res.writeHead(404);
         res.end("missing frame");
         return;
       }
-      const title = "cpc tui — chipacabra v0.18.0";
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      const title = "cpc tui - chipacabra v0.18.0";
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+      });
       res.end(buildTuiShotHtml(frame, theme, title));
       return;
     }
