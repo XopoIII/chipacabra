@@ -75,3 +75,7 @@ crates/chipacabra-gui/ui/dist/
 .idea/
 .vscode/
 Thumbs.db
+
+# Python bytecode from local helper scripts.
+__pycache__/
+*.pyc

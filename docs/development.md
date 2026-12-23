@@ -125,6 +125,13 @@ own app: GitHub Settings → Developer settings → OAuth Apps → **New OAuth A
 **Device Flow**, and request the `gist read:user` scopes. The same token is used for
 repository search, releases, account status and private Gist sync.
 
+- Self-update signing uses the Tauri/Minisign key pair: `TAURI_SIGNING_PRIVATE_KEY` is a
+  GitHub Actions secret (no password in this repository); the public key is embedded in
+  `tauri.conf.json` and `crates/chipacabra-core/src/self_update/manifest.rs`. The CLI
+  manifest is signed with `tauri signer sign --app-version`. Rotating the key requires
+  shipping the new public key in a release and keeping the old key accepted for one
+  transition; losing the private key prevents updates of existing installations.
+
 ## Layout
 
 ```

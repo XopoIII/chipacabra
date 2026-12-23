@@ -529,3 +529,10 @@ export type InspectorTarget =
   | { kind: "unmanaged"; name: string }
   | { kind: "leftover"; id: string }
   | { kind: "activity"; id: number };
+
+export type SelfUpdateInfo = {
+  currentVersion: string;
+  version: string;
+  notes: string | null;
+  date: string | null;
+};

@@ -34,6 +34,7 @@ pub mod progress;
 pub mod providers;
 pub mod quarantine;
 pub mod scan;
+pub mod self_update;
 pub mod state;
 pub mod storage;
 pub mod sync;

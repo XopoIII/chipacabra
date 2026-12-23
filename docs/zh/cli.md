@@ -24,6 +24,7 @@ cpc [--profile <路径>] <命令>
 | `cpc upgrade --id <包>` | 先运行 `check`，然后安装包 id 匹配的那个更新。 |
 | `cpc upgrade --all` | 先运行 `check`，然后逐个安装所有可用更新。 |
 | `cpc upgrade --auto` | 只安装匹配规则中 `auto = true` 的更新。 |
+| `cpc self-update [--check] [--yes] [--json]` | 检查已签名发布清单中的新版 `cpc`，下载 CLI 归档，验证 SHA-256 和 Minisign 签名，并原子替换当前二进制文件。`--check` 只报告是否有更新并在有更新时以 10 退出；非交互安装需要 `--yes`；开发构建会被拒绝。 |
 | `cpc auto [--mode notify\|auto]` | 定时运行入口：保存快照，然后通知可用更新（`notify`，默认），或安装允许的更新并通知结果（`auto`）。 |
 | `cpc auth login [--token-stdin]` / `status` / `logout` | 使用 GitHub Device Flow 或从 stdin 读取个人令牌登录，查看账号和 API 配额，或删除已存储的令牌。 |
 | `cpc doctor [--fix] [--json]` | 检查来源工具、GitHub 账号、缓存、最近快照和定时任务。`--fix` 应用安全的自动修复（缓存目录、默认通知计划、后续检查、macOS 的 `mas`）。有失败项时退出码为 1。 |

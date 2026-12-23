@@ -33,6 +33,7 @@ import type {
   SyncInfo,
   TextMessage,
   ThemeMode,
+  SelfUpdateInfo,
   TouchIdStatus,
   UninstallPlan,
 } from "../types";
@@ -175,6 +176,12 @@ export function SettingsDialog(props: {
   onDisconnectSync: () => void;
   onRequestDeleteSync: (val: boolean) => void;
   onDeleteSync: () => void;
+  selfUpdate: SelfUpdateInfo | null;
+  selfUpdateBusy: boolean;
+  selfUpdateMessage: string | null;
+  selfUpdateError: string | null;
+  onCheckSelfUpdate: () => void;
+  onInstallSelfUpdate: () => void;
   onClose: () => void;
 }) {
   const systemLanguageHint = () => {
@@ -682,6 +689,45 @@ export function SettingsDialog(props: {
                   </div>
                 </Show>
               </Show>
+            </section>
+
+            <section class="settings-card">
+              <div class="settings-title">{t("settings.selfUpdateTitle")}</div>
+              <p class="settings-line muted">{t("settings.selfUpdateHint")}</p>
+              <Show when={props.selfUpdate}>
+                {(update) => (
+                  <div class="settings-line">
+                    <strong>v{update().version}</strong>{" "}
+                    {update().notes ? `— ${update().notes}` : ""}
+                  </div>
+                )}
+              </Show>
+              <Show when={props.selfUpdateMessage}>
+                {(message) => <p class="settings-line muted">{message()}</p>}
+              </Show>
+              <Show when={props.selfUpdateError}>
+                {(error) => <p class="settings-line settings-error">{error()}</p>}
+              </Show>
+              <div class="settings-actions">
+                <button
+                  class="btn"
+                  type="button"
+                  disabled={props.selfUpdateBusy}
+                  onClick={props.onCheckSelfUpdate}
+                >
+                  {props.selfUpdateBusy ? t("settings.waiting") : t("settings.checkSelfUpdate")}
+                </button>
+                <Show when={props.selfUpdate}>
+                  <button
+                    class="btn"
+                    type="button"
+                    disabled={props.selfUpdateBusy}
+                    onClick={props.onInstallSelfUpdate}
+                  >
+                    {t("settings.installSelfUpdate")}
+                  </button>
+                </Show>
+              </div>
             </section>
           </div>
 

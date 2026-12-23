@@ -3129,4 +3129,57 @@ describe("App (Obsidian Minimal)", () => {
     await flush();
     expect(checkMock).toHaveBeenCalled();
   });
+
+  it("checks, shows and installs desktop self-updates from Settings", async () => {
+    const check = vi.fn().mockResolvedValue({
+      currentVersion: "0.17.3",
+      version: "0.18.0",
+      notes: "Signed updater",
+      date: "2026-12-24T00:00:00Z",
+    });
+    const install = vi.fn().mockResolvedValue(undefined);
+    invokeMap.self_update_check = check;
+    invokeMap.self_update_install = install;
+    mountApp();
+    await flush();
+    click(host.querySelector('button[aria-label="Settings"]'));
+    await flush();
+    click(byText(host, "button", "Check for updates"));
+    await flush();
+    expect(check).toHaveBeenCalled();
+    expect(host.textContent).toContain("v0.18.0");
+    expect(host.textContent).toContain("Signed updater");
+    click(byText(host, "button", "Install update"));
+    await flush();
+    expect(install).toHaveBeenCalled();
+    expect(host.textContent).toContain("Update installed; restart the app to use it");
+  });
+
+  it("reports up-to-date and errors from the self-update dialog", async () => {
+    invokeMap.self_update_check = vi.fn().mockResolvedValue(null);
+    mountApp();
+    await flush();
+    click(host.querySelector('button[aria-label="Settings"]'));
+    await flush();
+    click(byText(host, "button", "Check for updates"));
+    await flush();
+    expect(host.textContent).toContain("chipacabra is up to date");
+    invokeMap.self_update_check = vi.fn().mockRejectedValue(new Error("offline"));
+    click(byText(host, "button", "Check for updates"));
+    await flush();
+    expect(host.textContent).toContain("offline");
+    invokeMap.self_update_check = vi.fn().mockResolvedValue({
+      currentVersion: "0.17.3",
+      version: "0.18.1",
+      notes: null,
+      date: null,
+    });
+    click(byText(host, "button", "Check for updates"));
+    await flush();
+    expect(host.textContent).toContain("v0.18.1");
+    invokeMap.self_update_install = vi.fn().mockRejectedValue(new Error("bad signature"));
+    click(byText(host, "button", "Install update"));
+    await flush();
+    expect(host.textContent).toContain("bad signature");
+  });
 });

@@ -51,6 +51,7 @@ import type {
   QuarantineEntry,
   RepoPreview,
   SourceCandidate,
+  SelfUpdateInfo,
   SourceDialogState,
   SyncConflict,
   SyncInfo,
@@ -211,6 +212,10 @@ function App() {
   const [doctorFixReport, setDoctorFixReport] = createSignal<DoctorFixReport | null>(null);
   const [doctorFixError, setDoctorFixError] = createSignal<string | null>(null);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [selfUpdate, setSelfUpdate] = createSignal<SelfUpdateInfo | null>(null);
+  const [selfUpdateBusy, setSelfUpdateBusy] = createSignal(false);
+  const [selfUpdateMessage, setSelfUpdateMessage] = createSignal<string | null>(null);
+  const [selfUpdateError, setSelfUpdateError] = createSignal<string | null>(null);
   const [githubStatus, setGithubStatus] = createSignal<GithubStatus | null>(null);
   const [githubError, setGithubError] = createSignal<string | null>(null);
   const [githubBusy, setGithubBusy] = createSignal(false);
@@ -1045,6 +1050,34 @@ function App() {
     } catch (error) {
       setGithubError(String(error));
       return undefined;
+    }
+  }
+
+  async function checkSelfUpdate() {
+    setSelfUpdateBusy(true);
+    setSelfUpdateError(null);
+    setSelfUpdateMessage(null);
+    try {
+      const result = await invoke<SelfUpdateInfo | null>("self_update_check");
+      setSelfUpdate(result);
+      if (!result) setSelfUpdateMessage(t("settings.selfUpdateUpToDate"));
+    } catch (error) {
+      setSelfUpdateError(String(error));
+    } finally {
+      setSelfUpdateBusy(false);
+    }
+  }
+
+  async function installSelfUpdate() {
+    setSelfUpdateBusy(true);
+    setSelfUpdateError(null);
+    try {
+      await invoke("self_update_install");
+      setSelfUpdateMessage(t("settings.selfUpdateInstalled"));
+    } catch (error) {
+      setSelfUpdateError(String(error));
+    } finally {
+      setSelfUpdateBusy(false);
     }
   }
 
@@ -2701,6 +2734,12 @@ function App() {
         onDisconnectSync={() => void disconnectSync()}
         onRequestDeleteSync={setSyncConfirmDelete}
         onDeleteSync={() => void deleteSync()}
+        selfUpdate={selfUpdate()}
+        selfUpdateBusy={selfUpdateBusy()}
+        selfUpdateMessage={selfUpdateMessage()}
+        selfUpdateError={selfUpdateError()}
+        onCheckSelfUpdate={() => void checkSelfUpdate()}
+        onInstallSelfUpdate={() => void installSelfUpdate()}
         onClose={() => setSettingsOpen(false)}
       />
 

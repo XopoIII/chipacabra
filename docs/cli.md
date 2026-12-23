@@ -27,6 +27,7 @@ profile file is treated as an empty profile.
 | `cpc upgrade --id <package>` | Runs `check`, then installs the update whose package id matches. |
 | `cpc upgrade --all` | Runs `check`, then installs every offered update one by one. |
 | `cpc upgrade --auto` | Installs only updates allowed by a matching rule with `auto = true`. |
+| `cpc self-update [--check] [--yes] [--json]` | Checks the signed release manifest for a newer `cpc`, downloads the CLI archive, verifies its SHA-256 and Minisign signature and atomically replaces the running binary. `--check` only reports availability and exits 10 when an update exists; non-interactive installs require `--yes`; development builds are refused. |
 | `cpc auto [--mode notify\|auto]` | Unattended scheduled entry point: saves the snapshot, then notifies about available updates (`notify`, default) or installs allowlisted ones and notifies the result (`auto`). |
 | `cpc auth login [--token-stdin]` / `status` / `logout` | Signs in with GitHub Device Flow or a personal access token from stdin, shows the account and API quota, or removes the stored token. |
 | `cpc doctor [--fix] [--json]` | Checks provider tools, GitHub account, cache, last snapshot and scheduler. `--fix` applies safe automatic fixes (cache directory, default notification schedule, follow-up check, macOS `mas`). Exits 1 when a check fails. |

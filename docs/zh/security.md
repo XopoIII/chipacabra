@@ -21,6 +21,8 @@ chipacabra 会运行安装程序，因此其能力等同于下载器。它的核
 
 这些连续性检查适用于 chipacabra 自己下载的安装程序（GitHub Releases、Roblox、Sparkle；仅校验哈希的 WSL 安装不做发布者检查）。手动 `cpc upgrade` 可以用 `--allow-publisher-change` 或 `--allow-weaker-evidence` 确认有意的变更；自动运行从不接受这些覆盖。账本原子写入（支持时权限为 `0600`），不包含机密。
 
+CLI 更新清单（`chipacabra-release.json`）使用内置 Minisign 公钥对清单原始字节进行验证；只接受项目 GitHub Releases 前缀下的发布下载 URL，所选归档必须在解压和 `--version` 冒烟测试前匹配已签名的 SHA-256 和大小。桌面应用通过 Tauri updater 插件使用同一个签名密钥，并验证每个更新产物的签名。
+
 下载的安装程序位于唯一的临时目录中，无论验证或安装成功还是失败都会在结束后删除。macOS `.zip`/`.dmg` 安装会保留旧包直到新副本成功替换，失败时恢复旧包。
 
 ## 卸载安全

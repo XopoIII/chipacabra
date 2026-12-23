@@ -4,6 +4,7 @@ mod actions_cmds;
 mod auth_cmds;
 mod commands;
 mod profile_cmds;
+mod self_update_cmd;
 mod tools;
 mod tui;
 
@@ -80,6 +81,18 @@ enum Command {
         /// Confirm an update with weaker evidence than the previous release.
         #[arg(long)]
         allow_weaker_evidence: bool,
+    },
+    /// Checks for or installs updates of the cpc CLI itself.
+    SelfUpdate {
+        /// Only report whether a newer version is available (exit 10 if yes).
+        #[arg(long)]
+        check: bool,
+        /// Skip the confirmation prompt.
+        #[arg(long, short = 'y')]
+        yes: bool,
+        /// Print machine-readable JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Runs a scheduled check: notify or install allowlisted updates.
     Auto {
@@ -317,6 +330,7 @@ fn main() -> Result<()> {
             allow_publisher_change,
             allow_weaker_evidence,
         )?,
+        Some(Command::SelfUpdate { check, yes, json }) => self_update_cmd::run(check, yes, json)?,
         Some(Command::Auto { mode }) => commands::auto_mode(&cli.profile, &mode)?,
         Some(Command::Auth { action }) => match action {
             AuthAction::Login { token_stdin } => auth_cmds::login(token_stdin)?,

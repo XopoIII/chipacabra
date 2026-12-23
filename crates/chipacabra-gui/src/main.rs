@@ -23,6 +23,7 @@ mod install;
 mod maintenance_cmd;
 mod messages;
 mod removal;
+mod self_update_cmd;
 mod shell;
 mod sync_cmd;
 mod touch_id;
@@ -174,6 +175,7 @@ fn main() {
 /// Builds and runs the Tauri application.
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
         .manage(github::GithubLoginState::default())
         .setup(|app| {
@@ -236,7 +238,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             removal::single::uninstall_app,
             removal::batch::uninstall_apps,
             removal::clean_leftover,
-            removal::clean_leftovers
+            removal::clean_leftovers,
+            self_update_cmd::self_update_check,
+            self_update_cmd::self_update_install
         ])
         .run(tauri::generate_context!())?;
     Ok(())

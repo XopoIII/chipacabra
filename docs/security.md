@@ -46,6 +46,12 @@ Releases, Roblox, Sparkle, WSL hash-only installs are not publisher-checked). A 
 `--allow-weaker-evidence`; automatic runs never accept these overrides. The ledger is
 written atomically with `0600` permissions where supported and contains no secrets.
 
+The CLI update manifest (`chipacabra-release.json`) is verified with the embedded Minisign
+public key over the exact manifest bytes; only release download URLs under the project's
+GitHub Releases prefix are accepted, and the selected archive must match the signed SHA-256
+and size before extraction and a `--version` smoke test. The desktop app uses the same
+signing key through the Tauri updater plugin and verifies each updater artifact's signature.
+
 Downloaded installers live in a unique temporary directory that is removed on drop,
 whether verification or installation succeeds or fails. macOS `.zip`/`.dmg` installs keep
 the old bundle until the replacement copy succeeds and restore it on failure.
