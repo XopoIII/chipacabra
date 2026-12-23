@@ -11,12 +11,15 @@ use crate::tui::model::Section;
 use crate::tui::worker;
 
 /// Whether a successful `learn` action pushes the profile to Gist.
-#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GistPush {
     /// Push after writing the rule.
     Enabled,
     /// Do not touch Gist (used by isolated tests).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "selected only by isolated tests")
+    )]
     Disabled,
 }
 
@@ -444,6 +447,11 @@ impl App {
             })
     }
 
+    /// Whether learning a source should push the profile to the configured Gist.
+    fn gist_push_enabled(&self) -> bool {
+        self.gist_push == GistPush::Enabled
+    }
+
     /// Writes a GitHub rule and starts a new check on success.
     fn try_learn(&mut self, app: &InstalledApp, repo: Option<&str>, asset: Option<&str>) -> bool {
         match chipacabra_app::updates::learn_github(
@@ -452,6 +460,7 @@ impl App {
             repo,
             asset,
             None,
+            self.gist_push_enabled(),
         ) {
             Ok(result) => {
                 self.after_learn(&app.name, &format!("github {}", result.repo));
@@ -471,6 +480,7 @@ impl App {
             &app.name,
             &package.source,
             &package.id,
+            self.gist_push_enabled(),
         ) {
             Ok(id) => {
                 self.after_learn(&app.name, &format!("{} {}", package.source, id));

@@ -96,7 +96,6 @@ pub(super) struct App {
     pub(super) hit_map: HitMap,
     tx: Sender<WorkerEvent>,
     rx: Receiver<WorkerEvent>,
-    #[cfg(test)]
     gist_push: learn::GistPush,
     #[cfg(test)]
     pub(super) workers_enabled: bool,
@@ -166,7 +165,6 @@ impl App {
             hit_map: HitMap::default(),
             tx,
             rx,
-            #[cfg(test)]
             gist_push: learn::GistPush::Enabled,
             #[cfg(test)]
             workers_enabled: true,

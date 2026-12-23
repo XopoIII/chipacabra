@@ -163,6 +163,7 @@ pub fn learn_github(
     repo: Option<&str>,
     asset: Option<&str>,
     silent_args: Option<&str>,
+    sync_gist: bool,
 ) -> AppResult<ops::LearnResult> {
     let mut profile = profile::load(profile_path)?;
     let apps = chipacabra_core::scan::installed_apps();
@@ -191,7 +192,11 @@ pub fn learn_github(
             ops::LearnError::Provider(error) => AppError::from(error),
         },
     )?;
-    profile::save_and_sync(&profile, profile_path)?;
+    if sync_gist {
+        profile::save_and_sync(&profile, profile_path)?;
+    } else {
+        profile::save(&profile, profile_path)?;
+    }
     Ok(result)
 }
 
@@ -201,11 +206,16 @@ pub fn learn_package(
     name: &str,
     provider: &str,
     id: &str,
+    sync_gist: bool,
 ) -> AppResult<String> {
     let mut profile = profile::load(profile_path)?;
     let saved = ops::learn_package(&mut profile, name, provider, id)
         .map_err(|error| AppError::message("learn.package", error.to_string()))?;
-    profile::save_and_sync(&profile, profile_path)?;
+    if sync_gist {
+        profile::save_and_sync(&profile, profile_path)?;
+    } else {
+        profile::save(&profile, profile_path)?;
+    }
     Ok(saved)
 }
 
