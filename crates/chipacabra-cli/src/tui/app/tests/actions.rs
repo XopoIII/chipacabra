@@ -48,11 +48,24 @@ fn narrowing_filter_drops_hidden_selections() {
 }
 
 #[test]
-fn filter_matches_installed_version() {
+fn filter_matches_name_or_package_only() {
     let mut app = ready_app();
     app.results.updates[0].app.version = Some(chipacabra_core::version::AppVersion::parse("9.9.9"));
+    app.results.updates[0].provider = "brew".to_owned();
     app.on_key(key(KeyCode::Char('/')));
     for ch in "9.9.9".chars() {
+        app.on_key(key(KeyCode::Char(ch)));
+    }
+    assert_eq!(app.updates_visible().len(), 0);
+    app.on_key(key(KeyCode::Esc));
+    app.on_key(key(KeyCode::Char('/')));
+    for ch in "brew".chars() {
+        app.on_key(key(KeyCode::Char(ch)));
+    }
+    assert_eq!(app.updates_visible().len(), 0);
+    app.on_key(key(KeyCode::Esc));
+    app.on_key(key(KeyCode::Char('/')));
+    for ch in "kde.krita".chars() {
         app.on_key(key(KeyCode::Char(ch)));
     }
     assert_eq!(app.updates_visible().len(), 1);

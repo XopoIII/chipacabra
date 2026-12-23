@@ -25,7 +25,9 @@ pub(super) fn remove_paths(paths: &[String]) -> Result<(), ProviderError> {
     Err(ProviderError::CommandFailed {
         program: "administrator cleanup".to_owned(),
         status: output.status.to_string(),
-        stderr: super::output::concise_failure_text(&output),
+        stderr: crate::privilege::clean_osascript_error(&super::output::concise_failure_text(
+            &output,
+        )),
     })
 }
 

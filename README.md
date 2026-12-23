@@ -3,7 +3,7 @@
 English · [Russian](README.ru.md) · [Chinese](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/)
-[![Version](https://img.shields.io/badge/version-0.17.2-61afef?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.17.3-61afef?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **A personal-first software updater for Windows and macOS.** Scans what is actually

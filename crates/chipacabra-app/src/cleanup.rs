@@ -192,43 +192,50 @@ pub fn maintenance_plan(providers: &[String]) -> Vec<MaintenanceAction> {
 pub fn run_maintenance(
     provider: &str,
     action_id: &str,
+    selected_path: Option<&str>,
     context: &OperationContext,
     events: EventSink<'_>,
 ) -> AppResult<MaintenanceSummary> {
-    context.scope(|| run_maintenance_scoped(provider, action_id, events))
+    context.scope(|| run_maintenance_scoped(provider, action_id, selected_path, events))
 }
 
 /// Executes a maintenance action inside an active cancellation scope.
 fn run_maintenance_scoped(
     provider: &str,
     action_id: &str,
+    selected_path: Option<&str>,
     events: EventSink<'_>,
 ) -> AppResult<MaintenanceSummary> {
     let mut log = OperationLog::create().ok();
+    let subject = selected_path.map_or_else(
+        || format!("{provider}/{action_id}"),
+        |path| format!("{provider}/{action_id} [{path}]"),
+    );
     if let Some(log) = log.as_mut() {
-        log.record(&format!("cleaning {provider}/{action_id}"));
+        log.record(&format!("cleaning {subject}"));
     }
-    let result = maintenance::run_with_progress(provider, action_id, |progress| {
-        events(AppEvent::CleanupProgress(CleanupProgress {
-            kind: "maintenance".to_owned(),
-            label: progress.action_id.clone(),
-            provider: Some(progress.provider.clone()),
-            action_id: Some(progress.action_id.clone()),
-            current: progress.current.clone(),
-            done: progress.done,
-            total: progress.total,
-            bytes: Some(progress.bytes),
-            cancellable: true,
-        }));
-    });
+    let result =
+        maintenance::run_selected_with_progress(provider, action_id, selected_path, |progress| {
+            events(AppEvent::CleanupProgress(CleanupProgress {
+                kind: "maintenance".to_owned(),
+                label: progress.action_id.clone(),
+                provider: Some(progress.provider.clone()),
+                action_id: Some(progress.action_id.clone()),
+                current: progress.current.clone(),
+                done: progress.done,
+                total: progress.total,
+                bytes: Some(progress.bytes),
+                cancellable: true,
+            }));
+        });
     match result {
         Ok(outcome) => {
             let detail = maintenance_detail(&outcome);
             if let Some(log) = log.as_mut() {
                 if outcome.cancelled {
-                    log.record(&format!("cancelled {provider}/{action_id}: {detail}"));
+                    log.record(&format!("cancelled {subject}: {detail}"));
                 } else {
-                    log.record(&format!("ok {provider}/{action_id}: {detail}"));
+                    log.record(&format!("ok {subject}: {detail}"));
                 }
                 for warning in &outcome.warnings {
                     log.record(&format!("warning: {warning}"));
@@ -249,7 +256,7 @@ fn run_maintenance_scoped(
         Err(error) => {
             let message = error.to_string();
             if let Some(log) = log.as_mut() {
-                log.record(&format!("failed {provider}/{action_id}: {message}"));
+                log.record(&format!("failed {subject}: {message}"));
             }
             let entry = HistoryEntry::new(
                 "cleanup",

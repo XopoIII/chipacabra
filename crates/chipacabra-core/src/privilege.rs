@@ -310,7 +310,7 @@ fn touch_id_available() -> bool {
 ///
 /// `do shell script` wraps failures as `<line>:<char>: execution error: ... (1)`.
 /// Users only need the command's own diagnostic without that wrapper.
-fn clean_osascript_error(raw: &str) -> String {
+pub(crate) fn clean_osascript_error(raw: &str) -> String {
     let trimmed = raw.trim();
     let detail = trimmed
         .rsplit_once("execution error: ")

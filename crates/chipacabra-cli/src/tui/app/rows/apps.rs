@@ -3,7 +3,7 @@
 use chipacabra_app::{CheckResults, up_to_date_as_update, up_to_date_key, update_key};
 use chipacabra_core::model::{AppUpdate, InstalledApp};
 
-use super::{NO_SOURCE_PROVIDER, matches};
+use super::{NO_SOURCE_PROVIDER, matches_name_or_package};
 use crate::tui::i18n::{Locale, t};
 use crate::tui::model::AppsSubTab;
 
@@ -38,7 +38,6 @@ fn push_up_to_date_rows(
     results: &CheckResults,
     needle: &str,
     provider_filter: Option<&str>,
-    locale: Locale,
     rows: &mut Vec<AppRow>,
 ) {
     for item in &results.up_to_date {
@@ -58,22 +57,10 @@ fn push_up_to_date_rows(
             |source| format!("{} · {source}", item.provider),
         );
         let kind = "apps.kindUpToDate";
-        let version = item.app.version.as_ref().map(ToString::to_string);
-        let publisher = item.app.publisher.as_deref().unwrap_or("");
-        let path = chipacabra_app::keys::install_path(&item.app).unwrap_or_default();
-        if matches(
+        if matches_name_or_package(
             needle,
-            &[
-                &item.app.name,
-                &source,
-                &item.provider,
-                t(locale, kind),
-                t(Locale::En, kind),
-                &update.package,
-                version.as_deref().unwrap_or(""),
-                publisher,
-                &path,
-            ],
+            &item.app.name,
+            item.source.as_deref().unwrap_or(&update.package),
         ) {
             rows.push(AppRow {
                 key: Some(key),
@@ -89,7 +76,7 @@ fn push_up_to_date_rows(
 }
 
 /// Appends installed WSL2 package rows.
-fn push_wsl_app_rows(results: &CheckResults, needle: &str, locale: Locale, rows: &mut Vec<AppRow>) {
+fn push_wsl_app_rows(results: &CheckResults, needle: &str, rows: &mut Vec<AppRow>) {
     for update in &results.wsl_packages {
         let key = update_key(update);
         let distro = update.scope.wsl_distro().unwrap_or("WSL");
@@ -105,22 +92,7 @@ fn push_wsl_app_rows(results: &CheckResults, needle: &str, locale: Locale, rows:
         } else {
             "apps.kindWslPackage"
         };
-        let version = update.app.version.as_ref().map(ToString::to_string);
-        let publisher = update.app.publisher.as_deref().unwrap_or("");
-        if matches(
-            needle,
-            &[
-                &update.app.name,
-                &source,
-                manager,
-                t(locale, kind),
-                t(Locale::En, kind),
-                &update.package,
-                version.as_deref().unwrap_or(""),
-                publisher,
-                distro,
-            ],
-        ) {
+        if matches_name_or_package(needle, &update.app.name, &update.package) {
             rows.push(AppRow {
                 key: Some(key),
                 update: Some(update.clone()),
@@ -148,23 +120,7 @@ fn push_unmanaged_rows(
             .clone()
             .unwrap_or_else(|| t(locale, "apps.kindNoSource").to_owned());
         let kind = "apps.kindNoSource";
-        let version = app.version.as_ref().map(ToString::to_string);
-        let path = chipacabra_app::keys::install_path(app).unwrap_or_default();
-        let publisher = app.publisher.as_deref().unwrap_or("");
-        if matches(
-            needle,
-            &[
-                &app.name,
-                &source,
-                publisher,
-                t(locale, kind),
-                t(Locale::En, kind),
-                &reason,
-                &app.entry_id.to_string(),
-                version.as_deref().unwrap_or(""),
-                &path,
-            ],
-        ) {
+        if matches_name_or_package(needle, &app.name, "") {
             rows.push(AppRow {
                 key: None,
                 update: None,
@@ -193,13 +149,13 @@ pub(in crate::tui) fn app_rows(
         && provider_filter != Some("wsl")
         && provider_filter != Some(NO_SOURCE_PROVIDER);
     if show_up_to_date {
-        push_up_to_date_rows(results, &needle, provider_filter, locale, &mut rows);
+        push_up_to_date_rows(results, &needle, provider_filter, &mut rows);
     }
 
     let show_wsl = matches!(sub_tab, AppsSubTab::All | AppsSubTab::Wsl)
         && matches!(provider_filter, None | Some("wsl"));
     if show_wsl {
-        push_wsl_app_rows(results, &needle, locale, &mut rows);
+        push_wsl_app_rows(results, &needle, &mut rows);
     }
 
     let show_unmanaged = matches!(sub_tab, AppsSubTab::All | AppsSubTab::Unmanaged)

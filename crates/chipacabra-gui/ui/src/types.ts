@@ -85,6 +85,11 @@ export type LeftoverView = {
   reasonMessage?: TextMessage;
 };
 
+export type MaintenancePath = {
+  path: string;
+  sizeBytes: number;
+};
+
 export type MaintenanceAction = {
   id: string;
   provider: string;
@@ -94,6 +99,7 @@ export type MaintenanceAction = {
   descriptionKey: string;
   command: string | null;
   paths: string[];
+  pathDetails?: MaintenancePath[];
   sizeBytes: number | null;
   requiresAdmin: boolean;
 };

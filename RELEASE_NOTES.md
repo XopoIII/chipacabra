@@ -3,22 +3,24 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.17.2
+## chipacabra v0.17.3
 
-Localized screenshot and TUI polish release.
+Cleanup safety and UI responsiveness release.
 
 ### Highlights
 
-- Fresh high-DPI screenshots for English, Russian and Simplified Chinese
-  (`docs/screenshots/{en,ru,zh}/`) covering both the desktop GUI (Updates in One Dark
-  and One Light, WSL2, Cleanup, Apps) and the interactive `cpc tui` (Updates in One Dark
-  and One Light, Cleanup, Apps).
-- New reproducible screenshot pipeline (`scripts/gen-screenshots.mjs`) that renders the
-  real SolidJS GUI and real `ratatui` frames with native `.app` icons.
-- README screenshot showcase rewritten in all three languages with theme-aware GUI and
-  TUI heroes plus a collapsible gallery.
-- TUI Navigation Rail widened from 22 to 24 columns so cleanable-size badges
-  (`610.0 MiB`) are no longer truncated in wide layouts.
+- Apps and updates search now matches only the application name and package ID in the GUI
+  and TUI; provider filtering stays in the dedicated provider filter.
+- The GUI can resolve profile sync conflicts rule by rule, and WSL update actions are
+  right-aligned.
+- Cleanup buttons stay responsive: results appear immediately, maintenance sizes refresh
+  in the background only for the affected source, and post-action checks no longer lock the
+  interface.
+- Maintenance actions can be expanded to inspect every exact path with its own size and
+  clean each path individually with confirmation.
+- macOS system log cleanup now uses the supported `/usr/bin/log erase --all` command; the
+  protected CoreSimulator dyld cache entry was removed, and administrator errors are
+  reported cleanly.
 
 ### Important
 

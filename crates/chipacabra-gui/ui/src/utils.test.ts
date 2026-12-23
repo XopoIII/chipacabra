@@ -16,6 +16,7 @@ import {
   isElevationCancelled,
   keyOf,
   leftoverGroupTitle,
+  matchesNameOrPackage,
   leftoverKindLabel,
   leftoverRiskLabel,
   packageKey,
@@ -74,6 +75,15 @@ describe("utils", () => {
     });
     expect(readStoredTheme()).toBe("system");
     expect(() => applyTheme("dark")).not.toThrow();
+  });
+
+  it("matches search queries by app name or package ID only", () => {
+    expect(matchesNameOrPackage("", "Zed", "ZedIndustries.Zed")).toBe(true);
+    expect(matchesNameOrPackage("zed", "Zed", "ZedIndustries.Zed")).toBe(true);
+    expect(matchesNameOrPackage("industries", "Zed", "ZedIndustries.Zed")).toBe(true);
+    expect(matchesNameOrPackage("winget", "Zed", "ZedIndustries.Zed")).toBe(false);
+    expect(matchesNameOrPackage("2.0.0", "Zed", "ZedIndustries.Zed")).toBe(false);
+    expect(matchesNameOrPackage("zed", "Zed", null)).toBe(true);
   });
 
   it("formats keys, provider labels, families and WSL managers", () => {

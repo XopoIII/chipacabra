@@ -6,6 +6,26 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.17.3 - 2026-12-23
+
+- The GUI can now resolve profile sync conflicts rule by rule, and WSL update actions
+  are right-aligned.
+### Bug fixes and cleanup safety
+
+- Application and update search now matches only the application name and package ID in
+  both the desktop GUI and the TUI; provider, source, version, publisher and other
+  metadata no longer match the text query. Provider filtering stays on the dedicated
+  provider filter.
+- Cleanup actions release their buttons immediately after the operation finishes; the
+  plan refreshes in the background only for the affected provider, and post-action update
+  checks no longer lock the interface.
+- Maintenance actions can expand their full path details with an individual size for every
+  path. Path-based actions offer a separate confirmed clean button per path, and the
+  backend verifies that the selected path belongs to the action.
+- macOS system diagnostic logs now use `/usr/bin/log erase --all` with administrator
+  rights instead of `rm -rf`, the protected CoreSimulator dyld cache action was removed,
+  and administrator command errors strip the `osascript` wrapper.
+
 ## v0.17.2 - 2026-12-23
 
 ### Documentation and TUI

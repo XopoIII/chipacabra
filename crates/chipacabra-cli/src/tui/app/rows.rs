@@ -63,6 +63,13 @@ fn matches(needle: &str, fields: &[&str]) -> bool {
             .any(|field| field.to_lowercase().contains(needle))
 }
 
+/// Matches only an application display name or its package identifier.
+fn matches_name_or_package(needle: &str, name: &str, package: &str) -> bool {
+    needle.is_empty()
+        || name.to_lowercase().contains(needle)
+        || package.to_lowercase().contains(needle)
+}
+
 /// Returns provider counts for the provider filter and System Overview.
 pub(in crate::tui) fn provider_counts(
     results: &CheckResults,
@@ -111,28 +118,7 @@ fn update_matches(update: &AppUpdate, needle: &str, provider_filter: Option<&str
         Some("wsl") => update.scope.wsl_distro().is_some(),
         Some(p) => update.scope.wsl_distro().is_none() && update.provider == p,
     };
-    let installed = update
-        .app
-        .version
-        .as_ref()
-        .map_or_default(ToString::to_string);
-    let publisher = update.app.publisher.as_deref().unwrap_or("");
-    let source = update.source.as_deref().unwrap_or("");
-    let distro = update.scope.wsl_distro().unwrap_or("");
-    provider_ok
-        && matches(
-            needle,
-            &[
-                &update.app.name,
-                &update.package,
-                &update.provider,
-                &update.available,
-                &installed,
-                publisher,
-                source,
-                distro,
-            ],
-        )
+    provider_ok && matches_name_or_package(needle, &update.app.name, &update.package)
 }
 
 /// Appends host update rows (flat or grouped by provider).

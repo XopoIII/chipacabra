@@ -89,6 +89,7 @@ import {
   installProgressFraction,
   isElevationCancelled,
   keyOf,
+  matchesNameOrPackage,
   mergeBy,
   packageKey,
   plural,
@@ -313,21 +314,7 @@ function App() {
     const provider = providerFilter();
     return updates().filter((update) => {
       if (provider !== null && update.provider !== provider) return false;
-      if (!needle) return true;
-      return [
-        update.name,
-        update.package,
-        update.provider,
-        update.publisher ?? "",
-        update.wslDistro ?? "",
-        update.manager ?? "",
-        update.target ?? "",
-        update.available,
-        update.version ?? "",
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(needle);
+      return matchesNameOrPackage(needle, update.name, update.package);
     });
   });
 
@@ -363,35 +350,18 @@ function App() {
     const needle = query().trim().toLowerCase();
     const provider = providerFilter();
     if (provider === "wsl" || provider === NO_SOURCE_FILTER) return [];
-    return upToDate().filter((app) => {
-      if (provider !== null && app.provider !== provider) return false;
-      if (!needle) return true;
-      return [app.name, app.provider, app.source ?? "", app.publisher ?? "", app.version ?? ""]
-        .join(" ")
-        .toLowerCase()
-        .includes(needle);
-    });
+    return upToDate().filter(
+      (app) =>
+        (provider === null || app.provider === provider) &&
+        matchesNameOrPackage(needle, app.name, app.source),
+    );
   });
 
   const filteredWslApps = createMemo(() => {
     const needle = query().trim().toLowerCase();
     const provider = providerFilter();
     if (provider !== null && provider !== "wsl") return [];
-    return wslApps().filter((app) => {
-      if (!needle) return true;
-      return [
-        app.name,
-        app.package,
-        app.distro,
-        app.manager,
-        app.target ?? "",
-        app.version ?? "",
-        app.available ?? "",
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(needle);
-    });
+    return wslApps().filter((app) => matchesNameOrPackage(needle, app.name, app.package));
   });
 
   const allWslSelected = createMemo(() => {
@@ -403,13 +373,7 @@ function App() {
     const needle = query().trim().toLowerCase();
     const provider = providerFilter();
     if (provider !== null && provider !== NO_SOURCE_FILTER) return [];
-    if (!needle) return unmanaged();
-    return unmanaged().filter((app) =>
-      [app.name, resolveText(app.reasonMessage, app.reason), app.publisher ?? "", app.version ?? ""]
-        .join(" ")
-        .toLowerCase()
-        .includes(needle),
-    );
+    return unmanaged().filter((app) => matchesNameOrPackage(needle, app.name, null));
   });
 
   const filteredLeftovers = createMemo(() => {
@@ -693,7 +657,7 @@ function App() {
     }
   }
 
-  async function runCheck(clearActionErrors = false) {
+  async function runCheck(clearActionErrors = false, background = false) {
     const token = ++activeCheck;
     if (clearActionErrors) {
       setInstallError(null);
@@ -701,20 +665,22 @@ function App() {
       setLeftoverError(null);
       setInstallFailures([]);
     }
-    setPhase("checking");
-    setCheckProgress({ label: "Preparing check", percent: 0, message: uiMessage("progress.preparingCheck") });
-    setCheckStages([]);
-    setWslChecking(false);
-    setWslCheckId(null);
-    setWslProgress({ label: "Preparing WSL2 check", percent: 0, message: uiMessage("progress.preparingWsl") });
-    setWslStages([]);
-    setWslDetailsOpen(false);
-    setWslError(null);
-    setCheckError(null);
-    setProgress(null);
-    setConfirmLeftover(null);
-    setBlocked([]);
-    closeUninstallPlan();
+    if (!background) {
+      setPhase("checking");
+      setCheckProgress({ label: "Preparing check", percent: 0, message: uiMessage("progress.preparingCheck") });
+      setCheckStages([]);
+      setWslChecking(false);
+      setWslCheckId(null);
+      setWslProgress({ label: "Preparing WSL2 check", percent: 0, message: uiMessage("progress.preparingWsl") });
+      setWslStages([]);
+      setWslDetailsOpen(false);
+      setWslError(null);
+      setCheckError(null);
+      setProgress(null);
+      setConfirmLeftover(null);
+      setBlocked([]);
+      closeUninstallPlan();
+    }
     try {
       const result = await invoke<CheckView>("check_updates", { profilePath: null });
       if (token !== activeCheck) return;
@@ -740,6 +706,15 @@ function App() {
       }
     } catch (error) {
       if (token !== activeCheck) return;
+      if (background) {
+        pushActivity({
+          name: t("nav.updates"),
+          ok: false,
+          detail: String(error),
+          tooltip: String(error),
+        });
+        return;
+      }
       setUpdates([]);
       setSkipped([]);
       setUpToDate([]);
@@ -751,7 +726,7 @@ function App() {
       setWslChecking(false);
       setCheckError(String(error));
     } finally {
-      if (token === activeCheck) setPhase("ready");
+      if (!background && token === activeCheck) setPhase("ready");
     }
   }
 
@@ -1027,8 +1002,8 @@ function App() {
             ...report.warnings.map((warning) => t("activity.warningLine", { warning })),
           ].join("\n") || t("activity.restoredFromQuarantine"),
       });
-      await loadQuarantine();
-      await runCheck(true);
+      void loadQuarantine();
+      void runCheck(true, true);
     } catch (error) {
       const message = String(error);
       pushActivity({ name: latest.label, ok: false, detail: message, tooltip: message });
@@ -1052,7 +1027,7 @@ function App() {
       setDoctorChecks(report.checks);
       setDoctorFixReport(report);
       if (report.shouldRecheck) {
-        void runCheck(true);
+        void runCheck(true, true);
       }
     } catch (error) {
       setDoctorFixError(String(error));
@@ -1917,7 +1892,7 @@ function App() {
       setInstallStage(null);
       setStageStartedAt(null);
       if (event.payload.logPath) setLogPath(event.payload.logPath);
-      void runCheck();
+      void runCheck(false, true);
     }),
   );
   track(
@@ -2449,6 +2424,10 @@ function App() {
               onConfirmDelete={(item) => void cleanLeftover(item)}
               onConfirmDeleteAll={(items) => void cleanLeftoverMany(items)}
               onCleaned={() => void loadHistory()}
+              onActionFinished={() => {
+                setCleanupProgress(null);
+                setStoppingCleanup(false);
+              }}
             />
           </Show>
 

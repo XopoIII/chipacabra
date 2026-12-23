@@ -66,6 +66,19 @@ const SYSTEM_PROVIDERS = new Set([
 export const THEME_STORAGE_KEY = "chipacabra.theme";
 export const NO_SOURCE_FILTER = "__no_source";
 
+/** Matches an app or update by its display name or package identifier only. */
+export function matchesNameOrPackage(
+  needle: string,
+  name: string,
+  packageId?: string | null,
+): boolean {
+  if (!needle) return true;
+  return (
+    name.toLowerCase().includes(needle) ||
+    (packageId ?? "").toLowerCase().includes(needle)
+  );
+}
+
 export function readStoredTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);

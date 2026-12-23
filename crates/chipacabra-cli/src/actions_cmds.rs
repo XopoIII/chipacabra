@@ -264,9 +264,14 @@ fn execute_maintenance(
             );
         }
     };
-    let summary =
-        chipacabra_app::cleanup::run_maintenance(&action.provider, &action.id, context, &mut sink)
-            .map_err(|error| error.to_string())?;
+    let summary = chipacabra_app::cleanup::run_maintenance(
+        &action.provider,
+        &action.id,
+        None,
+        context,
+        &mut sink,
+    )
+    .map_err(|error| error.to_string())?;
     if !json {
         let freed = summary.freed_bytes.map_or_else(
             || format!("{} item(s)", summary.removed_items),

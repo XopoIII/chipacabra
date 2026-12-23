@@ -90,6 +90,7 @@ fn wsl_action(distro: &str, key: &str, kind: &str, size_bytes: Option<u64>) -> M
         description_key: format!("maintenance.wsl.{key}.desc"),
         command,
         paths: Vec::new(),
+        path_details: Vec::new(),
         size_bytes,
         requires_admin: false,
     }

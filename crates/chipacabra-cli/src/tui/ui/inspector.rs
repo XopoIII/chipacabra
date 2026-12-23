@@ -11,6 +11,8 @@ use crate::tui::format;
 use crate::tui::i18n::{self, t};
 use crate::tui::model::{CleanupSubTab, HitMap, Section};
 
+mod maintenance;
+
 /// Draws the right Inspector panel for the currently highlighted item (or System Overview).
 pub(super) fn draw_inspector(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
     hits.inspector_area = area;
@@ -69,7 +71,10 @@ fn build_inspector_content(app: &App) -> (&'static str, Vec<Line<'static>>) {
             CleanupSubTab::Maintenance => {
                 let visible = app.actions_visible();
                 if let Some(action) = visible.get(app.cursor()).copied() {
-                    return (t(locale, "inspector.title"), maintenance_lines(app, action));
+                    return (
+                        t(locale, "inspector.title"),
+                        maintenance::maintenance_lines(app, action),
+                    );
                 }
             }
         },
@@ -385,59 +390,6 @@ fn leftover_lines(app: &App, item: &chipacabra_core::leftovers::Leftover) -> Vec
     lines
 }
 
-/// Inspector lines for a maintenance action.
-fn maintenance_lines(
-    app: &App,
-    action: &chipacabra_core::maintenance::MaintenanceAction,
-) -> Vec<Line<'static>> {
-    let theme = app.theme();
-    let locale = app.locale();
-    let mut lines = vec![
-        Line::from(Span::styled(action.id.clone(), theme.strong())),
-        Line::from(Span::styled(
-            format!("[{}]", action.provider),
-            theme.provider_style(&action.provider),
-        )),
-        Line::from(""),
-        kv_line(
-            t(locale, "cleanup.colSize"),
-            action
-                .size_bytes
-                .map_or_else(|| "?".to_owned(), chipacabra_core::storage::human_bytes),
-            Style::new().fg(theme.warn),
-            theme.muted(),
-        ),
-    ];
-    if action.requires_admin {
-        lines.push(Line::from(Span::styled(
-            format!("▲ {}", t(locale, "cleanup.admin")),
-            Style::new().fg(theme.warn),
-        )));
-    }
-    if let Some(cmd) = &action.command {
-        lines.push(kv_line(
-            t(locale, "inspector.command"),
-            cmd.clone(),
-            Style::new().fg(theme.accent),
-            theme.muted(),
-        ));
-    }
-    for path in &action.paths {
-        lines.push(kv_line(
-            t(locale, "inspector.path"),
-            path.clone(),
-            theme.muted(),
-            theme.muted(),
-        ));
-    }
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        t(locale, "inspector.hintsMaintenance"),
-        Style::new().fg(theme.accent),
-    )));
-    lines
-}
-
 /// Inspector lines for an activity history entry.
 fn activity_lines(app: &App, entry: &chipacabra_core::state::HistoryEntry) -> Vec<Line<'static>> {
     let theme = app.theme();
@@ -483,7 +435,12 @@ fn activity_lines(app: &App, entry: &chipacabra_core::state::HistoryEntry) -> Ve
 }
 
 /// Formats a compact `Label  Value` line.
-fn kv_line(label: &str, value: String, value_style: Style, label_style: Style) -> Line<'static> {
+pub(super) fn kv_line(
+    label: &str,
+    value: String,
+    value_style: Style,
+    label_style: Style,
+) -> Line<'static> {
     Line::from(vec![
         Span::styled(format!("{label:<11} "), label_style),
         Span::styled(value, value_style),

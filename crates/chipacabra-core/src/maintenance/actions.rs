@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::MaintenanceAction;
+use super::{MaintenanceAction, MaintenancePath};
 
 /// Builds actions for one provider.
 pub(super) fn provider_actions(provider: &str) -> Vec<MaintenanceAction> {
@@ -31,23 +31,29 @@ pub(super) fn action(
     paths: Vec<PathBuf>,
     requires_admin: bool,
 ) -> MaintenanceAction {
-    let paths: Vec<String> = paths
+    let older_than = super::run::older_than_for(id);
+    let path_details: Vec<MaintenancePath> = paths
         .into_iter()
-        .map(|path| path.display().to_string())
+        .map(|path| {
+            let path = path.display().to_string();
+            let size_bytes = older_than.map_or_else(
+                || path_size(Path::new(&path)),
+                |threshold| path_eligible_size(Path::new(&path), threshold),
+            );
+            MaintenancePath { path, size_bytes }
+        })
+        .collect();
+    let paths: Vec<String> = path_details
+        .iter()
+        .map(|detail| detail.path.clone())
         .collect();
     let size = if paths.is_empty() {
         None
     } else {
-        let older_than = super::run::older_than_for(id);
         Some(
-            paths
+            path_details
                 .iter()
-                .map(|path| {
-                    older_than.map_or_else(
-                        || path_size(Path::new(path)),
-                        |threshold| path_eligible_size(Path::new(path), threshold),
-                    )
-                })
+                .map(|detail| detail.size_bytes)
                 .fold(0_u64, u64::saturating_add),
         )
     };
@@ -60,6 +66,7 @@ pub(super) fn action(
         description_key: format!("maintenance.{id}.desc"),
         command: command.map(str::to_owned),
         paths,
+        path_details,
         size_bytes: size,
         requires_admin,
     }

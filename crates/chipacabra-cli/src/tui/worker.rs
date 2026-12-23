@@ -153,7 +153,7 @@ pub(super) fn spawn_maintenance(
                 let _ = tx.send(WorkerEvent::Event(event));
             };
             match chipacabra_app::cleanup::run_maintenance(
-                &provider, &action_id, &context, &mut sink,
+                &provider, &action_id, None, &context, &mut sink,
             ) {
                 Ok(summary) => summaries.push(summary),
                 Err(error) => errors.push(format!("{provider}/{action_id}: {error}")),

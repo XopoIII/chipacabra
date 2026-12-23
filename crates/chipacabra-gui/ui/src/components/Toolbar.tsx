@@ -53,7 +53,11 @@ export function Toolbar(props: {
             class="search-input"
             type="text"
             aria-label={t("toolbar.searchAria")}
-            placeholder={t("toolbar.searchPlaceholder", { title: props.title })}
+            placeholder={
+              props.activeTab === "updates" || props.activeTab === "apps"
+                ? t("toolbar.searchNameOrPackage")
+                : t("toolbar.searchPlaceholder", { title: props.title })
+            }
             spellcheck={false}
             autocomplete="off"
             value={props.query}

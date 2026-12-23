@@ -501,7 +501,7 @@ async function startAssetServer(tuiFrames, mockData) {
         res.end("missing frame");
         return;
       }
-      const title = "cpc tui — chipacabra v0.17.2";
+      const title = "cpc tui — chipacabra v0.17.3";
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(buildTuiShotHtml(frame, theme, title));
       return;

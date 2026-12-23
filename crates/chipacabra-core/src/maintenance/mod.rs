@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 mod actions;
+mod commands;
 mod elevated;
 mod output;
 mod run;
@@ -19,7 +20,7 @@ mod tests;
 mod wsl;
 
 use actions::provider_actions;
-pub use run::{run, run_with_progress};
+pub use run::{run, run_selected_with_progress, run_with_progress};
 
 /// Timeout for one maintenance command.
 pub(super) const COMMAND_TIMEOUT: Duration = Duration::from_mins(15);
@@ -29,6 +30,16 @@ pub(super) const MAX_WARNINGS: usize = 20;
 
 /// Maximum characters kept from a cleanup command's output.
 pub(super) const OUTPUT_LIMIT: usize = 4000;
+
+/// One path cleared by a maintenance action and its preview size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaintenancePath {
+    /// Absolute path that is inspected or cleared.
+    pub path: String,
+    /// Approximate number of bytes that can be reclaimed at this path.
+    pub size_bytes: u64,
+}
 
 /// One cleanup or old-install action offered for a source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +62,9 @@ pub struct MaintenanceAction {
     pub command: Option<String>,
     /// Paths that are inspected or cleared.
     pub paths: Vec<String>,
+    /// Per-path previews with sizes, in the same order as `paths`.
+    #[serde(default)]
+    pub path_details: Vec<MaintenancePath>,
     /// Approximate number of bytes that can be reclaimed, when known.
     pub size_bytes: Option<u64>,
     /// Whether the action asks for administrator authorisation.

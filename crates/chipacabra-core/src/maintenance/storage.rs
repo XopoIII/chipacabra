@@ -14,8 +14,13 @@ const CACHEDIR_TAG: &str = "CACHEDIR.TAG";
 /// Deepest directory level searched under a project root.
 const MAX_PROJECT_DEPTH: usize = 4;
 
-/// Identifier, kind and paths of one system cache action.
-type SystemAction = (&'static str, &'static str, Vec<PathBuf>);
+/// Identifier, kind, command and paths of one system cache action.
+type SystemAction = (
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    Vec<PathBuf>,
+);
 
 /// Builds cleanup actions for storage outside package-manager caches.
 pub(super) fn storage_actions() -> Vec<MaintenanceAction> {
@@ -75,9 +80,9 @@ pub(super) fn storage_actions() -> Vec<MaintenanceAction> {
             false,
         ));
     }
-    for (id, kind, paths) in system_cache_paths() {
+    for (id, kind, command, paths) in system_cache_paths() {
         if !paths.is_empty() {
-            actions.push(action(id, "storage", kind, None, paths, true));
+            actions.push(action(id, "storage", kind, command, paths, true));
         }
     }
     actions
@@ -355,19 +360,16 @@ fn user_log_paths() -> Vec<PathBuf> {
 /// System caches that require administrator authorisation on macOS.
 #[cfg(target_os = "macos")]
 fn system_cache_paths() -> Vec<SystemAction> {
-    let simulator = PathBuf::from("/Library/Developer/CoreSimulator/Caches/dyld");
     let diagnostics = vec![
         PathBuf::from("/private/var/db/diagnostics"),
         PathBuf::from("/private/var/db/uuidtext"),
     ];
-    vec![
-        (
-            "storage.simulator-caches",
-            "cache",
-            existing_paths(&[simulator]),
-        ),
-        ("storage.system-logs", "logs", existing_paths(&diagnostics)),
-    ]
+    vec![(
+        "storage.system-logs",
+        "logs",
+        Some("/usr/bin/log erase --all"),
+        existing_paths(&diagnostics),
+    )]
 }
 
 /// System caches that require administrator authorisation on Windows.
@@ -385,10 +387,16 @@ fn system_cache_paths() -> Vec<SystemAction> {
     ];
     let wer = program_data.join("Microsoft/Windows/WER");
     vec![
-        ("storage.windows-update", "cache", existing_paths(&update)),
+        (
+            "storage.windows-update",
+            "cache",
+            None,
+            existing_paths(&update),
+        ),
         (
             "storage.windows-error-reports",
             "logs",
+            None,
             existing_paths(&[wer.join("ReportArchive"), wer.join("ReportQueue")]),
         ),
     ]

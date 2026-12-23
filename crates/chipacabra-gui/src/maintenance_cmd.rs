@@ -31,6 +31,7 @@ pub(crate) async fn maintenance_plan(
 pub(crate) async fn run_maintenance(
     provider: String,
     action_id: String,
+    path: Option<String>,
     app: AppHandle,
 ) -> Result<MaintenanceSummary, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -41,8 +42,13 @@ pub(crate) async fn run_maintenance(
                 emit_cleanup_progress(&app, progress);
             }
         };
-        let result =
-            chipacabra_app::cleanup::run_maintenance(&provider, &action_id, &context, &mut sink);
+        let result = chipacabra_app::cleanup::run_maintenance(
+            &provider,
+            &action_id,
+            path.as_deref(),
+            &context,
+            &mut sink,
+        );
         chipacabra_core::cancel::clear();
         let _ = app.emit("cleanup-finished", ());
         result.map_err(|error| error.to_string())
