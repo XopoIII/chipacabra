@@ -3,26 +3,25 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.17.0
+## chipacabra v0.17.1
 
-A redesigned terminal UI with GUI-level layout, themes, localization and settings.
+A TUI reliability release fixing input, filtering and uninstall feedback.
 
 ### Highlights
 
-- `cpc tui` now uses an adaptive 3-zone layout: Navigation Rail with live counts and
-  Doctor health, central Toolbar / Workspace / Action Bar, and a live right Inspector
-  (toggle with `I`). Works from wide terminals down to 80x24.
-- Themes: `Terminal (ANSI)` by default, plus `One Dark` and `One Light`; localized
-  interface (`System`, `English`, `Russian`, `Simplified Chinese`); mouse clicks and
-  wheel scrolling enabled by default and toggleable in Settings.
-- Updates and Apps reach feature parity with the GUI: provider filter, Flat / By-provider
-  grouping, collapsible WSL2 and Skipped sections with background WSL2 scanning, Apps
-  sub-tabs (`All`, `Up to date`, `WSL2`, `No source`), interactive Uninstall Preview
-  modal with selectable leftovers on macOS, and non-blocking Find Source with release
-  preview and asset picker.
-- Unified Cleanup (Leftovers + async Source cleanup), Quarantine / Undo picker,
-  Activity session log overlay, Doctor modal with auto-fix report, and a Settings modal
-  covering GitHub Device Flow / PAT auth, Gist profile sync and the daily scheduler.
+- `u` never uninstalls: use `x` in Updates or Apps to uninstall selected (or highlighted)
+  applications through the preview modal. The Updates action bar now shows `[x] Uninstall`.
+- Uninstall operations show a dedicated progress card, and failed removals appear in the
+  session log and alert banner.
+- Mouse support is more dependable: capture errors are surfaced, pending terminal events
+  are drained each tick, narrow-header Doctor/Settings buttons are clickable, hitboxes
+  account for wide Unicode characters, modal lists scroll with the wheel, clicking outside
+  a non-destructive modal closes it, and modal scrolling works on short terminals.
+- Filters and selection are consistent: `a` includes WSL updates, hidden selections are
+  dropped, search covers all displayed fields and localized labels, app kinds are properly
+  localized, stale provider filters reset, and counters agree.
+- `n` opens details in every section, help is localized in English, Russian and Chinese,
+  and Windows system language is detected from the OS locale.
 
 ### Important
 

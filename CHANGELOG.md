@@ -6,6 +6,27 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.17.1 - 2026-12-23
+
+### TUI
+
+- Fixed the `u` / `x` split: `u` only updates, cleans or runs maintenance and never
+  uninstalls; `x` uninstalls selected (or highlighted) applications in Updates and Apps
+  and is now exposed in the Updates action bar. Uninstall progress has a dedicated
+  progress card and failed removals are shown in the log and alert banner.
+- Mouse input is more reliable: capture errors are surfaced, pending terminal events are
+  drained each tick, Doctor/Settings are clickable in the narrow header, hitboxes respect
+  wide Unicode characters, modal lists scroll with the wheel, and clicking outside a
+  non-destructive modal closes it. Modal content scrolling was fixed for short terminals.
+- `n` opens details in Apps, Cleanup and Activity; Apps action hints match the current
+  row type. Help is localized in English, Russian and Chinese, and Windows system locale
+  detection now uses the OS locale.
+- Fixed filtering and selection: `a` selects WSL updates, hidden selections are dropped
+  consistently, filters cover displayed fields (installed version, publisher, path,
+  localized labels, leftover risk/size), app kind labels are localized, stale or
+  incompatible provider filters are reset, and counts stay consistent.
+- Updated CLI/TUI documentation in English, Russian and Chinese.
+
 ## v0.17.0 - 2026-12-23
 
 ### TUI
