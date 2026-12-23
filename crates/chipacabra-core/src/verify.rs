@@ -2,9 +2,10 @@
 //!
 //! `SECURITY.md` promises that chipacabra refuses to run anything it cannot
 //! verify. On Windows that means an Authenticode signature trusted by
-//! `WinVerifyTrust`; on macOS a code signature accepted by Gatekeeper. On
-//! other platforms verification is not implemented yet and downloads are
-//! refused rather than run unchecked.
+//! `WinVerifyTrust`; on macOS a code signature accepted by Gatekeeper. Linux
+//! has no platform signature check for downloads: GitHub assets run through
+//! the mandatory SHA-256 check in the Linux installer instead, and direct
+//! installer execution is refused on other platforms.
 
 use std::path::Path;
 

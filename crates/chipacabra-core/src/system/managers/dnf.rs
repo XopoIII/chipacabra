@@ -4,14 +4,17 @@ use std::collections::BTreeMap;
 
 use crate::providers::ProviderError;
 
-use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
+use super::super::Target;
+use super::super::exec;
+use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT};
 use super::command_label;
 use super::{InstalledSystemPackage, PackageResidual, PackageUpdate, ResidualKind};
 
 /// Lists packages `dnf check-update` reports (exit code 100 means updates).
-pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
-    let output = run_wsl(
-        distro,
+pub(super) fn check(target: &Target) -> Result<Vec<PackageUpdate>, ProviderError> {
+    let output = exec::run(
+        target,
+        false,
         &[],
         "dnf",
         &["-q", "--color=never", "check-update"],
@@ -25,7 +28,7 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
     if updates.is_empty() {
         return Ok(updates);
     }
-    let installed = installed_versions(distro)?;
+    let installed = installed_versions(target)?;
     for update in &mut updates {
         update.installed = installed.get(&update.package).cloned();
     }
@@ -34,7 +37,7 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
 
 /// Upgrades one package non-interactively.
 pub(super) fn update_with_progress(
-    distro: &str,
+    target: &Target,
     package: &str,
     progress: crate::progress::ProgressSink<'_>,
 ) -> Result<(), ProviderError> {
@@ -44,14 +47,7 @@ pub(super) fn update_with_progress(
     );
     let script = super::super::progress::monitored_script("\"/var/cache/dnf\"", &command);
     let mut observer = super::super::progress::UpdateObserver::new(progress);
-    let output = super::super::exec::run_observed_script(
-        distro,
-        Some("root"),
-        "sh",
-        &script,
-        UPDATE_TIMEOUT,
-        &mut observer,
-    )?;
+    let output = exec::run_observed_script(target, "sh", &script, UPDATE_TIMEOUT, &mut observer)?;
     if output.status.success() {
         Ok(())
     } else {
@@ -60,9 +56,10 @@ pub(super) fn update_with_progress(
 }
 
 /// Removes one package without interactive prompts.
-pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError> {
-    let output = run_wsl(
-        distro,
+pub(super) fn uninstall(target: &Target, package: &str) -> Result<(), ProviderError> {
+    let output = exec::run(
+        target,
+        true,
         &[],
         "dnf",
         &["-y", "--color=never", "remove", package],
@@ -76,8 +73,8 @@ pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError
 }
 
 /// Lists installed packages via `rpm -qa`.
-pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
-    let versions = installed_versions(distro)?;
+pub(super) fn installed(target: &Target) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
+    let versions = installed_versions(target)?;
     Ok(versions
         .into_iter()
         .map(|(package, version)| InstalledSystemPackage { package, version })
@@ -85,9 +82,10 @@ pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, Pro
 }
 
 /// Lists packages `dnf repoquery --unneeded` reports, when available.
-pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
-    let output = run_wsl(
-        distro,
+pub(super) fn residuals(target: &Target) -> Result<Vec<PackageResidual>, ProviderError> {
+    let output = exec::run(
+        target,
+        false,
         &[],
         "dnf",
         &[
@@ -152,9 +150,10 @@ fn parse_check_update(text: &str) -> Vec<PackageUpdate> {
 }
 
 /// Reads installed versions keyed by `name.arch` from rpm.
-fn installed_versions(distro: &str) -> Result<BTreeMap<String, String>, ProviderError> {
-    let output = run_wsl(
-        distro,
+fn installed_versions(target: &Target) -> Result<BTreeMap<String, String>, ProviderError> {
+    let output = exec::run(
+        target,
+        false,
         &[],
         "rpm",
         &["-qa", "--qf", "%{NAME}.%{ARCH}\\t%{EVR}\\n"],

@@ -323,6 +323,8 @@ pub const MAINTENANCE_PROVIDERS: &[&str] = &[
     "chipacabra",
     "storage",
     "wsl",
+    "linux",
+    "flatpak",
 ];
 
 /// Returns the default list of maintenance providers to preview.

@@ -27,6 +27,35 @@ pub(crate) fn run_wsl(
     run_command(command, timeout)
 }
 
+/// Runs a program inside `distro` as root or as the default user.
+pub(crate) fn run_wsl_command(
+    distro: &str,
+    as_root: bool,
+    env: &[(&str, &str)],
+    program: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<Output, ProviderError> {
+    let command = if as_root {
+        command(distro, env, program, args)
+    } else {
+        user_command(distro, env, program, args)
+    };
+    run_command(command, timeout)
+}
+
+/// Runs a shell script inside `distro` as root or as the default user.
+pub(crate) fn run_wsl_script(
+    distro: &str,
+    as_root: bool,
+    shell: &str,
+    script: &str,
+    timeout: Duration,
+) -> Result<Output, ProviderError> {
+    let user = as_root.then_some("root");
+    run_command(shell_command(distro, user, shell, script), timeout)
+}
+
 /// Runs a shell script inside `distro` as the default user.
 pub(crate) fn run_wsl_user_script(
     distro: &str,
@@ -44,16 +73,6 @@ pub(crate) fn run_wsl_user_bash_script(
     timeout: Duration,
 ) -> Result<Output, ProviderError> {
     let command = shell_command(distro, None, "bash", script);
-    run_command(command, timeout)
-}
-
-/// Runs a shell script inside `distro` as root.
-pub(crate) fn run_wsl_root_script(
-    distro: &str,
-    script: &str,
-    timeout: Duration,
-) -> Result<Output, ProviderError> {
-    let command = script_command(distro, Some("root"), script);
     run_command(command, timeout)
 }
 
@@ -124,6 +143,22 @@ fn command(distro: &str, env: &[(&str, &str)], program: &str, args: &[&str]) -> 
     command
         .arg("-u")
         .arg("root")
+        .arg("-d")
+        .arg(distro)
+        .arg("--exec")
+        .arg("env")
+        .arg("LC_ALL=C");
+    for (key, value) in env {
+        command.arg(format!("{key}={value}"));
+    }
+    command.arg(program).args(args);
+    command
+}
+
+/// Builds the `wsl.exe` invocation for one Linux program as the default user.
+fn user_command(distro: &str, env: &[(&str, &str)], program: &str, args: &[&str]) -> Command {
+    let mut command = Command::new("wsl.exe");
+    command
         .arg("-d")
         .arg(distro)
         .arg("--exec")

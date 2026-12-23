@@ -7,7 +7,9 @@ English · [Russian](ru/development.md) · [Chinese](zh/development.md)
 - Rust 1.98 or newer (edition 2024). The GUI crate declares its own rust-version.
 - Node.js 22.12 or newer for the GUI and the documentation site; CI uses Node 24 for the
   GUI and the current LTS for the site.
-- Platform tools: WebView2 on Windows, Xcode command line tools on macOS for the GUI.
+- Platform tools: WebView2 on Windows, Xcode command line tools on macOS, and
+  `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`,
+  `librsvg2-dev`, `patchelf` and `libxdo-dev` on Linux for the GUI.
 
 ## Pre-commit and release notes
 
@@ -34,8 +36,9 @@ Releases are cut from `main`:
    then update `CHANGELOG*.md` and `RELEASE_NOTES*.md` in all three languages.
 2. Commit, create an annotated `vX.Y.Z` tag on the release commit and push the tag.
 3. `.github/workflows/release.yml` checks that the tag matches every project version,
-   builds `cpc` for Windows x64 and macOS arm64/x86_64 plus the Tauri desktop app
-   (`.app` tarballs on macOS, a per-user NSIS installer on Windows), smoke-tests the
+   builds `cpc` for Windows x64, macOS arm64/x86_64 and Linux x64 plus the Tauri
+   desktop app (`.app` tarballs on macOS, a per-user NSIS installer on Windows, a
+   tarball and `.deb` on Linux), smoke-tests the
    binaries and bundle metadata, and publishes the archives, `SHA256SUMS`,
    `scripts/install.sh`, `scripts/install.ps1` and GitHub build provenance attestations
    to the GitHub Release. Tags with a pre-release suffix are published as prereleases.

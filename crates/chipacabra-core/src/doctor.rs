@@ -9,7 +9,7 @@ use crate::cache;
 use crate::state;
 
 /// Timeout for one diagnostic tool call.
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 const TOOL_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// One diagnostic row.
@@ -110,7 +110,7 @@ fn check_github_token() -> Check {
 }
 
 /// Checks an executable by asking for its version.
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 fn check_tool(id: &str, label: &str, program: &str, args: &[&str], missing_warn: bool) -> Check {
     match crate::providers::process::run_command(program, args, TOOL_TIMEOUT) {
         Ok(output) if output.status.success() => {
@@ -189,7 +189,56 @@ fn platform_tools() -> Vec<Check> {
 }
 
 /// Platform-specific provider tools.
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+fn platform_tools() -> Vec<Check> {
+    vec![
+        check_tool("apt", "APT", "apt-get", &["--version"], true),
+        check_tool("dnf", "DNF", "dnf", &["--version"], true),
+        check_tool("pacman", "Pacman", "pacman", &["--version"], true),
+        check_tool("zypper", "Zypper", "zypper", &["--version"], true),
+        check_tool("flatpak", "Flatpak", "flatpak", &["--version"], true),
+        check_tool("snap", "Snap", "snap", &["version"], true),
+        check_privileges(),
+    ]
+}
+
+/// Reports whether privileged commands can be authorised from this process.
+#[cfg(target_os = "linux")]
+fn check_privileges() -> Check {
+    if crate::linux_privilege::is_root() {
+        return Check::new(
+            "privileges",
+            "Administrator authorisation",
+            "fail",
+            "chipacabra is running as root; run it as a regular user instead",
+        );
+    }
+    if crate::linux_privilege::sudo_cached() {
+        return Check::new(
+            "privileges",
+            "Administrator authorisation",
+            "ok",
+            "sudo credentials are available",
+        );
+    }
+    if crate::linux_privilege::pkexec_available() {
+        return Check::new(
+            "privileges",
+            "Administrator authorisation",
+            "ok",
+            "polkit (pkexec) is available; sudo prompts in a terminal",
+        );
+    }
+    Check::new(
+        "privileges",
+        "Administrator authorisation",
+        "warn",
+        "neither sudo nor polkit (pkexec) is available; privileged updates will fail",
+    )
+}
+
+/// Platform-specific provider tools.
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn platform_tools() -> Vec<Check> {
     Vec::new()
 }

@@ -1,10 +1,10 @@
 //! Language package ecosystems checked on the host and inside WSL distributions.
 
 #![cfg_attr(
-    not(any(windows, target_os = "macos")),
+    not(any(windows, target_os = "macos", target_os = "linux")),
     expect(
         dead_code,
-        reason = "host ecosystem checks run only on Windows and macOS"
+        reason = "host ecosystem checks run only on Windows, macOS and Linux"
     )
 )]
 

@@ -33,6 +33,9 @@ pub struct CheckResults {
     /// Installed packages inside WSL2 distributions.
     #[serde(default)]
     pub wsl_packages: Vec<AppUpdate>,
+    /// Installed Linux system packages on the host.
+    #[serde(default)]
+    pub system_packages: Vec<AppUpdate>,
     /// Failure of the automatic profile sync, when configured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_error: Option<String>,
@@ -50,6 +53,7 @@ impl CheckResults {
             leftovers: report.leftovers.clone(),
             unmanaged: report.unmanaged.clone(),
             wsl_packages: report.wsl_packages.clone(),
+            system_packages: report.system_packages.clone(),
             sync_error,
         }
     }
@@ -63,6 +67,7 @@ impl CheckResults {
         self.leftovers.extend(other.leftovers);
         self.unmanaged.extend(other.unmanaged);
         self.wsl_packages.extend(other.wsl_packages);
+        self.system_packages.extend(other.system_packages);
         if other.sync_error.is_some() {
             self.sync_error = other.sync_error;
         }
@@ -74,6 +79,7 @@ impl CheckResults {
             .iter()
             .chain(&self.skipped)
             .chain(&self.wsl_packages)
+            .chain(&self.system_packages)
             .find(|update| update_key(update) == key)
             .cloned()
             .or_else(|| {
@@ -95,6 +101,8 @@ impl CheckResults {
         self.updates.retain(|update| update_key(update) != key);
         self.skipped.retain(|update| update_key(update) != key);
         self.wsl_packages.retain(|update| update_key(update) != key);
+        self.system_packages
+            .retain(|update| update_key(update) != key);
         self.up_to_date.retain(|item| {
             crate::keys::up_to_date_key(
                 &item.provider,

@@ -115,6 +115,24 @@ pub struct AppMeta {
     /// Variant inside the ecosystem, such as the nvm-managed Node version directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ecosystem_target: Option<String>,
+    /// XDG desktop-entry id (file name without `.desktop`) on Linux.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_id: Option<String>,
+    /// Path of the `.desktop` file that described this application.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_file: Option<PathBuf>,
+    /// Flatpak application id (`org.example.App`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flatpak_id: Option<String>,
+    /// Snap package name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snap_name: Option<String>,
+    /// Icon name as written in a desktop entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Linux distribution package that owns the desktop entry, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linux_package: Option<String>,
 }
 
 /// Serde helper that omits `false` flags.
@@ -200,6 +218,14 @@ pub enum InstallSource {
     WslPackage,
     /// A Windows device driver update offered by Windows Update.
     Driver,
+    /// An application entry from an XDG `.desktop` file.
+    LinuxDesktopEntry,
+    /// A Flatpak application.
+    Flatpak,
+    /// A Snap package.
+    Snap,
+    /// A package of the Linux distribution's package manager.
+    SystemPackage,
 }
 
 /// Which environment an update belongs to.

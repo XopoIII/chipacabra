@@ -1,4 +1,4 @@
-//! Package-manager adapters for packages inside a WSL distribution.
+//! Package-manager adapters for `apt`, `dnf`, `pacman` and `zypper`.
 
 mod apt;
 mod dnf;
@@ -7,7 +7,8 @@ mod zypper;
 
 use crate::providers::ProviderError;
 
-use super::exec::{CHECK_TIMEOUT, run_wsl};
+use super::Target;
+use super::exec::CHECK_TIMEOUT;
 
 /// One upgradable package reported by a package manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +66,7 @@ impl ResidualKind {
     }
 }
 
-/// One leftover package found inside a distribution.
+/// One leftover package found on a system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PackageResidual {
     /// Package name passed to the package manager for cleanup.
@@ -87,7 +88,7 @@ pub(crate) enum PackageManager {
     Zypper,
 }
 
-/// Script printed by the probe; only its two-column stdout is parsed.
+/// Script printed by the probe; only its stdout is parsed.
 const PROBE: &str = "for m in apt-get dnf pacman zypper; do command -v \"$m\" >/dev/null 2>&1 && echo \"$m\"; done; exit 0";
 
 /// Architecture suffixes stripped from dnf package ids for display.
@@ -117,53 +118,53 @@ impl PackageManager {
         }
     }
 
-    /// Lists upgradable packages in `distro`.
-    pub(crate) fn check(self, distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
+    /// Lists upgradable packages on `target`.
+    pub(crate) fn check(self, target: &Target) -> Result<Vec<PackageUpdate>, ProviderError> {
         match self {
-            Self::Apt => apt::check(distro),
-            Self::Dnf => dnf::check(distro),
-            Self::Pacman => pacman::check(distro),
-            Self::Zypper => zypper::check(distro),
+            Self::Apt => apt::check(target),
+            Self::Dnf => dnf::check(target),
+            Self::Pacman => pacman::check(target),
+            Self::Zypper => zypper::check(target),
         }
     }
 
-    /// Lists installed packages in `distro`.
+    /// Lists installed packages on `target`.
     pub(crate) fn installed(
         self,
-        distro: &str,
+        target: &Target,
     ) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
         match self {
-            Self::Apt => apt::installed(distro),
-            Self::Dnf => dnf::installed(distro),
-            Self::Pacman => pacman::installed(distro),
-            Self::Zypper => zypper::installed(distro),
+            Self::Apt => apt::installed(target),
+            Self::Dnf => dnf::installed(target),
+            Self::Pacman => pacman::installed(target),
+            Self::Zypper => zypper::installed(target),
         }
     }
 
-    /// Upgrades one package in `distro` non-interactively as root.
+    /// Upgrades one package non-interactively.
     pub(crate) fn update_with_progress(
         self,
-        distro: &str,
+        target: &Target,
         package: &str,
         progress: crate::progress::ProgressSink<'_>,
     ) -> Result<(), ProviderError> {
-        self.check_package(distro, package)?;
+        Self::check_package(target, package)?;
         match self {
-            Self::Apt => apt::update_with_progress(distro, package, progress),
-            Self::Dnf => dnf::update_with_progress(distro, package, progress),
-            Self::Pacman => pacman::update_with_progress(distro, package, progress),
-            Self::Zypper => zypper::update_with_progress(distro, package, progress),
+            Self::Apt => apt::update_with_progress(target, package, progress),
+            Self::Dnf => dnf::update_with_progress(target, package, progress),
+            Self::Pacman => pacman::update_with_progress(target, package, progress),
+            Self::Zypper => zypper::update_with_progress(target, package, progress),
         }
     }
 
-    /// Removes one installed package non-interactively as root.
-    pub(crate) fn uninstall(self, distro: &str, package: &str) -> Result<(), ProviderError> {
-        self.check_package(distro, package)?;
+    /// Removes one installed package non-interactively.
+    pub(crate) fn uninstall(self, target: &Target, package: &str) -> Result<(), ProviderError> {
+        Self::check_package(target, package)?;
         match self {
-            Self::Apt => apt::uninstall(distro, package),
-            Self::Dnf => dnf::uninstall(distro, package),
-            Self::Pacman => pacman::uninstall(distro, package),
-            Self::Zypper => zypper::uninstall(distro, package),
+            Self::Apt => apt::uninstall(target, package),
+            Self::Dnf => dnf::uninstall(target, package),
+            Self::Pacman => pacman::uninstall(target, package),
+            Self::Zypper => zypper::uninstall(target, package),
         }
     }
 
@@ -178,49 +179,49 @@ impl PackageManager {
     }
 
     /// Lists residual configuration files and orphaned packages.
-    pub(crate) fn residuals(self, distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
+    pub(crate) fn residuals(self, target: &Target) -> Result<Vec<PackageResidual>, ProviderError> {
         match self {
-            Self::Apt => apt::residuals(distro),
-            Self::Dnf => dnf::residuals(distro),
-            Self::Pacman => pacman::residuals(distro),
-            Self::Zypper => zypper::residuals(distro),
+            Self::Apt => apt::residuals(target),
+            Self::Dnf => dnf::residuals(target),
+            Self::Pacman => pacman::residuals(target),
+            Self::Zypper => zypper::residuals(target),
         }
     }
 
-    /// Removes one leftover package non-interactively as root.
+    /// Removes one leftover package non-interactively.
     pub(crate) fn clean_residual(
         self,
-        distro: &str,
+        target: &Target,
         package: &str,
         kind: ResidualKind,
     ) -> Result<(), ProviderError> {
-        self.check_package(distro, package)?;
+        Self::check_package(target, package)?;
         match (self, kind) {
-            (Self::Apt, _) => apt::clean_residual(distro, package),
-            (Self::Pacman, _) => pacman::clean_residual(distro, package),
-            (Self::Dnf, _) => dnf::uninstall(distro, package),
-            (Self::Zypper, _) => zypper::uninstall(distro, package),
+            (Self::Apt, _) => apt::clean_residual(target, package),
+            (Self::Pacman, _) => pacman::clean_residual(target, package),
+            (Self::Dnf, _) => dnf::uninstall(target, package),
+            (Self::Zypper, _) => zypper::uninstall(target, package),
         }
     }
 
     /// Rejects empty, option-like or unsafe package names.
-    fn check_package(self, distro: &str, package: &str) -> Result<(), ProviderError> {
+    fn check_package(target: &Target, package: &str) -> Result<(), ProviderError> {
         if valid_package_name(package) {
             Ok(())
         } else {
             Err(ProviderError::Unavailable(format!(
-                "wsl {distro}/{}: invalid package name {package:?}",
-                self.as_str()
+                "{}: invalid package name {package:?}",
+                target.label()
             )))
         }
     }
 }
 
-/// Detects supported package managers installed inside `distro`.
-pub(crate) fn detect(distro: &str) -> Result<Vec<PackageManager>, ProviderError> {
-    let output = run_wsl(distro, &[], "sh", &["-c", PROBE], CHECK_TIMEOUT)?;
+/// Detects supported package managers installed on `target`.
+pub(crate) fn detect(target: &Target) -> Result<Vec<PackageManager>, ProviderError> {
+    let output = super::exec::run(target, false, &[], "sh", &["-c", PROBE], CHECK_TIMEOUT)?;
     if !output.status.success() {
-        return Err(super::exec::failed("package manager probe", &output));
+        return Err(failed("package manager probe", &output));
     }
     Ok(parse_probe(&crate::text::decode_console(&output.stdout)))
 }
@@ -268,18 +269,37 @@ pub(crate) fn display_name(manager: PackageManager, package: &str) -> String {
         .map_or_else(|| package.to_owned(), |(name, _)| name.to_owned())
 }
 
-/// Formats `manager` and `program` for a failed-command error.
-pub(crate) fn command_label(program: &str, output: &std::process::Output) -> ProviderError {
-    super::exec::failed(program, output)
+/// Turns a failed command result into a provider error.
+pub(crate) fn failed(program: &str, output: &std::process::Output) -> ProviderError {
+    let stderr = crate::text::decode_console(&output.stderr)
+        .trim()
+        .to_owned();
+    let detail = if stderr.is_empty() {
+        crate::text::decode_console(&output.stdout)
+            .trim()
+            .to_owned()
+    } else {
+        stderr
+    };
+    ProviderError::CommandFailed {
+        program: program.to_owned(),
+        status: output.status.to_string(),
+        stderr: detail,
+    }
 }
 
-/// Adds distribution context to a provider error.
+/// Formats `program` for a failed-command error.
+pub(crate) fn command_label(program: &str, output: &std::process::Output) -> ProviderError {
+    failed(program, output)
+}
+
+/// Adds target context to a provider error.
 pub(crate) fn context_error(
-    distro: &str,
+    target: &Target,
     manager: PackageManager,
     error: ProviderError,
 ) -> ProviderError {
-    ProviderError::Unavailable(format!("wsl {distro}/{}: {error}", manager.as_str()))
+    ProviderError::Unavailable(format!("{}/{}: {error}", target.label(), manager.as_str()))
 }
 
 #[cfg(test)]

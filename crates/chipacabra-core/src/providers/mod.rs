@@ -6,11 +6,15 @@ pub mod brew;
 pub mod chocolatey;
 #[cfg(windows)]
 pub mod drivers;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub(crate) mod ecosystem;
+#[cfg(target_os = "linux")]
+pub mod flatpak;
 pub mod github;
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 pub(crate) mod install;
+#[cfg(target_os = "linux")]
+pub mod linux_system;
 #[cfg(target_os = "macos")]
 pub mod mac_install;
 pub mod macports;
@@ -18,6 +22,8 @@ pub mod msstore;
 pub(crate) mod process;
 pub mod roblox;
 pub mod scoop;
+#[cfg(target_os = "linux")]
+pub mod snap;
 #[cfg(target_os = "macos")]
 pub mod sparkle;
 #[cfg(target_os = "macos")]

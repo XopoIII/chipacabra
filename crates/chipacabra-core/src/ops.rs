@@ -70,6 +70,8 @@ pub struct CheckReport {
     pub unmanaged: Vec<InstalledApp>,
     /// Installed packages inside WSL2 distributions, including up-to-date ones.
     pub wsl_packages: Vec<AppUpdate>,
+    /// Installed Linux system packages on the host, including up-to-date ones.
+    pub system_packages: Vec<AppUpdate>,
 }
 
 /// Installs one update through the provider that offers it.
@@ -115,6 +117,14 @@ pub fn install_with_progress(
         #[cfg(target_os = "macos")]
         "sparkle" => Sparkle::new(cache::cache_dir()).update_with_progress(update, progress),
         "github" => github_provider(profile).update_with_progress(update, progress),
+        #[cfg(target_os = "linux")]
+        "linux" => {
+            crate::providers::linux_system::LinuxSystem.update_with_progress(update, progress)
+        }
+        #[cfg(target_os = "linux")]
+        "flatpak" => crate::providers::flatpak::Flatpak.update_with_progress(update, progress),
+        #[cfg(target_os = "linux")]
+        "snap" => crate::providers::snap::Snap.update_with_progress(update, progress),
         #[cfg(windows)]
         "wsl" => Wsl.update_with_progress(update, progress),
         #[cfg(windows)]
@@ -143,8 +153,23 @@ pub fn github_provider(profile: &Profile) -> Github {
     Github::new(rules, cache::cache_dir(), token)
 }
 
-/// Command preview for uninstalling one language-ecosystem package.
+/// Command preview for uninstalling one provider-managed package.
 pub fn uninstall_preview(update: &AppUpdate) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    match update.provider.as_str() {
+        "linux" => {
+            return crate::providers::linux_system::uninstall_preview(update).ok();
+        }
+        "flatpak" => {
+            return crate::providers::flatpak::valid_app_id(&update.package)
+                .then(|| crate::providers::flatpak::uninstall_preview(&update.package));
+        }
+        "snap" => {
+            return crate::providers::snap::valid_name(&update.package)
+                .then(|| crate::providers::snap::uninstall_preview(&update.package));
+        }
+        _ => {}
+    }
     crate::ecosystems::uninstall_preview(update)
 }
 

@@ -13,6 +13,7 @@ import type {
 import {
   NO_SOURCE_FILTER,
   displayVersion,
+  isLinuxPlatform,
   providerChipClass,
   resolveText,
   upToDateKeyOf,
@@ -77,7 +78,7 @@ export function AppsView(props: {
             aria-selected={props.subTab === "wsl" ? "true" : "false"}
             onClick={() => props.onSubTabChange("wsl")}
           >
-            {t("apps.wslTab")}
+            {t(isLinuxPlatform() ? "apps.systemTab" : "apps.wslTab")}
             <span class="segment-count">{props.totalWsl}</span>
           </button>
           <button
@@ -255,7 +256,9 @@ export function AppsDock(props: {
                   <ChevronRight class="icon-svg" aria-hidden="true" />
                 </span>
                 <span class="group-title">
-                  {t("apps.wslSection", { count: props.wslApps.length })}
+                  {t(isLinuxPlatform() ? "apps.systemSection" : "apps.wslSection", {
+                    count: props.wslApps.length,
+                  })}
                 </span>
               </button>
               <button

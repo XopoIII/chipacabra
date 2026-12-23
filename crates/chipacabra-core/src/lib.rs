@@ -21,6 +21,8 @@ pub mod i18n;
 pub mod icon;
 pub mod journal;
 pub mod leftovers;
+#[cfg(target_os = "linux")]
+pub mod linux_privilege;
 pub mod maintenance;
 pub mod matching;
 pub mod model;
@@ -35,6 +37,7 @@ pub mod scan;
 pub mod state;
 pub mod storage;
 pub mod sync;
+pub(crate) mod system;
 pub mod text;
 pub mod uninstall;
 pub mod verify;

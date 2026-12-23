@@ -4,9 +4,9 @@ English · [Russian](ru/faq.md) · [Chinese](zh/faq.md)
 
 ## What platforms are supported?
 
-Windows (including packages inside WSL2 distributions) and macOS. The core builds on
-Linux for tests, but Linux has no scanner or providers yet: scanning returns an empty
-list and there are no native providers.
+Windows (including packages inside WSL2 distributions), macOS and Linux (desktop
+applications from XDG desktop entries, Flatpak, Snap, distribution packages from `apt`,
+`dnf`, `pacman` and `zypper`, GitHub releases and language ecosystems).
 
 ## Why is it "personal-first"?
 

@@ -7,12 +7,11 @@
 
 mod distros;
 mod ecosystems;
-mod exec;
+pub(crate) mod exec;
 mod github;
 mod inventory;
 mod leftovers;
 pub(crate) mod maintenance;
-mod managers;
 mod progress;
 mod provider;
 
@@ -20,7 +19,9 @@ use crate::config::AppRule;
 use crate::leftovers::LeftoverOutcome;
 use crate::model::{AppUpdate, InstalledApp};
 use crate::providers::ProviderError;
+use crate::system::{PackageManager, Target};
 
+pub(crate) use exec::{run_observed_script, run_wsl_command, run_wsl_script};
 pub(crate) use inventory::installed_packages;
 pub use provider::Wsl;
 pub(crate) use provider::check_with_progress;
@@ -30,9 +31,9 @@ pub(crate) use provider::check_with_progress;
 /// # Errors
 /// Returns an error when the manager is unknown or the package name is unsafe.
 pub fn uninstall_plan(distro: &str, manager: &str, package: &str) -> Result<String, String> {
-    let manager = managers::PackageManager::parse(manager)
+    let manager = PackageManager::parse(manager)
         .ok_or_else(|| format!("unknown WSL package manager {manager:?}"))?;
-    if !managers::valid_package_name(package) {
+    if !crate::system::valid_package_name(package) {
         return Err(format!("invalid package name {package:?}"));
     }
     Ok(format!(
@@ -47,10 +48,10 @@ pub fn uninstall_plan(distro: &str, manager: &str, package: &str) -> Result<Stri
 /// Returns an error when the manager is unknown, the package name is unsafe or
 /// the package manager command fails.
 pub fn uninstall_package(distro: &str, manager: &str, package: &str) -> Result<(), String> {
-    let manager = managers::PackageManager::parse(manager)
+    let manager = PackageManager::parse(manager)
         .ok_or_else(|| format!("unknown WSL package manager {manager:?}"))?;
     manager
-        .uninstall(distro, package)
+        .uninstall(&Target::wsl(distro), package)
         .map_err(|error| error.to_string())
 }
 
@@ -65,7 +66,7 @@ pub fn uninstall_plan_for(distro: &str, update: &AppUpdate) -> Result<String, St
         .source
         .as_deref()
         .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
-    if managers::PackageManager::parse(manager).is_some() {
+    if PackageManager::parse(manager).is_some() {
         return uninstall_plan(distro, manager, &update.package);
     }
     if manager == "github" {
@@ -87,12 +88,12 @@ pub fn uninstall_update_for(distro: &str, update: &AppUpdate) -> Result<(), Stri
         .source
         .as_deref()
         .ok_or_else(|| "the WSL package has no package manager".to_owned())?;
-    if let Some(package_manager) = managers::PackageManager::parse(manager) {
-        if !managers::valid_package_name(&update.package) {
+    if let Some(package_manager) = PackageManager::parse(manager) {
+        if !crate::system::valid_package_name(&update.package) {
             return Err(format!("invalid package name {:?}", update.package));
         }
         return package_manager
-            .uninstall(distro, &update.package)
+            .uninstall(&Target::wsl(distro), &update.package)
             .map_err(|error| error.to_string());
     }
     ecosystems::uninstall(distro, manager, update).map_err(|error| error.to_string())
@@ -110,7 +111,7 @@ pub(crate) fn install_github_asset(
     bytes: &[u8],
     rule: &AppRule,
 ) -> Result<(), ProviderError> {
-    github::install_asset(distro, asset_name, bytes, rule)
+    github::install(distro, asset_name, bytes, rule)
 }
 
 /// Cleans one WSL leftover package by its leftover id.

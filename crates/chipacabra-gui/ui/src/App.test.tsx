@@ -1085,6 +1085,44 @@ describe("App (Obsidian Minimal)", () => {
     expect(host.textContent).toContain("1 added, 0 updated, 0 removed, 2 rules");
   });
 
+  it("keeps or takes all sync conflicts at once", async () => {
+    invokeMap.github_status = () => ({ authenticated: true, login: "chipato" });
+    invokeMap.github_sync_info = () => ({ gistId: "abc123", lastSync: null });
+    invokeMap.github_sync_list_gists = () => [];
+    const conflict = {
+      name: "Krita",
+      provider: "winget",
+      distro: null,
+      detail: "Krita (winget): conflict",
+    };
+    invokeMap.github_sync_now = () => ({ gistId: "abc123", conflicts: [conflict] });
+    invokeMap.github_sync_resolve = vi.fn(() => ({
+      gistId: "abc123",
+      report: { gistId: "abc123", created: false, added: 0, updated: 0, removed: 0, rules: 1 },
+    }));
+
+    mountApp();
+    await flush();
+    click(host.querySelector('button[aria-label="Settings"]'));
+    await flush();
+    click(byText(host, "button", "Sync now"));
+    await flush();
+    click(byText(host, "button", "Keep all local"));
+    await flush();
+    expect(invokeMap.github_sync_resolve).toHaveBeenLastCalledWith({
+      profilePath: null,
+      resolutions: [{ name: "Krita", provider: "winget", distro: null, side: "local" }],
+    });
+    click(byText(host, "button", "Sync now"));
+    await flush();
+    click(byText(host, "button", "Take all from Gist"));
+    await flush();
+    expect(invokeMap.github_sync_resolve).toHaveBeenLastCalledWith({
+      profilePath: null,
+      resolutions: [{ name: "Krita", provider: "winget", distro: null, side: "remote" }],
+    });
+  });
+
   it("lists profile Gists and switches the connected Gist", async () => {
     let listCall = 0;
     invokeMap.github_status = () => ({ authenticated: true, login: "chipato" });
@@ -2417,6 +2455,47 @@ describe("App (Obsidian Minimal)", () => {
     await flush();
     expect(host.textContent).toContain("App 0");
     expect(host.querySelectorAll(".item-row").length).toBeGreaterThan(12);
+  });
+
+  it("labels host packages as System on Linux", async () => {
+    const originalPlatform = navigator.platform;
+    Object.defineProperty(navigator, "platform", { value: "Linux x86_64", configurable: true });
+    try {
+      invokeMap.check_updates = (): CheckView => ({
+        updates: [],
+        skipped: [],
+        upToDate: [],
+        errors: [],
+        leftovers: [],
+        unmanaged: [],
+        wslApps: [
+          {
+            key: "linux:apt:curl",
+            name: "curl",
+            package: "curl",
+            distro: "Linux",
+            manager: "apt",
+            target: null,
+            version: "8.5.0",
+            available: "8.6.0",
+          },
+        ],
+        checkId: 42,
+        wslPending: false,
+      });
+      mountApp();
+      await flush();
+      await flush();
+      click(byText(host, "button.nav-item", "Apps"));
+      await flush();
+      expect(byText(host, "button.segment-btn", "System")).toBeTruthy();
+      expect(host.textContent).toContain("System packages (1)");
+    } finally {
+      Object.defineProperty(navigator, "platform", {
+        value: originalPlatform,
+        configurable: true,
+      });
+    }
   });
 
   it("shows installed WSL2 packages in Apps and plans their uninstall", async () => {

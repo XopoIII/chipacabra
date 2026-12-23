@@ -72,6 +72,10 @@ pub fn install_source_label(source: InstallSource) -> &'static str {
         InstallSource::PackageManager => "Package Manager",
         InstallSource::WslPackage => "WSL Package",
         InstallSource::Driver => "Windows Driver",
+        InstallSource::LinuxDesktopEntry => "Desktop Entry",
+        InstallSource::Flatpak => "Flatpak",
+        InstallSource::Snap => "Snap",
+        InstallSource::SystemPackage => "System Package",
         _ => "Installed",
     }
 }
@@ -82,6 +86,7 @@ pub fn install_path(app: &InstalledApp) -> Option<String> {
         .location
         .as_ref()
         .or(app.meta.bundle_path.as_ref())
+        .or(app.meta.desktop_file.as_ref())
         .map(|path| path.display().to_string())
 }
 

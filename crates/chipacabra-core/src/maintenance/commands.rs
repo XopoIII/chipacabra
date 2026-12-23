@@ -81,6 +81,10 @@ pub(super) fn run_command_action(
     if action.provider == "wsl" {
         return super::wsl::run_command_action(action, notify);
     }
+    #[cfg(target_os = "linux")]
+    if matches!(action.provider.as_str(), "linux" | "flatpak") {
+        return super::linux::run_command_action(action, notify);
+    }
     let before: u64 = action
         .paths
         .iter()

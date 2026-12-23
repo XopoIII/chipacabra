@@ -6,6 +6,27 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.18.0 - 2026-12-23
+
+### Linux support
+
+- Added a Linux host backend: XDG desktop-entry scanner, Flatpak and Snap inventory,
+  and a `linux` provider for `apt`, `dnf`, `pacman` and `zypper` packages with a
+  separate **System packages** category.
+- Enabled language ecosystems and GitHub Releases on Linux hosts: Linux assets are
+  selected automatically, a SHA-256 checksum is mandatory, `.deb`/`.rpm` packages
+  install through the distribution manager, while AppImages, archives, `.sh`
+  installers and binaries go to `~/.local`.
+- Added Flatpak and Snap providers and Linux uninstall planning through the owning
+  package manager, Flatpak/Snap commands, or user-local desktop-entry cleanup.
+- Added Linux leftovers, maintenance cache actions, `cpc doctor` checks, and a
+  systemd user timer for `cpc schedule`.
+- chipacabra never runs as root on Linux: privileged commands are elevated one at a
+  time through `sudo` (after an interactive `sudo -v` prompt) or `pkexec`.
+- Added the interactive TUI **System** tab and Linux desktop GUI support through
+  `pkexec`; CI builds the GUI on Linux and releases publish Linux x64 CLI and GUI
+  archives plus a `.deb`; `install.sh` now installs on Linux.
+
 ## v0.17.3 - 2026-12-23
 
 - The GUI can now resolve profile sync conflicts rule by rule, and WSL update actions

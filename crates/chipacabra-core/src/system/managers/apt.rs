@@ -4,13 +4,16 @@ use std::collections::BTreeSet;
 
 use crate::providers::ProviderError;
 
-use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
+use super::super::Target;
+use super::super::exec;
+use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT};
 use super::{InstalledSystemPackage, PackageResidual, PackageUpdate, ResidualKind, command_label};
 
 /// Lists packages `apt-get` would upgrade.
-pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
-    let output = run_wsl(
-        distro,
+pub(super) fn check(target: &Target) -> Result<Vec<PackageUpdate>, ProviderError> {
+    let output = exec::run(
+        target,
+        false,
         &[],
         "apt-get",
         &["--just-print", "--quiet", "upgrade"],
@@ -26,7 +29,7 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
 
 /// Upgrades one installed package without prompts or conffile questions.
 pub(super) fn update_with_progress(
-    distro: &str,
+    target: &Target,
     package: &str,
     progress: crate::progress::ProgressSink<'_>,
 ) -> Result<(), ProviderError> {
@@ -39,14 +42,7 @@ pub(super) fn update_with_progress(
         super::super::progress::monitored_script("\"/var/cache/apt/archives\"", &command)
     );
     let mut observer = super::super::progress::UpdateObserver::new(progress);
-    let output = super::super::exec::run_observed_script(
-        distro,
-        Some("root"),
-        "sh",
-        &script,
-        UPDATE_TIMEOUT,
-        &mut observer,
-    )?;
+    let output = exec::run_observed_script(target, "sh", &script, UPDATE_TIMEOUT, &mut observer)?;
     if output.status.success() {
         Ok(())
     } else {
@@ -55,14 +51,15 @@ pub(super) fn update_with_progress(
 }
 
 /// Removes one package and its configuration files without prompts.
-pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError> {
+pub(super) fn uninstall(target: &Target, package: &str) -> Result<(), ProviderError> {
     let env = [
         ("DEBIAN_FRONTEND", "noninteractive"),
         ("NEEDRESTART_MODE", "a"),
         ("APT_LISTCHANGES_FRONTEND", "none"),
     ];
-    let output = run_wsl(
-        distro,
+    let output = exec::run(
+        target,
+        true,
         &env,
         "apt-get",
         &["-y", "purge", package],
@@ -76,9 +73,10 @@ pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError
 }
 
 /// Lists installed packages via `dpkg-query`.
-pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
-    let output = run_wsl(
-        distro,
+pub(super) fn installed(target: &Target) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
+    let output = exec::run(
+        target,
+        false,
         &[],
         "dpkg-query",
         &["-W", "-f=${Status}\t${Package}\t${Version}\n"],
@@ -120,14 +118,15 @@ fn parse_installed(text: &str) -> Vec<InstalledSystemPackage> {
 }
 
 /// Removes a residual configuration package or an orphaned package.
-pub(super) fn clean_residual(distro: &str, package: &str) -> Result<(), ProviderError> {
-    uninstall(distro, package)
+pub(super) fn clean_residual(target: &Target, package: &str) -> Result<(), ProviderError> {
+    uninstall(target, package)
 }
 
 /// Lists residual configuration packages and packages `apt autoremove` would drop.
-pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
-    let status = run_wsl(
-        distro,
+pub(super) fn residuals(target: &Target) -> Result<Vec<PackageResidual>, ProviderError> {
+    let status = exec::run(
+        target,
+        false,
         &[],
         "dpkg-query",
         &["-W", "-f=${Status}\t${Package}\t${Version}\n"],
@@ -137,8 +136,9 @@ pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderEr
         return Err(command_label("dpkg-query", &status));
     }
     let mut residuals = parse_residual_configs(&crate::text::decode_console(&status.stdout));
-    let autoremove = run_wsl(
-        distro,
+    let autoremove = exec::run(
+        target,
+        false,
         &[],
         "apt-get",
         &["--just-print", "--quiet", "autoremove"],

@@ -5,6 +5,8 @@
 //! exists. Both can be cleaned without running an uninstaller.
 
 mod autostart;
+#[cfg(target_os = "linux")]
+mod linux;
 mod orphans;
 mod shortcuts;
 
@@ -34,6 +36,10 @@ pub enum LeftoverKind {
     OrphanedAutostart,
     /// Application data whose owning application is no longer installed (review only).
     OrphanedData,
+    /// A removed Linux package whose configuration files remain.
+    LinuxResidualConfig,
+    /// A Linux dependency that no installed package requires anymore.
+    LinuxOrphanedPackage,
 }
 
 /// How risky removing a leftover is.
@@ -118,6 +124,8 @@ pub fn scan(apps: &[InstalledApp]) -> Vec<Leftover> {
     );
     items.extend(autostart::scan());
     items.extend(orphans::scan(apps));
+    #[cfg(target_os = "linux")]
+    items.extend(linux::scan());
     items.sort_by(|left, right| {
         left.kind
             .cmp(&right.kind)
@@ -141,6 +149,16 @@ pub fn clean(id: &str) -> Result<LeftoverOutcome, String> {
         #[cfg(not(windows))]
         {
             return Err("WSL is only available on Windows".to_owned());
+        }
+    }
+    if id.starts_with("linux:") {
+        #[cfg(target_os = "linux")]
+        {
+            return linux::clean(id);
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            return Err("Linux package leftovers are only available on Linux".to_owned());
         }
     }
     if id.starts_with("registry:") {

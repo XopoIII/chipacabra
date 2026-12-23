@@ -7,7 +7,7 @@ use crate::providers::{Provider, ProviderCheck, ProviderError};
 use crate::version::AppVersion;
 
 use super::distros::wsl2_distros;
-use super::managers::{self, PackageManager, PackageUpdate};
+use crate::system::{self, PackageManager, PackageUpdate, Target};
 
 /// Provider for packages installed inside WSL2 distributions.
 #[derive(Debug, Clone, Copy, Default)]
@@ -39,7 +39,11 @@ impl Provider for Wsl {
             ProviderError::Unavailable(format!("wsl {}: missing package manager", update.app.name))
         })?;
         if let Some(package_manager) = PackageManager::parse(manager) {
-            return package_manager.update_with_progress(distro, &update.package, progress);
+            return package_manager.update_with_progress(
+                &Target::wsl(distro),
+                &update.package,
+                progress,
+            );
         }
         super::ecosystems::update_with_progress(distro, manager, update, progress)
     }
@@ -69,7 +73,8 @@ where
         let start = u8::try_from(5 + index * 74 / total).unwrap_or(5);
         let end = u8::try_from(5 + (index + 1) * 74 / total).unwrap_or(79);
         progress(&format!("Inspecting WSL2 distribution {distro}"), start);
-        let detected = match managers::detect(distro) {
+        let target = Target::wsl(distro);
+        let detected = match system::detect(&target) {
             Ok(managers) => managers,
             Err(error) => {
                 found
@@ -91,7 +96,7 @@ where
                 stage_percent(completed),
             );
             completed += 1;
-            match manager.check(distro) {
+            match manager.check(&target) {
                 Ok(items) => {
                     found.updates.extend(
                         items
@@ -101,7 +106,7 @@ where
                 }
                 Err(error) => found
                     .errors
-                    .push(managers::context_error(distro, manager, error)),
+                    .push(system::context_error(&target, manager, error)),
             }
         }
         let ecosystems = {
@@ -134,7 +139,7 @@ where
 
 /// Builds one update entry for a package inside `distro`.
 fn build_update(distro: &str, manager: PackageManager, item: PackageUpdate) -> AppUpdate {
-    let name = managers::display_name(manager, &item.package);
+    let name = system::display_name(manager, &item.package);
     let app = InstalledApp {
         entry_id: EntryId::new(format!(
             "wsl:{distro}:{}:{}",

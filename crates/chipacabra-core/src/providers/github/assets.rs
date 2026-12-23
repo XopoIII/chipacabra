@@ -1,5 +1,6 @@
 //! Asset selection, architecture preference and checksum verification for GitHub releases.
 
+#[cfg(not(target_os = "linux"))]
 use std::path::Path;
 
 use sha2::{Digest as _, Sha256};
@@ -67,19 +68,25 @@ pub(super) fn is_installer(name: &str) -> bool {
 }
 
 /// Whether an asset name is something we can install on this platform.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub(super) fn is_installer(name: &str) -> bool {
+    is_linux_asset(name)
+}
+
+/// Whether an asset name is something we can install on this platform.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(super) fn is_installer(name: &str) -> bool {
     is_exe(name) || is_msi(name)
 }
 
 /// Whether the asset is a Windows executable.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(super) fn is_exe(name: &str) -> bool {
     has_extension(name, "exe")
 }
 
 /// Whether the asset is an MSI package.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(super) fn is_msi(name: &str) -> bool {
     has_extension(name, "msi")
 }
@@ -103,6 +110,7 @@ pub(super) fn is_pkg(name: &str) -> bool {
 }
 
 /// Case-insensitive extension check.
+#[cfg(not(target_os = "linux"))]
 pub(super) fn has_extension(name: &str, expected: &str) -> bool {
     Path::new(name)
         .extension()
@@ -124,12 +132,18 @@ pub(super) fn preference(name: &str) -> u8 {
 }
 
 /// Lower is better: an MSI needs no bundled silent flags.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(super) fn preference(name: &str) -> u8 {
     u8::from(!is_msi(name))
 }
 
-/// Selects an asset for an install inside a WSL distribution.
+/// Lower is better: package and archive assets are preferred on Linux.
+#[cfg(target_os = "linux")]
+pub(super) fn preference(name: &str) -> u8 {
+    wsl_preference(name)
+}
+
+/// Selects an asset for an install on Linux (a Linux host or a WSL distribution).
 ///
 /// An explicit pattern may match any asset; without one, Linux packages and
 /// archives are preferred.

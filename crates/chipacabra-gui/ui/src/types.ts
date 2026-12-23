@@ -69,6 +69,8 @@ export type LeftoverKind =
   | "brokenShortcut"
   | "wslResidualConfig"
   | "wslOrphanedPackage"
+  | "linuxResidualConfig"
+  | "linuxOrphanedPackage"
   | "orphanedAutostart"
   | "orphanedData";
 

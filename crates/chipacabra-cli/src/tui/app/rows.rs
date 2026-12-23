@@ -94,6 +94,9 @@ pub(in crate::tui) fn provider_counts(
             if !results.wsl_packages.is_empty() {
                 *counts.entry("wsl".to_owned()).or_insert(0) += results.wsl_packages.len();
             }
+            if !results.system_packages.is_empty() {
+                *counts.entry("linux".to_owned()).or_insert(0) += results.system_packages.len();
+            }
             if !results.unmanaged.is_empty() {
                 *counts.entry(NO_SOURCE_PROVIDER.to_owned()).or_insert(0) +=
                     results.unmanaged.len();

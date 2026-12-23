@@ -127,8 +127,23 @@ fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
     ("winget".to_owned(), None)
 }
 
+/// Linux packages without a GitHub rule are tracked through their origin.
+#[cfg(target_os = "linux")]
+fn platform_app_source(app: &InstalledApp) -> (String, Option<String>) {
+    if let Some(id) = &app.meta.flatpak_id {
+        return ("flatpak".to_owned(), Some(id.clone()));
+    }
+    if let Some(name) = &app.meta.snap_name {
+        return ("snap".to_owned(), Some(name.clone()));
+    }
+    if let Some(package) = &app.meta.linux_package {
+        return ("linux".to_owned(), Some(package.clone()));
+    }
+    ("managed".to_owned(), None)
+}
+
 /// Generic fallback for platforms without dedicated provenance metadata.
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn platform_app_source(_app: &InstalledApp) -> (String, Option<String>) {
     ("managed".to_owned(), None)
 }

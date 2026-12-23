@@ -91,7 +91,22 @@ fn selects_assets_by_pattern_and_preference() {
             None
         );
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        assert_eq!(
+            select_asset(&release, Some(".zip")).map(|asset| asset.name.as_str()),
+            Some("app-2.0.0.zip")
+        );
+        assert_eq!(
+            select_asset(&release, None).map(|asset| asset.name.as_str()),
+            Some("app-2.0.0.zip")
+        );
+        assert_eq!(
+            select_asset(&release, Some("-portable")).map(|asset| asset.name.as_str()),
+            None
+        );
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         assert_eq!(
             select_asset(&release, Some("-setup")).map(|asset| asset.name.as_str()),
@@ -272,7 +287,9 @@ fn prefers_asset_for_current_architecture() {
     assert!(arch_preference(preferred) < arch_preference(fallback));
     #[cfg(target_os = "macos")]
     let names = (format!("{preferred}.dmg"), format!("{fallback}.dmg"));
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    let names = (format!("{preferred}.tar.gz"), format!("{fallback}.tar.gz"));
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let names = (format!("{preferred}.exe"), format!("{fallback}.exe"));
     let release = Release {
         tag_name: "v1.0.0".to_owned(),

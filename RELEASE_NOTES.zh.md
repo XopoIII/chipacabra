@@ -2,19 +2,26 @@
 
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
+## chipacabra v0.18.0
 
-## chipacabra v0.17.3
+Linux 支持版本。
 
-清理安全与界面响应性版本。
+### 亮点
 
-### 主要更新
-
-- GUI 和 TUI 中的应用与更新搜索现在只匹配应用名称和包 ID；按来源筛选仍由独立的来源过滤器负责。
-- GUI 可以逐条规则解决配置同步冲突，WSL 更新操作已右对齐。
-- 清理按钮保持响应：结果立即显示，维护大小只在后台为受影响的来源重新计算，操作后的检查不再锁定界面。
-- 维护操作可以展开查看每条精确路径及其大小，并可为每条路径单独确认清理。
-- macOS 系统日志清理现在使用受支持的 `/usr/bin/log erase --all` 命令；受保护的 CoreSimulator dyld 缓存清理项已移除，管理员错误显示更清晰。
+- Linux 主机支持：XDG 桌面条目扫描器、Flatpak 和 Snap 清单、在单独的 **系统软件包**
+  分类中显示 `apt`、`dnf`、`pacman` 和 `zypper` 系统包、语言生态以及强制
+  SHA-256 校验的 GitHub Releases。
+- Linux 来源通过发行版管理器安装 `.deb`/`.rpm`，AppImage、归档、`.sh` 安装程序和
+  二进制文件安装到 `~/.local`。chipacabra 从不以 root 运行：特权命令通过 `sudo`
+  （终端授权后）或 `pkexec` 执行。
+- Linux 残留清理、缓存维护操作、`cpc doctor` 检查、用于 `cpc schedule` 的 systemd
+  用户定时器、TUI 的 **系统** 标签页和桌面 GUI。
+- GitHub Releases 现在发布 Linux x64 CLI、GUI 归档和 `.deb`，`scripts/install.sh`
+  也支持 Linux。
 
 ### 重要
 
-- macOS 应用仅使用 ad-hoc 签名，Windows 安装程序未签名也未公证，因此 Gatekeeper 和 SmartScreen 可能会警告。安装程序不会自动更新任何内容。
+- Linux 没有针对下载的 GitHub 资源的平台签名校验，因此需要匹配的 SHA-256；发行版
+  软件包依赖其仓库签名。
+- macOS 应用只有 ad-hoc 签名，Windows 安装程序未代码签名或公证，因此 Gatekeeper 和
+  SmartScreen 可能会警告。安装程序不会自动更新任何内容。

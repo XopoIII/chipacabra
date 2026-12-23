@@ -158,6 +158,8 @@ pub(super) fn leftover_kind_label(locale: Locale, kind: LeftoverKind) -> &'stati
         LeftoverKind::WslOrphanedPackage => t(locale, "cleanup.kind.wslOrphaned"),
         LeftoverKind::OrphanedAutostart => t(locale, "cleanup.kind.orphanedAutostart"),
         LeftoverKind::OrphanedData => t(locale, "cleanup.kind.orphanedData"),
+        LeftoverKind::LinuxResidualConfig => t(locale, "cleanup.kind.linuxResidual"),
+        LeftoverKind::LinuxOrphanedPackage => t(locale, "cleanup.kind.linuxOrphaned"),
     }
 }
 

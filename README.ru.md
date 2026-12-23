@@ -3,10 +3,10 @@
 [English](README.md) · Русский · [简体中文](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/ru/)
-[![Version](https://img.shields.io/badge/version-0.17.3-61afef?style=flat-square)](CHANGELOG.ru.md)
+[![Version](https://img.shields.io/badge/version-0.18.0-61afef?style=flat-square)](CHANGELOG.ru.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
-**Персональный апдейтер для Windows и macOS.** Сканирует реально установленное ПО,
+**Персональный апдейтер для Windows, macOS и Linux.** Сканирует реально установленное ПО,
 проверяет привычные источники обновлений, верифицирует каждый установщик перед запуском
 и ставит обновления из CLI (`cpc`), интерактивного TUI или настольного GUI.
 
@@ -95,7 +95,9 @@ irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 |
 
 Скрипты установки перед установкой сверяют оба архива с `SHA256SUMS`. На macOS
 `chipacabra.app` ставится в `/Applications` (или в `~/Applications`, если
-`/Applications` недоступен для записи), а `cpc` — в `~/.local/bin`. На Windows
+`/Applications` недоступен для записи), а `cpc` — в `~/.local/bin`. В Linux `cpc` и
+настольное приложение ставятся в `~/.local/bin`, а ярлык — в
+`~/.local/share/applications`. На Windows
 настольное приложение ставится для текущего пользователя с ярлыками в меню «Пуск» и на
 рабочем столе, а `cpc.exe` — в `%LOCALAPPDATA%\Programs\chipacabra` (с добавлением в
 пользовательский `PATH`). После установки скрипт спрашивает, что запустить: настольное
@@ -115,6 +117,9 @@ irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 |
 | `chipacabra-gui-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon, настольное приложение (`chipacabra.app`) |
 | `cpc-x86_64-apple-darwin.tar.gz` | macOS Intel CLI (`cpc`) |
 | `chipacabra-gui-x86_64-apple-darwin.tar.gz` | macOS Intel, настольное приложение (`chipacabra.app`) |
+| `cpc-x86_64-unknown-linux-gnu.tar.gz` | Linux x64 CLI (`cpc`) |
+| `chipacabra-gui-x86_64-unknown-linux-gnu.tar.gz` | Linux x64, настольное приложение |
+| `chipacabra-gui-x86_64-unknown-linux-gnu.deb` | Linux x64, настольное приложение (`.deb`) |
 
 Перед распаковкой сверьте хеш каждого архива с нужной строкой в `SHA256SUMS`. Архивы,
 установщики, контрольные суммы и скрипты установки имеют GitHub attestations

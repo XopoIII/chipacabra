@@ -18,6 +18,8 @@ pub(super) fn provider_actions(provider: &str) -> Vec<MaintenanceAction> {
         "chipacabra" => chipacabra_actions(),
         "storage" => super::storage::storage_actions(),
         "wsl" => super::wsl::actions(),
+        #[cfg(target_os = "linux")]
+        "linux" | "flatpak" => super::linux::provider_actions(provider),
         _ => Vec::new(),
     }
 }
@@ -438,7 +440,11 @@ fn gui_cache_paths() -> Vec<PathBuf> {
         .filter(|path| path.is_dir())
         .collect()
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    {
+        super::linux::gui_cache_paths()
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
         Vec::new()
     }

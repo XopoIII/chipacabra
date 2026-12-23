@@ -9,14 +9,15 @@ use crate::leftovers::{Leftover, LeftoverKind, LeftoverOutcome, LeftoverRisk};
 use crate::providers::ProviderError;
 
 use super::distros::wsl2_distros;
-use super::managers::{self, PackageManager, ResidualKind};
+use crate::system::{self, PackageManager, ResidualKind, Target};
 
 /// Scans every WSL2 distribution for leftover packages.
 pub(crate) fn scan() -> (Vec<Leftover>, Vec<ProviderError>) {
     let mut leftovers = Vec::new();
     let mut errors = Vec::new();
     for distro in wsl2_distros() {
-        let detected = match managers::detect(&distro) {
+        let target = Target::wsl(&distro);
+        let detected = match system::detect(&target) {
             Ok(managers) => managers,
             Err(error) => {
                 errors.push(ProviderError::Unavailable(format!("wsl {distro}: {error}")));
@@ -24,13 +25,13 @@ pub(crate) fn scan() -> (Vec<Leftover>, Vec<ProviderError>) {
             }
         };
         for manager in detected {
-            match manager.residuals(&distro) {
+            match manager.residuals(&target) {
                 Ok(items) => leftovers.extend(
                     items
                         .into_iter()
                         .map(|item| build_leftover(&distro, manager, &item.package, item.kind)),
                 ),
-                Err(error) => errors.push(managers::context_error(&distro, manager, error)),
+                Err(error) => errors.push(system::context_error(&target, manager, error)),
             }
         }
     }
@@ -89,7 +90,7 @@ fn build_leftover(
 pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
     let (distro, manager, kind, package) = parse_id(id)?;
     manager
-        .clean_residual(&distro, &package, kind)
+        .clean_residual(&Target::wsl(&distro), &package, kind)
         .map_err(|error| error.to_string())?;
     Ok(LeftoverOutcome {
         name: package.clone(),
@@ -116,7 +117,7 @@ fn parse_id(id: &str) -> Result<ParsedLeftover, String> {
     let package = parts.next().filter(|part| !part.is_empty());
     match (distro, manager, kind, package) {
         (Some(distro), Some(manager), Some(kind), Some(package))
-            if managers::valid_package_name(package) =>
+            if system::valid_package_name(package) =>
         {
             Ok((distro.to_owned(), manager, kind, package.to_owned()))
         }
@@ -128,7 +129,7 @@ fn parse_id(id: &str) -> Result<ParsedLeftover, String> {
 mod tests {
     use super::{build_leftover, parse_id};
     use crate::leftovers::LeftoverKind;
-    use crate::wsl::managers::{PackageManager, ResidualKind};
+    use crate::system::{PackageManager, ResidualKind};
 
     #[test]
     fn builds_wsl_leftover_rows() {

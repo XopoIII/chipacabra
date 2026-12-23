@@ -329,6 +329,7 @@ pub(super) fn demo_results() -> CheckResults {
             Some("pacman"),
         ),
     ];
+    results.system_packages = Vec::new();
     results.unmanaged = vec![
         InstalledApp {
             entry_id: EntryId::new("unmanaged:keka"),

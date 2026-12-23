@@ -92,6 +92,57 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     Ok(())
 }
 
+/// Leaves the alternate screen to ask for administrator authorisation, then restores the UI.
+pub(super) fn authorize_privileged() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        if chipacabra_core::linux_privilege::sudo_cached() {
+            return Ok(());
+        }
+        ratatui::restore();
+        let result =
+            chipacabra_core::linux_privilege::authorize().map_err(|error| error.to_string());
+        let _ = ratatui::try_init();
+        result
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(())
+    }
+}
+
+/// Elevates selected updates when any of them needs administrator rights.
+pub(super) fn authorize_updates(
+    updates: &[chipacabra_core::model::AppUpdate],
+) -> Result<(), String> {
+    authorize_when(
+        updates
+            .iter()
+            .any(|update| matches!(update.provider.as_str(), "linux" | "snap")),
+    )
+}
+
+/// Elevates before cleaning Linux package leftovers.
+pub(super) fn authorize_leftovers(
+    items: &[chipacabra_app::cleanup::LeftoverChoice],
+) -> Result<(), String> {
+    authorize_when(items.iter().any(|item| item.id.starts_with("linux:")))
+}
+
+/// Elevates before running Linux maintenance actions.
+pub(super) fn authorize_maintenance(actions: &[(String, String)]) -> Result<(), String> {
+    authorize_when(actions.iter().any(|(provider, _)| provider == "linux"))
+}
+
+/// Leaves the alternate screen when `required` selects a privileged operation.
+pub(super) fn authorize_when(required: bool) -> Result<(), String> {
+    if required {
+        authorize_privileged()
+    } else {
+        Ok(())
+    }
+}
+
 /// Reads one terminal event and dispatches keyboard or mouse input.
 fn handle_terminal_event(app: &mut App) -> Result<()> {
     match event::read()? {

@@ -3,13 +3,16 @@
 use std::path::Path;
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(target_os = "linux", test))]
+mod systemd;
+
 /// Timeout for notification and scheduler helper commands.
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// `LaunchAgent` label and plist name on macOS.
@@ -137,7 +140,14 @@ pub fn notify(title: &str, body: &str) -> Result<(), String> {
             &["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded],
         )
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        if crate::ecosystems::command::find_program("notify-send").is_none() {
+            return Err("notify-send is not installed".to_owned());
+        }
+        run_helper("notify-send", &[title, body])
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (title, body);
         Err("desktop notifications are not supported on this platform".to_owned())
@@ -157,7 +167,7 @@ fn ps_escape(value: &str) -> String {
 }
 
 /// Runs a helper command with a short timeout, returning stderr on failure.
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 fn run_helper(program: &str, args: &[&str]) -> Result<(), String> {
     let output = crate::providers::process::run_command(program, args, COMMAND_TIMEOUT)
         .map_err(|error| error.to_string())?;
@@ -273,7 +283,11 @@ pub fn enable_schedule(
         run_helper("schtasks", &borrowed).map_err(|error| format!("schtasks failed: {error}"))?;
         Ok(format!("Task Scheduler: {WINDOWS_TASK}"))
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        systemd::enable(exe, profile, time, mode)
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (exe, profile, time, mode);
         Err("the scheduler is not supported on this platform".to_owned())
@@ -335,7 +349,11 @@ pub fn disable_schedule() -> Result<(), String> {
         run_helper("schtasks", &["/Delete", "/F", "/TN", WINDOWS_TASK])
             .map_err(|error| format!("schtasks failed: {error}"))
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        systemd::disable()
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         Err("the scheduler is not supported on this platform".to_owned())
     }
@@ -369,7 +387,11 @@ pub fn schedule_status() -> ScheduleStatus {
             detail: format!("Task Scheduler: {WINDOWS_TASK}"),
         }
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        systemd::status()
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         ScheduleStatus {
             enabled: false,

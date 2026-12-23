@@ -20,7 +20,11 @@ pub fn plan_uninstall(update: &AppUpdate) -> AppResult<UninstallPlan> {
     {
         Ok(macos_plan(update))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux_plan(update)
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "linux")))]
     {
         portable_plan(update)
     }
@@ -55,6 +59,7 @@ pub fn find_uninstall_target(
         .iter()
         .chain(&results.skipped)
         .chain(&results.wsl_packages)
+        .chain(&results.system_packages)
     {
         if update.package.eq_ignore_ascii_case(query)
             || update.app.entry_id.as_str().eq_ignore_ascii_case(query)
@@ -83,6 +88,7 @@ pub fn find_uninstall_target(
                 .iter()
                 .chain(&results.skipped)
                 .chain(&results.wsl_packages)
+                .chain(&results.system_packages)
                 .find(|update| update.app.name.to_lowercase().contains(&needle))
             {
                 return Ok(update.clone());
@@ -138,6 +144,8 @@ pub(super) fn provider_command(update: &AppUpdate) -> Option<(String, String, St
 /// Builds a provider-managed uninstall plan.
 fn provider_plan(update: &AppUpdate) -> Option<UninstallPlan> {
     let (method, command, note) = provider_command(update)?;
+    let admin_required =
+        cfg!(target_os = "linux") && matches!(update.provider.as_str(), "linux" | "snap");
     Some(UninstallPlan {
         name: update.app.name.clone(),
         bundle_id: None,
@@ -145,7 +153,46 @@ fn provider_plan(update: &AppUpdate) -> Option<UninstallPlan> {
         method,
         command: Some(command),
         items: Vec::new(),
-        admin_required: false,
+        admin_required,
+        notes: vec![note],
+        auto_cleanup: false,
+    })
+}
+
+/// Builds the preview for an application installed on a Linux host.
+#[cfg(target_os = "linux")]
+fn linux_plan(update: &AppUpdate) -> AppResult<UninstallPlan> {
+    let (method, command, admin_required, note) =
+        match chipacabra_core::uninstall::linux::plan(&update.app) {
+            Some(plan) => (
+                plan.method,
+                plan.command,
+                plan.admin_required,
+                "The application is removed using the system that installed it.".to_owned(),
+            ),
+            None => (
+                "Manual removal".to_owned(),
+                None,
+                false,
+                format!(
+                    "No package manager owns {}; remove it manually.",
+                    update.app.name
+                ),
+            ),
+        };
+    Ok(UninstallPlan {
+        name: update.app.name.clone(),
+        bundle_id: None,
+        bundle_path: update
+            .app
+            .install
+            .location
+            .as_ref()
+            .map(|path| path.display().to_string()),
+        method,
+        command,
+        items: Vec::new(),
+        admin_required,
         notes: vec![note],
         auto_cleanup: false,
     })
@@ -183,7 +230,7 @@ fn macos_plan(update: &AppUpdate) -> UninstallPlan {
 }
 
 /// Builds the preview for platforms without dedicated leftover listing.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn portable_plan(update: &AppUpdate) -> AppResult<UninstallPlan> {
     #[cfg(windows)]
     if update.provider == "drivers" {

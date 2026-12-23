@@ -111,6 +111,10 @@ impl App {
 
     /// Starts an install batch for the given list of updates.
     fn run_install_batch(&mut self, updates: Vec<chipacabra_core::model::AppUpdate>) {
+        if let Err(error) = crate::tui::authorize_updates(&updates) {
+            self.set_status(&error);
+            return;
+        }
         let total = updates.len();
         let context = OperationContext::new();
         self.failed_updates.clear();
@@ -439,6 +443,10 @@ impl App {
         }
         match action {
             PendingAction::Clean { items } => {
+                if let Err(error) = crate::tui::authorize_leftovers(&items) {
+                    self.set_status(&error);
+                    return;
+                }
                 let context = OperationContext::new();
                 self.begin_operation(
                     context.clone(),
@@ -450,6 +458,10 @@ impl App {
                 }
             }
             PendingAction::Maintenance { actions } => {
+                if let Err(error) = crate::tui::authorize_maintenance(&actions) {
+                    self.set_status(&error);
+                    return;
+                }
                 let count = actions.len();
                 let context = OperationContext::new();
                 self.begin_operation(

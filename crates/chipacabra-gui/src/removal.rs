@@ -85,6 +85,14 @@ fn method_message(plan: &UninstallPlan, update: &AppUpdate) -> TextMessage {
     let method = plan.method.clone();
     let key = if plan.method.starts_with("WSL package") {
         "uninstall.method.wslPackage"
+    } else if plan.method.starts_with("Linux package") {
+        "uninstall.method.linuxPackage"
+    } else if plan.method == "Flatpak application" {
+        "uninstall.method.flatpak"
+    } else if plan.method == "Snap package" {
+        "uninstall.method.snap"
+    } else if plan.method == "Desktop entry cleanup" {
+        "uninstall.method.desktopEntry"
     } else if plan.method.ends_with(" package") {
         if update.provider == "scoop" {
             "uninstall.method.scoop"
@@ -113,6 +121,14 @@ fn method_message(plan: &UninstallPlan, update: &AppUpdate) -> TextMessage {
         && let Some(manager) = plan
             .method
             .strip_prefix("WSL package (")
+            .and_then(|rest| rest.strip_suffix(')'))
+    {
+        message = message.with_param("manager", manager);
+    }
+    if key == "uninstall.method.linuxPackage"
+        && let Some(manager) = plan
+            .method
+            .strip_prefix("Linux package (")
             .and_then(|rest| rest.strip_suffix(')'))
     {
         message = message.with_param("manager", manager);

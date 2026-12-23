@@ -36,6 +36,7 @@ pub(crate) fn check_view(
         wsl_apps: report
             .wsl_packages
             .iter()
+            .chain(report.system_packages.iter())
             .map(|package| {
                 let key = update_key(package);
                 let available = report

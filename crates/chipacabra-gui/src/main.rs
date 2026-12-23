@@ -117,7 +117,7 @@ async fn check_updates(
     let check_id = state.next_check_id()?;
     let wsl_pending = cfg!(windows);
     let tray_app = app.clone();
-    let (updates, skipped_updates, up_to_date_apps, view) =
+    let (updates, skipped_updates, up_to_date_apps, packages, view) =
         tauri::async_runtime::spawn_blocking(move || {
             let sync_error = match chipacabra_core::gist_sync::auto_sync(&path) {
                 Ok(_) => None,
@@ -136,7 +136,18 @@ async fn check_updates(
             });
             let _ = chipacabra_core::state::CheckSnapshot::from_report(&report).save();
             let view = checks::check_view(&report, sync_error, check_id, wsl_pending);
-            Ok::<_, String>((report.updates, report.skipped, report.up_to_date, view))
+            let packages = if cfg!(target_os = "linux") {
+                report.system_packages.clone()
+            } else {
+                report.wsl_packages.clone()
+            };
+            Ok::<_, String>((
+                report.updates,
+                report.skipped,
+                report.up_to_date,
+                packages,
+                view,
+            ))
         })
         .await
         .map_err(|error| format!("check task failed: {error}"))??;
@@ -145,6 +156,7 @@ async fn check_updates(
     {
         tray::set_count(&tray_app, count);
     }
+    state.cache_wsl_packages(check_id, &packages)?;
     Ok(view)
 }
 

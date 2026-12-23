@@ -123,6 +123,10 @@ const ru: Record<keyof typeof en, string> = {
   "apps.upToDateSection": "Актуальные ({count})",
   "apps.unmanagedSection": "Без источника обновлений ({count})",
   "apps.wslSection": "WSL2 ({count})",
+
+  "apps.systemTab": "Система",
+
+  "apps.systemSection": "Системные пакеты ({count})",
   "apps.searching": "Поиск…",
   "apps.findSource": "Найти источник",
   "apps.emptyTitle": "Нет приложений",
@@ -220,6 +224,34 @@ const ru: Record<keyof typeof en, string> = {
   "maintenance.wsl.pacman.cache.desc": "Выполняет pacman -Sc и удаляет кэшированные архивы пакетов.",
   "maintenance.wsl.zypper.cache.title": "Кэш пакетов Zypper в WSL2",
   "maintenance.wsl.zypper.cache.desc": "Выполняет zypper clean --all и удаляет кэш пакетов и метаданных.",
+
+  "maintenance.linux.apt.cache.title": "Кэш пакетов APT",
+
+  "maintenance.linux.apt.cache.desc": "Запускает apt-get clean, чтобы удалить кэшированные .deb-пакеты.",
+
+  "maintenance.linux.apt.autoremove.title": "Неиспользуемые пакеты APT",
+
+  "maintenance.linux.apt.autoremove.desc": "Запускает apt-get autoremove --purge, чтобы удалить ненужные зависимости.",
+
+  "maintenance.linux.dnf.cache.title": "Кэш пакетов DNF",
+
+  "maintenance.linux.dnf.cache.desc": "Запускает dnf clean all, чтобы удалить кэшированные пакеты и метаданные.",
+
+  "maintenance.linux.dnf.autoremove.title": "Неиспользуемые пакеты DNF",
+
+  "maintenance.linux.dnf.autoremove.desc": "Запускает dnf autoremove, чтобы удалить ненужные зависимости.",
+
+  "maintenance.linux.pacman.cache.title": "Кэш пакетов Pacman",
+
+  "maintenance.linux.pacman.cache.desc": "Запускает pacman -Sc, чтобы удалить кэшированные пакеты.",
+
+  "maintenance.linux.zypper.cache.title": "Кэш пакетов Zypper",
+
+  "maintenance.linux.zypper.cache.desc": "Запускает zypper clean --all, чтобы удалить кэшированные пакеты и метаданные.",
+
+  "maintenance.flatpak.unused.title": "Неиспользуемые среды Flatpak",
+
+  "maintenance.flatpak.unused.desc": "Запускает flatpak uninstall --unused, чтобы удалить среды, которые не нужны ни одному приложению.",
   "maintenance.wsl.npm.cache.title": "Кэш npm в WSL2",
   "maintenance.wsl.npm.cache.desc": "Выполняет npm cache clean --force внутри дистрибутива.",
   "maintenance.wsl.npm.npx.title": "Старые пакеты npx в WSL2",
@@ -252,12 +284,20 @@ const ru: Record<keyof typeof en, string> = {
   "leftover.kind.brokenShortcut": "Ярлык",
   "leftover.kind.wslResidualConfig": "Конфиг WSL",
   "leftover.kind.wslOrphanedPackage": "Сирота WSL",
+
+  "leftover.kind.linuxResidualConfig": "Остатки конфигурации Linux",
+
+  "leftover.kind.linuxOrphanedPackage": "Сирота Linux",
   "leftover.kind.orphanedAutostart": "Автозапуск",
   "leftover.kind.orphanedData": "Данные без приложения",
   "leftover.group.orphanedApp": "Осиротевшие приложения",
   "leftover.group.brokenShortcut": "Сломанные ярлыки",
   "leftover.group.wslResidualConfig": "Остаточные конфиги WSL",
   "leftover.group.wslOrphanedPackage": "Осиротевшие пакеты WSL",
+
+  "leftover.group.linuxResidualConfig": "Остатки конфигурации Linux",
+
+  "leftover.group.linuxOrphanedPackage": "Осиротевшие пакеты Linux",
   "leftover.group.orphanedAutostart": "Осиротевший автозапуск",
   "leftover.group.orphanedData": "Данные удалённых приложений",
 
@@ -588,12 +628,20 @@ const ru: Record<keyof typeof en, string> = {
   "leftover.detail.orphanData": "Ни одно установленное приложение не использует {path}",
   "leftover.detail.wslConfig": "WSL {distro} ({manager}) · файлы конфигурации остались после удаления пакета",
   "leftover.detail.wslOrphan": "WSL {distro} ({manager}) · установленная зависимость, которая больше никому не нужна",
+
+  "leftover.detail.linuxConfig": "Linux ({manager}) · файлы конфигурации остались после удаления пакета",
+
+  "leftover.detail.linuxOrphan": "Linux ({manager}) · установленная зависимость, которая больше никому не нужна",
   "leftover.reason.orphanedApp": "Запись удаления осталась, но записанные в ней файлы больше не существуют",
   "leftover.reason.shortcut": "Ярлык указывает на отсутствующую цель: {target}",
   "leftover.reason.autostart": "Программа автозапуска не существует: {program}",
   "leftover.reason.orphanData": "Имя папки похоже на bundle id {bundle}, который не использует ни одно установленное приложение",
   "leftover.reason.wslConfig": "WSL {distro}: {manager} сообщает о {package} как об удалённом пакете с оставшимися файлами конфигурации",
   "leftover.reason.wslOrphan": "WSL {distro}: {manager} сообщает о {package} как об осиротевшей зависимости",
+
+  "leftover.reason.linuxConfig": "Linux: {manager} сообщает о {package} как об удалённом пакете с оставшимися файлами конфигурации",
+
+  "leftover.reason.linuxOrphan": "Linux: {manager} сообщает о {package} как об осиротевшей зависимости",
 
   "uninstall.kind.cache": "Кэши",
   "uninstall.kind.preferences": "Настройки",
@@ -633,6 +681,14 @@ const ru: Record<keyof typeof en, string> = {
   "uninstall.method.windowsUninstaller": "Установщик удаления Windows",
   "uninstall.method.installDirCleanup": "Очистка каталога установки",
   "uninstall.method.wslPackage": "Пакет WSL ({manager})",
+
+  "uninstall.method.linuxPackage": "Пакет Linux ({manager})",
+
+  "uninstall.method.flatpak": "Приложение Flatpak",
+
+  "uninstall.method.snap": "Пакет Snap",
+
+  "uninstall.method.desktopEntry": "Очистка ярлыка рабочего стола",
   "uninstall.method.driverPackage": "Пакет драйвера Windows",
   "uninstall.method.hideDriverOffer": "Скрыть предложение драйвера Windows Update",
   "uninstall.method.providerPackage": "Пакет {provider}",

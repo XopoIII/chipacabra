@@ -36,7 +36,8 @@ fn draw_sub_tabs(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
     let theme = app.theme();
     let locale = app.locale();
     let r = app.results();
-    let total_all = r.up_to_date.len() + r.wsl_packages.len() + r.unmanaged.len();
+    let packages_len = r.wsl_packages.len() + r.system_packages.len();
+    let total_all = r.up_to_date.len() + packages_len + r.unmanaged.len();
 
     let tabs = [
         (AppsSubTab::All, t(locale, "apps.subAll"), total_all),
@@ -47,8 +48,15 @@ fn draw_sub_tabs(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
         ),
         (
             AppsSubTab::Wsl,
-            t(locale, "apps.subWsl"),
-            r.wsl_packages.len(),
+            t(
+                locale,
+                if cfg!(target_os = "linux") {
+                    "apps.subSystem"
+                } else {
+                    "apps.subWsl"
+                },
+            ),
+            packages_len,
         ),
         (
             AppsSubTab::Unmanaged,

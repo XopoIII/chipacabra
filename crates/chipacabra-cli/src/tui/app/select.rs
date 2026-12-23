@@ -181,7 +181,9 @@ impl App {
     /// Selects an Apps sub-tab compatible with the active provider filter.
     fn reconcile_apps_subtab_with_filter(&mut self) {
         match self.provider_filter.as_deref() {
-            Some("wsl") if !matches!(self.apps_sub_tab, AppsSubTab::All | AppsSubTab::Wsl) => {
+            Some("wsl" | "linux")
+                if !matches!(self.apps_sub_tab, AppsSubTab::All | AppsSubTab::Wsl) =>
+            {
                 self.apps_sub_tab = AppsSubTab::Wsl;
             }
             Some(super::rows::NO_SOURCE_PROVIDER)
@@ -191,6 +193,7 @@ impl App {
             }
             Some(provider)
                 if provider != "wsl"
+                    && provider != "linux"
                     && provider != super::rows::NO_SOURCE_PROVIDER
                     && matches!(self.apps_sub_tab, AppsSubTab::Wsl | AppsSubTab::Unmanaged) =>
             {
@@ -203,12 +206,14 @@ impl App {
     /// Clears a provider filter that cannot match the selected Apps sub-tab.
     fn reconcile_apps_provider_filter(&mut self) {
         match (self.provider_filter.as_deref(), self.apps_sub_tab) {
-            (Some("wsl"), AppsSubTab::UpToDate | AppsSubTab::Unmanaged)
+            (Some("wsl" | "linux"), AppsSubTab::UpToDate | AppsSubTab::Unmanaged)
             | (Some(super::rows::NO_SOURCE_PROVIDER), AppsSubTab::UpToDate | AppsSubTab::Wsl) => {
                 self.provider_filter = None;
             }
             (Some(provider), AppsSubTab::Wsl | AppsSubTab::Unmanaged)
-                if provider != "wsl" && provider != super::rows::NO_SOURCE_PROVIDER =>
+                if provider != "wsl"
+                    && provider != "linux"
+                    && provider != super::rows::NO_SOURCE_PROVIDER =>
             {
                 self.provider_filter = None;
             }

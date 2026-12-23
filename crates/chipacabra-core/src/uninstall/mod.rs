@@ -8,6 +8,8 @@
 
 mod cleanup;
 mod elevate;
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod plan;
@@ -260,6 +262,10 @@ impl Environment {
 /// Returns [`UninstallError`] when the application cannot be uninstalled or its
 /// uninstaller fails.
 pub fn uninstall(app: &InstalledApp) -> Result<UninstallOutcome, UninstallError> {
+    #[cfg(target_os = "linux")]
+    if let Some(plan) = linux::plan(app) {
+        return linux::execute(app, &plan);
+    }
     let mut session = crate::quarantine::Session::new(&app.name).ok();
     let result = uninstall_in_with(app, &Environment::current(), &mut RealSystem, &mut session);
     finish_session(session);

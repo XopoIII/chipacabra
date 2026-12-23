@@ -40,9 +40,23 @@ chipacabra делит работу на две части: сканер стро
   официальный стабильный апдкаст `https://release.files.ghostty.org/appcast.xml`.
 - Идентификатор записи — `macos-app:<путь к бандлу в нижнем регистре>`.
 
+## Инвентарь Linux
+
+- **XDG-ярлыки** из `$XDG_DATA_HOME/applications` (по умолчанию
+  `~/.local/share/applications`), `$XDG_DATA_DIRS/applications` и каталогов экспорта
+  Flatpak и Snap. При совпадении id остаётся первый по приоритету; `NoDisplay`,
+  `Hidden`, не-приложения и устаревшие записи пропускаются.
+- Приложения Flatpak обогащаются из `flatpak list`, пакеты Snap — из `snap list`;
+  их идентификаторы — `flatpak:<id>` и `snap:<имя>`.
+- Системные пакеты (`apt`, `dnf`, `pacman`, `zypper`) показываются отдельно в
+  категории **Системные пакеты** с установленными и доступными версиями.
+- Пакеты дистрибутива удаляются менеджером, которому принадлежит ярлык или исполняемый
+  файл. `cpc` никогда не работает от root: привилегированные команды запускаются по
+  одной через `sudo` (после авторизации `sudo -v` в терминале) или `pkexec`.
+
 ## Языковые экосистемы
 
-На Windows и macOS сканер также включает пакеты языковых экосистем; внутри WSL2 те же
+На Windows, macOS и Linux сканер также включает пакеты языковых экосистем; внутри WSL2 те же
 экосистемы проверяются для каждого дистрибутива (см. [Обновления WSL2](wsl.md)).
 
 - Глобальные пакеты `npm`, включая каждую версию Node из nvm как отдельную цель.
@@ -72,19 +86,22 @@ chipacabra делит работу на две части: сканер стро
 | `chocolatey` | Windows | Находит пакеты в каталоге `lib` Chocolatey (`.nuspec`) и запускает `choco outdated -r --no-progress`; закреплённые пакеты пропускаются. | `choco upgrade`/`uninstall` выполняются с повышением прав через один запрос UAC. |
 | `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, оставляя только строки `msstore` (без UI-автоматизации); явные правила профиля берут последнюю совместимую версию пакета из публичного каталога Microsoft Store, с откатом на `winget show`. | `winget install --id <id> --exact --source msstore --silent ...` (Store обновляет установленный пакет на месте). |
 | `wsl` | Windows | Каждый WSL2-дистрибутив: глобальные системные пакеты (`apt`, `dnf`, `pacman`, `zypper`) и глобальные языковые экосистемы (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`); проектные пакеты пропускаются. См. [Обновления WSL2](wsl.md). | Неинтерактивное обновление внутри дистрибутива: системные менеджеры от root, экосистемы от пользователя по умолчанию. |
-| `npm` | Windows, macOS | `npm outdated -g --depth=0 --json` для системного npm и каждой версии Node из nvm. | `npm install -g <пакет>@latest`; удаление через `npm uninstall -g`. |
-| `nvm` | Windows, macOS | Сравнивает установленные версии Node из nvm с новейшим LTS из `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<старая> <новая>` и обновление default-alias при необходимости. |
-| `cargo` | Windows, macOS | Читает файлы метаданных Cargo и сравнивает крейты из реестра с crates.io. | `cargo install --force <crate>` (или `--git <url>`); удаление через `cargo uninstall`. |
-| `pip` | Windows, macOS | `pip list --outdated --format=json` с запасными интерпретаторами. | `pip install --upgrade <пакет>`; удаление через `pip uninstall -y`. |
-| `pipx` | Windows, macOS | `pipx list --json` и поиск версий основных пакетов на PyPI. | `pipx upgrade <окружение>`; удаление через `pipx uninstall`. |
-| `gem` | Windows, macOS | `gem outdated`; установленные версии — из `gem list --local`. | `gem update --no-document <гем>`; удаление через `gem uninstall -aIx`. |
-| `go` | Windows, macOS | `go version -m` для бинарников в `GOBIN`/`GOPATH/bin`; последние версии — из `proxy.golang.org`. | `go install <модуль>@latest`; удаление убирает установленный бинарник. |
+| `npm` | Все | `npm outdated -g --depth=0 --json` для системного npm и каждой версии Node из nvm. | `npm install -g <пакет>@latest`; удаление через `npm uninstall -g`. |
+| `nvm` | Все | Сравнивает установленные версии Node из nvm с новейшим LTS из `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<старая> <новая>` и обновление default-alias при необходимости. |
+| `cargo` | Все | Читает файлы метаданных Cargo и сравнивает крейты из реестра с crates.io. | `cargo install --force <crate>` (или `--git <url>`); удаление через `cargo uninstall`. |
+| `pip` | Все | `pip list --outdated --format=json` с запасными интерпретаторами. | `pip install --upgrade <пакет>`; удаление через `pip uninstall -y`. |
+| `pipx` | Все | `pipx list --json` и поиск версий основных пакетов на PyPI. | `pipx upgrade <окружение>`; удаление через `pipx uninstall`. |
+| `gem` | Все | `gem outdated`; установленные версии — из `gem list --local`. | `gem update --no-document <гем>`; удаление через `gem uninstall -aIx`. |
+| `go` | Все | `go version -m` для бинарников в `GOBIN`/`GOPATH/bin`; последние версии — из `proxy.golang.org`. | `go install <модуль>@latest`; удаление убирает установленный бинарник. |
 | `drivers` | Windows | COM API Windows Update Agent (`Microsoft.Update.Session`) ищет видимые обновления `Type='Driver'` из Microsoft Update; установленные версии берутся из `Win32_PnPSignedDriver` по имени устройства, а обновления не новее установленной версии пропускаются. Версия из заголовка драйвера разбирается, а при её отсутствии показывается `latest` и дата выпуска драйвера. | Скачивает и ставит выбранное обновление через Windows Update Agent одним повышенным PowerShell-помощником (UAC); Windows проверяет подпись драйвера при установке. Удаление строки драйвера убирает привязанный сторонний пакет `oemNN.inf` командой `pnputil /delete-driver ... /uninstall /force` или скрывает предложение в Windows Update, если установленного пакета нет. |
 | `brew` | macOS | `brew outdated --json=v2 --greedy`; зафиксированные пакеты пропускаются; casks сопоставляются с `.app` по компактному имени, несопоставленные casks/формулы становятся синтезированными записями. | `brew upgrade --cask <token>` или `brew upgrade <имя>` с отключёнными автообновлением, подсказками и аналитикой и `NONINTERACTIVE=1`. |
 | `appstore` | macOS | Публичный iTunes Lookup API по bundle id, с ETag-кэшем и учётом минимальной версии macOS. | `mas update <adam-id>` с запросом администратора; если `mas` зависает после скачивания, скачанный пакет сохраняется, ставится от root и версия бандла проверяется. |
 | `macports` | macOS | Находит установленные порты через `port -q installed` и проверяет `port -q outdated` (`имя установленная < доступная`). Если MacPorts нет — пустой результат. | `port upgrade <имя>` и `port uninstall <имя>` от администратора через `osascript` (`with administrator privileges`) после проверки имени порта. |
 | `sparkle` | macOS | Читает `SUFeedURL` и `SUPublicEDKey` из `Info.plist` (а также известные фиды, задаваемые делегатом, например у Ghostty), получает апдкаст (ETag-кэш, повторы и откат к устаревшему кэшу) и выбирает последний элемент, совместимый с версией ОС, каналом и железом этого Mac. | Скачивает enclosure, проверяет EdDSA-подпись и устанавливает архив. |
-| `github` | Обе | Правила профиля сопоставляют приложения с репозиториями; запрос последнего релиза к GitHub API и сравнение версий. Правила с `distro` нацелены на пакеты экосистем внутри этого WSL-дистрибутива. | Скачивает выбранный ассет, проверяет SHA-256, верифицирует установщик и запускает его тихо. Для правил WSL Linux-ассет ставится внутри дистрибутива после обязательной проверки контрольной суммы. |
+| `linux` | Linux | Определяет `apt`, `dnf`, `pacman` и `zypper`; проверяет `apt-get --just-print upgrade`, `dnf check-update`, `pacman -Qu` или `zypper list-updates`. Установленные пакеты показываются в категории **Системные пакеты**. | Неинтерактивное обновление менеджером дистрибутива, по одной привилегированной команде. |
+| `flatpak` | Linux | `flatpak list --app` и `flatpak remote-ls --app --updates`. | `flatpak update --noninteractive -y <id>`; удаление через `flatpak uninstall`. |
+| `snap` | Linux | `snap list` и `snap refresh --list`. | `snap refresh <имя>` от root; удаление через `snap remove`. |
+| `github` | Все | Правила профиля сопоставляют приложения с репозиториями; запрос последнего релиза к GitHub API и сравнение версий. Правила с `distro` нацелены на пакеты экосистем внутри этого WSL-дистрибутива. | Скачивает выбранный ассет, проверяет SHA-256, верифицирует установщик и запускает его тихо. Для правил WSL Linux-ассет ставится внутри дистрибутива после обязательной проверки контрольной суммы. |
 
 ### Подробности GitHub Releases
 
@@ -98,7 +115,9 @@ chipacabra делит работу на две части: сканер стро
   `<sparkle:fullReleaseNotesLink>` элемента appcast, App Store — из `releaseNotes` и
   `trackViewUrl`.
 - Выбор ассета оставляет только установщики текущей платформы: `.exe`/`.msi` на
-  Windows (MSI предпочтительнее), `.dmg`/`.pkg`/`.zip` на macOS в этом порядке
+  Windows (MSI предпочтительнее), `.dmg`/`.pkg`/`.zip` на macOS в этом порядке,
+  Linux-пакеты и архивы на Linux. Запись,
+  Linux-пакеты и архивы на Linux. Запись
   предпочтения. Запись `assets` для текущих `os-arch` или `os` важнее старого `asset`;
   `learn --asset` и выбор ассета в GUI сохраняют его в `assets` для текущей платформы.
 - `silent_args` разбиваются по правилам кавычек Windows.
@@ -112,6 +131,14 @@ chipacabra делит работу на две части: сканер стро
   `apt-get`/`dpkg`, `.rpm` через `dnf`/`rpm`, архивы распаковываются в `silent_args` или
   `/usr/local`, `.sh` запускается с `silent_args`, остальные файлы ставятся в
   `/usr/local/bin`). Установленные через GitHub пакеты WSL автоматически не удаляются.
+- На Linux-хосте правила хоста используют тот же выбор Linux-ассетов и обязательную
+  проверку SHA-256. Пакеты `.deb`/`.rpm` ставятся менеджером дистрибутива с правами
+  администратора; AppImage и бинарники — в `~/.local/bin`, архивы — в
+  `~/.local/opt/<имя>` (или `silent_args`), `.sh` запускаются от пользователя.
+- На Linux-хосте правила хоста используют тот же выбор Linux-ассетов и обязательную
+  проверку SHA-256. Пакеты `.deb`/`.rpm` ставятся менеджером дистрибутива с правами
+  администратора; AppImage и бинарники — в `~/.local/bin`, архивы — в
+  `~/.local/opt/<имя>` (или `silent_args`), `.sh` запускаются от пользователя.
 
 ## Объединение результатов
 
@@ -146,7 +173,8 @@ chipacabra делит работу на две части: сканер стро
   `spctl --assess --type execute`; нужны оба, потому что `codesign` сам по себе
   принимает ad-hoc и самоподписанные подписи.
 - **Sparkle** — EdDSA-подпись архива против `SUPublicEDKey` приложения.
-- **Ассеты GitHub для WSL** — обязателен совпадающий SHA-256 из правила или digest
-  ассета GitHub; в обычных Linux-дистрибутивах нет проверки платформенной подписи,
-  поэтому контрольная сумма — основной якорь доверия.
-- На платформах без проверки скачивания отклоняются, а не запускаются непроверенными.
+- **Ассеты GitHub для Linux** — обязателен совпадающий SHA-256 из правила или digest
+  ассета GitHub на Linux-хосте и в WSL; в обычных Linux-дистрибутивах нет проверки
+  платформенной подписи, поэтому контрольная сумма — якорь доверия. Пакеты
+  дистрибутивов доверяются по подписям их репозиториев.
+- Прямой запуск установщиков отклоняется на платформах без проверки подписи.

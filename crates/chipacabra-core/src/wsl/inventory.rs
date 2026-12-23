@@ -12,17 +12,18 @@ use crate::version::AppVersion;
 
 use super::distros::wsl2_distros;
 use super::ecosystems;
-use super::managers::{self, InstalledSystemPackage, PackageManager};
+use crate::system::{self, InstalledSystemPackage, PackageManager, Target};
 
 /// Lists all installed OS and ecosystem packages inside every WSL2 distribution.
 pub(crate) fn installed_packages() -> Vec<AppUpdate> {
     let mut packages = Vec::new();
     for distro in wsl2_distros() {
-        let Ok(managers) = managers::detect(&distro) else {
+        let target = Target::wsl(&distro);
+        let Ok(managers) = system::detect(&target) else {
             continue;
         };
         for manager in managers {
-            let Ok(items) = manager.installed(&distro) else {
+            let Ok(items) = manager.installed(&target) else {
                 continue;
             };
             packages.extend(
@@ -53,7 +54,7 @@ fn system_package(
     manager: PackageManager,
     item: InstalledSystemPackage,
 ) -> AppUpdate {
-    let name = managers::display_name(manager, &item.package);
+    let name = system::display_name(manager, &item.package);
     let app = InstalledApp {
         entry_id: EntryId::new(format!(
             "wsl:{distro}:{}:{}",
@@ -117,7 +118,7 @@ fn ecosystem_package(distro: &str, app: InstalledApp) -> Option<AppUpdate> {
 mod tests {
     use super::system_package;
     use crate::model::Scope;
-    use crate::wsl::managers::{InstalledSystemPackage, PackageManager};
+    use crate::system::{InstalledSystemPackage, PackageManager};
 
     #[test]
     fn builds_os_package_inventory_entries() {

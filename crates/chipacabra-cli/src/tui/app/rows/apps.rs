@@ -106,6 +106,36 @@ fn push_wsl_app_rows(results: &CheckResults, needle: &str, rows: &mut Vec<AppRow
     }
 }
 
+/// Appends installed Linux system package rows.
+fn push_system_app_rows(results: &CheckResults, needle: &str, rows: &mut Vec<AppRow>) {
+    for update in &results.system_packages {
+        let key = update_key(update);
+        let manager = update.source.as_deref().unwrap_or(&update.provider);
+        let source = format!("linux \u{00b7} {manager}");
+        let has_update = results
+            .updates
+            .iter()
+            .chain(&results.skipped)
+            .any(|candidate| update_key(candidate) == key);
+        let kind = if has_update {
+            "apps.kindSystemUpdate"
+        } else {
+            "apps.kindSystemPackage"
+        };
+        if matches_name_or_package(needle, &update.app.name, &update.package) {
+            rows.push(AppRow {
+                key: Some(key),
+                update: Some(update.clone()),
+                app: update.app.clone(),
+                kind,
+                source,
+                provider: "linux".to_owned(),
+                reason: None,
+            });
+        }
+    }
+}
+
 /// Appends unmanaged application rows without an update source.
 fn push_unmanaged_rows(
     results: &CheckResults,
@@ -156,6 +186,12 @@ pub(in crate::tui) fn app_rows(
         && matches!(provider_filter, None | Some("wsl"));
     if show_wsl {
         push_wsl_app_rows(results, &needle, &mut rows);
+    }
+
+    let show_system = matches!(sub_tab, AppsSubTab::All | AppsSubTab::Wsl)
+        && matches!(provider_filter, None | Some("linux"));
+    if show_system {
+        push_system_app_rows(results, &needle, &mut rows);
     }
 
     let show_unmanaged = matches!(sub_tab, AppsSubTab::All | AppsSubTab::Unmanaged)

@@ -12,8 +12,8 @@ chipacabra 会运行安装程序，因此其能力等同于下载器。它的核
    - **macOS `.pkg`**：`pkgutil --check-signature` 和 `spctl --assess --type install`。
    - **macOS 包和可执行文件**：`codesign --verify --deep --strict` 和 `spctl --assess --type execute`。两者都需要，因为单独 `codesign` 会接受 ad-hoc 和自签名。
    - **Sparkle**：安装前使用应用的 `SUPublicEDKey` 验证下载归档的 EdDSA 签名。
-   - **WSL GitHub 资源**：必须提供校验和（规则中的 `sha256` 或 GitHub 资源摘要）；哈希匹配后在 WSL 发行版内安装资源。普通 Linux 发行版没有平台签名校验，因此校验和是信任基础。
-3. **拒绝** —— 无法验证的下载会被删除且不会运行。在 Windows 和 macOS 以外的平台上尚未实现验证，下载会被拒绝而不是未经检查地运行。
+   - **Linux GitHub 资源**：Linux 主机和 WSL 发行版都要求校验和（规则中的 `sha256` 或 GitHub 资源摘要）；普通 Linux 发行版没有平台签名校验，因此校验和是信任基础。发行版软件包依赖其仓库签名。
+3. **拒绝** —— 无法验证的下载会被删除且不会运行。在没有签名校验的平台上（Linux 主机），会拒绝直接运行安装程序，只运行带强制校验和的 Linux 资源安装器。
 
 下载的安装程序位于唯一的临时目录中，无论验证或安装成功还是失败都会在结束后删除。macOS `.zip`/`.dmg` 安装会保留旧包直到新副本成功替换，失败时恢复旧包。
 

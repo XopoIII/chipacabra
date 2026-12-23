@@ -122,6 +122,10 @@ const en = {
   "apps.upToDateSection": "Up to date ({count})",
   "apps.unmanagedSection": "No update source ({count})",
   "apps.wslSection": "WSL2 ({count})",
+
+  "apps.systemTab": "System",
+
+  "apps.systemSection": "System packages ({count})",
   "apps.searching": "Searching…",
   "apps.findSource": "Find source",
   "apps.emptyTitle": "No applications shown",
@@ -219,6 +223,34 @@ const en = {
   "maintenance.wsl.pacman.cache.desc": "Runs pacman -Sc to remove cached package archives.",
   "maintenance.wsl.zypper.cache.title": "WSL2 Zypper package cache",
   "maintenance.wsl.zypper.cache.desc": "Runs zypper clean --all to remove cached packages and metadata.",
+
+  "maintenance.linux.apt.cache.title": "APT package cache",
+
+  "maintenance.linux.apt.cache.desc": "Runs apt-get clean to remove cached .deb packages.",
+
+  "maintenance.linux.apt.autoremove.title": "Unused APT packages",
+
+  "maintenance.linux.apt.autoremove.desc": "Runs apt-get autoremove --purge to remove unneeded dependencies.",
+
+  "maintenance.linux.dnf.cache.title": "DNF package cache",
+
+  "maintenance.linux.dnf.cache.desc": "Runs dnf clean all to remove cached packages and metadata.",
+
+  "maintenance.linux.dnf.autoremove.title": "Unused DNF packages",
+
+  "maintenance.linux.dnf.autoremove.desc": "Runs dnf autoremove to remove unneeded dependencies.",
+
+  "maintenance.linux.pacman.cache.title": "Pacman package cache",
+
+  "maintenance.linux.pacman.cache.desc": "Runs pacman -Sc to remove cached packages.",
+
+  "maintenance.linux.zypper.cache.title": "Zypper package cache",
+
+  "maintenance.linux.zypper.cache.desc": "Runs zypper clean --all to remove cached packages and metadata.",
+
+  "maintenance.flatpak.unused.title": "Unused Flatpak runtimes",
+
+  "maintenance.flatpak.unused.desc": "Runs flatpak uninstall --unused to remove runtimes no application needs.",
   "maintenance.wsl.npm.cache.title": "WSL2 npm cache",
   "maintenance.wsl.npm.cache.desc": "Runs npm cache clean --force inside the distribution.",
   "maintenance.wsl.npm.npx.title": "WSL2 old npx packages",
@@ -251,12 +283,20 @@ const en = {
   "leftover.kind.brokenShortcut": "Shortcut",
   "leftover.kind.wslResidualConfig": "WSL config",
   "leftover.kind.wslOrphanedPackage": "WSL orphan",
+
+  "leftover.kind.linuxResidualConfig": "Linux config",
+
+  "leftover.kind.linuxOrphanedPackage": "Linux orphan",
   "leftover.kind.orphanedAutostart": "Autostart",
   "leftover.kind.orphanedData": "Orphaned data",
   "leftover.group.orphanedApp": "Orphaned apps",
   "leftover.group.brokenShortcut": "Broken shortcuts",
   "leftover.group.wslResidualConfig": "WSL residual configs",
   "leftover.group.wslOrphanedPackage": "WSL orphaned packages",
+
+  "leftover.group.linuxResidualConfig": "Linux residual configs",
+
+  "leftover.group.linuxOrphanedPackage": "Linux orphaned packages",
   "leftover.group.orphanedAutostart": "Orphaned autostart",
   "leftover.group.orphanedData": "Orphaned app data",
 
@@ -587,12 +627,20 @@ const en = {
   "leftover.detail.orphanData": "No installed application owns {path}",
   "leftover.detail.wslConfig": "WSL {distro} ({manager}) · Configuration files left behind after the package was removed",
   "leftover.detail.wslOrphan": "WSL {distro} ({manager}) · Installed dependency that no installed package requires anymore",
+
+  "leftover.detail.linuxConfig": "Linux ({manager}) · Configuration files left behind after the package was removed",
+
+  "leftover.detail.linuxOrphan": "Linux ({manager}) · Installed dependency that no installed package requires anymore",
   "leftover.reason.orphanedApp": "The uninstall entry remains but its recorded files no longer exist",
   "leftover.reason.shortcut": "The shortcut points to a missing target: {target}",
   "leftover.reason.autostart": "Autostart program does not exist: {program}",
   "leftover.reason.orphanData": "Folder name looks like bundle id {bundle}, which no installed app uses",
   "leftover.reason.wslConfig": "WSL {distro}: {manager} reports {package} as a removed package with configuration files left behind",
   "leftover.reason.wslOrphan": "WSL {distro}: {manager} reports {package} as an orphaned dependency",
+
+  "leftover.reason.linuxConfig": "Linux: {manager} reports {package} as a removed package with configuration files left behind",
+
+  "leftover.reason.linuxOrphan": "Linux: {manager} reports {package} as an orphaned dependency",
 
   "uninstall.kind.cache": "Caches",
   "uninstall.kind.preferences": "Preferences",
@@ -632,6 +680,14 @@ const en = {
   "uninstall.method.windowsUninstaller": "Windows uninstaller",
   "uninstall.method.installDirCleanup": "Install directory cleanup",
   "uninstall.method.wslPackage": "WSL package ({manager})",
+
+  "uninstall.method.linuxPackage": "Linux package ({manager})",
+
+  "uninstall.method.flatpak": "Flatpak application",
+
+  "uninstall.method.snap": "Snap package",
+
+  "uninstall.method.desktopEntry": "Desktop entry cleanup",
   "uninstall.method.driverPackage": "Windows driver package",
   "uninstall.method.hideDriverOffer": "Hide Windows Update driver offer",
   "uninstall.method.providerPackage": "{provider} package",

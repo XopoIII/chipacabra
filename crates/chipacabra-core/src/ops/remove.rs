@@ -13,6 +13,12 @@ pub fn uninstall_update(update: &AppUpdate) -> Result<(), ProviderError> {
         "scoop" => crate::providers::scoop::uninstall(&update.package),
         "chocolatey" => crate::providers::chocolatey::uninstall(&update.package),
         "macports" => crate::providers::macports::uninstall(&update.package),
+        #[cfg(target_os = "linux")]
+        "linux" => crate::providers::linux_system::uninstall(update),
+        #[cfg(target_os = "linux")]
+        "flatpak" => crate::providers::flatpak::uninstall(&update.package),
+        #[cfg(target_os = "linux")]
+        "snap" => crate::providers::snap::uninstall(&update.package),
         "npm" | "nvm" | "cargo" | "pip" | "pipx" | "gem" | "go" => {
             crate::ecosystems::uninstall_host(update)
         }
@@ -24,7 +30,8 @@ pub fn uninstall_update(update: &AppUpdate) -> Result<(), ProviderError> {
 pub(super) fn provider_priority(provider: &str) -> u8 {
     match provider {
         "roblox" | "brew" | "winget" => 0,
-        "scoop" | "chocolatey" | "macports" | "msstore" | "appstore" => 1,
+        "scoop" | "chocolatey" | "macports" | "msstore" | "appstore" | "linux" | "flatpak"
+        | "snap" => 1,
         "sparkle" => 2,
         "github" => 3,
         "wsl" => 4,

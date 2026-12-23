@@ -174,6 +174,14 @@ export function upToDateEntry(update: UpdateView): UpToDateView {
   };
 }
 
+/** Whether the webview runs on a Linux desktop. */
+export function isLinuxPlatform(): boolean {
+  if (typeof navigator === "undefined") {
+    return false;
+  }
+  return /Linux/i.test(navigator.platform || navigator.userAgent || "");
+}
+
 export function leftoverKindLabel(kind: LeftoverKind): string {
   return t(`leftover.kind.${kind}` as TranslationKey);
 }

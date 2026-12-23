@@ -77,6 +77,7 @@ fn results() -> CheckResults {
         leftovers: Vec::new(),
         unmanaged: Vec::new(),
         wsl_packages: Vec::new(),
+        system_packages: Vec::new(),
         sync_error: None,
     }
 }

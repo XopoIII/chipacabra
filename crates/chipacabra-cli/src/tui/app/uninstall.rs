@@ -240,6 +240,18 @@ impl App {
             self.set_status("nothing to uninstall");
             return;
         }
+        #[cfg(target_os = "linux")]
+        {
+            let needs_admin = updates.iter().any(|update| {
+                matches!(update.provider.as_str(), "linux" | "snap")
+                    || chipacabra_core::uninstall::linux::plan(&update.app)
+                        .is_some_and(|plan| plan.admin_required)
+            });
+            if needs_admin && let Err(error) = crate::tui::authorize_privileged() {
+                self.set_status(&error);
+                return;
+            }
+        }
         let total = updates.len();
         let context = chipacabra_app::OperationContext::new();
         self.begin_operation(

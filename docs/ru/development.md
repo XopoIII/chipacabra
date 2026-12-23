@@ -7,8 +7,9 @@
 - Rust 1.98 или новее (edition 2024). Крейт GUI объявляет свою rust-version.
 - Node.js 22.12 или новее для GUI и сайта документации; в CI для GUI используется
   Node 24, для сайта — текущий LTS.
-- Платформенные инструменты: WebView2 на Windows, Xcode command line tools на macOS для
-  GUI.
+- Платформенные инструменты: WebView2 на Windows, Xcode command line tools на macOS, а
+  в Linux для GUI — `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`,
+  `librsvg2-dev`, `patchelf` и `libxdo-dev`.
 
 ## Pre-commit и заметки к релизам
 
@@ -37,9 +38,10 @@ README: `RELEASE_NOTES.md` / `RELEASE_NOTES.ru.md` / `RELEASE_NOTES.zh.md` и
 2. Сделайте коммит, создайте аннотированный тег `vX.Y.Z` на релизном коммите и
    отправьте тег.
 3. `.github/workflows/release.yml` проверяет, что тег совпадает со всеми версиями
-   проекта, собирает `cpc` для Windows x64 и macOS arm64/x86_64, а также настольное
-   приложение Tauri (архивы `.app` на macOS и пользовательский установщик NSIS на
-   Windows), проверяет бинарники и метаданные бандла и публикует архивы, `SHA256SUMS`,
+   проекта, собирает `cpc` для Windows x64, macOS arm64/x86_64 и Linux x64, а также настольное
+   приложение Tauri (архивы `.app` на macOS, пользовательский установщик NSIS на
+   Windows, архив и `.deb` в Linux), проверяет бинарники и метаданные бандла и
+   публикует архивы, `SHA256SUMS`,
    `scripts/install.sh`, `scripts/install.ps1` и GitHub attestations происхождения
    сборки в GitHub Release. Теги с суффиксом пререлиза публикуются как prerelease.
    Повторный запуск workflow перезагружает ассеты поверх существующего релиза.

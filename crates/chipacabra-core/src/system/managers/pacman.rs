@@ -2,14 +2,16 @@
 
 use crate::providers::ProviderError;
 
-use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT, run_wsl};
+use super::super::Target;
+use super::super::exec;
+use super::super::exec::{CHECK_TIMEOUT, UPDATE_TIMEOUT};
 use super::PackageUpdate;
 use super::command_label;
 use super::{InstalledSystemPackage, PackageResidual, ResidualKind};
 
 /// Lists outdated packages reported by `pacman -Qu`.
-pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
-    let output = run_wsl(distro, &[], "pacman", &["-Qu"], CHECK_TIMEOUT)?;
+pub(super) fn check(target: &Target) -> Result<Vec<PackageUpdate>, ProviderError> {
+    let output = exec::run(target, false, &[], "pacman", &["-Qu"], CHECK_TIMEOUT)?;
     let updates = parse_query(&crate::text::decode_console(&output.stdout));
     if output.status.success() || !updates.is_empty() {
         return Ok(updates);
@@ -25,7 +27,7 @@ pub(super) fn check(distro: &str) -> Result<Vec<PackageUpdate>, ProviderError> {
 
 /// Upgrades the whole system; partial Arch upgrades are unsupported.
 pub(super) fn update_with_progress(
-    distro: &str,
+    target: &Target,
     _package: &str,
     progress: crate::progress::ProgressSink<'_>,
 ) -> Result<(), ProviderError> {
@@ -34,14 +36,7 @@ pub(super) fn update_with_progress(
         "pacman -Syu --noconfirm",
     );
     let mut observer = super::super::progress::UpdateObserver::new(progress);
-    let output = super::super::exec::run_observed_script(
-        distro,
-        Some("root"),
-        "sh",
-        &script,
-        UPDATE_TIMEOUT,
-        &mut observer,
-    )?;
+    let output = exec::run_observed_script(target, "sh", &script, UPDATE_TIMEOUT, &mut observer)?;
     if output.status.success() {
         Ok(())
     } else {
@@ -50,9 +45,10 @@ pub(super) fn update_with_progress(
 }
 
 /// Removes one package without interactive prompts.
-pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError> {
-    let output = run_wsl(
-        distro,
+pub(super) fn uninstall(target: &Target, package: &str) -> Result<(), ProviderError> {
+    let output = exec::run(
+        target,
+        true,
         &[],
         "pacman",
         &["-R", "--noconfirm", package],
@@ -66,8 +62,8 @@ pub(super) fn uninstall(distro: &str, package: &str) -> Result<(), ProviderError
 }
 
 /// Lists installed packages via `pacman -Q`.
-pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
-    let output = run_wsl(distro, &[], "pacman", &["-Q"], CHECK_TIMEOUT)?;
+pub(super) fn installed(target: &Target) -> Result<Vec<InstalledSystemPackage>, ProviderError> {
+    let output = exec::run(target, false, &[], "pacman", &["-Q"], CHECK_TIMEOUT)?;
     if !output.status.success() {
         return Err(command_label("pacman -Q", &output));
     }
@@ -89,9 +85,10 @@ pub(super) fn installed(distro: &str) -> Result<Vec<InstalledSystemPackage>, Pro
 }
 
 /// Removes one orphaned package together with its unneeded dependencies.
-pub(super) fn clean_residual(distro: &str, package: &str) -> Result<(), ProviderError> {
-    let output = run_wsl(
-        distro,
+pub(super) fn clean_residual(target: &Target, package: &str) -> Result<(), ProviderError> {
+    let output = exec::run(
+        target,
+        true,
         &[],
         "pacman",
         &["-Rns", "--noconfirm", package],
@@ -105,8 +102,8 @@ pub(super) fn clean_residual(distro: &str, package: &str) -> Result<(), Provider
 }
 
 /// Lists installed packages that no other package requires.
-pub(super) fn residuals(distro: &str) -> Result<Vec<PackageResidual>, ProviderError> {
-    let output = run_wsl(distro, &[], "pacman", &["-Qtdq"], CHECK_TIMEOUT)?;
+pub(super) fn residuals(target: &Target) -> Result<Vec<PackageResidual>, ProviderError> {
+    let output = exec::run(target, false, &[], "pacman", &["-Qtdq"], CHECK_TIMEOUT)?;
     if output.status.success() {
         return Ok(parse_orphans(&crate::text::decode_console(&output.stdout)));
     }

@@ -21,13 +21,13 @@ is the concise policy; this page explains how it is enforced.
      ad-hoc and self-signed signatures.
    - **Sparkle**: the downloaded archive's EdDSA signature is verified against the
      app's `SUPublicEDKey` before installation.
-   - **WSL GitHub assets**: a checksum (`sha256` in the rule or the GitHub asset digest)
-     is mandatory; the asset is installed inside the WSL distribution after the hash
-     matches. Generic Linux distributions have no platform signature check here, so the
-     checksum is the trust anchor.
-3. **Refusal** - an unverifiable download is deleted and not run. On platforms other
-   than Windows and macOS, verification is not implemented yet and downloads are
-   refused rather than run unchecked.
+   - **Linux GitHub assets**: a checksum (`sha256` in the rule or the GitHub asset digest)
+     is mandatory, both on a Linux host and inside WSL distributions; generic Linux has
+     no platform signature check here, so the checksum is the trust anchor. Distribution
+     packages are trusted through their repository signatures.
+3. **Refusal** - an unverifiable download is deleted and not run. On platforms without
+   signature verification (Linux hosts), direct installer execution is refused and only
+   the checksum-gated Linux asset installer runs.
 
 Downloaded installers live in a unique temporary directory that is removed on drop,
 whether verification or installation succeeds or fails. macOS `.zip`/`.dmg` installs keep

@@ -4,7 +4,7 @@
 
 ## 支持哪些平台？
 
-Windows（包括 WSL2 发行版内的软件包）和 macOS。核心为了测试可以在 Linux 上构建，但 Linux 还没有扫描器和来源：扫描返回空列表，也没有原生来源。
+Windows（包括 WSL2 发行版内的软件包）、macOS 和 Linux（XDG 桌面条目、Flatpak、Snap、`apt`/`dnf`/`pacman`/`zypper` 发行版软件包、GitHub 发布和语言生态）。
 
 ## 为什么是“个人优先”？
 

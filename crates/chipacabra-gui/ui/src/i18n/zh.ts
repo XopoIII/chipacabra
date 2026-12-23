@@ -123,6 +123,10 @@ const zh: Record<keyof typeof en, string> = {
   "apps.upToDateSection": "已是最新（{count}）",
   "apps.unmanagedSection": "无更新来源（{count}）",
   "apps.wslSection": "WSL2（{count}）",
+
+  "apps.systemTab": "系统",
+
+  "apps.systemSection": "系统软件包（{count}）",
   "apps.searching": "正在搜索…",
   "apps.findSource": "查找来源",
   "apps.emptyTitle": "未显示应用",
@@ -220,6 +224,34 @@ const zh: Record<keyof typeof en, string> = {
   "maintenance.wsl.pacman.cache.desc": "运行 pacman -Sc，删除缓存的软件包归档。",
   "maintenance.wsl.zypper.cache.title": "WSL2 Zypper 软件包缓存",
   "maintenance.wsl.zypper.cache.desc": "运行 zypper clean --all，删除缓存的软件包和元数据。",
+
+  "maintenance.linux.apt.cache.title": "APT 软件包缓存",
+
+  "maintenance.linux.apt.cache.desc": "运行 apt-get clean 以删除缓存的 .deb 软件包。",
+
+  "maintenance.linux.apt.autoremove.title": "未使用的 APT 软件包",
+
+  "maintenance.linux.apt.autoremove.desc": "运行 apt-get autoremove --purge 以删除不需要的依赖。",
+
+  "maintenance.linux.dnf.cache.title": "DNF 软件包缓存",
+
+  "maintenance.linux.dnf.cache.desc": "运行 dnf clean all 以删除缓存的软件包和元数据。",
+
+  "maintenance.linux.dnf.autoremove.title": "未使用的 DNF 软件包",
+
+  "maintenance.linux.dnf.autoremove.desc": "运行 dnf autoremove 以删除不需要的依赖。",
+
+  "maintenance.linux.pacman.cache.title": "Pacman 软件包缓存",
+
+  "maintenance.linux.pacman.cache.desc": "运行 pacman -Sc 以删除缓存的软件包。",
+
+  "maintenance.linux.zypper.cache.title": "Zypper 软件包缓存",
+
+  "maintenance.linux.zypper.cache.desc": "运行 zypper clean --all 以删除缓存的软件包和元数据。",
+
+  "maintenance.flatpak.unused.title": "未使用的 Flatpak 运行时",
+
+  "maintenance.flatpak.unused.desc": "运行 flatpak uninstall --unused 以删除没有应用需要的运行时。",
   "maintenance.wsl.npm.cache.title": "WSL2 npm 缓存",
   "maintenance.wsl.npm.cache.desc": "在发行版内运行 npm cache clean --force。",
   "maintenance.wsl.npm.npx.title": "WSL2 旧 npx 软件包",
@@ -252,12 +284,20 @@ const zh: Record<keyof typeof en, string> = {
   "leftover.kind.brokenShortcut": "快捷方式",
   "leftover.kind.wslResidualConfig": "WSL 配置",
   "leftover.kind.wslOrphanedPackage": "WSL 孤立包",
+
+  "leftover.kind.linuxResidualConfig": "Linux 配置残留",
+
+  "leftover.kind.linuxOrphanedPackage": "Linux 孤立包",
   "leftover.kind.orphanedAutostart": "自启动项",
   "leftover.kind.orphanedData": "孤立数据",
   "leftover.group.orphanedApp": "孤立应用",
   "leftover.group.brokenShortcut": "损坏的快捷方式",
   "leftover.group.wslResidualConfig": "WSL 残留配置",
   "leftover.group.wslOrphanedPackage": "WSL 孤立软件包",
+
+  "leftover.group.linuxResidualConfig": "Linux 配置残留",
+
+  "leftover.group.linuxOrphanedPackage": "Linux 孤立软件包",
   "leftover.group.orphanedAutostart": "孤立自启动项",
   "leftover.group.orphanedData": "孤立的应用数据",
 
@@ -588,12 +628,20 @@ const zh: Record<keyof typeof en, string> = {
   "leftover.detail.orphanData": "没有已安装的应用使用 {path}",
   "leftover.detail.wslConfig": "WSL {distro}（{manager}）· 包移除后遗留的配置文件",
   "leftover.detail.wslOrphan": "WSL {distro}（{manager}）· 不再被任何已安装包需要的依赖",
+
+  "leftover.detail.linuxConfig": "Linux（{manager}）· 包移除后遗留的配置文件",
+
+  "leftover.detail.linuxOrphan": "Linux（{manager}）· 不再被任何已安装包需要的依赖",
   "leftover.reason.orphanedApp": "卸载条目仍存在，但其记录的文件已不存在",
   "leftover.reason.shortcut": "快捷方式指向不存在的目标：{target}",
   "leftover.reason.autostart": "自启动程序不存在：{program}",
   "leftover.reason.orphanData": "文件夹名称看起来像 bundle id {bundle}，但没有已安装的应用使用它",
   "leftover.reason.wslConfig": "WSL {distro}：{manager} 报告 {package} 为已移除但遗留配置文件的包",
   "leftover.reason.wslOrphan": "WSL {distro}：{manager} 报告 {package} 为孤立依赖",
+
+  "leftover.reason.linuxConfig": "Linux：{manager} 报告 {package} 为已移除但遗留配置文件的包",
+
+  "leftover.reason.linuxOrphan": "Linux：{manager} 报告 {package} 为孤立依赖",
 
   "uninstall.kind.cache": "缓存",
   "uninstall.kind.preferences": "偏好设置",
@@ -633,6 +681,14 @@ const zh: Record<keyof typeof en, string> = {
   "uninstall.method.windowsUninstaller": "Windows 卸载程序",
   "uninstall.method.installDirCleanup": "清理安装目录",
   "uninstall.method.wslPackage": "WSL 软件包（{manager}）",
+
+  "uninstall.method.linuxPackage": "Linux 软件包（{manager}）",
+
+  "uninstall.method.flatpak": "Flatpak 应用",
+
+  "uninstall.method.snap": "Snap 软件包",
+
+  "uninstall.method.desktopEntry": "清理桌面条目",
   "uninstall.method.driverPackage": "Windows 驱动程序包",
   "uninstall.method.hideDriverOffer": "隐藏 Windows Update 驱动程序提供",
   "uninstall.method.providerPackage": "{provider} 软件包",

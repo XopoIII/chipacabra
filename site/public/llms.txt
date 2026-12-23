@@ -1,6 +1,6 @@
 # chipacabra
 
-> chipacabra is a personal-first software updater for Windows and macOS, written in Rust.
+> chipacabra is a personal-first software updater for Windows, macOS and Linux, written in Rust.
 > It scans what is actually installed (uninstall registry, install directories and AppX/MSIX
 > packages on Windows; `.app` bundles, Spotlight, `system_profiler`, Homebrew and `pkgutil`
 > receipts on macOS), checks the update sources you already use (`winget`, Roblox Player and Studio via `roblox`, Scoop, Chocolatey, Microsoft Store,
@@ -12,11 +12,12 @@
 > applications with their leftovers and cleans orphaned uninstall entries and broken
 > shortcuts.
 
-Version: 0.17.3. Last verified: 2026-12-23.
+Version: 0.18.0. Last verified: 2026-12-23.
 
 Key facts:
 
-- Platforms: Windows and macOS. Linux builds for tests only (no scanner or providers).
+- Platforms: Windows, macOS and Linux. Linux scans XDG desktop entries, Flatpak, Snap,
+  apt/dnf/pacman/zypper packages, GitHub Releases and language ecosystems.
 - CLI: `cpc scan [--json]`, `cpc check`, `cpc upgrade --id <package> | --all`, `cpc tui`,
   `cpc learn <name> [owner/repo] [--asset <substring>] [--silent-args <args>]`, `cpc sync`,
   `cpc auth login|status|logout`, `cpc doctor`, `cpc leftovers`, `cpc orphans`, `cpc undo`,

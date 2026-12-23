@@ -6,7 +6,9 @@
 
 - Rust 1.98 或更高版本（edition 2024）。GUI crate 声明了自己的 rust-version。
 - GUI 和文档站点需要 Node.js 22.12 或更高版本；CI 对 GUI 使用 Node 24，对站点使用当前 LTS。
-- 平台工具：Windows 上的 WebView2，macOS 上用于 GUI 的 Xcode 命令行工具。
+- 平台工具：Windows 上的 WebView2，macOS 上用于 GUI 的 Xcode 命令行工具；Linux 上
+  需要 `libwebkit2gtk-4.1-dev`、`libgtk-3-dev`、`libayatana-appindicator3-dev`、
+  `librsvg2-dev`、`patchelf` 和 `libxdo-dev`。
 
 ## Pre-commit 与发布说明
 
@@ -25,9 +27,10 @@
    然后用三种语言更新 `CHANGELOG*.md` 与 `RELEASE_NOTES*.md`。
 2. 提交，在发布提交上创建带注释的 `vX.Y.Z` 标签并推送标签。
 3. `.github/workflows/release.yml` 会检查标签是否与所有项目版本一致，构建适用于
-   Windows x64 和 macOS arm64/x86_64 的 `cpc`，以及 Tauri 桌面应用（macOS 上的
-   `.app` 归档和 Windows 上的当前用户 NSIS 安装程序），对二进制文件和包元数据做冒烟
-   测试，并将归档、`SHA256SUMS`、`scripts/install.sh`、`scripts/install.ps1` 以及
+   Windows x64、macOS arm64/x86_64 和 Linux x64 的 `cpc`，以及 Tauri 桌面应用（macOS
+   上的 `.app` 归档、Windows 上的当前用户 NSIS 安装程序、Linux 上的归档和 `.deb`），
+   对二进制文件和包元数据做冒烟测试，并将归档、`SHA256SUMS`、`scripts/install.sh`、
+   `scripts/install.ps1` 以及
    GitHub 构建来源证明发布到 GitHub Release。带预发布后缀的标签会作为 prerelease
    发布。重新运行 workflow 会覆盖上传现有发布的资源。
 

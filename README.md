@@ -3,10 +3,10 @@
 English · [Russian](README.ru.md) · [Chinese](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/)
-[![Version](https://img.shields.io/badge/version-0.17.3-61afef?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.18.0-61afef?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
-**A personal-first software updater for Windows and macOS.** Scans what is actually
+**A personal-first software updater for Windows, macOS and Linux.** Scans what is actually
 installed, checks the update sources you already use, verifies every installer before
 running it, and applies updates from the CLI (`cpc`), interactive TUI, or desktop GUI.
 
@@ -94,7 +94,9 @@ irm https://github.com/Xopoiii/chipacabra/releases/latest/download/install.ps1 |
 
 The install scripts verify both archives against `SHA256SUMS` before installing. On
 macOS, `chipacabra.app` goes to `/Applications` (or `~/Applications` when `/Applications`
-is not writable) and `cpc` goes to `~/.local/bin`. On Windows, the desktop app is
+is not writable) and `cpc` goes to `~/.local/bin`. On Linux, `cpc` and the desktop GUI
+go to `~/.local/bin` and a desktop entry is added under `~/.local/share/applications`.
+On Windows, the desktop app is
 installed per-user with Start menu and desktop shortcuts, and `cpc.exe` goes to
 `%LOCALAPPDATA%\Programs\chipacabra` (added to the user `PATH`). After installing, the
 script asks what to launch: the desktop app, `cpc tui`, or nothing. To pin a release or
@@ -114,6 +116,9 @@ Prebuilt archives can also be downloaded manually from
 | `chipacabra-gui-aarch64-apple-darwin.tar.gz` | macOS Apple Silicon desktop app (`chipacabra.app`) |
 | `cpc-x86_64-apple-darwin.tar.gz` | macOS Intel CLI (`cpc`) |
 | `chipacabra-gui-x86_64-apple-darwin.tar.gz` | macOS Intel desktop app (`chipacabra.app`) |
+| `cpc-x86_64-unknown-linux-gnu.tar.gz` | Linux x64 CLI (`cpc`) |
+| `chipacabra-gui-x86_64-unknown-linux-gnu.tar.gz` | Linux x64 desktop app |
+| `chipacabra-gui-x86_64-unknown-linux-gnu.deb` | Linux x64 desktop app (`.deb`) |
 
 Compare each archive hash with the matching line in `SHA256SUMS` before extracting. The
 archives, installers, checksums and install scripts carry GitHub build provenance

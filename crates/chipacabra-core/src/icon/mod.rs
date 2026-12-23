@@ -8,6 +8,8 @@ use base64::Engine as _;
 
 use crate::model::InstalledApp;
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
@@ -23,7 +25,11 @@ pub fn icon_png(app: &InstalledApp) -> Option<Vec<u8>> {
     {
         windows::icon_png(app)
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::icon_png(app)
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = app;
         None

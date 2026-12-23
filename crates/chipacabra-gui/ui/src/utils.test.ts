@@ -14,6 +14,7 @@ import {
   initials,
   installProgressFraction,
   isElevationCancelled,
+  isLinuxPlatform,
   keyOf,
   leftoverGroupTitle,
   matchesNameOrPackage,
@@ -189,6 +190,8 @@ describe("utils", () => {
     expect(leftoverGroupTitle("wslOrphanedPackage")).toBe("WSL orphaned packages");
     expect(leftoverGroupTitle("orphanedAutostart")).toBe("Orphaned autostart");
     expect(leftoverGroupTitle("orphanedData")).toBe("Orphaned app data");
+    expect(leftoverKindLabel("linuxResidualConfig")).toBe("Linux config");
+    expect(leftoverKindLabel("linuxOrphanedPackage")).toBe("Linux orphan");
     expect(leftoverRiskLabel("review")).toBe("review");
     expect(leftoverRiskLabel("custom")).toBe("custom");
     expect(compactPath("/Users/alice/Library/Caches/Foo")).toBe("~/Library/Caches/Foo");
@@ -340,5 +343,19 @@ describe("utils", () => {
     expect(formatElapsed(-5)).toBe("0:00");
     expect(formatElapsed(65)).toBe("1:05");
     expect(formatElapsed(3661)).toBe("1:01:01");
+  });
+});
+
+describe("platform detection", () => {
+  it("detects Linux desktops from navigator", () => {
+    const original = globalThis.navigator;
+    vi.stubGlobal("navigator", { platform: "Linux x86_64", userAgent: "" });
+    expect(isLinuxPlatform()).toBe(true);
+    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Macintosh" });
+    expect(isLinuxPlatform()).toBe(false);
+    vi.stubGlobal("navigator", undefined);
+    expect(isLinuxPlatform()).toBe(false);
+    vi.stubGlobal("navigator", original);
+    vi.unstubAllGlobals();
   });
 });

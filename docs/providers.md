@@ -38,9 +38,23 @@ several providers are merged into one deterministic list.
   stable appcast at `https://release.files.ghostty.org/appcast.xml`.
 - Entry identity is `macos-app:<lowercased bundle path>`.
 
+## Linux inventory
+
+- **XDG desktop entries** from `$XDG_DATA_HOME/applications` (default
+  `~/.local/share/applications`), `$XDG_DATA_DIRS/applications` and the Flatpak and
+  Snap export directories. Entries with the same id keep the first one in precedence
+  order; `NoDisplay`, `Hidden`, non-application and stale entries are skipped.
+- Flatpak applications are enriched from `flatpak list` and Snap packages from
+  `snap list`; their entries use `flatpak:<id>` and `snap:<name>` identities.
+- System packages (`apt`, `dnf`, `pacman`, `zypper`) are listed separately in the
+  **System packages** category with installed and upgradable versions.
+- Distribution packages are removed through the package manager that owns the desktop
+  entry or executable. `cpc` never runs as root: privileged commands run one at a time
+  with `sudo` (after a terminal `sudo -v` authorisation) or `pkexec`.
+
 ## Language ecosystems
 
-On Windows and macOS the scanner also includes packages from language ecosystems; inside
+On Windows, macOS and Linux the scanner also includes packages from language ecosystems; inside
 WSL2 the same ecosystems are checked per distribution (see [WSL2 updates](wsl.md)).
 
 - Global `npm` packages, including every nvm-managed Node version as a separate target.
@@ -69,19 +83,22 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 | `chocolatey` | Windows | Discovers packages from the Chocolatey `lib` directory (`.nuspec`) and runs `choco outdated -r --no-progress`; pinned packages are skipped. | `choco upgrade`/`uninstall` run elevated through one UAC prompt. |
 | `msstore` | Windows | `winget upgrade --source msstore --include-unknown --disable-interactivity`, keeping only `msstore` rows (no UI automation); explicit profile rules resolve the newest compatible package version from the public Microsoft Store display catalog, falling back to `winget show`. | `winget install --id <id> --exact --source msstore --silent ...` (Store updates an installed package in place). |
 | `wsl` | Windows | Every WSL2 distribution: global OS packages (`apt`, `dnf`, `pacman`, `zypper`) and global language ecosystems (`npm`, `nvm`, `cargo`, `pip`, `pipx`, `gem`, `go`); project-local packages are skipped. See [WSL2 updates](wsl.md). | Non-interactive upgrade inside the distribution: OS managers as root, ecosystems as the default user. |
-| `npm` | Windows, macOS | `npm outdated -g --depth=0 --json` for the system npm and every nvm-managed Node version. | `npm install -g <package>@latest`; uninstalls with `npm uninstall -g`. |
-| `nvm` | Windows, macOS | Compares installed nvm Node versions with the newest LTS from `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<old> <new>` and updates the default alias when needed. |
-| `cargo` | Windows, macOS | Reads Cargo metadata files and compares registry crates with crates.io. | `cargo install --force <crate>` (or `--git <url>`); uninstalls with `cargo uninstall`. |
-| `pip` | Windows, macOS | `pip list --outdated --format=json` with interpreter fallbacks. | `pip install --upgrade <distribution>`; uninstalls with `pip uninstall -y`. |
-| `pipx` | Windows, macOS | `pipx list --json` plus PyPI version lookups for each main package. | `pipx upgrade <environment>`; uninstalls with `pipx uninstall`. |
-| `gem` | Windows, macOS | `gem outdated`; installed versions come from `gem list --local`. | `gem update --no-document <gem>`; uninstalls with `gem uninstall -aIx`. |
-| `go` | Windows, macOS | `go version -m` for binaries in `GOBIN`/`GOPATH/bin`; latest versions come from `proxy.golang.org`. | `go install <module>@latest`; uninstall removes the installed binary. |
+| `npm` | All | `npm outdated -g --depth=0 --json` for the system npm and every nvm-managed Node version. | `npm install -g <package>@latest`; uninstalls with `npm uninstall -g`. |
+| `nvm` | All | Compares installed nvm Node versions with the newest LTS from `nodejs.org/dist/index.json`. | `nvm install --reinstall-packages-from=<old> <new>` and updates the default alias when needed. |
+| `cargo` | All | Reads Cargo metadata files and compares registry crates with crates.io. | `cargo install --force <crate>` (or `--git <url>`); uninstalls with `cargo uninstall`. |
+| `pip` | All | `pip list --outdated --format=json` with interpreter fallbacks. | `pip install --upgrade <distribution>`; uninstalls with `pip uninstall -y`. |
+| `pipx` | All | `pipx list --json` plus PyPI version lookups for each main package. | `pipx upgrade <environment>`; uninstalls with `pipx uninstall`. |
+| `gem` | All | `gem outdated`; installed versions come from `gem list --local`. | `gem update --no-document <gem>`; uninstalls with `gem uninstall -aIx`. |
+| `go` | All | `go version -m` for binaries in `GOBIN`/`GOPATH/bin`; latest versions come from `proxy.golang.org`. | `go install <module>@latest`; uninstall removes the installed binary. |
 | `drivers` | Windows | Windows Update Agent COM API (`Microsoft.Update.Session`) searches visible `Type='Driver'` updates served through Microsoft Update; installed versions come from `Win32_PnPSignedDriver` by device name, and updates not newer than the installed version are skipped. Driver titles are parsed for offered versions; when a title has no version, the row shows `latest` with the driver release date. | Downloads and installs the selected update through Windows Update Agent in one elevated PowerShell helper (UAC); Windows enforces driver signature verification at install time. Uninstalling a driver row removes a bound third-party `oemNN.inf` package with `pnputil /delete-driver ... /uninstall /force`, or hides the Windows Update offer when no installed package exists. |
 | `brew` | macOS | `brew outdated --json=v2 --greedy`; pinned packages are skipped; casks match `.app` bundles by compact name, unmatched casks/formulae become synthesized entries. | `brew upgrade --cask <token>` or `brew upgrade <name>` with auto-update, hints and analytics disabled and `NONINTERACTIVE=1`. |
 | `appstore` | macOS | Public iTunes Lookup API by bundle id, with ETag caching and the minimum macOS version respected. | `mas update <adam-id>` with an administrator prompt; when `mas` hangs after downloading, the downloaded package is kept, installed as root and the bundle version verified. |
 | `macports` | macOS | Discovers installed ports with `port -q installed` and checks `port -q outdated` (`name installed < available`). Missing MacPorts yields no packages. | `port upgrade <name>` and `port uninstall <name>` as administrator through `osascript` (`with administrator privileges`), after validating the port name. |
 | `sparkle` | macOS | Reads `SUFeedURL` and `SUPublicEDKey` from `Info.plist` (plus known delegate-supplied feeds such as Ghostty's), fetches the appcast (ETag cache, retries and stale-cache fallback) and picks the latest item compatible with this Mac's OS version, channel and hardware. | Downloads the enclosure, verifies its EdDSA signature and installs the archive. |
-| `github` | Both | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. Rules with `distro` target ecosystem packages inside that WSL distribution. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. For WSL rules a Linux asset is installed inside the distribution after the required checksum check. |
+| `linux` | Linux | Detects `apt`, `dnf`, `pacman` and `zypper`; checks `apt-get --just-print upgrade`, `dnf check-update`, `pacman -Qu` or `zypper list-updates`. Installed packages are listed in the **System packages** category. | Non-interactive upgrade through the distribution manager, one privileged command at a time. |
+| `flatpak` | Linux | `flatpak list --app` and `flatpak remote-ls --app --updates`. | `flatpak update --noninteractive -y <id>`; uninstalls with `flatpak uninstall`. |
+| `snap` | Linux | `snap list` and `snap refresh --list`. | `snap refresh <name>` as root; uninstalls with `snap remove`. |
+| `github` | All | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. Rules with `distro` target ecosystem packages inside that WSL distribution. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. For WSL rules a Linux asset is installed inside the distribution after the required checksum check. |
 
 ### GitHub Releases details
 
@@ -95,7 +112,8 @@ unmanaged; updates use the same skip/profile machinery as other providers.
   `<link>` or `<sparkle:fullReleaseNotesLink>`, App Store from `releaseNotes` and
   `trackViewUrl`.
 - Asset selection keeps only installers for the current platform: `.exe`/`.msi` on
-  Windows (MSI preferred), `.dmg`/`.pkg`/`.zip` on macOS in that preference order. A
+  Windows (MSI preferred), `.dmg`/`.pkg`/`.zip` on macOS in that preference order, Linux
+  packages and archives on Linux. A
   profile `assets` entry for the current `os-arch` or `os` wins, then legacy `asset`;
   `learn --asset` and the GUI asset picker save into `assets` for the current platform.
 - `silent_args` are split with Windows quoting rules.
@@ -109,6 +127,21 @@ unmanaged; updates use the same skip/profile machinery as other providers.
   `dnf`/`rpm`, archives extracted into `silent_args` or `/usr/local`, `.sh` run with
   `silent_args`, other files installed into `/usr/local/bin`). GitHub-installed WSL
   packages are not removed automatically.
+- Linux hosts use the same Linux asset selection and mandatory SHA-256 check for host
+  rules. `.deb`/`.rpm` packages install through the distribution manager with
+  administrator rights; AppImages and bare binaries go to `~/.local/bin`, archives to
+  `~/.local/opt/<name>` (or `silent_args`), and `.sh` installers run as the user. The
+  selected helper must be able to use `pkexec` without a terminal.
+- Linux hosts use the same Linux asset selection and mandatory SHA-256 check for host
+  rules. `.deb`/`.rpm` packages install through the distribution manager with
+  administrator rights; AppImages and bare binaries go to `~/.local/bin`, archives to
+  `~/.local/opt/<name>` (or `silent_args`), and `.sh` installers run as the user. The
+  selected helper must be able to use `pkexec` without a terminal.
+- Linux hosts use the same Linux asset selection and mandatory SHA-256 check for host
+  rules. `.deb`/`.rpm` packages install through the distribution manager with
+  administrator rights; AppImages and bare binaries go to `~/.local/bin`, archives to
+  `~/.local/opt/<name>` (or `silent_args`), and `.sh` installers run as the user. The
+  selected helper must be able to use `pkexec` without a terminal.
 
 ## Merging results
 
@@ -143,7 +176,8 @@ Every downloaded installer is checked before execution; see
   `spctl --assess --type execute`; both are required because `codesign` alone accepts
   ad-hoc and self-signed signatures.
 - **Sparkle** — the archive's EdDSA signature against the app's `SUPublicEDKey`.
-- **WSL GitHub assets** — a matching SHA-256 from the rule or GitHub asset digest is
-  mandatory; generic Linux distributions have no platform signature check, so the
-  checksum is the trust anchor.
-- On platforms without verification, downloads are refused rather than run unchecked.
+- **Linux GitHub assets** — a matching SHA-256 from the rule or GitHub asset digest is
+  mandatory on Linux hosts and inside WSL; generic Linux distributions have no platform
+  signature check, so the checksum is the trust anchor. Distribution packages rely on
+  repository signatures.
+- Direct installer execution is refused on platforms without signature verification.

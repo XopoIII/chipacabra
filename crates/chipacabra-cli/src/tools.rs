@@ -19,6 +19,8 @@ pub(crate) fn leftover_kind_label(kind: chipacabra_core::leftovers::LeftoverKind
         LeftoverKind::WslOrphanedPackage => "wsl-orphan",
         LeftoverKind::OrphanedAutostart => "autostart",
         LeftoverKind::OrphanedData => "orphan-data",
+        LeftoverKind::LinuxResidualConfig => "linux-config",
+        LeftoverKind::LinuxOrphanedPackage => "linux-orphan",
     }
 }
 

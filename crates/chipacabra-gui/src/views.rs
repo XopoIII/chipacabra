@@ -20,6 +20,10 @@ pub(crate) fn install_source_label(source: InstallSource) -> &'static str {
         InstallSource::PackageManager => "Package Manager",
         InstallSource::WslPackage => "WSL Package",
         InstallSource::Driver => "Windows Driver",
+        InstallSource::LinuxDesktopEntry => "Desktop Entry",
+        InstallSource::Flatpak => "Flatpak",
+        InstallSource::Snap => "Snap",
+        InstallSource::SystemPackage => "System Package",
         _ => "Installed",
     }
 }
@@ -30,6 +34,7 @@ fn install_path(app: &InstalledApp) -> Option<String> {
         .location
         .as_ref()
         .or(app.meta.bundle_path.as_ref())
+        .or(app.meta.desktop_file.as_ref())
         .map(|path| path.display().to_string())
 }
 
@@ -264,7 +269,15 @@ impl WslAppView {
             key: update_key(update),
             name: update.app.name.clone(),
             package: update.package.clone(),
-            distro: update.scope.wsl_distro().unwrap_or_default().to_owned(),
+            distro: update
+                .scope
+                .wsl_distro()
+                .unwrap_or(if cfg!(target_os = "linux") {
+                    "Linux"
+                } else {
+                    ""
+                })
+                .to_owned(),
             manager: update.source.clone().unwrap_or_default(),
             target: update.app.meta.ecosystem_target.clone(),
             version: update.app.version.as_ref().map(ToString::to_string),

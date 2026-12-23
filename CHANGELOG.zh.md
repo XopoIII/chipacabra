@@ -4,6 +4,26 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.18.0 - 2026-12-23
+
+### Linux 支持
+
+- 新增 Linux 主机后端：XDG 桌面条目扫描器、Flatpak 和 Snap 清单，以及用于
+  `apt`、`dnf`、`pacman` 和 `zypper` 软件的 `linux` 来源，并单独显示在
+  **系统软件包** 分类中。
+- 在 Linux 主机上启用语言生态和 GitHub Releases：自动选择 Linux 资源，强制要求
+  SHA-256 校验，`.deb`/`.rpm` 通过发行版管理器安装，AppImage、归档、`.sh` 和
+  二进制文件安装到 `~/.local`。
+- 新增 Flatpak 和 Snap 来源，以及通过所属包管理器、Flatpak/Snap 命令或用户级桌面
+  条目清理来卸载 Linux 应用。
+- 新增 Linux 残留清理、缓存维护操作、`cpc doctor` 检查和用于 `cpc schedule`
+  的 systemd 用户定时器。
+- chipacabra 在 Linux 上从不以 root 运行：特权命令逐条通过 `sudo`（交互式
+  `sudo -v` 授权后）或 `pkexec` 提权。
+- 新增 TUI 的 **系统** 标签页和通过 `pkexec` 的 Linux 桌面 GUI 支持；CI 在
+  Linux 上构建 GUI，发布版本包含 Linux x64 CLI、GUI 归档和 `.deb`；`install.sh`
+  现在也支持 Linux。
+
 ## v0.17.3 - 2026-12-23
 
 - GUI 现在可以逐条规则解决配置同步冲突，WSL 更新操作已右对齐。

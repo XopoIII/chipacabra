@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 mod actions;
 mod commands;
 mod elevated;
+#[cfg(target_os = "linux")]
+mod linux;
 mod output;
 mod run;
 mod storage;

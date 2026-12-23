@@ -19,7 +19,11 @@ installer it downloads must be verified before execution:
 
 - SHA-256 against the checksum published by the provider when one is available;
 - Authenticode signature via `WinVerifyTrust` on Windows;
+- mandatory SHA-256 for Linux downloads (Linux hosts and WSL assets); Linux
+  distribution packages are trusted through their repository signatures;
 - refuse to run anything that cannot be verified, and explain why.
+- chipacabra never runs as root on Linux: privileged package-manager commands are
+  elevated one at a time with `sudo` or `pkexec`.
 
 Profiles (`apps.toml`) are machine-local state and are never committed to this repository.
 A profile pulled from someone else's repository is executable input: treat it like code.

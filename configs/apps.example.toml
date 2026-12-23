@@ -44,6 +44,15 @@ id = "7zip.7zip"
 auto = true
 
 [[apps]]
+# A GitHub Releases rule for a host application with per-platform assets.
+# On Linux, `.deb`/`.rpm` install through the distribution manager and other
+# formats install per-user under ~/.local; a `sha256` or asset digest is required.
+name = "ripgrep"
+provider = "github"
+id = "BurntSushi/ripgrep"
+assets = { windows-x86_64 = "x86_64-pc-windows-msvc.zip", macos-aarch64 = "aarch64-apple-darwin.tar.gz", linux-x86_64 = "x86_64-unknown-linux-musl.tar.gz" }
+
+[[apps]]
 # A GitHub Releases rule for an ecosystem package installed inside a WSL distribution.
 # Host rules omit `distro`. WSL installs require `sha256` or an asset digest.
 name = "gopls"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the chipacabra desktop app and the `cpc` CLI on macOS.
+# Install the chipacabra desktop app and the `cpc` CLI on macOS or Linux.
 #
 # Usage:
 #   curl -fsSL https://github.com/Xopoiii/chipacabra/releases/latest/download/install.sh | sh
@@ -45,14 +45,23 @@ fail() {
 }
 
 case "$(uname -s)" in
-    Darwin) ;;
-    *) fail "unsupported operating system: $(uname -s) (this script supports macOS; use install.ps1 on Windows)" ;;
-esac
-
-case "$(uname -m)" in
-    arm64 | aarch64) target="aarch64-apple-darwin" ;;
-    x86_64 | amd64) target="x86_64-apple-darwin" ;;
-    *) fail "unsupported architecture: $(uname -m)" ;;
+    Darwin)
+        os="macos"
+        case "$(uname -m)" in
+            arm64 | aarch64) target="aarch64-apple-darwin" ;;
+            x86_64 | amd64) target="x86_64-apple-darwin" ;;
+            *) fail "unsupported architecture: $(uname -m)" ;;
+        esac
+        ;;
+    Linux)
+        os="linux"
+        case "$(uname -m)" in
+            aarch64 | arm64) target="aarch64-unknown-linux-gnu" ;;
+            x86_64 | amd64) target="x86_64-unknown-linux-gnu" ;;
+            *) fail "unsupported architecture: $(uname -m)" ;;
+        esac
+        ;;
+    *) fail "unsupported operating system: $(uname -s) (this script supports macOS and Linux; use install.ps1 on Windows)" ;;
 esac
 
 cli_archive="cpc-${target}.tar.gz"
@@ -101,26 +110,51 @@ fetch "${download_url}/SHA256SUMS" "${tmp_dir}/SHA256SUMS"
 verify_archive "$gui_archive"
 verify_archive "$cli_archive"
 
-tar -xzf "${tmp_dir}/${gui_archive}" -C "${tmp_dir}"
+mkdir -p "${tmp_dir}/gui"
+tar -xzf "${tmp_dir}/${gui_archive}" -C "${tmp_dir}/gui"
 tar -xzf "${tmp_dir}/${cli_archive}" -C "${tmp_dir}"
-[ -d "${tmp_dir}/chipacabra.app" ] || fail "${gui_archive} does not contain chipacabra.app"
-[ -x "${tmp_dir}/chipacabra.app/Contents/MacOS/chipacabra-gui" ] \
-    || fail "${gui_archive} does not contain a runnable chipacabra.app"
 [ -f "${tmp_dir}/cpc" ] || fail "${cli_archive} does not contain cpc"
+if [ "$os" = "macos" ]; then
+    [ -d "${tmp_dir}/gui/chipacabra.app" ] || fail "${gui_archive} does not contain chipacabra.app"
+    [ -x "${tmp_dir}/gui/chipacabra.app/Contents/MacOS/chipacabra-gui" ] \
+        || fail "${gui_archive} does not contain a runnable chipacabra.app"
+else
+    [ -x "${tmp_dir}/gui/chipacabra-gui" ] \
+        || fail "${gui_archive} does not contain a runnable chipacabra-gui"
+fi
 
 mkdir -p "$install_dir"
 install -m 755 "${tmp_dir}/cpc" "${install_dir}/cpc"
 
-mkdir -p "$app_dir"
-app_dest="${app_dir}/chipacabra.app"
-rm -rf "$app_dest"
-cp -R "${tmp_dir}/chipacabra.app" "${app_dest}"
-
 cpc_version=$("${install_dir}/cpc" --version)
-app_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
-    "${app_dest}/Contents/Info.plist")
 printf 'Installed %s to %s\n' "$cpc_version" "${install_dir}/cpc"
-printf 'Installed chipacabra %s to %s\n' "$app_version" "${app_dest}"
+
+if [ "$os" = "macos" ]; then
+    mkdir -p "$app_dir"
+    app_dest="${app_dir}/chipacabra.app"
+    rm -rf "$app_dest"
+    cp -R "${tmp_dir}/gui/chipacabra.app" "${app_dest}"
+    app_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+        "${app_dest}/Contents/Info.plist")
+    printf 'Installed chipacabra %s to %s\n' "$app_version" "${app_dest}"
+else
+    data_home="${XDG_DATA_HOME:-${HOME}/.local/share}"
+    install -m 755 "${tmp_dir}/gui/chipacabra-gui" "${install_dir}/chipacabra-gui"
+    mkdir -p "${data_home}/applications" "${data_home}/icons/hicolor/128x128/apps"
+    icon_dest="${data_home}/icons/hicolor/128x128/apps/chipacabra.png"
+    if [ -f "${tmp_dir}/gui/chipacabra.png" ]; then
+        install -m 644 "${tmp_dir}/gui/chipacabra.png" "${icon_dest}"
+    fi
+    sed -e "s|__BIN__|${install_dir}/chipacabra-gui|g" \
+        -e "s|__ICON__|${icon_dest}|g" \
+        "${tmp_dir}/gui/chipacabra.desktop" \
+        > "${data_home}/applications/chipacabra.desktop"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "${data_home}/applications" >/dev/null 2>&1 || :
+    fi
+    app_dest="${install_dir}/chipacabra-gui"
+    printf 'Installed chipacabra to %s\n' "${app_dest}"
+fi
 
 case ":${PATH:-}:" in
     *":${install_dir}:"*) ;;
@@ -157,7 +191,11 @@ fi
 case "$launch" in
     gui)
         printf '\nLaunching %s...\n' "$app_dest"
-        open "$app_dest"
+        if [ "$os" = "macos" ]; then
+            open "$app_dest"
+        else
+            nohup "$app_dest" >/dev/null 2>&1 &
+        fi
         ;;
     tui)
         if ( : </dev/tty ) 2>/dev/null; then

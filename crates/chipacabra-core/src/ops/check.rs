@@ -15,9 +15,13 @@ use crate::providers::brew::Brew;
 use crate::providers::chocolatey::Chocolatey;
 #[cfg(windows)]
 use crate::providers::drivers::Drivers;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use crate::providers::ecosystem::EcosystemProvider;
+#[cfg(target_os = "linux")]
+use crate::providers::flatpak::Flatpak;
 use crate::providers::github::Github;
+#[cfg(target_os = "linux")]
+use crate::providers::linux_system::LinuxSystem;
 #[cfg(target_os = "macos")]
 use crate::providers::macports::MacPorts;
 #[cfg(windows)]
@@ -26,6 +30,8 @@ use crate::providers::msstore::MsStore;
 use crate::providers::roblox::Roblox;
 #[cfg(windows)]
 use crate::providers::scoop::Scoop;
+#[cfg(target_os = "linux")]
+use crate::providers::snap::Snap;
 #[cfg(target_os = "macos")]
 use crate::providers::sparkle::Sparkle;
 #[cfg(windows)]
@@ -84,10 +90,24 @@ where
         ..CheckReport::default()
     };
     run_provider_checks(profile, &apps, github, &mut report, &mut progress);
+    progress("Listing installed system packages", 94);
+    populate_system_packages(&mut report);
     progress("Combining results", 96);
     finalize_report(profile, &apps, &orphan_names, &mut report);
     progress("Finishing up", 100);
     report
+}
+
+/// Fills the Linux system package inventory when running on a Linux host.
+fn populate_system_packages(report: &mut CheckReport) {
+    #[cfg(target_os = "linux")]
+    {
+        report.system_packages = crate::providers::linux_system::installed_packages();
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = report;
+    }
 }
 
 /// Checks every host provider, excluding WSL2 distributions and their rules.
@@ -112,6 +132,7 @@ where
         ..CheckReport::default()
     };
     run_host_provider_checks(profile, &apps, github, &mut report, &mut progress);
+    populate_system_packages(&mut report);
     progress("Combining results", 96);
     finalize_report(profile, &apps, &orphan_names, &mut report);
     progress("Finishing up", 100);
@@ -162,13 +183,15 @@ fn run_provider_checks<F>(
 ) where
     F: FnMut(&str, u8),
 {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     let ecosystem_count = crate::ecosystems::HOST_ECOSYSTEMS.len();
     #[cfg(windows)]
     let provider_count = 7 + ecosystem_count + usize::from(github);
     #[cfg(target_os = "macos")]
     let provider_count = 4 + ecosystem_count + usize::from(github);
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    let provider_count = 3 + ecosystem_count + usize::from(github);
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let provider_count = usize::from(github);
     let mut runner = StageRunner {
         progress,
@@ -195,6 +218,12 @@ fn run_provider_checks<F>(
         runner.check("Checking WSL2 packages", &Wsl, apps, report);
         runner.check("Checking Windows Update drivers", &Drivers, apps, report);
     }
+    #[cfg(target_os = "linux")]
+    {
+        runner.check("Checking Linux system packages", &LinuxSystem, apps, report);
+        runner.check("Checking Flatpak applications", &Flatpak, apps, report);
+        runner.check("Checking Snap packages", &Snap, apps, report);
+    }
     #[cfg(target_os = "macos")]
     {
         runner.check("Checking Homebrew packages", &Brew, apps, report);
@@ -213,7 +242,7 @@ fn run_provider_checks<F>(
             report,
         );
     }
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     {
         const ECOSYSTEM_STAGES: [(&str, &str); 7] = [
             ("npm", "Checking npm packages"),
@@ -248,13 +277,15 @@ fn run_host_provider_checks<F>(
 ) where
     F: FnMut(&str, u8),
 {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     let ecosystem_count = crate::ecosystems::HOST_ECOSYSTEMS.len();
     #[cfg(windows)]
     let provider_count = 6 + ecosystem_count + usize::from(github);
     #[cfg(target_os = "macos")]
     let provider_count = 4 + ecosystem_count + usize::from(github);
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    let provider_count = 3 + ecosystem_count + usize::from(github);
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let provider_count = usize::from(github);
     let mut runner = StageRunner {
         progress,
@@ -280,6 +311,12 @@ fn run_host_provider_checks<F>(
         );
         runner.check("Checking Windows Update drivers", &Drivers, apps, report);
     }
+    #[cfg(target_os = "linux")]
+    {
+        runner.check("Checking Linux system packages", &LinuxSystem, apps, report);
+        runner.check("Checking Flatpak applications", &Flatpak, apps, report);
+        runner.check("Checking Snap packages", &Snap, apps, report);
+    }
     #[cfg(target_os = "macos")]
     {
         runner.check("Checking Homebrew packages", &Brew, apps, report);
@@ -298,7 +335,7 @@ fn run_host_provider_checks<F>(
             report,
         );
     }
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     {
         const ECOSYSTEM_STAGES: [(&str, &str); 7] = [
             ("npm", "Checking npm packages"),
