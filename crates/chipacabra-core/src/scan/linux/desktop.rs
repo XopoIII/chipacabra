@@ -325,7 +325,10 @@ Exec=example --new
             fields.get("Exec").map(String::as_str),
             Some("example --flag %U")
         );
-        assert_eq!(fields.get("Name[ru]").map(String::as_str), Some("Localized"));
+        assert_eq!(
+            fields.get("Name[ru]").map(String::as_str),
+            Some("Localized")
+        );
         assert!(!fields.contains_key("StartupNotify") || fields["StartupNotify"] == "true");
     }
 
