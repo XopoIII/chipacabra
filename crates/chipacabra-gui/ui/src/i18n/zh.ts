@@ -709,6 +709,8 @@ const zh: Record<keyof typeof en, string> = {
   "provider.error.unauthorized": "身份验证失败：{detail}",
   "provider.error.rateLimited": "超出速率限制：{detail}",
   "provider.error.notFound": "未找到 {item}",
+  "provider.error.publisherChanged": "{package} 的发布者已更改：{old} → {new}；请用 cpc upgrade --allow-publisher-change 显式确认",
+  "provider.error.weakerEvidence": "{package} 的证据比上一版本更弱：缺少 {missing}；请用 cpc upgrade --allow-weaker-evidence 显式确认",
   "history.detail.updated": "已更新",
   "history.detail.updatedVersion": "已更新 {from} -> {to}，用时 {seconds} 秒",
   "history.detail.removedPaths": "已移除 {paths} 个路径、{keys} 个注册表项",

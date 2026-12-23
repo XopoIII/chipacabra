@@ -39,6 +39,7 @@ pub mod storage;
 pub mod sync;
 pub(crate) mod system;
 pub mod text;
+pub mod trust;
 pub mod uninstall;
 pub mod verify;
 pub mod version;

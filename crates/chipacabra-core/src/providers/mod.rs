@@ -206,6 +206,28 @@ pub enum ProviderError {
     /// The repository has no published release to update from.
     #[error("{0}")]
     NoRelease(String),
+    /// The new artifact is signed by a different publisher than before.
+    #[error(
+        "publisher changed for {package}: {old} -> {new}; pass --allow-publisher-change to confirm"
+    )]
+    PublisherChanged {
+        /// Package or repository identifier.
+        package: String,
+        /// Previously trusted publisher description.
+        old: String,
+        /// Publisher of the new artifact.
+        new: String,
+    },
+    /// The new artifact carries weaker cryptographic evidence than before.
+    #[error(
+        "update evidence for {package} is weaker than the previously verified release: missing {missing}; pass --allow-weaker-evidence to confirm"
+    )]
+    WeakerEvidence {
+        /// Package or repository identifier.
+        package: String,
+        /// Evidence dimensions that disappeared.
+        missing: String,
+    },
 }
 
 /// Version of the running macOS, used to filter updates by minimum OS.

@@ -44,7 +44,7 @@ cpc [--profile <路径>] <命令>
 ### 选项
 
 - `cpc learn` 还接受 `--asset <子串>`（安装包名称过滤）和 `--silent-args <参数>`（静默安装参数）。显式 `--asset` 保存在当前 `os-arch` 键下的 `assets` 中，不影响其他平台。
-- `cpc upgrade` 需要 `--id`、`--all` 或 `--auto` 之一，可组合使用。`--close-blockers` 会在安装失败时关闭属于该应用的进程并重试一次；在交互式终端中会先询问。不指定时只打印阻塞进程并给出提示。
+- `cpc upgrade` 需要 `--id`、`--all` 或 `--auto` 之一，可组合使用。`--close-blockers` 会在安装失败时关闭属于该应用的进程并重试一次；在交互式终端中会先询问。不指定时只打印阻塞进程并给出提示。`--allow-publisher-change` 和 `--allow-weaker-evidence` 用于手动确认发布者身份或证据弱于上次已验证版本的安装；自动运行从不接受这些变化。
 - `cpc check` 退出码：`0` 表示没有更新，`10` 表示有可用更新，`1` 表示至少一个来源失败（详情在标准错误）。
 - `cpc schedule enable` 会把配置文件和可执行文件解析为绝对路径，并每天在指定本地时间运行 `<cpc> --profile <路径> auto --mode <模式>`。任务以当前用户身份运行，不需要管理员权限。`cpc auto` 使用与普通检查相同的 `GITHUB_TOKEN`/`GH_TOKEN` 环境变量。在 Linux 上，计划任务是 systemd 用户定时器（`chipacabra.timer`），需要可用的 `systemctl --user` 会话。
 - 在 Linux 上，特权包管理器操作逐条通过 `sudo`（在终端完成交互式 `sudo -v` 授权后）或 `pkexec` 执行；chipacabra 本身从不以 root 运行，非交互运行需要已缓存的 sudo 凭据或 polkit。
@@ -102,6 +102,7 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 ## 本地状态和后台运行
 
 - `<cache>/chipacabra/last-check.json` —— 最近一次检查的快照（更新、残留、错误字符串、无来源应用）。由 `check`、`upgrade`、`auto`、TUI 和 GUI 写入。
+- `<cache>/chipacabra/trust.json` —— 直接下载更新的有界发布者/证据基线（签名者标识、证据标志、已验证版本）。
 - `<cache>/chipacabra/history.json` —— 有上限的操作历史，供 `cpc history` 读取，GUI 启动时加载到 Activity 列表。
 - `<cache>/chipacabra/logs/` —— 每次运行的操作日志。
 - `<cache>/chipacabra/quarantine/<op-id>/` —— 清理/卸载移除的文件、删除注册表值的 `.reg` 导出和 `manifest.json`。超过 7 天或总共超过 512 MB 的条目会自动清理。`cpc undo` 恢复最近一次（或按 id）操作；`cpc leftovers` 显示每个条目的检测原因、大致大小和风险（`safe`、`review`、`risky`）。

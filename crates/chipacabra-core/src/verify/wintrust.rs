@@ -9,6 +9,8 @@
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
+use super::Verification;
+use crate::trust::{EvidenceSet, SignerIdentity};
 use windows_sys::Win32::Security::WinTrust::{
     WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
     WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE, WTD_REVOCATION_CHECK_NONE, WTD_REVOKE_NONE,
@@ -19,7 +21,7 @@ use windows_sys::Win32::Security::WinTrust::{
 ///
 /// Only the offline cached trust state is consulted: a certificate that cannot
 /// be checked without the network is reported as untrusted, never accepted.
-pub(super) fn verify(path: &Path) -> Result<(), String> {
+pub(super) fn verify(path: &Path) -> Result<Verification, String> {
     let file: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let mut file_info = WINTRUST_FILE_INFO {
         cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
@@ -74,9 +76,88 @@ pub(super) fn verify(path: &Path) -> Result<(), String> {
     };
 
     if status == 0 {
-        Ok(())
+        Ok(Verification {
+            signer: inspect_identity(path),
+            bundle_id: None,
+            evidence: EvidenceSet {
+                platform_signature: true,
+                ..EvidenceSet::default()
+            },
+        })
     } else {
         Err(describe(status))
+    }
+}
+
+/// Reads the signer certificate of a file through the Windows PowerShell
+/// Authenticode provider. `WinVerifyTrust` stays the trust decision; this only
+/// extracts the publisher identity used for continuity checks.
+#[cfg(windows)]
+pub(super) fn inspect_identity(path: &Path) -> Option<SignerIdentity> {
+    const SCRIPT: &str = "$s = Get-AuthenticodeSignature -LiteralPath $env:CHIPACABRA_VERIFY_PATH; if ($null -ne $s.SignerCertificate) { [pscustomobject]@{ Subject = $s.SignerCertificate.Subject; Issuer = $s.SignerCertificate.Issuer; Thumbprint = $s.SignerCertificate.Thumbprint } | ConvertTo-Json -Compress }";
+    let output = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            SCRIPT,
+        ])
+        .env("CHIPACABRA_VERIFY_PATH", path)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_powershell_signature(&crate::text::decode_console(&output.stdout))
+}
+
+/// Parses the JSON printed by the PowerShell certificate inspection.
+#[cfg(any(windows, test))]
+pub(super) fn parse_powershell_signature(text: &str) -> Option<SignerIdentity> {
+    let value: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    let subject = value
+        .get("Subject")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())?;
+    let thumbprint = value
+        .get("Thumbprint")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_ascii_uppercase);
+    Some(SignerIdentity {
+        kind: "windows-publisher".to_owned(),
+        key: subject_key(subject),
+        display: subject.to_owned(),
+        thumbprint,
+    })
+}
+
+/// Builds a stable key from certificate subject attributes.
+#[cfg(any(windows, test))]
+fn subject_key(subject: &str) -> String {
+    let mut organization = None;
+    let mut common_name = None;
+    for part in subject.split(',') {
+        let part = part.trim();
+        if let Some(value) = part.strip_prefix("O=").or_else(|| part.strip_prefix("o=")) {
+            organization = Some(value.trim().to_ascii_lowercase());
+        } else if let Some(value) = part
+            .strip_prefix("CN=")
+            .or_else(|| part.strip_prefix("cn="))
+        {
+            common_name = Some(value.trim().to_ascii_lowercase());
+        }
+    }
+    if let Some(organization) = organization.filter(|value| !value.is_empty()) {
+        format!("o:{organization}")
+    } else if let Some(common_name) = common_name.filter(|value| !value.is_empty()) {
+        format!("cn:{common_name}")
+    } else {
+        subject.trim().to_ascii_lowercase()
     }
 }
 
@@ -102,13 +183,28 @@ fn describe(status: i32) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{describe, verify};
+    use super::{describe, parse_powershell_signature, verify};
 
     #[test]
     fn describes_common_failures() {
         assert!(describe(0x800B_0100_u32 as i32).contains("not digitally signed"));
         assert!(describe(0x8009_6010_u32 as i32).contains("does not match"));
         assert!(describe(0x1234_i32).contains("0x00001234"));
+    }
+
+    #[test]
+    fn parses_publisher_identity_from_subject() {
+        let json = r#"{"Subject":"CN=Example App, O=Example OU, C=US","Thumbprint":"aabbcc"}"#;
+        let signer = parse_powershell_signature(json).expect("publisher");
+        assert_eq!(signer.kind, "windows-publisher");
+        assert_eq!(signer.key, "o:example ou");
+        assert_eq!(signer.thumbprint.as_deref(), Some("AABBCC"));
+        let cn_only = r#"{"Subject":"CN=Example Publisher"}"#;
+        assert_eq!(
+            parse_powershell_signature(cn_only).expect("publisher").key,
+            "cn:example publisher"
+        );
+        assert!(parse_powershell_signature("not json").is_none());
     }
 
     #[test]

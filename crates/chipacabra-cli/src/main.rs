@@ -74,6 +74,12 @@ enum Command {
         /// Close processes blocking the update and retry once.
         #[arg(long)]
         close_blockers: bool,
+        /// Confirm an update whose publisher identity changed.
+        #[arg(long)]
+        allow_publisher_change: bool,
+        /// Confirm an update with weaker evidence than the previous release.
+        #[arg(long)]
+        allow_weaker_evidence: bool,
     },
     /// Runs a scheduled check: notify or install allowlisted updates.
     Auto {
@@ -265,6 +271,26 @@ enum ScheduleAction {
     Status,
 }
 
+/// Applies explicit trust overrides for one manual upgrade process and runs it.
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "CLI upgrade flags mirror the command line"
+)]
+fn run_upgrade(
+    profile: &std::path::Path,
+    id: Option<&str>,
+    all: bool,
+    auto: bool,
+    close_blockers: bool,
+    allow_publisher_change: bool,
+    allow_weaker_evidence: bool,
+) -> Result<()> {
+    chipacabra_core::trust::set_allow_publisher_change(allow_publisher_change);
+    chipacabra_core::trust::set_allow_weaker_evidence(allow_weaker_evidence);
+    commands::upgrade(profile, id, all, auto, close_blockers)
+}
+
+#[expect(clippy::too_many_lines, reason = "top-level command dispatch")]
 fn main() -> Result<()> {
     let cli = Cli::parse();
     chipacabra_core::quarantine::prune_defaults();
@@ -280,7 +306,17 @@ fn main() -> Result<()> {
             all,
             auto,
             close_blockers,
-        }) => commands::upgrade(&cli.profile, id.as_deref(), all, auto, close_blockers)?,
+            allow_publisher_change,
+            allow_weaker_evidence,
+        }) => run_upgrade(
+            &cli.profile,
+            id.as_deref(),
+            all,
+            auto,
+            close_blockers,
+            allow_publisher_change,
+            allow_weaker_evidence,
+        )?,
         Some(Command::Auto { mode }) => commands::auto_mode(&cli.profile, &mode)?,
         Some(Command::Auth { action }) => match action {
             AuthAction::Login { token_stdin } => auth_cmds::login(token_stdin)?,

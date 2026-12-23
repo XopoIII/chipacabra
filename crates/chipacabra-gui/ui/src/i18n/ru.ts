@@ -709,6 +709,8 @@ const ru: Record<keyof typeof en, string> = {
   "provider.error.unauthorized": "Ошибка аутентификации: {detail}",
   "provider.error.rateLimited": "Превышен лимит запросов: {detail}",
   "provider.error.notFound": "{item} не найден",
+  "provider.error.publisherChanged": "Издатель для {package} изменился: {old} → {new}; подтвердите явно командой cpc upgrade --allow-publisher-change",
+  "provider.error.weakerEvidence": "Доказательства для {package} слабее прошлого релиза: нет {missing}; подтвердите явно командой cpc upgrade --allow-weaker-evidence",
   "history.detail.updated": "обновлено",
   "history.detail.updatedVersion": "обновлено {from} -> {to} за {seconds} с",
   "history.detail.removedPaths": "удалено путей: {paths}, ключей реестра: {keys}",

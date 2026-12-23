@@ -30,6 +30,7 @@ pub fn install_archive(
     bytes: &[u8],
     destination: Option<&Path>,
     bundle_id: Option<&str>,
+    trust: Option<(&crate::model::AppUpdate, crate::trust::EvidenceSet)>,
 ) -> Result<(), ProviderError> {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -58,9 +59,9 @@ pub fn install_archive(
                 .unwrap_or_default()
                 .to_ascii_lowercase();
             match extension.as_str() {
-                "zip" => install_zip(&archive, &work, destination),
-                "dmg" => install_dmg(&archive, &work, destination),
-                "pkg" => install_pkg(&archive),
+                "zip" => install_zip(&archive, &work, destination, trust),
+                "dmg" => install_dmg(&archive, &work, destination, trust),
+                "pkg" => install_pkg(&archive, trust),
                 other => Err(ProviderError::Unavailable(format!(
                     "unsupported macOS update archive: .{other}"
                 ))),
@@ -75,6 +76,7 @@ fn install_zip(
     archive: &Path,
     work: &Path,
     destination: Option<&Path>,
+    trust: Option<(&crate::model::AppUpdate, crate::trust::EvidenceSet)>,
 ) -> Result<(), ProviderError> {
     let extract = work.join("extract");
     std::fs::create_dir_all(&extract).map_err(|error| {
@@ -93,7 +95,7 @@ fn install_zip(
         });
     }
     let bundle = find_app(&extract, destination)?;
-    install_bundle(&bundle, destination)
+    install_bundle(&bundle, destination, trust)
 }
 
 /// Mounts a `.dmg`, installs the app bundle and detaches it again.
@@ -101,6 +103,7 @@ fn install_dmg(
     archive: &Path,
     work: &Path,
     destination: Option<&Path>,
+    trust: Option<(&crate::model::AppUpdate, crate::trust::EvidenceSet)>,
 ) -> Result<(), ProviderError> {
     let mount = work.join("mnt");
     std::fs::create_dir_all(&mount).map_err(|error| {
@@ -121,17 +124,34 @@ fn install_dmg(
                 .to_owned(),
         });
     }
-    let result =
-        find_app(&mount, destination).and_then(|bundle| install_bundle(&bundle, destination));
+    let result = find_app(&mount, destination)
+        .and_then(|bundle| install_bundle(&bundle, destination, trust));
     let mut detach = tool("/usr/bin/hdiutil", &["detach", "-force"]);
     detach.arg(&mount);
     let _ = run(detach, MOUNT_TIMEOUT);
     result
 }
 
+/// Verifies a staged package or bundle with update-level trust checks when a
+/// request is supplied, otherwise with the standalone installer check.
+fn verify_mac(
+    path: &Path,
+    trust: Option<(&crate::model::AppUpdate, crate::trust::EvidenceSet)>,
+) -> Result<(), ProviderError> {
+    if let Some((update, evidence)) = trust {
+        crate::verify::verify_for_update(update, path, evidence)?;
+        Ok(())
+    } else {
+        crate::verify::verify_installer(path)
+    }
+}
+
 /// Verifies and runs a `.pkg` installer with administrator rights.
-fn install_pkg(archive: &Path) -> Result<(), ProviderError> {
-    crate::verify::verify_installer(archive)?;
+fn install_pkg(
+    archive: &Path,
+    trust: Option<(&crate::model::AppUpdate, crate::trust::EvidenceSet)>,
+) -> Result<(), ProviderError> {
+    verify_mac(archive, trust)?;
     let path = archive.to_string_lossy().replace('\'', "'\\''");
     let script = format!("/usr/sbin/installer -pkg '{path}' -target /");
     let escaped = script.replace('\\', "\\\\").replace('"', "\\\"");
@@ -204,8 +224,12 @@ fn collect_apps(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 }
 
 /// Verifies and copies one app bundle over the destination, keeping a backup.
-fn install_bundle(bundle: &Path, destination: Option<&Path>) -> Result<(), ProviderError> {
-    crate::verify::verify_installer(bundle)?;
+fn install_bundle(
+    bundle: &Path,
+    destination: Option<&Path>,
+    trust: Option<(&crate::model::AppUpdate, crate::trust::EvidenceSet)>,
+) -> Result<(), ProviderError> {
+    verify_mac(bundle, trust)?;
     let destination = destination.map_or_else(
         || PathBuf::from("/Applications").join(bundle_file_name(bundle)),
         Path::to_path_buf,

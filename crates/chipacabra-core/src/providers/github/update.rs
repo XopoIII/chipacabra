@@ -112,7 +112,12 @@ fn install_desktop_installer(
         .client
         .download_with_progress(asset, &mut *progress)?;
     progress(ProgressEvent::stage(InstallStage::Verifying));
-    verify_sha256(&bytes, rule.sha256.as_deref().or(asset.digest.as_deref()))?;
+    let expected = rule.sha256.as_deref().or(asset.digest.as_deref());
+    verify_sha256(&bytes, expected)?;
+    let evidence = crate::trust::EvidenceSet {
+        sha256: expected.is_some(),
+        ..crate::trust::EvidenceSet::default()
+    };
     progress(ProgressEvent::stage(InstallStage::Installing));
     #[cfg(target_os = "macos")]
     {
@@ -126,13 +131,14 @@ fn install_desktop_installer(
             &bytes,
             destination,
             update.app.meta.bundle_id.as_deref(),
+            Some((update, evidence)),
         )
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = update;
         let installer = TempInstaller::create(&asset.name, &bytes)?;
-        crate::verify::verify_installer(installer.path())?;
+        crate::verify::verify_for_update(update, installer.path(), evidence)?;
         run_installer(installer.path(), rule.silent_args.as_deref())
     }
 }

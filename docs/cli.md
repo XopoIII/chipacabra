@@ -51,6 +51,9 @@ profile file is treated as an empty profile.
   is stored in `assets` under the current `os-arch` key, leaving other platforms
   untouched.
 - `cpc upgrade` requires one of `--id`, `--all` or `--auto`; flags can be combined.
+  `--allow-publisher-change` and `--allow-weaker-evidence` confirm manual installs whose
+  publisher identity or cryptographic evidence is weaker than the previous verified
+  release; automatic runs never accept either change.
   `--close-blockers` closes processes belonging to the application when an install
   fails and retries once; on an interactive terminal it asks first. Without it, the
   blocking processes are printed with a hint.
@@ -150,6 +153,8 @@ prefixes; the path is printed in the TUI on exit.
 - `<cache>/chipacabra/last-check.json` — the snapshot of the latest check (updates,
   leftovers, error strings, unmanaged apps). Written by `check`, `upgrade`, `auto`, the
   TUI and the GUI.
+- `<cache>/chipacabra/trust.json` — bounded publisher/evidence baseline for
+  direct-download updates (signer identity, evidence flags, verified version).
 - `<cache>/chipacabra/history.json` — bounded operation history, read by `cpc history`
   and loaded into the GUI activity list on start.
 - `<cache>/chipacabra/logs/` — per-run operation logs.

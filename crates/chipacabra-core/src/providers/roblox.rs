@@ -365,7 +365,11 @@ fn install(
         progress(crate::progress::ProgressEvent::stage(
             crate::progress::InstallStage::Verifying,
         ));
-        crate::verify::verify_installer(installer.path())?;
+        crate::verify::verify_for_update(
+            update,
+            installer.path(),
+            crate::trust::EvidenceSet::default(),
+        )?;
         progress(crate::progress::ProgressEvent::stage(
             crate::progress::InstallStage::Installing,
         ));

@@ -29,6 +29,23 @@ is the concise policy; this page explains how it is enforced.
    signature verification (Linux hosts), direct installer execution is refused and only
    the checksum-gated Linux asset installer runs.
 
+### Publisher continuity
+
+Verification also extracts a stable publisher identity: macOS uses the code-signing
+`TeamIdentifier` (or `Developer ID Installer` team for `.pkg`), and Windows uses the
+normalized certificate subject. Before installing an update, chipacabra compares it
+with the signer of the currently installed application and with the local trust ledger
+`<cache>/chipacabra/trust.json`. A different publisher is refused, and the ledger also
+refuses an update whose cryptographic evidence (SHA-256, platform signature or Sparkle
+EdDSA) is weaker than the previous verified release. Certificate renewal with the same
+publisher subject is accepted and recorded with the new thumbprint.
+
+These continuity checks apply to installers chipacabra downloads itself (GitHub
+Releases, Roblox, Sparkle, WSL hash-only installs are not publisher-checked). A manual
+`cpc upgrade` can confirm an intended change with `--allow-publisher-change` or
+`--allow-weaker-evidence`; automatic runs never accept these overrides. The ledger is
+written atomically with `0600` permissions where supported and contains no secrets.
+
 Downloaded installers live in a unique temporary directory that is removed on drop,
 whether verification or installation succeeds or fails. macOS `.zip`/`.dmg` installs keep
 the old bundle until the replacement copy succeeds and restore it on failure.

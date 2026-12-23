@@ -67,6 +67,17 @@ pub(crate) fn provider_error_message(error: &ProviderError) -> TextMessage {
             TextMessage::new("provider.error.notFound", fallback).with_param("item", item)
         }
         ProviderError::NoRelease(_) => TextMessage::new("", fallback),
+        ProviderError::PublisherChanged { package, old, new } => {
+            TextMessage::new("provider.error.publisherChanged", fallback)
+                .with_param("package", package)
+                .with_param("old", old)
+                .with_param("new", new)
+        }
+        ProviderError::WeakerEvidence { package, missing } => {
+            TextMessage::new("provider.error.weakerEvidence", fallback)
+                .with_param("package", package)
+                .with_param("missing", missing)
+        }
     }
 }
 

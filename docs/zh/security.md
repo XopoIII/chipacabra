@@ -15,6 +15,12 @@ chipacabra 会运行安装程序，因此其能力等同于下载器。它的核
    - **Linux GitHub 资源**：Linux 主机和 WSL 发行版都要求校验和（规则中的 `sha256` 或 GitHub 资源摘要）；普通 Linux 发行版没有平台签名校验，因此校验和是信任基础。发行版软件包依赖其仓库签名。
 3. **拒绝** —— 无法验证的下载会被删除且不会运行。在没有签名校验的平台上（Linux 主机），会拒绝直接运行安装程序，只运行带强制校验和的 Linux 资源安装器。
 
+### 发布者连续性
+
+验证还会提取稳定的发布者标识：macOS 使用代码签名的 `TeamIdentifier`（`.pkg` 使用 `Developer ID Installer` 团队），Windows 使用规范化后的证书主题。安装更新前，chipacabra 会将其与当前已安装应用的签名者以及本地信任账本 `<cache>/chipacabra/trust.json` 比较。发布者不同会被拒绝；如果加密证据（SHA-256、平台签名或 Sparkle EdDSA）弱于上次已验证版本，账本也会拒绝。同一发布者主题的证书续期会被接受并记录新的指纹。
+
+这些连续性检查适用于 chipacabra 自己下载的安装程序（GitHub Releases、Roblox、Sparkle；仅校验哈希的 WSL 安装不做发布者检查）。手动 `cpc upgrade` 可以用 `--allow-publisher-change` 或 `--allow-weaker-evidence` 确认有意的变更；自动运行从不接受这些覆盖。账本原子写入（支持时权限为 `0600`），不包含机密。
+
 下载的安装程序位于唯一的临时目录中，无论验证或安装成功还是失败都会在结束后删除。macOS `.zip`/`.dmg` 安装会保留旧包直到新副本成功替换，失败时恢复旧包。
 
 ## 卸载安全

@@ -708,6 +708,8 @@ const en = {
   "provider.error.unauthorized": "Authentication failed: {detail}",
   "provider.error.rateLimited": "Rate limit exceeded: {detail}",
   "provider.error.notFound": "{item} was not found",
+  "provider.error.publisherChanged": "Publisher changed for {package}: {old} → {new}; confirm explicitly with cpc upgrade --allow-publisher-change",
+  "provider.error.weakerEvidence": "Evidence for {package} is weaker than the previous release: missing {missing}; confirm explicitly with cpc upgrade --allow-weaker-evidence",
   "history.detail.updated": "updated",
   "history.detail.updatedVersion": "updated {from} -> {to} in {seconds}s",
   "history.detail.removedPaths": "removed {paths} path(s), {keys} registry key(s)",

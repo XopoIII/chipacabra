@@ -150,6 +150,13 @@ impl Sparkle {
             &bytes,
             destination,
             update.app.meta.bundle_id.as_deref(),
+            Some((
+                update,
+                crate::trust::EvidenceSet {
+                    sparkle_eddsa: true,
+                    ..crate::trust::EvidenceSet::default()
+                },
+            )),
         )
     }
 }
