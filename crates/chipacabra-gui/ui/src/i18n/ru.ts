@@ -689,6 +689,8 @@ const ru: Record<keyof typeof en, string> = {
   "uninstall.method.snap": "Пакет Snap",
 
   "uninstall.method.desktopEntry": "Очистка ярлыка рабочего стола",
+
+  "uninstall.method.manual": "Ручное удаление",
   "uninstall.method.driverPackage": "Пакет драйвера Windows",
   "uninstall.method.hideDriverOffer": "Скрыть предложение драйвера Windows Update",
   "uninstall.method.providerPackage": "Пакет {provider}",

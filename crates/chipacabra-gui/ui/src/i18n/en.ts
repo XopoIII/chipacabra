@@ -688,6 +688,8 @@ const en = {
   "uninstall.method.snap": "Snap package",
 
   "uninstall.method.desktopEntry": "Desktop entry cleanup",
+
+  "uninstall.method.manual": "Manual removal",
   "uninstall.method.driverPackage": "Windows driver package",
   "uninstall.method.hideDriverOffer": "Hide Windows Update driver offer",
   "uninstall.method.providerPackage": "{provider} package",

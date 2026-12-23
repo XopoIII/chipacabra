@@ -689,6 +689,8 @@ const zh: Record<keyof typeof en, string> = {
   "uninstall.method.snap": "Snap 软件包",
 
   "uninstall.method.desktopEntry": "清理桌面条目",
+
+  "uninstall.method.manual": "手动删除",
   "uninstall.method.driverPackage": "Windows 驱动程序包",
   "uninstall.method.hideDriverOffer": "隐藏 Windows Update 驱动程序提供",
   "uninstall.method.providerPackage": "{provider} 软件包",

@@ -173,8 +173,16 @@ fn builds_a_portable_uninstall_plan() {
     let plan = crate::removal::portable_plan(&update).expect("portable plan");
     let json = serde_json::to_value(&plan).expect("plan serializes");
     assert_eq!(json["name"], "7-Zip");
-    assert_eq!(json["method"], "Install directory cleanup");
-    assert_eq!(json["autoCleanup"], true);
+    #[cfg(target_os = "linux")]
+    {
+        assert_eq!(json["method"], "Manual removal");
+        assert_eq!(json["autoCleanup"], false);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        assert_eq!(json["method"], "Install directory cleanup");
+        assert_eq!(json["autoCleanup"], true);
+    }
     assert_eq!(json["items"], serde_json::json!([]));
 }
 

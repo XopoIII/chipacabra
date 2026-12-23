@@ -93,6 +93,8 @@ fn method_message(plan: &UninstallPlan, update: &AppUpdate) -> TextMessage {
         "uninstall.method.snap"
     } else if plan.method == "Desktop entry cleanup" {
         "uninstall.method.desktopEntry"
+    } else if plan.method == "Manual removal" {
+        "uninstall.method.manual"
     } else if plan.method.ends_with(" package") {
         if update.provider == "scoop" {
             "uninstall.method.scoop"
