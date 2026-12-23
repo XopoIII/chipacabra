@@ -11,6 +11,13 @@
         reason = "system package management runs only on Windows (WSL) and Linux hosts"
     )
 )]
+#![cfg_attr(
+    not(any(windows, target_os = "linux")),
+    expect(
+        unused_imports,
+        reason = "system package management runs only on Windows (WSL) and Linux hosts"
+    )
+)]
 
 mod exec;
 pub(crate) mod linux_install;

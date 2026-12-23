@@ -135,6 +135,7 @@ describe("App (Obsidian Minimal)", () => {
   }
 
   beforeEach(() => {
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
     host = document.createElement("div");
     document.body.appendChild(host);
     localStorage.clear();
