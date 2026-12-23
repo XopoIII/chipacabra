@@ -28,6 +28,7 @@ pub mod matching;
 pub mod model;
 pub mod oplog;
 pub mod ops;
+pub mod policy;
 #[cfg(target_os = "macos")]
 pub mod privilege;
 pub mod progress;

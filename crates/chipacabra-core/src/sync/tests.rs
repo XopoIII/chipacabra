@@ -18,7 +18,10 @@ fn rule(name: &str, provider: &str, id: &str) -> AppRule {
 }
 
 fn profile(rules: Vec<AppRule>) -> Profile {
-    Profile { apps: rules }
+    Profile {
+        apps: rules,
+        ..Profile::default()
+    }
 }
 
 #[test]
@@ -194,5 +197,29 @@ fn merges_per_platform_assets_by_key() {
         conflicts
             .iter()
             .any(|entry| entry.contains("assets.macos-aarch64"))
+    );
+}
+
+#[test]
+fn merges_policy_fields_and_reports_conflicts() {
+    let base = profile(vec![]);
+    let mut local = profile(vec![]);
+    local.policy.auto_cooldown_days = Some(7);
+    local.policy.auto_major_upgrades = Some(false);
+    let mut remote = profile(vec![]);
+    remote.policy.auto_cooldown_days = Some(7);
+    remote.policy.security_advisories = Some(true);
+    let merged = merge_profiles(&base, &local, &remote).expect("policy merges");
+    assert_eq!(merged.policy.auto_cooldown_days, Some(7));
+    assert_eq!(merged.policy.auto_major_upgrades, Some(false));
+    assert_eq!(merged.policy.security_advisories, Some(true));
+    let mut conflicting = remote;
+    conflicting.policy.auto_cooldown_days = Some(3);
+    let conflicts =
+        merge_profiles(&base, &local, &conflicting).expect_err("different policy values conflict");
+    assert!(
+        conflicts
+            .iter()
+            .any(|line| line.contains("policy.auto_cooldown_days"))
     );
 }

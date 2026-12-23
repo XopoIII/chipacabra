@@ -199,6 +199,7 @@ pub(crate) fn check(ecosystem: &str) -> ProviderCheck {
             .collect(),
         errors: checked.errors,
         leftovers: Vec::new(),
+        hints: std::collections::BTreeMap::new(),
     }
 }
 

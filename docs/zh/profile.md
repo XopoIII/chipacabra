@@ -55,6 +55,22 @@ sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 规则由 `name` + `provider` + `distro` 标识；保存相同的组合会替换原规则。同步时 `skip` 列表取并集，`auto` 按普通字段合并（单侧修改会保留）。带注释的示例配置见 [`configs/apps.example.toml`](../../configs/apps.example.toml)。
 
+## 自动更新策略
+
+可选的顶层 `[policy]` 仅控制 `auto = true` 的无人值守安装；手动 `cpc upgrade --all`/`--id` 和 GUI 选择不受限制。
+
+```toml
+[policy]
+auto_cooldown_days = 7         # 省略或 0 表示关闭
+auto_major_upgrades = false    # 省略保持旧行为（允许自动 major 升级）
+security_advisories = true     # 可选启用 OSV 公告查询
+```
+
+- `auto_cooldown_days`：当发布日期已知时（GitHub Releases、winget、Microsoft Store、Mac App Store、Windows 驱动和 Sparkle），自动运行会跳过早于该天数的新版本。修复已知公告且未引入新公告的安全更新，以及 Sparkle 重要更新，可绕过冷却期。
+- `auto_major_upgrades = false`：不会自动安装新的 major 版本（仍可手动安装）；版本未知时保持旧行为。
+- Sparkle appcast 还会为自动运行提供 `minimumAutoupdateVersion` 和分阶段发布延迟；重要更新只绕过冷却/分阶段限制。
+- 缺少发布日期时按旧行为允许，而不是安全保证。
+
 ## 规则如何生效
 
 - **`winget`**：带 `pin` 的规则会让该包 id 从 `check` 中隐藏；匹配时不区分大小写。发现的更新来自 `winget upgrade`；显式规则还会通过 `winget show` 检查包 id，从而映射未在该表中列出的已安装应用。

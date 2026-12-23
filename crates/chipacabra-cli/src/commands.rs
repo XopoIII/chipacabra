@@ -7,7 +7,8 @@ use anyhow::{Result, anyhow, bail};
 use chipacabra_app::{AppEvent, CheckMode, CheckRequest, OperationContext};
 use chipacabra_core::automation::{self, ScheduleMode};
 use chipacabra_core::config::Profile;
-use chipacabra_core::model::{AppUpdate, InstalledApp};
+use chipacabra_core::model::{AppUpdate, InstalledApp, update_key};
+use chipacabra_core::policy;
 use chipacabra_core::state::CheckSnapshot;
 use chipacabra_core::version::AppVersion;
 
@@ -222,11 +223,14 @@ pub(crate) fn upgrade(
     for error in &results.errors {
         eprintln!("error: {error}");
     }
+    let today = policy::today_days();
     let selected: Vec<AppUpdate> = results
         .updates
         .iter()
         .filter(|update| {
-            all || (auto && profile.allows_auto(update)) || id == Some(update.package.as_str())
+            let allowed_auto =
+                profile.allows_auto_with(update, results.hints.get(&update_key(update)), today);
+            all || (auto && allowed_auto) || id == Some(update.package.as_str())
         })
         .cloned()
         .collect();
@@ -295,10 +299,13 @@ pub(crate) fn auto_mode(profile_path: &Path, mode: &str) -> Result<()> {
         eprintln!("error: {error}");
     }
     if mode == ScheduleMode::Auto {
+        let today = policy::today_days();
         let eligible: Vec<AppUpdate> = results
             .updates
             .iter()
-            .filter(|update| profile.allows_auto(update))
+            .filter(|update| {
+                profile.allows_auto_with(update, results.hints.get(&update_key(update)), today)
+            })
             .cloned()
             .collect();
         if eligible.is_empty() {

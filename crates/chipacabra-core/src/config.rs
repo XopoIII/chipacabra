@@ -19,6 +19,9 @@ pub struct Profile {
     /// Explicit mappings and overrides.
     #[serde(default)]
     pub apps: Vec<AppRule>,
+    /// Optional automatic-update policy.
+    #[serde(default, skip_serializing_if = "crate::policy::Policy::is_default")]
+    pub policy: crate::policy::Policy,
 }
 
 /// A single application rule.
@@ -202,13 +205,24 @@ impl Profile {
 
     /// Whether `update` may be installed by an unattended `--auto` run.
     pub fn allows_auto(&self, update: &AppUpdate) -> bool {
-        self.apps.iter().any(|rule| {
+        self.allows_auto_with(update, None, crate::policy::today_days())
+    }
+
+    /// Whether `update` may be installed automatically under policy hints.
+    pub fn allows_auto_with(
+        &self,
+        update: &AppUpdate,
+        hints: Option<&crate::policy::UpdateHints>,
+        today_days: i64,
+    ) -> bool {
+        let matches = self.apps.iter().any(|rule| {
             rule.auto
                 && rule.provider == update.provider
                 && scope_matches(rule.distro.as_deref(), &update.scope)
                 && (normalize::name(&rule.name) == normalize::name(&update.app.name)
                     || rule.id.eq_ignore_ascii_case(&update.package))
-        })
+        });
+        matches && crate::policy::allows_auto(&self.policy, update, hints, today_days)
     }
 
     /// Remembers `update`'s offered version as skipped for this application.

@@ -79,6 +79,7 @@ fn results() -> CheckResults {
         wsl_packages: Vec::new(),
         system_packages: Vec::new(),
         sync_error: None,
+        hints: std::collections::BTreeMap::new(),
     }
 }
 

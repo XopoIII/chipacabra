@@ -31,6 +31,16 @@ pub(super) struct AppcastItem {
     pub(super) notes: Option<String>,
     /// Release page link from the item's `<link>`.
     pub(super) link: Option<String>,
+    /// Publication date converted to `YYYY-MM-DD` UTC.
+    pub(super) pub_date: Option<String>,
+    /// Whether the vendor marks this update as critical.
+    pub(super) critical_update: bool,
+    /// Critical only for installed versions below this threshold.
+    pub(super) critical_below: Option<String>,
+    /// Minimum installed version allowed to auto-update.
+    pub(super) minimum_autoupdate_version: Option<String>,
+    /// Sparkle phased rollout interval in seconds.
+    pub(super) phased_rollout_interval_secs: Option<u64>,
 }
 
 impl AppcastItem {
@@ -190,6 +200,23 @@ pub(super) fn parse_appcast(xml: &str) -> Result<Vec<AppcastItem>, String> {
             .filter(|text| !text.is_empty())
             .map(str::to_owned)
             .or_else(|| sparkle_child(node, "fullReleaseNotesLink").and_then(node_text));
+        let pub_date = node
+            .children()
+            .find(|child| child.is_element() && child.tag_name().name() == "pubDate")
+            .and_then(node_text)
+            .and_then(|text| crate::policy::parse_rfc2822_date(&text));
+        let critical_node = node.descendants().find(|descendant| {
+            descendant.is_element()
+                && descendant.tag_name().name() == "criticalUpdate"
+                && (is_sparkle_ns(*descendant) || descendant.tag_name().namespace().is_none())
+        });
+        let critical_update = critical_node.is_some();
+        let critical_below = critical_node.and_then(|node| sparkle_attr(node, "version"));
+        let minimum_autoupdate_version =
+            sparkle_child(node, "minimumAutoupdateVersion").and_then(node_text);
+        let phased_rollout_interval_secs = sparkle_child(node, "phasedRolloutInterval")
+            .and_then(node_text)
+            .and_then(|value| value.parse::<u64>().ok());
         items.push(AppcastItem {
             version,
             short_version,
@@ -204,6 +231,11 @@ pub(super) fn parse_appcast(xml: &str) -> Result<Vec<AppcastItem>, String> {
             signature,
             notes,
             link,
+            pub_date,
+            critical_update,
+            critical_below,
+            minimum_autoupdate_version,
+            phased_rollout_interval_secs,
         });
     }
     Ok(items)

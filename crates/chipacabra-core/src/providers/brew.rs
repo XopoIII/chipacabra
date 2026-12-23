@@ -53,6 +53,7 @@ impl Provider for Brew {
                 updates: build_updates(outdated, apps),
                 errors: Vec::new(),
                 leftovers: Vec::new(),
+                hints: std::collections::BTreeMap::new(),
             },
             Err(reason) => ProviderCheck::failed(ProviderError::Unavailable(format!(
                 "brew outdated: cannot parse JSON: {reason}"

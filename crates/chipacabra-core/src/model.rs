@@ -288,3 +288,23 @@ pub struct AppUpdate {
     #[serde(default)]
     pub scope: Scope,
 }
+
+/// Stable key identifying one offered update in check reports.
+#[must_use]
+pub fn update_key(update: &AppUpdate) -> String {
+    let target = update
+        .app
+        .meta
+        .ecosystem_target
+        .as_deref()
+        .map_or_default(|target| format!("@{target}"));
+    match &update.scope {
+        Scope::Host => format!("{}:{}{target}", update.provider, update.package),
+        Scope::Wsl { distro } => format!(
+            "{}:{distro}:{}:{}{target}",
+            update.provider,
+            update.source.as_deref().unwrap_or(""),
+            update.package
+        ),
+    }
+}

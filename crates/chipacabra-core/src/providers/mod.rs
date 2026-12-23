@@ -30,10 +30,13 @@ pub mod sparkle;
 mod sparkle_feed;
 pub mod winget;
 
+use std::collections::BTreeMap;
+
 use crate::leftovers::Leftover;
 #[cfg(any(windows, target_os = "macos"))]
 use crate::model::{AppMeta, EntryId, InstallInfo, InstallSource, ReportedVersions, Scope};
 use crate::model::{AppUpdate, InstalledApp};
+use crate::policy::UpdateHints;
 #[cfg(any(windows, target_os = "macos"))]
 use crate::scan::normalize;
 #[cfg(any(windows, target_os = "macos"))]
@@ -140,6 +143,8 @@ pub struct ProviderCheck {
     pub errors: Vec<ProviderError>,
     /// Cleanup leftovers discovered while checking (for example inside WSL).
     pub leftovers: Vec<Leftover>,
+    /// Policy hints keyed by [`crate::model::update_key`].
+    pub hints: BTreeMap<String, UpdateHints>,
 }
 
 impl ProviderCheck {
@@ -149,6 +154,7 @@ impl ProviderCheck {
             updates: Vec::new(),
             errors: vec![error],
             leftovers: Vec::new(),
+            hints: BTreeMap::new(),
         }
     }
 }

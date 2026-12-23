@@ -39,6 +39,9 @@ pub struct CheckResults {
     /// Failure of the automatic profile sync, when configured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_error: Option<String>,
+    /// Update policy hints keyed by update key.
+    #[serde(default)]
+    pub hints: std::collections::BTreeMap<String, chipacabra_core::policy::UpdateHints>,
 }
 
 impl CheckResults {
@@ -55,6 +58,7 @@ impl CheckResults {
             wsl_packages: report.wsl_packages.clone(),
             system_packages: report.system_packages.clone(),
             sync_error,
+            hints: report.hints.clone(),
         }
     }
 
@@ -68,6 +72,7 @@ impl CheckResults {
         self.unmanaged.extend(other.unmanaged);
         self.wsl_packages.extend(other.wsl_packages);
         self.system_packages.extend(other.system_packages);
+        self.hints.extend(other.hints);
         if other.sync_error.is_some() {
             self.sync_error = other.sync_error;
         }

@@ -153,6 +153,7 @@ impl Provider for Drivers {
                     updates,
                     errors: Vec::new(),
                     leftovers: Vec::new(),
+                    hints: std::collections::BTreeMap::new(),
                 }
             }
             Err(reason) => ProviderCheck::failed(ProviderError::Unavailable(format!(

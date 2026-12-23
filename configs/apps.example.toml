@@ -62,3 +62,9 @@ distro = "Ubuntu"
 asset = "linux-amd64.tar.gz"
 silent_args = "/usr/local"
 sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+# Optional policy for unattended `auto = true` installs (manual commands unaffected).
+# [policy]
+# auto_cooldown_days = 7
+# auto_major_upgrades = false
+# security_advisories = true

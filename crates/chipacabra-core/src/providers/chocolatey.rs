@@ -323,6 +323,7 @@ impl Provider for Chocolatey {
                 updates,
                 errors: Vec::new(),
                 leftovers: Vec::new(),
+                hints: std::collections::BTreeMap::new(),
             }
         }
         #[cfg(not(windows))]

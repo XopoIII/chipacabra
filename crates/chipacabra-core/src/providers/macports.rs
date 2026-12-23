@@ -243,6 +243,7 @@ impl Provider for MacPorts {
                 updates,
                 errors: Vec::new(),
                 leftovers: Vec::new(),
+                hints: std::collections::BTreeMap::new(),
             }
         }
         #[cfg(not(target_os = "macos"))]

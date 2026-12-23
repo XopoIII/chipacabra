@@ -164,9 +164,79 @@ pub fn merge_profiles_with(
         });
     }
     if conflicts.is_empty() {
-        Ok(Profile { apps: rules })
+        let policy = merge_policy(base.policy, local.policy, remote.policy, &mut conflicts)?;
+        Ok(Profile {
+            apps: rules,
+            policy,
+        })
     } else {
         Err(conflicts)
+    }
+}
+
+/// Three-way merge of the `[policy]` table, field by field.
+fn merge_policy(
+    base: crate::policy::Policy,
+    local: crate::policy::Policy,
+    remote: crate::policy::Policy,
+    conflicts: &mut Vec<SyncConflict>,
+) -> Result<crate::policy::Policy, Vec<SyncConflict>> {
+    fn pick<T: PartialEq + Copy>(
+        name: &str,
+        base: T,
+        local: T,
+        remote: T,
+        conflicts: &mut Vec<SyncConflict>,
+    ) -> T {
+        if local == remote {
+            local
+        } else if local == base {
+            remote
+        } else if remote == base {
+            local
+        } else {
+            conflicts.push(SyncConflict {
+                key: RuleKey {
+                    name: format!("policy.{name}"),
+                    provider: "policy".to_owned(),
+                    distro: None,
+                },
+                detail: format!("policy.{name} differs between local and remote"),
+            });
+            local
+        }
+    }
+    // `merge_policy` is only called when no rule conflicts were found; a
+    // policy conflict needs to surface through the same error type.
+    let mut policy_conflicts = Vec::new();
+    let merged = crate::policy::Policy {
+        auto_cooldown_days: pick(
+            "auto_cooldown_days",
+            base.auto_cooldown_days,
+            local.auto_cooldown_days,
+            remote.auto_cooldown_days,
+            &mut policy_conflicts,
+        ),
+        auto_major_upgrades: pick(
+            "auto_major_upgrades",
+            base.auto_major_upgrades,
+            local.auto_major_upgrades,
+            remote.auto_major_upgrades,
+            &mut policy_conflicts,
+        ),
+        security_advisories: pick(
+            "security_advisories",
+            base.security_advisories,
+            local.security_advisories,
+            remote.security_advisories,
+            &mut policy_conflicts,
+        ),
+    };
+    if policy_conflicts.is_empty() {
+        let _ = conflicts;
+        Ok(merged)
+    } else {
+        Err(policy_conflicts)
     }
 }
 

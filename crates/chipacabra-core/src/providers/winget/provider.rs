@@ -103,6 +103,7 @@ impl Winget {
             updates,
             errors: Vec::new(),
             leftovers: Vec::new(),
+            hints: std::collections::BTreeMap::new(),
         }
     }
 

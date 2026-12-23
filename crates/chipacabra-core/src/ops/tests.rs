@@ -46,6 +46,7 @@ impl Provider for Partial {
             }],
             errors: vec![ProviderError::Unavailable("one rule failed".to_owned())],
             leftovers: Vec::new(),
+            hints: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -131,6 +132,7 @@ fn lists_managed_apps_without_updates_as_up_to_date() {
             assets: std::collections::BTreeMap::new(),
             distro: None,
         }],
+        policy: crate::policy::Policy::default(),
     };
     let tracked = scanned(InstallSource::WindowsRegistry, "Tracked");
     let loose = scanned(InstallSource::WindowsRegistry, "Loose");
@@ -163,6 +165,7 @@ fn reports_only_apps_no_provider_or_rule_covers() {
             assets: std::collections::BTreeMap::new(),
             distro: None,
         }],
+        policy: crate::policy::Policy::default(),
     };
     let apps = vec![
         scanned(InstallSource::WindowsRegistry, "Tracked"),
@@ -222,6 +225,7 @@ fn learn_with_explicit_repo_preserves_other_fields() {
             assets: std::collections::BTreeMap::new(),
             distro: None,
         }],
+        policy: crate::policy::Policy::default(),
     };
     let result = learn_github(&mut profile, &[], "Krita", Some("KDE/krita"), None, None)
         .expect("explicit repo never searches");

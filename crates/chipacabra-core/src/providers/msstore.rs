@@ -234,6 +234,7 @@ impl Provider for MsStore {
                 updates,
                 errors: Vec::new(),
                 leftovers: Vec::new(),
+                hints: std::collections::BTreeMap::new(),
             };
             append_rule_updates(apps, &self.rules, &self.catalog, &mut found);
             found

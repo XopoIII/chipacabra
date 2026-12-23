@@ -72,6 +72,8 @@ pub struct CheckReport {
     pub wsl_packages: Vec<AppUpdate>,
     /// Installed Linux system packages on the host, including up-to-date ones.
     pub system_packages: Vec<AppUpdate>,
+    /// Policy hints keyed by [`crate::model::update_key`].
+    pub hints: std::collections::BTreeMap<String, crate::policy::UpdateHints>,
 }
 
 /// Installs one update through the provider that offers it.

@@ -211,18 +211,30 @@ impl Provider for Sparkle {
             ) {
                 continue;
             }
-            found.updates.push(AppUpdate {
+            let update = AppUpdate {
                 app: app.clone(),
                 package: feed.to_owned(),
                 available: item.display_version().to_owned(),
                 provider: "sparkle".to_owned(),
                 source: Some("sparkle".to_owned()),
                 current_released: None,
-                available_released: None,
+                available_released: item.pub_date.clone(),
                 release_notes: item.notes.clone(),
                 release_url: item.link.clone(),
                 scope: crate::model::Scope::Host,
-            });
+            };
+            let hints = crate::policy::UpdateHints {
+                critical: item.critical_update,
+                critical_below: item.critical_below.clone(),
+                minimum_auto_version: item.minimum_autoupdate_version.clone(),
+                phased_rollout_interval_secs: item.phased_rollout_interval_secs,
+                ..crate::policy::UpdateHints::default()
+            };
+            let key = crate::model::update_key(&update);
+            found.updates.push(update);
+            if !hints.is_empty() {
+                found.hints.insert(key, hints);
+            }
         }
         found
     }

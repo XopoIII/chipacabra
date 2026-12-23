@@ -461,6 +461,7 @@ fn extend(report: &mut CheckReport, found: crate::providers::ProviderCheck) {
     report.updates.extend(found.updates);
     report.errors.extend(found.errors);
     report.leftovers.extend(found.leftovers);
+    report.hints.extend(found.hints);
 }
 
 /// Runs one provider check, recording both its updates and its partial errors.

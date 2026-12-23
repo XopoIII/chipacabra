@@ -5,21 +5,7 @@ use chipacabra_core::ops;
 
 /// Key identifying one offered update across caches and frontends.
 pub fn update_key(update: &AppUpdate) -> String {
-    let target = update
-        .app
-        .meta
-        .ecosystem_target
-        .as_deref()
-        .map_or_default(|target| format!("@{target}"));
-    match &update.scope {
-        Scope::Host => format!("{}:{}{target}", update.provider, update.package),
-        Scope::Wsl { distro } => format!(
-            "{}:{distro}:{}:{}{target}",
-            update.provider,
-            update.source.as_deref().unwrap_or(""),
-            update.package
-        ),
-    }
+    chipacabra_core::model::update_key(update)
 }
 
 /// Key identifying one up-to-date managed application.

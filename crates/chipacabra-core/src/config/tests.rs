@@ -167,7 +167,10 @@ fn selects_assets_by_platform_and_round_trips_map() {
         .insert(platform_key(), "exact-arch-asset".to_owned());
     assert_eq!(rule.asset_pattern(), Some("exact-arch-asset"));
 
-    let profile = Profile { apps: vec![rule] };
+    let profile = Profile {
+        apps: vec![rule],
+        ..Profile::default()
+    };
     let text = toml::to_string_pretty(&profile).expect("serializes");
     let parsed: Profile = toml::from_str(&text).expect("parses");
     assert_eq!(parsed.apps[0].asset_pattern(), Some("exact-arch-asset"));
@@ -206,4 +209,21 @@ fn distro_rules_skip_and_replace_within_their_scope() {
     profile.upsert(ubuntu);
     profile.upsert(debian);
     assert_eq!(profile.apps.len(), 3);
+}
+
+#[test]
+fn profile_policy_round_trips_and_defaults_to_legacy_behaviour() {
+    let default_profile: Profile = toml::from_str("apps = []\n").expect("legacy profile");
+    assert!(default_profile.policy.is_default());
+    let profile: Profile = toml::from_str(
+        "apps = []\n[policy]\nauto_cooldown_days = 7\nauto_major_upgrades = false\nsecurity_advisories = true\n",
+    )
+    .expect("policy profile");
+    assert_eq!(profile.policy.auto_cooldown_days, Some(7));
+    assert_eq!(profile.policy.auto_major_upgrades, Some(false));
+    assert_eq!(profile.policy.security_advisories, Some(true));
+    let text = toml::to_string_pretty(&profile).expect("serializes");
+    assert!(text.contains("[policy]"));
+    let parsed: Profile = toml::from_str(&text).expect("parses");
+    assert_eq!(parsed.policy, profile.policy);
 }

@@ -188,3 +188,37 @@ fn downloads_archives_larger_than_ureq_default_limit() {
     .expect_err("oversized archive is rejected");
     assert!(error.to_string().contains("larger than"));
 }
+
+#[test]
+fn parses_critical_phased_and_minimum_auto_hints() {
+    let xml = r#"<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+      <channel>
+        <item>
+          <sparkle:version>2.1</sparkle:version>
+          <sparkle:shortVersionString>2.1</sparkle:shortVersionString>
+          <pubDate>Mon, 05 Oct 2026 23:30:00 -0200</pubDate>
+          <sparkle:minimumAutoupdateVersion>1.5</sparkle:minimumAutoupdateVersion>
+          <sparkle:phasedRolloutInterval>86400</sparkle:phasedRolloutInterval>
+          <sparkle:criticalUpdate sparkle:version="2.0"></sparkle:criticalUpdate>
+          <enclosure url="https://example.invalid/app-2.1.zip" length="10" sparkle:edSignature="sig"/>
+        </item>
+        <item>
+          <sparkle:version>2.2</sparkle:version>
+          <sparkle:shortVersionString>2.2</sparkle:shortVersionString>
+          <sparkle:tags><sparkle:criticalUpdate/></sparkle:tags>
+          <enclosure url="https://example.invalid/app-2.2.zip" length="10" sparkle:edSignature="sig"/>
+        </item>
+      </channel>
+    </rss>"#;
+    let items = parse_appcast(xml).expect("appcast parses");
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].pub_date.as_deref(), Some("2026-10-06"));
+    assert!(items[0].critical_update);
+    assert_eq!(items[0].critical_below.as_deref(), Some("2.0"));
+    assert_eq!(items[0].minimum_autoupdate_version.as_deref(), Some("1.5"));
+    assert_eq!(items[0].phased_rollout_interval_secs, Some(86_400));
+    assert!(items[1].critical_update);
+    assert_eq!(items[1].critical_below, None);
+    assert_eq!(items[1].pub_date, None);
+    assert_eq!(items[1].phased_rollout_interval_secs, None);
+}

@@ -66,6 +66,28 @@ A rule is identified by `name` + `provider` + `distro`; saving the same combinat
 replaces the rule. An example profile with comments is in
 [`configs/apps.example.toml`](../configs/apps.example.toml).
 
+## Automatic update policy
+
+Optional top-level `[policy]` controls unattended `auto = true` installs only; manual
+`cpc upgrade --all`/`--id` and GUI choices are never restricted.
+
+```toml
+[policy]
+auto_cooldown_days = 7         # omit or 0 to disable
+auto_major_upgrades = false    # omit to keep legacy behaviour (major auto allowed)
+security_advisories = true     # opt-in OSV advisory lookup
+```
+
+- `auto_cooldown_days`: releases younger than this many days are skipped by automatic
+  runs when their release date is known (GitHub Releases, winget, Microsoft Store, Mac
+  App Store, Windows drivers and Sparkle). A security fix that closes a known advisory
+  without introducing another, or a Sparkle critical update, bypasses the cooldown.
+- `auto_major_upgrades = false`: a newer major version is not installed automatically
+  (manual installs still work). Unknown versions keep legacy behaviour.
+- Sparkle appcasts also contribute `minimumAutoupdateVersion` and phased-rollout delays
+  for automatic runs; critical updates bypass the cooldown/rollout only.
+- Missing release dates are treated as legacy allowed, not as a guarantee.
+
 ## How rules are used
 
 - **`winget`**: a rule with `pin` hides that package id from `check`; matching is
