@@ -13,9 +13,10 @@
 
 use std::path::Path;
 
+#[cfg(any(target_os = "macos", windows))]
 use crate::model::AppUpdate;
 use crate::providers::ProviderError;
-use crate::trust::{self, EvidenceSet, SignerIdentity};
+use crate::trust::{EvidenceSet, SignerIdentity};
 
 #[cfg(target_os = "macos")]
 mod codesign;
@@ -81,6 +82,7 @@ pub fn verify_installer(path: &Path) -> Result<(), ProviderError> {
 /// [`ProviderError::PublisherChanged`] or [`ProviderError::WeakerEvidence`]
 /// when continuity is violated without an explicit override, or
 /// [`ProviderError::Unavailable`] when the trust ledger cannot be written.
+#[cfg(any(target_os = "macos", windows))]
 pub(crate) fn verify_for_update(
     update: &AppUpdate,
     path: &Path,
@@ -93,7 +95,7 @@ pub(crate) fn verify_for_update(
     }
     .merged(extra);
     let (existing_signer, existing_bundle) = installed_identity(update);
-    trust::enforce_and_record(
+    crate::trust::enforce_and_record(
         update,
         &verification,
         existing_signer.as_ref(),
@@ -104,6 +106,7 @@ pub(crate) fn verify_for_update(
 
 /// Reads the publisher identity of the currently installed application, when
 /// the platform can extract it from the installed bundle or executable.
+#[cfg(any(target_os = "macos", windows))]
 fn installed_identity(update: &AppUpdate) -> (Option<SignerIdentity>, Option<String>) {
     #[cfg(target_os = "macos")]
     {

@@ -177,9 +177,9 @@ jobs:
               ;;
           esac
           if [ "$(uname -m)" = "${expected_arch}" ]; then
-            version=$("${binary}" --version)
-            if [ "${version}" != "cpc ${VERSION}" ]; then
-              echo "::error::Unexpected --version output: ${version}"
+            reported=$("${binary}" --version)
+            if [ "${reported}" != "cpc ${VERSION}" ]; then
+              echo "::error::Unexpected --version output: ${reported}"
               exit 1
             fi
           else
@@ -196,9 +196,9 @@ jobs:
           VERSION: ${{ needs.preflight.outputs.version }}
         run: |
           binary="target/${TARGET}/release/cpc"
-          version=$("${binary}" --version)
-          if [ "${version}" != "cpc ${VERSION}" ]; then
-            echo "::error::Unexpected --version output: ${version}"
+          reported=$("${binary}" --version)
+          if [ "${reported}" != "cpc ${VERSION}" ]; then
+            echo "::error::Unexpected --version output: ${reported}"
             exit 1
           fi
           mkdir -p dist
@@ -344,9 +344,9 @@ jobs:
                 ;;
             esac
             if [ "$(uname -m)" = "${expected_arch}" ]; then
-              version=$("${binary}" --version)
-              if [ "${version}" != "cpc ${VERSION}" ]; then
-                echo "::error::Unexpected --version output: ${version}"
+              reported=$("${binary}" --version)
+              if [ "${reported}" != "cpc ${VERSION}" ]; then
+                echo "::error::Unexpected --version output: ${reported}"
                 exit 1
               fi
             else

@@ -6,6 +6,7 @@
 
 #[cfg(any(target_os = "macos", windows))]
 use super::LeftoverKind;
+#[cfg(any(target_os = "macos", windows))]
 use super::assess::assess_orphan_dir;
 use super::{Leftover, LeftoverOutcome, LeftoverRisk, quarantine_remove};
 use crate::model::InstalledApp;

@@ -6,19 +6,24 @@
 //! verified update for the same package, and that cryptographic evidence does
 //! not silently become weaker than on the previous verified release.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(target_os = "macos", windows))]
 use crate::cache;
+#[cfg(any(target_os = "macos", windows, test))]
 use crate::model::AppUpdate;
+#[cfg(any(target_os = "macos", windows, test))]
 use crate::providers::ProviderError;
+#[cfg(any(target_os = "macos", windows, test))]
 use crate::verify::Verification;
 
 /// Maximum number of remembered package trust records.
+#[cfg(any(target_os = "macos", windows, test))]
 const RECORD_LIMIT: usize = 500;
+#[cfg(any(target_os = "macos", windows, test))]
+type Store = std::collections::BTreeMap<String, TrustRecord>;
 
 static ALLOW_PUBLISHER_CHANGE: AtomicBool = AtomicBool::new(false);
 static ALLOW_WEAKER_EVIDENCE: AtomicBool = AtomicBool::new(false);
@@ -80,7 +85,7 @@ impl EvidenceSet {
     }
 
     /// Names of evidence dimensions present before but missing now.
-    fn missing_from(self, next: Self) -> Vec<&'static str> {
+    pub fn missing_from(self, next: Self) -> Vec<&'static str> {
         let mut missing = Vec::new();
         if self.sha256 && !next.sha256 {
             missing.push("SHA-256 rule/digest");
@@ -112,6 +117,7 @@ pub struct TrustRecord {
 }
 
 /// Violation found while checking a verified update against the baseline.
+#[cfg(any(target_os = "macos", windows, test))]
 enum Violation {
     Publisher(String, String),
     Weaker(String),
@@ -122,6 +128,7 @@ enum Violation {
 /// # Errors
 /// Returns [`ProviderError::PublisherChanged`] or
 /// [`ProviderError::WeakerEvidence`] unless the matching override flag was set.
+#[cfg(any(target_os = "macos", windows))]
 pub(crate) fn enforce_and_record(
     update: &AppUpdate,
     verification: &Verification,
@@ -139,8 +146,9 @@ pub(crate) fn enforce_and_record(
 }
 
 /// Enforces continuity against an explicit ledger path.
+#[cfg(any(target_os = "macos", windows, test))]
 fn enforce_and_record_at(
-    path: &Path,
+    path: &std::path::Path,
     update: &AppUpdate,
     verification: &Verification,
     existing_signer: Option<&SignerIdentity>,
@@ -189,6 +197,7 @@ fn enforce_and_record_at(
 }
 
 /// Collects all continuity violations for one verified update.
+#[cfg(any(target_os = "macos", windows, test))]
 fn check_violations(
     verification: &Verification,
     baseline_signer: Option<&SignerIdentity>,
@@ -227,6 +236,7 @@ fn check_violations(
 }
 
 /// Stable map key for one package identity.
+#[cfg(any(target_os = "macos", windows, test))]
 fn record_key(update: &AppUpdate) -> String {
     let scope = update
         .scope
@@ -242,7 +252,8 @@ fn record_key(update: &AppUpdate) -> String {
 }
 
 /// Keeps the ledger bounded by dropping the oldest records.
-fn trim(store: &mut BTreeMap<String, TrustRecord>) {
+#[cfg(any(target_os = "macos", windows, test))]
+fn trim(store: &mut Store) {
     while store.len() > RECORD_LIMIT {
         let oldest = store
             .iter()
@@ -256,7 +267,8 @@ fn trim(store: &mut BTreeMap<String, TrustRecord>) {
 }
 
 /// Reads the ledger, treating a missing or corrupt file as empty.
-fn load(path: &Path) -> BTreeMap<String, TrustRecord> {
+#[cfg(any(target_os = "macos", windows, test))]
+fn load(path: &std::path::Path) -> Store {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -264,14 +276,15 @@ fn load(path: &Path) -> BTreeMap<String, TrustRecord> {
 }
 
 /// Writes the ledger atomically.
-fn save(path: &Path, store: &BTreeMap<String, TrustRecord>) -> std::io::Result<()> {
+#[cfg(any(target_os = "macos", windows, test))]
+fn save(path: &std::path::Path, store: &Store) -> std::io::Result<()> {
     let Some(parent) = path.parent() else {
         return Err(std::io::Error::other(
             "trust ledger has no parent directory",
         ));
     };
     std::fs::create_dir_all(parent)?;
-    let tmp: PathBuf = path.with_extension(format!("tmp-{}", std::process::id()));
+    let tmp: std::path::PathBuf = path.with_extension(format!("tmp-{}", std::process::id()));
     let bytes = serde_json::to_vec_pretty(store).map_err(std::io::Error::other)?;
     std::fs::write(&tmp, bytes)?;
     #[cfg(unix)]

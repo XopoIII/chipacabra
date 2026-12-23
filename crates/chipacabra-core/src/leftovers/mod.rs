@@ -4,6 +4,7 @@
 //! path is gone. Broken shortcuts are `.lnk` files whose target no longer
 //! exists. Both can be cleaned without running an uninstaller.
 
+#[cfg(any(target_os = "macos", windows, test))]
 mod assess;
 mod autostart;
 #[cfg(target_os = "linux")]
