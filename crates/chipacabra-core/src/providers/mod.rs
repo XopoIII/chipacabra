@@ -19,6 +19,7 @@ pub mod linux_system;
 pub mod mac_install;
 pub mod macports;
 pub mod msstore;
+pub(crate) mod parallel;
 pub(crate) mod process;
 pub mod roblox;
 pub mod scoop;

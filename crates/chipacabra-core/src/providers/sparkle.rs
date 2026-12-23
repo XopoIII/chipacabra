@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use crate::model::{AppUpdate, InstallSource, InstalledApp};
 use crate::providers::{Provider, ProviderCheck, ProviderError, macos_version};
+use crate::version::AppVersion;
 use base64::Engine as _;
 use ed25519_dalek::{Signature, VerifyingKey};
 
@@ -161,80 +162,101 @@ impl Sparkle {
     }
 }
 
+/// Checks one installed Sparkle application.
+fn check_app(
+    sparkle: &Sparkle,
+    app: &InstalledApp,
+    current_os: Option<&AppVersion>,
+) -> ProviderCheck {
+    let mut found = ProviderCheck::default();
+    let Some(feed) = app.meta.sparkle_feed.as_deref() else {
+        return found;
+    };
+    // Without a public key the enclosure signature cannot be verified, so
+    // such feeds are left to the app's own updater.
+    let Some(public_key) = app.meta.sparkle_public_key.as_deref() else {
+        return found;
+    };
+    if verify_key(public_key).is_err() {
+        found.errors.push(ProviderError::Unavailable(format!(
+            "sparkle {}: invalid SUPublicEDKey",
+            app.name
+        )));
+        return found;
+    }
+    let items = match sparkle.load_items(feed) {
+        Ok(items) => items,
+        Err(error) => {
+            found.errors.push(error);
+            return found;
+        }
+    };
+    let Some(item) = latest_applicable(&items, current_os) else {
+        return found;
+    };
+    if item.signature.is_none() {
+        return found;
+    }
+    if !is_newer(
+        app.version.as_ref(),
+        app.meta.bundle_version.as_deref(),
+        item,
+    ) {
+        return found;
+    }
+    let update = AppUpdate {
+        app: app.clone(),
+        package: feed.to_owned(),
+        available: item.display_version().to_owned(),
+        provider: "sparkle".to_owned(),
+        source: Some("sparkle".to_owned()),
+        current_released: None,
+        available_released: item.pub_date.clone(),
+        release_notes: item.notes.clone(),
+        release_url: item.link.clone(),
+        scope: crate::model::Scope::Host,
+    };
+    let hints = crate::policy::UpdateHints {
+        critical: item.critical_update,
+        critical_below: item.critical_below.clone(),
+        minimum_auto_version: item.minimum_autoupdate_version.clone(),
+        phased_rollout_interval_secs: item.phased_rollout_interval_secs,
+        ..crate::policy::UpdateHints::default()
+    };
+    let key = crate::model::update_key(&update);
+    found.updates.push(update);
+    if !hints.is_empty() {
+        found.hints.insert(key, hints);
+    }
+    found
+}
+
 impl Provider for Sparkle {
     fn id(&self) -> &'static str {
         "sparkle"
     }
 
     fn check(&self, apps: &[InstalledApp]) -> ProviderCheck {
-        let mut found = ProviderCheck::default();
         let current_os = macos_version();
-        for app in apps {
-            if app.meta.cask_token.is_some()
-                || app.source == InstallSource::MacAppStore
-                || app.source == InstallSource::HomebrewCask
-            {
-                continue;
-            }
-            let Some(feed) = app.meta.sparkle_feed.as_deref() else {
-                continue;
-            };
-            // Without a public key the enclosure signature cannot be
-            // verified, so such feeds are left to the app's own updater.
-            let Some(public_key) = app.meta.sparkle_public_key.as_deref() else {
-                continue;
-            };
-            if verify_key(public_key).is_err() {
-                found.errors.push(ProviderError::Unavailable(format!(
-                    "sparkle {}: invalid SUPublicEDKey",
-                    app.name
-                )));
-                continue;
-            }
-            let items = match self.load_items(feed) {
-                Ok(items) => items,
-                Err(error) => {
-                    found.errors.push(error);
-                    continue;
-                }
-            };
-            let Some(item) = latest_applicable(&items, current_os.as_ref()) else {
-                continue;
-            };
-            if item.signature.is_none() {
-                continue;
-            }
-            if !is_newer(
-                app.version.as_ref(),
-                app.meta.bundle_version.as_deref(),
-                item,
-            ) {
-                continue;
-            }
-            let update = AppUpdate {
-                app: app.clone(),
-                package: feed.to_owned(),
-                available: item.display_version().to_owned(),
-                provider: "sparkle".to_owned(),
-                source: Some("sparkle".to_owned()),
-                current_released: None,
-                available_released: item.pub_date.clone(),
-                release_notes: item.notes.clone(),
-                release_url: item.link.clone(),
-                scope: crate::model::Scope::Host,
-            };
-            let hints = crate::policy::UpdateHints {
-                critical: item.critical_update,
-                critical_below: item.critical_below.clone(),
-                minimum_auto_version: item.minimum_autoupdate_version.clone(),
-                phased_rollout_interval_secs: item.phased_rollout_interval_secs,
-                ..crate::policy::UpdateHints::default()
-            };
-            let key = crate::model::update_key(&update);
-            found.updates.push(update);
-            if !hints.is_empty() {
-                found.hints.insert(key, hints);
-            }
+        let eligible: Vec<&InstalledApp> = apps
+            .iter()
+            .filter(|app| {
+                app.meta.cask_token.is_none()
+                    && app.source != InstallSource::MacAppStore
+                    && app.source != InstallSource::HomebrewCask
+                    && app.meta.sparkle_feed.is_some()
+                    && app.meta.sparkle_public_key.is_some()
+            })
+            .collect();
+        let parts = super::parallel::map(&eligible, |_, app| {
+            check_app(self, app, current_os.as_ref())
+        });
+        let mut found = ProviderCheck::default();
+        for part in parts {
+            found.updates.extend(part.updates);
+            found.errors.extend(part.errors);
+            found.leftovers.extend(part.leftovers);
+            found.hints.extend(part.hints);
         }
         found
     }

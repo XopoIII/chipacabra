@@ -316,58 +316,73 @@ impl Github {
             .iter()
             .map(|app| (normalize::name(&app.name), app))
             .collect();
-        for rule in rules {
-            if rule.pin.is_some() {
-                continue;
-            }
-            let Some(app) = inventory.get(&normalize::name(&rule.name)) else {
-                continue;
-            };
-            let release = match self.client.latest_release(&rule.id) {
-                Ok(release) => release,
-                Err(error) => {
-                    found.errors.push(error);
-                    continue;
-                }
-            };
-            let available = AppVersion::parse(&release.tag_name);
-            let installed = installed_version_for_release(
-                app.version.as_ref(),
-                app.meta.bundle_version.as_deref(),
-                &available,
-            );
-            let newer = installed
-                .as_ref()
-                .is_none_or(|installed| installed < &available);
-            if newer {
-                let current_released = installed.as_ref().and_then(|installed| {
-                    self.installed_release_date(&rule.id, installed.as_str())
-                });
-                let available_released = release_date(&release);
-                let mut updated_app = (*app).clone();
-                updated_app.version = installed;
-                let scope = distro.map_or(Scope::Host, |distro| Scope::Wsl {
-                    distro: distro.to_owned(),
-                });
-                found.updates.push(AppUpdate {
-                    app: updated_app,
-                    package: rule.id.clone(),
-                    available: release.tag_name,
-                    provider: "github".to_owned(),
-                    source: distro.map(|_| "github".to_owned()),
-                    current_released,
-                    available_released,
-                    release_notes: release
-                        .body
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|body| !body.is_empty())
-                        .map(str::to_owned),
-                    release_url: release.html_url.clone(),
-                    scope,
-                });
-            }
+        let active: Vec<&AppRule> = rules.iter().filter(|rule| rule.pin.is_none()).collect();
+        let parts =
+            super::parallel::map(&active, |_, rule| self.check_rule(rule, &inventory, distro));
+        for part in parts {
+            found.updates.extend(part.updates);
+            found.errors.extend(part.errors);
+            found.leftovers.extend(part.leftovers);
+            found.hints.extend(part.hints);
         }
+    }
+
+    /// Checks one GitHub rule against an inventory.
+    fn check_rule(
+        &self,
+        rule: &AppRule,
+        inventory: &BTreeMap<String, &InstalledApp>,
+        distro: Option<&str>,
+    ) -> ProviderCheck {
+        let mut found = ProviderCheck::default();
+        let Some(app) = inventory.get(&normalize::name(&rule.name)) else {
+            return found;
+        };
+        let release = match self.client.latest_release(&rule.id) {
+            Ok(release) => release,
+            Err(error) => {
+                found.errors.push(error);
+                return found;
+            }
+        };
+        let available = AppVersion::parse(&release.tag_name);
+        let installed = installed_version_for_release(
+            app.version.as_ref(),
+            app.meta.bundle_version.as_deref(),
+            &available,
+        );
+        let newer = installed
+            .as_ref()
+            .is_none_or(|installed| installed < &available);
+        if newer {
+            let current_released = installed
+                .as_ref()
+                .and_then(|installed| self.installed_release_date(&rule.id, installed.as_str()));
+            let available_released = release_date(&release);
+            let mut updated_app = (*app).clone();
+            updated_app.version = installed;
+            let scope = distro.map_or(Scope::Host, |distro| Scope::Wsl {
+                distro: distro.to_owned(),
+            });
+            found.updates.push(AppUpdate {
+                app: updated_app,
+                package: rule.id.clone(),
+                available: release.tag_name,
+                provider: "github".to_owned(),
+                source: distro.map(|_| "github".to_owned()),
+                current_released,
+                available_released,
+                release_notes: release
+                    .body
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|body| !body.is_empty())
+                    .map(str::to_owned),
+                release_url: release.html_url.clone(),
+                scope,
+            });
+        }
+        found
     }
 }
 
