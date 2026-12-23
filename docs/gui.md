@@ -198,4 +198,8 @@ review-only application data under `~/Library` or Windows `AppData` are listed i
 trash action with inline confirmation; cleaning removes the stale registry key, leftover
 directory inside a safe root, matching temp files and shortcuts, or purges/removes the
 WSL package. A missing permission shows a warning and keeps the row so it can be retried.
+Items marked `risky` (orphan folders containing user documents, databases, keys or
+nested executables) are never selected in bulk and require explicit per-item
+confirmation; if quarantine or registry export fails, the item stays in place and
+a warning is shown instead of permanent deletion.
 In the CLI the same items are printed by `cpc check` as `leftover` lines.

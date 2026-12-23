@@ -4,9 +4,10 @@
 //! folders whose names look like reverse-DNS bundle identifiers that no
 //! installed application owns. They are marked with [`LeftoverRisk::Review`].
 
-use super::{Leftover, LeftoverOutcome, quarantine_remove};
 #[cfg(any(target_os = "macos", windows))]
-use super::{LeftoverKind, LeftoverRisk};
+use super::LeftoverKind;
+use super::assess::assess_orphan_dir;
+use super::{Leftover, LeftoverOutcome, LeftoverRisk, quarantine_remove};
 use crate::model::InstalledApp;
 
 /// Scans for review-only orphaned application data.
@@ -27,7 +28,11 @@ pub(crate) fn scan(apps: &[InstalledApp]) -> Vec<Leftover> {
 }
 
 /// Cleans one orphaned data item by id.
-pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
+///
+/// The risk assessment is recomputed immediately before removal. Risky items
+/// require `allow_risky`; a failed quarantine keeps the item in place instead
+/// of falling back to permanent deletion.
+pub(crate) fn clean(id: &str, allow_risky: bool) -> Result<LeftoverOutcome, String> {
     let item = scan(&crate::scan::installed_apps())
         .into_iter()
         .find(|item| item.id == id)
@@ -35,19 +40,14 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
     let Some(path) = item.path.clone() else {
         return Err("leftover has no path".to_owned());
     };
-    if let Err(quarantine_error) = quarantine_remove(&item.name, &path) {
-        let result = if path.is_dir() {
-            std::fs::remove_dir_all(&path)
-        } else {
-            std::fs::remove_file(&path)
-        };
-        result.map_err(|error| {
-            format!(
-                "{quarantine_error}; cannot remove {}: {error}",
-                path.display()
-            )
-        })?;
+    if item.risk == LeftoverRisk::Risky && !allow_risky {
+        return Err(format!(
+            "leftover contains user documents or executables; review it and confirm explicitly ({})",
+            path.display()
+        ));
     }
+    quarantine_remove(&item.name, &path)
+        .map_err(|error| format!("{error}; item kept at {}", path.display()))?;
     Ok(LeftoverOutcome {
         name: item.name,
         removed_paths: vec![path],
@@ -59,6 +59,78 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
         ],
         warnings: Vec::new(),
     })
+}
+
+/// Builds one orphan-data leftover from its bundle identifier and path.
+#[cfg(any(target_os = "macos", windows))]
+fn orphan_data_item(bundle: String, path: std::path::PathBuf) -> Leftover {
+    let assessment = assess_orphan_dir(&path);
+    let path_text = path.display().to_string();
+    let (detail, reason, risk, detail_message, reason_message) = if assessment.is_risky() {
+        let total = assessment.total();
+        let documents = assessment.documents;
+        let executables = assessment.executables;
+        let sample = assessment.sample.clone().unwrap_or_default();
+        let detail = format!(
+            "No installed application owns {}; found {documents} document/database file(s) and {executables} executable(s), for example {sample}",
+            path.display()
+        );
+        let reason = format!(
+            "Folder looks like bundle id {bundle}, is not owned by an installed application, and contains {total} user-like or executable item(s)"
+        );
+        let detail_message =
+            crate::i18n::TextMessage::new("leftover.detail.orphanDataRisky", detail.clone())
+                .with_param("path", path_text)
+                .with_param("documents", documents.to_string())
+                .with_param("executables", executables.to_string())
+                .with_param("sample", sample);
+        let reason_message =
+            crate::i18n::TextMessage::new("leftover.reason.orphanDataRisky", reason.clone())
+                .with_param("bundle", bundle.clone())
+                .with_param("count", total.to_string());
+        (
+            detail,
+            reason,
+            LeftoverRisk::Risky,
+            detail_message,
+            reason_message,
+        )
+    } else {
+        let detail = format!("No installed application owns {}", path.display());
+        let reason =
+            format!("Folder name looks like bundle id {bundle}, which no installed app uses");
+        let detail_message =
+            crate::i18n::TextMessage::new("leftover.detail.orphanData", detail.clone())
+                .with_param("path", path_text);
+        let reason_message =
+            crate::i18n::TextMessage::new("leftover.reason.orphanData", reason.clone())
+                .with_param("bundle", bundle.clone());
+        (
+            detail,
+            reason,
+            LeftoverRisk::Review,
+            detail_message,
+            reason_message,
+        )
+    };
+    Leftover {
+        id: format!("orphandata:{}", path.display()),
+        kind: LeftoverKind::OrphanedData,
+        name: bundle,
+        detail,
+        reason,
+        size_bytes: path_size(&path),
+        path: Some(path),
+        risk,
+        detail_message: Some(detail_message),
+        reason_message: Some(reason_message),
+    }
+}
+
+/// Whether `path` is a real directory rather than a symlink or reparse point.
+#[cfg(any(target_os = "macos", windows, test))]
+fn is_real_directory(path: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_dir())
 }
 
 /// Whether a filesystem name looks like a reverse-DNS bundle identifier that
@@ -207,6 +279,9 @@ fn scan_macos(apps: &[InstalledApp]) -> Vec<Leftover> {
             let Some(name) = name.to_str() else {
                 continue;
             };
+            if !is_real_directory(&path) {
+                continue;
+            }
             let Some(bundle) = candidate_bundle_id(name) else {
                 continue;
             };
@@ -217,28 +292,7 @@ fn scan_macos(apps: &[InstalledApp]) -> Vec<Leftover> {
             {
                 continue;
             }
-            let detail = format!("No installed application owns {}", path.display());
-            let reason =
-                format!("Folder name looks like bundle id {bundle}, which no installed app uses");
-            let path_text = path.display().to_string();
-            items.push(Leftover {
-                id: format!("orphandata:{}", path.display()),
-                kind: LeftoverKind::OrphanedData,
-                name: bundle.clone(),
-                detail: detail.clone(),
-                reason: reason.clone(),
-                size_bytes: path_size(&path),
-                path: Some(path),
-                risk: LeftoverRisk::Review,
-                detail_message: Some(
-                    crate::i18n::TextMessage::new("leftover.detail.orphanData", detail)
-                        .with_param("path", path_text),
-                ),
-                reason_message: Some(
-                    crate::i18n::TextMessage::new("leftover.reason.orphanData", reason)
-                        .with_param("bundle", bundle),
-                ),
-            });
+            items.push(orphan_data_item(bundle, path));
         }
     }
     items
@@ -284,7 +338,7 @@ fn scan_windows(apps: &[InstalledApp]) -> Vec<Leftover> {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path.is_dir() {
+            if !is_real_directory(&path) {
                 continue;
             }
             let name = entry.file_name();
@@ -300,28 +354,7 @@ fn scan_windows(apps: &[InstalledApp]) -> Vec<Leftover> {
             if owned_by_installed(&bundle, apps) {
                 continue;
             }
-            let detail = format!("No installed application owns {}", path.display());
-            let reason =
-                format!("Folder name looks like bundle id {bundle}, which no installed app uses");
-            let path_text = path.display().to_string();
-            items.push(Leftover {
-                id: format!("orphandata:{}", path.display()),
-                kind: LeftoverKind::OrphanedData,
-                name: bundle.clone(),
-                detail: detail.clone(),
-                reason: reason.clone(),
-                size_bytes: path_size(&path),
-                path: Some(path),
-                risk: LeftoverRisk::Review,
-                detail_message: Some(
-                    crate::i18n::TextMessage::new("leftover.detail.orphanData", detail)
-                        .with_param("path", path_text),
-                ),
-                reason_message: Some(
-                    crate::i18n::TextMessage::new("leftover.reason.orphanData", reason)
-                        .with_param("bundle", bundle),
-                ),
-            });
+            items.push(orphan_data_item(bundle, path));
         }
     }
     items
@@ -398,6 +431,31 @@ mod tests {
         assert!(is_own_bundle("dev.chipacabra.gui"));
         assert!(is_own_bundle("dev.chipacabra.gui.helper"));
         assert!(!is_own_bundle("dev.other.app"));
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn risky_orphan_data_is_flagged_and_symlinks_are_not_real_dirs() {
+        use super::{is_real_directory, orphan_data_item};
+        let root =
+            std::env::temp_dir().join(format!("chipacabra-orphan-risk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("temp dir creates");
+        std::fs::write(root.join("notes.docx"), "doc").expect("file writes");
+        let item = orphan_data_item("com.example.app".to_owned(), root.clone());
+        assert_eq!(item.risk, crate::leftovers::LeftoverRisk::Risky);
+        assert!(item.detail.contains("document/database"));
+        assert!(is_real_directory(&root));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = root.with_extension("link");
+            let _ = std::fs::remove_file(&link);
+            symlink(&root, &link).expect("symlink creates");
+            assert!(!is_real_directory(&link));
+            let _ = std::fs::remove_file(link);
+        }
+        std::fs::remove_dir_all(root).expect("temp cleans");
     }
 
     #[test]

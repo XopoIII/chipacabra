@@ -45,7 +45,14 @@ the old bundle until the replacement copy succeeds and restore it on failure.
 - On Linux, applications are removed through the owning package manager, Flatpak or
   Snap; user-local desktop entries and binaries under `~/.local` are quarantined.
   Privileged commands run one at a time through `sudo` or `pkexec`.
-
+- Leftover and uninstall cleanup moves items into quarantine; if quarantining fails,
+  or a registry key cannot be exported for undo, the item is kept and reported instead
+  of being permanently deleted.
+- Orphaned application-data folders containing user documents, databases, keys or
+  nested executables are marked `risky`; mass cleanup never selects them and an
+  explicit per-item confirmation is required. Symlinks and reparse points are not
+  scanned or removed as orphan folders, and the risk assessment is repeated right
+  before deletion.
 ## Profiles are executable input
 
 `apps.toml` is machine-local state and is git-ignored. A profile pulled from someone

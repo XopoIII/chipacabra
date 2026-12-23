@@ -14,7 +14,7 @@ pub(crate) fn scan() -> Vec<Leftover> {
     }
 }
 
-/// Deletes one broken shortcut by id.
+/// Moves one broken shortcut into quarantine by id.
 pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
     let item = scan()
         .into_iter()
@@ -23,22 +23,16 @@ pub(crate) fn clean(id: &str) -> Result<LeftoverOutcome, String> {
     let Some(path) = item.path else {
         return Err("leftover has no path".to_owned());
     };
-    let result = if super::quarantine_remove(&item.name, &path).is_ok() {
-        Ok(())
-    } else {
-        std::fs::remove_file(&path)
-    };
-    match result {
-        Ok(()) => Ok(LeftoverOutcome {
-            name: item.name,
-            removed_paths: vec![path],
-            removed_registry_keys: Vec::new(),
-            removed_packages: Vec::new(),
-            notes: Vec::new(),
-            warnings: Vec::new(),
-        }),
-        Err(error) => Err(format!("cannot remove {}: {error}", path.display())),
-    }
+    super::quarantine_remove(&item.name, &path)
+        .map_err(|error| format!("cannot quarantine {}: {error}; item kept", path.display()))?;
+    Ok(LeftoverOutcome {
+        name: item.name,
+        removed_paths: vec![path],
+        removed_registry_keys: Vec::new(),
+        removed_packages: Vec::new(),
+        notes: Vec::new(),
+        warnings: Vec::new(),
+    })
 }
 
 /// Lists `.lnk` files and their resolved targets through the Windows Shell.

@@ -626,6 +626,7 @@ const ru: Record<keyof typeof en, string> = {
   "leftover.detail.autostartRun": "{key} → {name} запускает отсутствующий файл {program}",
   "leftover.detail.autostartTask": "Запланированная задача {task} запускает отсутствующий файл {program}",
   "leftover.detail.orphanData": "Ни одно установленное приложение не использует {path}",
+  "leftover.detail.orphanDataRisky": "Ни одно установленное приложение не использует {path}; найдено файлов документов/баз: {documents}, исполняемых элементов: {executables}, например {sample}",
   "leftover.detail.wslConfig": "WSL {distro} ({manager}) · файлы конфигурации остались после удаления пакета",
   "leftover.detail.wslOrphan": "WSL {distro} ({manager}) · установленная зависимость, которая больше никому не нужна",
 
@@ -636,6 +637,7 @@ const ru: Record<keyof typeof en, string> = {
   "leftover.reason.shortcut": "Ярлык указывает на отсутствующую цель: {target}",
   "leftover.reason.autostart": "Программа автозапуска не существует: {program}",
   "leftover.reason.orphanData": "Имя папки похоже на bundle id {bundle}, который не использует ни одно установленное приложение",
+  "leftover.reason.orphanDataRisky": "Папка похожа на bundle id {bundle}, не принадлежит установленному приложению и содержит пользовательских или исполняемых элементов: {count}",
   "leftover.reason.wslConfig": "WSL {distro}: {manager} сообщает о {package} как об удалённом пакете с оставшимися файлами конфигурации",
   "leftover.reason.wslOrphan": "WSL {distro}: {manager} сообщает о {package} как об осиротевшей зависимости",
 

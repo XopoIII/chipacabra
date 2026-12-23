@@ -219,6 +219,7 @@ fn cleanup_choice_and_events_serialize() {
     let choice = LeftoverChoice {
         id: "leftover:1".to_owned(),
         name: "Leftover".to_owned(),
+        allow_risky: false,
     };
     let json = serde_json::to_value(&choice).expect("serializes");
     assert_eq!(json["id"], "leftover:1");
@@ -261,6 +262,7 @@ fn cleanup_batch_honours_pre_cancelled_context() {
     let items = vec![LeftoverChoice {
         id: "leftover:1".to_owned(),
         name: "Leftover".to_owned(),
+        allow_risky: false,
     }];
     let summary = crate::cleanup::clean_leftovers(&items, &context, &mut crate::ignore_event);
     assert!(summary.cancelled);

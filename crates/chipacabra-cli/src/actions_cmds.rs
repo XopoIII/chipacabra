@@ -4,8 +4,7 @@ use std::io::{IsTerminal as _, Write as _};
 use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
-use chipacabra_app::cleanup::LeftoverChoice;
-use chipacabra_app::{AppEvent, OperationContext};
+use chipacabra_app::{AppEvent, OperationContext, cleanup::LeftoverChoice};
 use chipacabra_core::leftovers::{Leftover, LeftoverRisk};
 use chipacabra_core::maintenance::MaintenanceAction;
 use chipacabra_core::storage::human_bytes;
@@ -203,6 +202,7 @@ pub(crate) fn run_clean(options: CleanOptions) -> Result<()> {
         .map(|item| LeftoverChoice {
             id: item.id.clone(),
             name: item.name.clone(),
+            allow_risky: !all && item.risk == LeftoverRisk::Risky,
         })
         .collect();
     let context = OperationContext::new();

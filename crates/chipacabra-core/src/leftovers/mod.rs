@@ -4,6 +4,7 @@
 //! path is gone. Broken shortcuts are `.lnk` files whose target no longer
 //! exists. Both can be cleaned without running an uninstaller.
 
+mod assess;
 mod autostart;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -137,10 +138,21 @@ pub fn scan(apps: &[InstalledApp]) -> Vec<Leftover> {
 
 /// Cleans one leftover by id, re-checking that it still exists first.
 ///
+/// Risky leftovers are refused; use [`clean_with`] after explicit confirmation.
+///
 /// # Errors
-/// Returns an error message when the leftover no longer exists or removing it
-/// fails.
+/// Returns an error message when the leftover no longer exists, requires
+/// explicit confirmation or removing it fails.
 pub fn clean(id: &str) -> Result<LeftoverOutcome, String> {
+    clean_with(id, false)
+}
+
+/// Cleans one leftover, optionally allowing an explicitly confirmed risky item.
+///
+/// # Errors
+/// Returns an error message when the leftover no longer exists, requires
+/// explicit confirmation or removing it fails.
+pub fn clean_with(id: &str, allow_risky: bool) -> Result<LeftoverOutcome, String> {
     if id.starts_with("wsl:") {
         #[cfg(windows)]
         {
@@ -185,13 +197,12 @@ pub fn clean(id: &str) -> Result<LeftoverOutcome, String> {
         return autostart::clean(id);
     }
     if id.starts_with("orphandata:") {
-        return orphans::clean(id);
+        return orphans::clean(id, allow_risky);
     }
     Err("unknown leftover".to_owned())
 }
 
-/// Removes one file or directory into quarantine, or deletes it directly when
-/// quarantining is unavailable.
+/// Moves one file or directory into quarantine; never deletes it directly.
 pub(super) fn quarantine_remove(name: &str, path: &std::path::Path) -> Result<(), String> {
     let mut session = crate::quarantine::Session::new(name).map_err(|error| error.to_string())?;
     session

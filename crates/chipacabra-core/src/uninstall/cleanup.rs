@@ -52,18 +52,27 @@ fn remove_registry_key(
     if !exists {
         return;
     }
-    if let Some(session) = session.as_mut() {
-        let (export_path, stored) = session.registry_export_path();
-        let export_text = export_path.to_string_lossy().into_owned();
-        let exported = system
-            .run("reg", &["export", key, &export_text, "/y"], TOOL_TIMEOUT)
-            .is_ok_and(|result| result.success);
-        if exported {
-            session.record_registry(key, stored);
-        } else {
-            let _ = std::fs::remove_file(&export_path);
-        }
+    let Some(session) = session.as_mut() else {
+        outcome.kept_paths.push(PathBuf::from(key));
+        outcome.warnings.push(format!(
+            "quarantine is unavailable; registry key {key} was kept"
+        ));
+        return;
+    };
+    let (export_path, stored) = session.registry_export_path();
+    let export_text = export_path.to_string_lossy().into_owned();
+    let exported = system
+        .run("reg", &["export", key, &export_text, "/y"], TOOL_TIMEOUT)
+        .is_ok_and(|result| result.success);
+    if !exported {
+        let _ = std::fs::remove_file(&export_path);
+        outcome.kept_paths.push(PathBuf::from(key));
+        outcome
+            .warnings
+            .push(format!("cannot back up registry key {key}; key was kept"));
+        return;
     }
+    session.record_registry(key, stored);
     match system.run("reg", &["delete", key, "/f"], TOOL_TIMEOUT) {
         Ok(result) if result.success => outcome.removed_registry_keys.push(key.to_owned()),
         Ok(result) => outcome.warnings.push(format!(
@@ -82,22 +91,23 @@ fn remove_one(
     outcome: &mut UninstallOutcome,
     session: &mut Option<crate::quarantine::Session>,
 ) {
-    if let Some(session) = session.as_mut()
-        && session.quarantine_path(path).is_ok()
-    {
-        outcome.removed_paths.push(path.to_path_buf());
+    let Some(session) = session.as_mut() else {
+        outcome.kept_paths.push(path.to_path_buf());
+        outcome.warnings.push(format!(
+            "quarantine is unavailable; kept {}",
+            path.display()
+        ));
         return;
-    }
-    let result = if path.is_dir() {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
     };
-    match result {
+    match session.quarantine_path(path) {
         Ok(()) => outcome.removed_paths.push(path.to_path_buf()),
-        Err(error) => outcome
-            .warnings
-            .push(format!("cannot remove {}: {error}", path.display())),
+        Err(error) => {
+            outcome.kept_paths.push(path.to_path_buf());
+            outcome.warnings.push(format!(
+                "cannot quarantine {}: {error}; item kept",
+                path.display()
+            ));
+        }
     }
 }
 

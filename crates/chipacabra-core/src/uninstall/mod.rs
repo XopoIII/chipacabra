@@ -281,14 +281,22 @@ fn finish_session(session: Option<crate::quarantine::Session>) {
     }
 }
 
-/// Runs the uninstall flow without a quarantine session (tests).
+/// Builds a temporary quarantine session for tests so cleanup exercises the
+/// real undo path instead of deleting files directly.
+#[cfg(test)]
+fn test_session(env: &Environment) -> Option<crate::quarantine::Session> {
+    crate::quarantine::Session::new_in(&env.temp_dir.join("quarantine"), "Test").ok()
+}
+
+/// Runs the uninstall flow with a temporary quarantine session (tests).
 #[cfg(test)]
 fn uninstall_in(
     app: &InstalledApp,
     env: &Environment,
     system: &mut dyn System,
 ) -> Result<UninstallOutcome, UninstallError> {
-    uninstall_in_with(app, env, system, &mut None)
+    let mut session = test_session(env);
+    uninstall_in_with(app, env, system, &mut session)
 }
 
 /// Runs the uninstall flow against a specific environment and command runner.
@@ -389,7 +397,8 @@ fn cleanup_orphan_in(
     env: &Environment,
     system: &mut dyn System,
 ) -> Result<UninstallOutcome, UninstallError> {
-    cleanup_orphan_with(app, env, system, &mut None)
+    let mut session = test_session(env);
+    cleanup_orphan_with(app, env, system, &mut session)
 }
 
 /// Runs orphan cleanup with an optional quarantine session.

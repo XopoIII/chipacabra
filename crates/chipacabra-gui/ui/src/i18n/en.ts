@@ -625,6 +625,7 @@ const en = {
   "leftover.detail.autostartRun": "{key} → {name} runs missing {program}",
   "leftover.detail.autostartTask": "Scheduled task {task} runs missing {program}",
   "leftover.detail.orphanData": "No installed application owns {path}",
+  "leftover.detail.orphanDataRisky": "No installed application owns {path}; found {documents} document/database file(s) and {executables} executable(s), for example {sample}",
   "leftover.detail.wslConfig": "WSL {distro} ({manager}) · Configuration files left behind after the package was removed",
   "leftover.detail.wslOrphan": "WSL {distro} ({manager}) · Installed dependency that no installed package requires anymore",
 
@@ -635,6 +636,7 @@ const en = {
   "leftover.reason.shortcut": "The shortcut points to a missing target: {target}",
   "leftover.reason.autostart": "Autostart program does not exist: {program}",
   "leftover.reason.orphanData": "Folder name looks like bundle id {bundle}, which no installed app uses",
+  "leftover.reason.orphanDataRisky": "Folder looks like bundle id {bundle}, is not owned by an installed application, and contains {count} user-like or executable item(s)",
   "leftover.reason.wslConfig": "WSL {distro}: {manager} reports {package} as a removed package with configuration files left behind",
   "leftover.reason.wslOrphan": "WSL {distro}: {manager} reports {package} as an orphaned dependency",
 

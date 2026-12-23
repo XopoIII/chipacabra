@@ -65,4 +65,4 @@ WSL2 更新不会混入主机列表。它们显示在下方，按发行版分成
 
 ## Leftovers 区域
 
-孤立的卸载条目（记录的文件已消失）、开始菜单和桌面上的损坏 `.lnk` 快捷方式、WSL 残留配置或孤立包、Linux 残留配置或孤立包（`linux-config` / `linux-orphan`）、孤立自启动项（LaunchAgents/daemons、Windows Run 值和计划任务）以及 `~/Library` 或 Windows `AppData` 下仅供复核的应用数据都显示在 **Leftovers** 区域；仅复核数据也可通过 `cpc orphans` 单独查看。它们不会出现在更新列表中。每一行有带内联确认的垃圾桶操作；清理会删除过时的注册表键、安全根目录内的残留目录、匹配的临时文件和快捷方式。权限不足时显示警告并保留该行以便重试。CLI 中 `cpc check` 以 `leftover` 行输出相同项目。
+孤立的卸载条目（记录的文件已消失）、开始菜单和桌面上的损坏 `.lnk` 快捷方式、WSL 残留配置或孤立包、Linux 残留配置或孤立包（`linux-config` / `linux-orphan`）、孤立自启动项（LaunchAgents/daemons、Windows Run 值和计划任务）以及 `~/Library` 或 Windows `AppData` 下仅供复核的应用数据都显示在 **Leftovers** 区域；仅复核数据也可通过 `cpc orphans` 单独查看。它们不会出现在更新列表中。每一行有带内联确认的垃圾桶操作；清理会删除过时的注册表键、安全根目录内的残留目录、匹配的临时文件和快捷方式。权限不足时显示警告并保留该行以便重试。`risky` 项（包含用户文档、数据库、密钥或嵌套可执行文件的孤立文件夹）不会批量选中，必须逐项显式确认；如果隔离或注册表导出失败，项目会保留并显示警告，而不是永久删除。CLI 中 `cpc check` 以 `leftover` 行输出相同项目。

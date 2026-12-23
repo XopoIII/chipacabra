@@ -30,29 +30,16 @@ pub(super) fn clean_macos(id: &str) -> Result<LeftoverOutcome, String> {
 }
 
 /// Quarantines a user-owned file or removes a root-owned one with admin rights.
+///
+/// A failed quarantine keeps the file in place; there is no silent permanent
+/// deletion fallback for user-owned autostart entries.
 fn remove_item(name: &str, path: &Path) -> Result<(), String> {
     let root_owned = std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.uid() == 0);
     if root_owned {
         return remove_with_admin(path);
     }
-    match quarantine_remove(name, path) {
-        Ok(()) => Ok(()),
-        Err(quarantine_error) => match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-                remove_with_admin(path).map_err(|admin_error| {
-                    format!(
-                        "{quarantine_error}; cannot remove {}: {error}; administrator cleanup failed: {admin_error}",
-                        path.display()
-                    )
-                })
-            }
-            Err(error) => Err(format!(
-                "{quarantine_error}; cannot remove {}: {error}",
-                path.display()
-            )),
-        },
-    }
+    quarantine_remove(name, path)
+        .map_err(|error| format!("cannot quarantine {}: {error}; item kept", path.display()))
 }
 
 /// Deletes a protected file through the elevated macOS runner.

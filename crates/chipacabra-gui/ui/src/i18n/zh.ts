@@ -626,6 +626,7 @@ const zh: Record<keyof typeof en, string> = {
   "leftover.detail.autostartRun": "{key} → {name} 运行缺失的 {program}",
   "leftover.detail.autostartTask": "计划任务 {task} 运行缺失的 {program}",
   "leftover.detail.orphanData": "没有已安装的应用使用 {path}",
+  "leftover.detail.orphanDataRisky": "没有已安装的应用使用 {path}；发现 {documents} 个文档/数据库文件和 {executables} 个可执行项，例如 {sample}",
   "leftover.detail.wslConfig": "WSL {distro}（{manager}）· 包移除后遗留的配置文件",
   "leftover.detail.wslOrphan": "WSL {distro}（{manager}）· 不再被任何已安装包需要的依赖",
 
@@ -636,6 +637,7 @@ const zh: Record<keyof typeof en, string> = {
   "leftover.reason.shortcut": "快捷方式指向不存在的目标：{target}",
   "leftover.reason.autostart": "自启动程序不存在：{program}",
   "leftover.reason.orphanData": "文件夹名称看起来像 bundle id {bundle}，但没有已安装的应用使用它",
+  "leftover.reason.orphanDataRisky": "文件夹看起来像 bundle id {bundle}，不属于任何已安装应用，并包含 {count} 个用户文件或可执行项",
   "leftover.reason.wslConfig": "WSL {distro}：{manager} 报告 {package} 为已移除但遗留配置文件的包",
   "leftover.reason.wslOrphan": "WSL {distro}：{manager} 报告 {package} 为孤立依赖",
 

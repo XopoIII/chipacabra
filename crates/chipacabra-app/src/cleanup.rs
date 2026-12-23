@@ -29,16 +29,16 @@ pub fn plan_orphans() -> Vec<Leftover> {
 
 /// Cleans one leftover, recording a log, history entry and undo notes.
 pub fn clean_leftover(id: &str, context: &OperationContext) -> AppResult<LeftoverSummary> {
-    context.scope(|| clean_one_leftover_scoped(id))
+    context.scope(|| clean_one_leftover_scoped(id, true))
 }
 
 /// Cleans one leftover inside an active cancellation scope.
-fn clean_one_leftover_scoped(id: &str) -> AppResult<LeftoverSummary> {
+fn clean_one_leftover_scoped(id: &str, allow_risky: bool) -> AppResult<LeftoverSummary> {
     let mut log = OperationLog::create().ok();
     if let Some(log) = log.as_mut() {
         log.record(&format!("cleaning leftover {id}"));
     }
-    match leftovers::clean(id) {
+    match leftovers::clean_with(id, allow_risky) {
         Ok(outcome) => {
             let mut removed: Vec<String> = outcome
                 .removed_paths
@@ -104,6 +104,9 @@ pub struct LeftoverChoice {
     pub id: String,
     /// Display name.
     pub name: String,
+    /// Whether the frontend explicitly confirmed a risky item.
+    #[serde(default)]
+    pub allow_risky: bool,
 }
 
 /// Cleans several leftovers sequentially with progress and cancellation.
@@ -136,7 +139,7 @@ fn clean_leftovers_scoped(
             done,
             total,
         )));
-        match clean_one_leftover_scoped(&item.id) {
+        match clean_one_leftover_scoped(&item.id, item.allow_risky) {
             Ok(summary) => results.push(LeftoverBatchResult {
                 id: item.id.clone(),
                 name: item.name.clone(),

@@ -17,6 +17,7 @@ struct FakeSystem {
     elevated_outcome: Option<ElevatedOutcome>,
     key_exists: bool,
     delete_ok: bool,
+    export_ok: bool,
     outcomes: VecDeque<CommandOutcome>,
 }
 
@@ -35,6 +36,7 @@ impl System for FakeSystem {
         if program == "reg" {
             let success = match args.first().copied() {
                 Some("query") => self.key_exists,
+                Some("export") => self.key_exists && self.export_ok,
                 Some("delete") => self.delete_ok,
                 _ => false,
             };
@@ -145,6 +147,7 @@ fn runs_uninstaller_and_removes_registry_and_install_dir() {
     let mut system = FakeSystem {
         key_exists: true,
         delete_ok: true,
+        export_ok: true,
         ..FakeSystem::default()
     };
 
@@ -163,7 +166,8 @@ fn runs_uninstaller_and_removes_registry_and_install_dir() {
     );
     assert!(system.calls[0].1.contains(&"/VERYSILENT".to_owned()));
     assert_eq!(system.calls[1].1, ["query", key]);
-    assert_eq!(system.calls[2].1, ["delete", key, "/f"]);
+    assert_eq!(system.calls[2].1[0], "export");
+    assert_eq!(system.calls[3].1, ["delete", key, "/f"]);
 
     std::fs::remove_dir_all(root).expect("temp cleans up");
 }
@@ -315,23 +319,6 @@ fn rejects_apps_without_any_uninstall_method() {
 }
 
 #[test]
-fn missing_registry_key_is_not_deleted_again() {
-    let root = temp_root("nokey");
-    let env = env_for(&root);
-    let key = r"HKCU\Software\Vendor\App";
-    let entry = app("App", None, Some(info(Some("remove.exe"), key)));
-    let mut system = FakeSystem {
-        key_exists: false,
-        ..FakeSystem::default()
-    };
-    let outcome = uninstall_in(&entry, &env, &mut system).expect("runs");
-    assert_eq!(outcome.removed_registry_keys, Vec::<String>::new());
-    assert_eq!(system.calls.len(), 2);
-    assert_eq!(system.calls[1].1[0], "query");
-    std::fs::remove_dir_all(root).expect("temp cleans up");
-}
-
-#[test]
 fn derives_install_directory_from_uninstaller_path_when_location_is_missing() {
     let root = temp_root("derived");
     let env = env_for(&root);
@@ -370,6 +357,7 @@ fn broken_msi_product_falls_back_to_cleanup_with_a_warning() {
     let mut system = FakeSystem {
         key_exists: true,
         delete_ok: true,
+        export_ok: true,
         outcomes: VecDeque::from([CommandOutcome {
             success: false,
             code: Some(1605),

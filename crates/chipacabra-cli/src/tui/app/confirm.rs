@@ -80,6 +80,7 @@ impl App {
             .map(|item| LeftoverChoice {
                 id: item.id.clone(),
                 name: item.name.clone(),
+                allow_risky: item.risk == LeftoverRisk::Risky,
             })
             .collect();
         if items.is_empty() {
