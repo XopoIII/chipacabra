@@ -1,0 +1,253 @@
+//! Left Navigation Rail (wide terminals) and compact top bar (narrow terminals).
+
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, BorderType, Borders, Paragraph};
+
+use super::SPINNER;
+use crate::tui::app::App;
+use crate::tui::app::doctor::DoctorHealth;
+use crate::tui::i18n::t;
+use crate::tui::model::{HitMap, HitTarget, Section};
+
+/// Draws the left Navigation Rail on wide terminals (`>= 96` cols).
+pub(super) fn draw_rail(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
+    let theme = app.theme();
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(theme.border))
+        .style(theme.surface_style());
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    if inner.height < 6 || inner.width < 10 {
+        return;
+    }
+
+    let [brand_area, nav_area, _, footer_area] = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Length(5),
+        Constraint::Min(0),
+        Constraint::Length(5),
+    ])
+    .areas(inner);
+
+    draw_brand(frame, brand_area, app);
+    draw_nav_items(frame, nav_area, app, hits);
+    draw_rail_footer(frame, footer_area, app, hits);
+}
+
+/// Draws the `cp chipacabra` brand block at the top of the Rail.
+fn draw_brand(frame: &mut Frame, area: Rect, app: &App) {
+    let theme = app.theme();
+    let brand = Paragraph::new(vec![
+        Line::from(vec![
+            Span::styled(" cp ", theme.pill_active()),
+            Span::raw(" "),
+            Span::styled("chipacabra", theme.strong()),
+        ]),
+        Line::from(Span::styled(
+            format!("    v{}", env!("CARGO_PKG_VERSION")),
+            theme.muted(),
+        )),
+    ]);
+    frame.render_widget(brand, area);
+}
+
+/// Draws the primary navigation items with live count badges.
+fn draw_nav_items(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
+    let theme = app.theme();
+    let locale = app.locale();
+    let updates_count = app.results().updates.len();
+    let apps_count = app.results().up_to_date.len()
+        + app.results().wsl_packages.len()
+        + app.results().unmanaged.len();
+    let leftover_bytes = app.leftover_total_bytes();
+    let cleanup_badge = if leftover_bytes > 0 {
+        chipacabra_core::storage::human_bytes(leftover_bytes)
+    } else {
+        app.results().leftovers.len().to_string()
+    };
+    let activity_count = app.history_visible().len();
+
+    let nav_specs = [
+        (
+            Section::Updates,
+            updates_count.to_string(),
+            updates_count > 0,
+            false,
+        ),
+        (Section::Apps, apps_count.to_string(), false, false),
+        (
+            Section::Cleanup,
+            cleanup_badge,
+            false,
+            !app.results().leftovers.is_empty(),
+        ),
+        (Section::Activity, activity_count.to_string(), false, false),
+    ];
+
+    for (idx, (section, badge, is_accent, is_warn)) in nav_specs.into_iter().enumerate() {
+        let y = area.y.saturating_add(idx as u16);
+        if y >= area.y.saturating_add(area.height) {
+            break;
+        }
+        let row_rect = Rect::new(area.x, y, area.width, 1);
+        hits.push(row_rect, HitTarget::Nav(section));
+
+        let active = app.section() == section;
+        let marker = if active { "▸" } else { " " };
+        let label = format!(
+            "{marker} {} {}",
+            section.number(),
+            t(locale, section.title_key())
+        );
+        let badge_text = format!(" {badge} ");
+        let pad = usize::from(row_rect.width)
+            .saturating_sub(label.chars().count() + badge_text.chars().count());
+
+        let row_style = if active {
+            theme.row_highlight()
+        } else {
+            Style::new().fg(theme.text)
+        };
+        let badge_style = if active {
+            theme.pill_active()
+        } else if is_accent {
+            Style::new().fg(theme.accent).add_modifier(Modifier::BOLD)
+        } else if is_warn {
+            Style::new().fg(theme.warn)
+        } else {
+            theme.muted()
+        };
+
+        let line = Line::from(vec![
+            Span::styled(label, row_style),
+            Span::styled(" ".repeat(pad), row_style),
+            Span::styled(badge_text, badge_style),
+        ]);
+        frame.render_widget(Paragraph::new(line), row_rect);
+    }
+}
+
+/// Draws the Rail footer utilities: WSL scan indicator, Undo, Doctor and Settings.
+fn draw_rail_footer(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
+    let theme = app.theme();
+    let locale = app.locale();
+    let sep_rect = Rect::new(area.x, area.y, area.width, 1);
+    frame.render_widget(
+        Paragraph::new(Span::styled(
+            "─".repeat(usize::from(area.width)),
+            Style::new().fg(theme.border),
+        )),
+        sep_rect,
+    );
+
+    let mut y = area.y.saturating_add(1);
+    let max_y = area.y.saturating_add(area.height);
+
+    if app.wsl_checking() && y < max_y {
+        let spinner = SPINNER[app.ticks() % SPINNER.len()];
+        let pct = app.wsl_progress().map_or(0, |(p, _)| p);
+        let rect = Rect::new(area.x, y, area.width, 1);
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(format!(" {spinner} "), Style::new().fg(theme.fam_wsl)),
+                Span::styled(t(locale, "nav.wslScan"), theme.muted()),
+                Span::styled(format!(" {pct}%"), Style::new().fg(theme.fam_wsl)),
+            ])),
+            rect,
+        );
+        y = y.saturating_add(1);
+    }
+
+    if y < max_y {
+        let rect = Rect::new(area.x, y, area.width, 1);
+        hits.push(rect, HitTarget::Undo);
+        let q_count = app.quarantine().len();
+        let style = if q_count > 0 {
+            Style::new().fg(theme.text)
+        } else {
+            theme.muted()
+        };
+        let badge = if q_count > 0 {
+            format!(" [{q_count}]")
+        } else {
+            String::new()
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(" ↺ ", Style::new().fg(theme.accent)),
+                Span::styled(t(locale, "nav.undo"), style),
+                Span::styled(badge, theme.muted()),
+            ])),
+            rect,
+        );
+        y = y.saturating_add(1);
+    }
+
+    if y < max_y {
+        let rect = Rect::new(area.x, y, area.width, 1);
+        hits.push(rect, HitTarget::Doctor);
+        let (dot_color, status_text) = match app.doctor_health() {
+            DoctorHealth::Ok => (theme.fresh, t(locale, "doctor.statusOk")),
+            DoctorHealth::Warn => (theme.warn, t(locale, "doctor.statusWarn")),
+            DoctorHealth::Fail => (theme.danger, t(locale, "doctor.statusFail")),
+            DoctorHealth::Unknown => (theme.text_muted, "…"),
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(" ● ", Style::new().fg(dot_color)),
+                Span::styled(t(locale, "nav.doctor"), Style::new().fg(theme.text)),
+                Span::styled(format!(" {status_text}"), Style::new().fg(dot_color)),
+            ])),
+            rect,
+        );
+        y = y.saturating_add(1);
+    }
+
+    if y < max_y {
+        let rect = Rect::new(area.x, y, area.width, 1);
+        hits.push(rect, HitTarget::Settings);
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(" ⚙ ", Style::new().fg(theme.text_muted)),
+                Span::styled(t(locale, "nav.settings"), Style::new().fg(theme.text)),
+            ])),
+            rect,
+        );
+    }
+}
+
+/// Draws a compact 1-line top tab bar for narrow terminals (`< 96` cols).
+pub(super) fn draw_top_tabs(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
+    let theme = app.theme();
+    let locale = app.locale();
+    let mut x = area.x;
+    let mut spans = Vec::new();
+    for section in Section::ALL {
+        let active = app.section() == section;
+        let label = format!(" {} {} ", section.number(), t(locale, section.title_key()));
+        let width = label.chars().count() as u16;
+        hits.push(Rect::new(x, area.y, width, 1), HitTarget::Nav(section));
+        x = x.saturating_add(width + 1);
+        let style = if active {
+            theme.pill_active()
+        } else {
+            theme.muted()
+        };
+        spans.push(Span::styled(label, style));
+        spans.push(Span::raw(" "));
+    }
+    let doctor_label = format!(" [d] {} ", t(locale, "nav.doctor"));
+    let settings_label = format!(" [s] {} ", t(locale, "nav.settings"));
+    spans.push(Span::styled(doctor_label, theme.muted()));
+    spans.push(Span::styled(settings_label, theme.muted()));
+    frame.render_widget(
+        Paragraph::new(Line::from(spans)).style(theme.surface_style()),
+        area,
+    );
+}

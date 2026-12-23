@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// Machine-local GUI preferences.
+/// Machine-local GUI and TUI preferences.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GuiSettings {
@@ -14,6 +14,15 @@ pub struct GuiSettings {
     /// Summary of the last successful Gist synchronization.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sync: Option<LastSync>,
+    /// Preferred TUI color theme (`terminal`, `one-dark`, `one-light`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tui_theme: Option<String>,
+    /// Preferred TUI language (`system`, `en`, `ru`, `zh`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tui_language: Option<String>,
+    /// Whether mouse capture is enabled in the TUI (defaults to `true`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tui_mouse: Option<bool>,
 }
 
 /// Summary of one completed Gist synchronization stored locally.
@@ -114,6 +123,7 @@ mod tests {
                 removed: 3,
                 rules: 4,
             }),
+            ..GuiSettings::default()
         };
         let json = serde_json::to_string(&settings).expect("serializes");
         assert_eq!(

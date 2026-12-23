@@ -48,6 +48,8 @@ for file in "$@"; do
         site/i18n/ru.mjs | site/i18n/zh.mjs | site/content/ru/* | site/content/zh/*) continue ;;
         # Desktop GUI translation catalogs and their localization tests.
         crates/chipacabra-gui/ui/src/i18n/*.ts) continue ;;
+        # TUI translation catalogs mirroring en.rs.
+        crates/chipacabra-cli/src/tui/i18n/ru.rs | crates/chipacabra-cli/src/tui/i18n/zh.rs) continue ;;
     esac
 
     hits=$(perl -CSD -ne 'if (/(?=\P{ASCII})\p{L}/) { print "  $ARGV:$.: $_" }' -- "$file" 2>/dev/null || true)

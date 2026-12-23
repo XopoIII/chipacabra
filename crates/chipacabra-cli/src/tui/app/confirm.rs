@@ -1,54 +1,60 @@
-//! Confirmation flows and skip/blocker actions for the TUI.
+//! Confirmation flows, skip/unskip, blocker retry and quarantine undo picker.
 
 use chipacabra_app::OperationContext;
 use chipacabra_app::cleanup::LeftoverChoice;
 use chipacabra_core::leftovers::LeftoverRisk;
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::rows::UpdateRow;
 use super::{App, action_key, row_update};
-use crate::tui::model::{ConfirmState, PendingAction, Phase};
+use crate::tui::model::{ConfirmState, PendingAction, Phase, QuarantineModal, Section};
 use crate::tui::worker;
 
 impl App {
-    /// Builds an uninstall confirmation for selected/current applications.
-    pub(super) fn confirm_uninstall(&mut self) {
+    /// Opens the uninstall preview modal for selected/current applications.
+    pub(super) fn start_uninstall_flow(&mut self) {
         if self.busy() {
             self.set_status("wait for the current operation to finish");
             return;
         }
-        let rows = self.apps_visible();
-        let mut keys: Vec<String> = self
-            .selected_apps
-            .iter()
-            .filter(|key| {
-                rows.iter()
-                    .any(|row| row.key.as_deref() == Some(key.as_str()))
-            })
-            .cloned()
-            .collect();
-        if keys.is_empty() {
-            let Some(row) = rows.get(self.cursor()) else {
-                return;
-            };
-            let Some(key) = &row.key else {
-                self.set_status("this application has no update source; press Enter to find one");
-                return;
-            };
-            keys.push(key.clone());
-        }
-        let names: Vec<String> = rows
-            .iter()
-            .filter(|row| row.key.as_ref().is_some_and(|key| keys.contains(key)))
-            .map(|row| row.app.name.clone())
-            .collect();
-        self.confirm = Some(ConfirmState {
-            prompt: format!(
-                "Uninstall {} application(s): {}?",
-                names.len(),
-                names.join(", ")
-            ),
-            action: PendingAction::Uninstall { keys },
-        });
+        let keys = match self.section {
+            Section::Updates => {
+                let Some(row) = self.updates_visible().get(self.cursor()).cloned() else {
+                    return;
+                };
+                let Some(update) = row_update(&self.results, &row) else {
+                    return;
+                };
+                vec![chipacabra_app::update_key(update)]
+            }
+            Section::Apps => {
+                let rows = self.apps_visible();
+                let mut keys: Vec<String> = self
+                    .selected_apps
+                    .iter()
+                    .filter(|key| {
+                        rows.iter()
+                            .any(|row| row.key.as_deref() == Some(key.as_str()))
+                    })
+                    .cloned()
+                    .collect();
+                if keys.is_empty() {
+                    let Some(row) = rows.get(self.cursor()) else {
+                        return;
+                    };
+                    let Some(key) = &row.key else {
+                        self.set_status(
+                            "this application has no update source; press Enter to find one",
+                        );
+                        return;
+                    };
+                    keys.push(key.clone());
+                }
+                keys
+            }
+            Section::Cleanup | Section::Activity => return,
+        };
+        self.request_uninstall_preview(keys);
     }
 
     /// Builds a leftover cleanup confirmation.
@@ -83,13 +89,25 @@ impl App {
             .iter()
             .filter(|item| ids.contains(&item.id) && item.risk == LeftoverRisk::Risky)
             .count();
-        let note = if risky > 0 {
-            format!(" ({risky} risky)")
+        let bytes: u64 = self
+            .results
+            .leftovers
+            .iter()
+            .filter(|item| ids.contains(&item.id))
+            .map(|item| item.size_bytes)
+            .sum();
+        let size_note = if bytes > 0 {
+            format!(" ({})", chipacabra_core::storage::human_bytes(bytes))
+        } else {
+            String::new()
+        };
+        let risky_note = if risky > 0 {
+            format!(" · {risky} risky")
         } else {
             String::new()
         };
         self.confirm = Some(ConfirmState {
-            prompt: format!("Clean {} leftover(s){note}?", items.len()),
+            prompt: format!("Clean {} leftover(s){size_note}{risky_note}?", items.len()),
             action: PendingAction::Clean { items },
         });
     }
@@ -123,24 +141,52 @@ impl App {
         });
     }
 
-    /// Undoes the newest quarantined cleanup.
-    pub(super) fn undo_latest(&mut self) {
+    /// Opens the Quarantine / Undo picker modal.
+    pub(super) fn open_quarantine_modal(&mut self) {
         if self.busy() {
             self.set_status("wait for the current operation to finish");
             return;
         }
-        if chipacabra_app::cleanup::quarantine_list().is_empty() {
-            self.set_status("quarantine is empty");
+        self.quarantine = chipacabra_app::cleanup::quarantine_list();
+        let mut entries = self.quarantine.clone();
+        entries.reverse();
+        self.quarantine_modal = Some(QuarantineModal { entries, cursor: 0 });
+    }
+
+    /// Handles keys while the Quarantine / Undo modal is open.
+    pub(super) fn on_quarantine_key(&mut self, key: KeyEvent) {
+        let Some(mut modal) = self.quarantine_modal.take() else {
             return;
+        };
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q' | 'z') => return,
+            KeyCode::Up | KeyCode::Char('k') => {
+                modal.cursor = modal.cursor.saturating_sub(1);
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if !modal.entries.is_empty() {
+                    modal.cursor = (modal.cursor + 1).min(modal.entries.len() - 1);
+                }
+            }
+            KeyCode::Enter => {
+                if let Some(entry) = modal.entries.get(modal.cursor) {
+                    let id = Some(entry.id.clone());
+                    let label = entry.label.clone();
+                    let context = OperationContext::new();
+                    self.begin_operation(
+                        context.clone(),
+                        Phase::Cleaning,
+                        format!("restoring {label}..."),
+                    );
+                    if self.workers_enabled() {
+                        worker::spawn_undo(id, context, self.tx.clone());
+                    }
+                    return;
+                }
+            }
+            _ => {}
         }
-        let context = OperationContext::new();
-        let rx = worker::spawn_undo(None, context.clone());
-        self.begin_operation(
-            rx,
-            context,
-            Phase::Cleaning,
-            "restoring latest cleanup...".to_owned(),
-        );
+        self.quarantine_modal = Some(modal);
     }
 
     /// Closes blocking processes and retries selected updates.
@@ -171,14 +217,14 @@ impl App {
             self.set_status("wait for the current operation to finish");
             return;
         }
-        let Some(row) = self.updates_visible().get(self.cursor()).copied() else {
+        let Some(row) = self.updates_visible().get(self.cursor()).cloned() else {
             return;
         };
-        let Some(update) = row_update(&self.results, row).cloned() else {
+        let Some(update) = row_update(&self.results, &row).cloned() else {
             return;
         };
         match row {
-            UpdateRow::Active(_) => {
+            UpdateRow::Active(_) | UpdateRow::WslUpdate(_) => {
                 if let Err(error) =
                     chipacabra_app::updates::skip_update(&self.profile_path, &update)
                 {
@@ -188,12 +234,12 @@ impl App {
                 if let Ok(profile) = chipacabra_app::profile::load(&self.profile_path) {
                     self.profile = profile;
                 }
-                self.results.updates.retain(|candidate| {
-                    chipacabra_app::update_key(candidate) != chipacabra_app::update_key(&update)
-                });
+                let key = chipacabra_app::update_key(&update);
+                self.results
+                    .updates
+                    .retain(|candidate| chipacabra_app::update_key(candidate) != key);
                 self.results.skipped.push(update.clone());
-                self.update_selected
-                    .remove(&chipacabra_app::update_key(&update));
+                self.update_selected.remove(&key);
                 self.set_status(format!("skipped {} {}", update.app.name, update.available));
                 self.clamp_cursor();
             }
@@ -227,6 +273,9 @@ impl App {
                     Err(error) => self.set_status(format!("cannot unskip update: {error}")),
                 }
             }
+            UpdateRow::ProviderHeader { .. }
+            | UpdateRow::WslDistroHeader { .. }
+            | UpdateRow::SkippedHeader { .. } => {}
         }
     }
 }

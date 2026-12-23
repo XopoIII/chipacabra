@@ -248,6 +248,7 @@ name = "chipacabra-cli"
 version = "0.16.2"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "chipacabra-app",
  "chipacabra-core",
  "clap",

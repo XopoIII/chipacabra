@@ -70,38 +70,34 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 
 ## TUI
 
-`cpc tui` 通过 `chipacabra-app` 在工作线程中执行检查和修改操作，并通过通道报告进度。事件循环每 100 毫秒轮询按键。
+`cpc tui` 通过 `chipacabra-app` 在工作线程中执行检查和修改操作，并通过共享通道报告进度。在宽终端下采用与桌面 GUI 一致的自适应三栏布局：左侧导航栏（实时计数）、中间工作区（工具栏与操作栏）以及右侧实时检查器（按 `I` 切换）。默认启用鼠标点击与滚轮滚动，可在设置中开关。
 
-分区：`Updates`、`Apps`、`Cleanup`、`Maintenance`、`Activity`、`Doctor`。使用数字键 `1`–`6` 或 `Tab` / `Shift+Tab` 切换。
+主要分区：`Updates`、`Apps`、`Cleanup`（残留项 + 缓存维护）、`Activity`。使用 `1`–`4` 或 `Tab` / `Shift+Tab` 切换；在任意位置均可打开 `Doctor`（`d`）、`Settings`（`s`）、`Quarantine / Undo`（`z`）、会话日志（`L`）和帮助（`?`）。
 
 | 按键 | 动作 |
 | --- | --- |
-| `1`–`6`、`Tab`、`Shift+Tab` | 切换分区。 |
+| `1`–`4`、`Tab`、`Shift+Tab` | 切换主要分区。 |
+| `[`/`]` 或 `Left`/`Right` | 切换 Apps（`All`/`Up to date`/`WSL2`/`No source`）和 Cleanup（`Leftovers`/`Source cleanup`）子标签。 |
 | `Up`/`Down` 或 `k`/`j` | 移动光标。 |
-| `PageUp`/`PageDown` | 移动 10 行。 |
-| `Home`/`End` 或 `g`/`G` | 跳到第一行/最后一行。 |
-| `Space` | 切换当前行的选择状态。 |
-| `a` | 切换所有可见可选项（Cleanup 中不选 risky 项）。 |
-| `/` | 开始编辑过滤条件；`Enter` 应用，`Esc` 清除。 |
-| `Esc`（非编辑时） | 清除过滤条件，或取消正在运行的修改操作。 |
-| `c`（操作进行中） | 取消当前安装/清理/维护/卸载/修复操作。 |
-| `r` | 刷新当前分区（Updates/Apps/Cleanup 重新检查，其他重新加载操作/历史/检查）。 |
-| `n` | Updates：打开当前更新的发布说明（`j`/`k` 或 `PageUp`/`PageDown` 滚动，`Esc` 关闭）。 |
-| `i` | Updates：跳过当前版本，或恢复已跳过的行。 |
-| `u` 或 `Enter` | Updates：安装选中更新。Apps：卸载选中/当前受管理应用。Cleanup：清理选中/当前残留。Maintenance：运行选中/当前操作。 |
-| `l` | Updates：跳到 Apps 中无来源的应用。Apps：为当前无来源应用查找来源。 |
-| `x` | Apps：卸载选中/当前受管理应用。 |
-| `z` | Cleanup：撤销最新的隔离清理。 |
-| `f` | Doctor：确认后应用安全的自动修复。 |
-| `Enter` | Apps：受管理应用的详情，或无来源应用的来源搜索。其他分区：详情窗口。 |
-| `c` | Updates：安装失败且被运行中的进程阻塞时，关闭这些进程并重试。 |
-| `y`/`Enter` / `n`/`Esc` | 确认 / 取消模态操作。 |
-| `q` | 退出；等待当前操作结束。 |
-| `Ctrl-C` | 退出。 |
+| `J`/`K` | 滚动右侧检查器面板。 |
+| `PageUp`/`PageDown`、`Home`/`G` | 跳转 10 行或首行/末行。 |
+| `Space` / `a` | 切换当前行 / 全部可见可选项（Cleanup 中不选 risky 项）。 |
+| `/` 或 `Ctrl+K` | 实时搜索过滤（`Enter` 应用，`Esc` 清除）。 |
+| `p` / `g` | 切换来源过滤 / 切换平铺或按来源分组（Updates）。 |
+| `u` | Updates：安装选中或当前更新。Cleanup：清理残留 / 运行维护。 |
+| `i` | Updates：跳过或恢复当前更新。 |
+| `x` | Updates / Apps：打开交互式卸载预览弹窗（macOS 支持勾选残留项）。 |
+| `n` / `Enter` | 查看详情 / 发布说明 / 折叠分组 / 为无来源应用查找更新来源。 |
+| `o` / `e` / `y` | 在浏览器打开链接 / 在文件管理器显示路径 / 复制 CLI 升级命令（OSC 52）。 |
+| `r` / `R` | 刷新当前分区 / 重试失败的更新。 |
+| `d` / `s` / `z` | 打开环境诊断（`f` 自动修复）、设置（主题、语言、鼠标、GitHub、Gist 同步、计划任务）或隔离区撤销选择器。 |
+| `I` / `L` / `?` | 切换检查器 / 会话日志 / 快捷键帮助。 |
+| `Esc` / `c` | 清除过滤、关闭弹窗、取消运行中的操作，或关闭阻塞进程并重试。 |
+| `q` / `Ctrl-C` | 退出；等待当前操作结束。 |
 
-无来源应用的来源选择器会显示 GitHub 仓库和包管理器候选。`Enter` 添加所选来源，`a` 为 GitHub 仓库打开可选的资产子串输入，`u` 粘贴 GitHub URL 或 `owner/repo`，`Esc` 取消。
+设置（`s`）支持切换 `Terminal (ANSI)`（默认）、`One Dark` 和 `One Light` 主题，选择界面语言（`System`、`English`、`Русский`、`简体中文`），开关鼠标支持，登录 GitHub（OAuth Device Flow 或 PAT），管理私有 Gist 配置同步以及启用或禁用每日计划任务。
 
-底部显示当前进度和状态。清理、维护、卸载和 doctor-fix 会要求确认（`y`/`Enter`），并可在运行时取消。每个修改操作都会把操作日志写入 `<cache>/chipacabra/logs/operations-<时间戳>-<pid>.log`，每行带经过秒数前缀；退出时 TUI 会打印日志路径。
+每个修改操作都会把操作日志写入 `<cache>/chipacabra/logs/operations-<时间戳>-<pid>.log`，每行带经过秒数前缀；退出时 TUI 会打印日志路径。
 
 ## 本地状态和后台运行
 

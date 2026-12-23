@@ -1,22 +1,25 @@
-//! Detail, confirmation and GitHub source picker overlays.
+//! Detail, confirmation, quarantine undo and Doctor diagnostics overlays.
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::layout::{Alignment, Rect};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph, Wrap};
+use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
 
 use super::popup_rect;
-use crate::tui::app::learn::LearnState;
-use crate::tui::model::{ConfirmState, DetailOverlay};
+use crate::tui::app::App;
+use crate::tui::format;
+use crate::tui::i18n::t;
+use crate::tui::model::{ConfirmState, DetailOverlay, DoctorModal, QuarantineModal};
 
-/// Renders the scrollable detail/release-notes overlay.
-pub(super) fn draw_detail(frame: &mut Frame, area: Rect, detail: &DetailOverlay) {
-    let popup = popup_rect(area, 100, 30);
+/// Renders the scrollable detail, log or help overlay.
+pub(super) fn draw_detail(frame: &mut Frame, area: Rect, app: &App, detail: &DetailOverlay) {
+    let theme = app.theme();
+    let popup = popup_rect(area, 100, 32);
     let lines: Vec<Line> = detail
         .lines
         .iter()
-        .map(|line| Line::from(line.clone()))
+        .map(|line| Line::from(Span::styled(line.clone(), Style::new().fg(theme.text))))
         .collect();
     let paragraph = Paragraph::new(lines)
         .wrap(Wrap { trim: false })
@@ -24,273 +27,204 @@ pub(super) fn draw_detail(frame: &mut Frame, area: Rect, detail: &DetailOverlay)
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .title(detail.title.clone()),
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(theme.border_focus))
+                .style(theme.surface_style())
+                .title(Span::styled(detail.title.clone(), theme.strong())),
         );
     frame.render_widget(Clear, popup);
     frame.render_widget(paragraph, popup);
 }
 
 /// Renders the destructive-action confirmation modal.
-pub(super) fn draw_confirm(frame: &mut Frame, area: Rect, confirm: &ConfirmState) {
+pub(super) fn draw_confirm(frame: &mut Frame, area: Rect, app: &App, confirm: &ConfirmState) {
+    let theme = app.theme();
+    let locale = app.locale();
     let popup = popup_rect(area, 80, 8);
     let lines = vec![
-        Line::from(confirm.prompt.clone()),
+        Line::from(""),
+        Line::from(Span::styled(confirm.prompt.clone(), theme.strong())),
         Line::from(""),
         Line::from(Span::styled(
-            "y / Enter confirm    n / Esc cancel",
-            Style::new().fg(Color::Yellow),
+            t(locale, "modal.confirmHint"),
+            Style::new().fg(theme.warn),
         )),
     ];
     let paragraph = Paragraph::new(lines)
         .wrap(Wrap { trim: false })
-        .alignment(ratatui::layout::Alignment::Center)
-        .block(Block::default().borders(Borders::ALL).title(" Confirm "));
+        .alignment(Alignment::Center)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(theme.warn))
+                .style(theme.surface_style())
+                .title(Span::styled(
+                    format!(" {} ", t(locale, "modal.confirm")),
+                    Style::new().fg(theme.warn).add_modifier(Modifier::BOLD),
+                )),
+        );
     frame.render_widget(Clear, popup);
     frame.render_widget(paragraph, popup);
 }
 
-/// Renders the source picker, asset prompt or manual URL prompt.
-pub(super) fn draw_learn(frame: &mut Frame, area: Rect, state: &LearnState) {
-    let popup = popup_rect(area, 100, 28);
-    let (title, lines, scroll) = match state {
-        LearnState::Candidates {
-            app_name,
-            matches,
-            packages,
-            cursor,
-        } => candidates_view(
-            app_name,
-            matches,
-            packages,
-            *cursor,
-            popup.height.saturating_sub(2),
-        ),
-        LearnState::Asset {
-            app_name,
-            repo,
-            input,
-            error,
-        } => asset_view(app_name, repo, input, error.as_deref()),
-        LearnState::Manual {
-            app_name,
-            input,
-            error,
-        } => manual_view(app_name, input, error.as_deref()),
-    };
+/// Renders the Quarantine / Undo Cleanup picker modal.
+pub(super) fn draw_quarantine(frame: &mut Frame, area: Rect, app: &App, modal: &QuarantineModal) {
+    let theme = app.theme();
+    let locale = app.locale();
+    let popup = popup_rect(area, 92, 22);
+    let mut lines = Vec::new();
+    if modal.entries.is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            t(locale, "modal.quarantineEmpty"),
+            theme.muted(),
+        )));
+    } else {
+        for (idx, entry) in modal.entries.iter().enumerate() {
+            let active = idx == modal.cursor;
+            let marker = if active { "▸ " } else { "  " };
+            let when = format::format_timestamp(entry.created_at);
+            let style = if active {
+                theme.row_highlight()
+            } else {
+                Style::new().fg(theme.text)
+            };
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "{marker}{when}  {:<36}  {} item(s)",
+                    format::truncate(&entry.label, 36),
+                    entry.items.len()
+                ),
+                style,
+            )));
+        }
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        t(locale, "modal.quarantineHint"),
+        theme.muted(),
+    )));
+
+    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::new().fg(theme.border_focus))
+            .style(theme.surface_style())
+            .title(Span::styled(
+                format!(" {} ", t(locale, "modal.quarantineTitle")),
+                theme.strong(),
+            )),
+    );
+    frame.render_widget(Clear, popup);
+    frame.render_widget(paragraph, popup);
+}
+
+/// Renders the Environment Diagnostics (Doctor) modal.
+pub(super) fn draw_doctor(frame: &mut Frame, area: Rect, app: &App, modal: &DoctorModal) {
+    let theme = app.theme();
+    let locale = app.locale();
+    let popup = popup_rect(area, 104, 28);
+    let mut lines = Vec::new();
+
+    if app.doctor_checks().is_empty() {
+        lines.push(Line::from(Span::styled(
+            "Running environment diagnostics...",
+            theme.muted(),
+        )));
+    } else {
+        for (idx, check) in app.doctor_checks().iter().enumerate() {
+            let active = idx == modal.cursor;
+            let (badge, color) = match check.status.as_str() {
+                "ok" => ("[ok]  ", theme.fresh),
+                "warn" => ("[warn]", theme.warn),
+                _ => ("[fail]", theme.danger),
+            };
+            let marker = if active { "▸ " } else { "  " };
+            let text_style = if active {
+                theme.row_highlight()
+            } else {
+                Style::new().fg(theme.text)
+            };
+            lines.push(Line::from(vec![
+                Span::styled(marker, text_style),
+                Span::styled(badge, Style::new().fg(color).add_modifier(Modifier::BOLD)),
+                Span::raw(" "),
+                Span::styled(format!("{:<24} ", check.label), text_style),
+                Span::styled(check.detail.clone(), theme.muted()),
+            ]));
+        }
+    }
+
+    if !app.errors().is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            t(locale, "doctor.errorsHeading"),
+            Style::new().fg(theme.danger).add_modifier(Modifier::BOLD),
+        )));
+        for error in app.errors() {
+            lines.push(Line::from(Span::styled(
+                format!("  ✗ {error}"),
+                Style::new().fg(theme.danger),
+            )));
+        }
+    }
+
+    if let Some(report) = &modal.last_report {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            format!(
+                "Fix report: {} fixed, {} manual, {} failed",
+                report.fixed.len(),
+                report.manual.len(),
+                report.failed.len()
+            ),
+            Style::new().fg(theme.accent).add_modifier(Modifier::BOLD),
+        )));
+        for item in &report.fixed {
+            lines.push(Line::from(Span::styled(
+                format!("  ✓ {item}"),
+                Style::new().fg(theme.fresh),
+            )));
+        }
+        for item in &report.manual {
+            lines.push(Line::from(Span::styled(
+                format!("  ▲ {item}"),
+                Style::new().fg(theme.warn),
+            )));
+        }
+        for item in &report.failed {
+            lines.push(Line::from(Span::styled(
+                format!("  ✗ {item}"),
+                Style::new().fg(theme.danger),
+            )));
+        }
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        t(locale, "doctor.hint"),
+        theme.muted(),
+    )));
+
+    let scroll = modal
+        .cursor
+        .saturating_sub(usize::from(popup.height.saturating_sub(6)));
     let paragraph = Paragraph::new(lines)
         .wrap(Wrap { trim: false })
         .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
-        .block(Block::default().borders(Borders::ALL).title(title));
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(theme.border_focus))
+                .style(theme.surface_style())
+                .title(Span::styled(
+                    format!(" {} ", t(locale, "doctor.title")),
+                    theme.strong(),
+                )),
+        );
     frame.render_widget(Clear, popup);
     frame.render_widget(paragraph, popup);
-}
-
-/// Builds title, lines and scroll offset for ranked candidates.
-fn candidates_view(
-    app_name: &str,
-    matches: &[chipacabra_core::matching::RepoMatch],
-    packages: &[chipacabra_core::ops::PackageCandidate],
-    cursor: usize,
-    height: u16,
-) -> (String, Vec<Line<'static>>, usize) {
-    let mut lines = Vec::new();
-    append_repo_lines(&mut lines, matches, cursor);
-    append_package_lines(&mut lines, matches.len(), packages, cursor);
-    let visible = usize::from(height);
-    let scroll = cursor.saturating_sub(visible.saturating_sub(1));
-    (
-        format!(" Source for {app_name} (Enter add, a asset, u URL, Esc cancel) "),
-        lines,
-        scroll,
-    )
-}
-
-/// Appends GitHub repository candidates to the overlay lines.
-fn append_repo_lines(
-    lines: &mut Vec<Line<'static>>,
-    matches: &[chipacabra_core::matching::RepoMatch],
-    cursor: usize,
-) {
-    for (index, matched) in matches.iter().enumerate() {
-        let marker = if index == cursor { "> " } else { "  " };
-        let candidate = &matched.candidate;
-        let language = candidate.language.as_deref().unwrap_or("unknown");
-        let pushed = candidate
-            .pushed_at
-            .as_deref()
-            .map_or("unknown", |date| date.get(..10).unwrap_or(date));
-        let mut text = format!(
-            "{marker}{}  score {}  ★ {}  {language}  updated {pushed}",
-            candidate.full_name, matched.score, candidate.stars
-        );
-        if candidate.archived {
-            text.push_str("  archived");
-        }
-        if candidate.fork {
-            text.push_str("  fork");
-        }
-        let style = if index == cursor {
-            Style::new().add_modifier(Modifier::REVERSED)
-        } else {
-            Style::new()
-        };
-        lines.push(Line::from(Span::styled(text, style)));
-        if let Some(description) = &candidate.description {
-            lines.push(Line::from(format!("     {description}")));
-        }
-    }
-}
-
-/// Appends package-manager candidates to the overlay lines.
-fn append_package_lines(
-    lines: &mut Vec<Line<'static>>,
-    offset: usize,
-    packages: &[chipacabra_core::ops::PackageCandidate],
-    cursor: usize,
-) {
-    if packages.is_empty() {
-        return;
-    }
-    lines.push(Line::from(Span::styled(
-        "Package managers:",
-        Style::new().add_modifier(Modifier::BOLD),
-    )));
-    for (package_offset, package) in packages.iter().enumerate() {
-        let index = offset + package_offset;
-        let marker = if index == cursor { "> " } else { "  " };
-        let version = package.version.as_deref().unwrap_or("unknown");
-        let text = format!(
-            "{marker}{}  {}  {}  [{}]",
-            package.name, package.id, version, package.source
-        );
-        let style = if index == cursor {
-            Style::new().add_modifier(Modifier::REVERSED)
-        } else {
-            Style::new()
-        };
-        lines.push(Line::from(Span::styled(text, style)));
-    }
-}
-
-/// Builds title, lines and scroll offset for the asset prompt.
-fn asset_view(
-    app_name: &str,
-    repo: &str,
-    input: &str,
-    error: Option<&str>,
-) -> (String, Vec<Line<'static>>, usize) {
-    let mut lines = vec![
-        Line::from(format!("Asset substring for {app_name} -> {repo}")),
-        Line::from("Leave empty to let chipacabra choose the asset."),
-        Line::from(""),
-        Line::from(format!("> {input}_")),
-    ];
-    if let Some(error) = error {
-        lines.push(Line::from(Span::styled(
-            error.to_owned(),
-            Style::new().fg(Color::Red),
-        )));
-    }
-    (
-        " Asset substring (Enter add, Esc cancel) ".to_owned(),
-        lines,
-        0,
-    )
-}
-
-/// Builds title, lines and scroll offset for the manual URL prompt.
-fn manual_view(
-    app_name: &str,
-    input: &str,
-    error: Option<&str>,
-) -> (String, Vec<Line<'static>>, usize) {
-    let mut lines = vec![
-        Line::from(format!("GitHub repository for {app_name}")),
-        Line::from(""),
-        Line::from(format!("> {input}_")),
-    ];
-    if let Some(error) = error {
-        lines.push(Line::from(Span::styled(
-            error.to_owned(),
-            Style::new().fg(Color::Red),
-        )));
-    }
-    (
-        " Paste URL or owner/repo (Enter add, Esc cancel) ".to_owned(),
-        lines,
-        0,
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use chipacabra_core::matching::{RepoCandidate, RepoMatch};
-    use chipacabra_core::ops::PackageCandidate;
-    use ratatui::Terminal;
-    use ratatui::backend::TestBackend;
-
-    use super::draw_learn;
-    use crate::tui::app::learn::LearnState;
-
-    fn draw_text(state: &LearnState) -> String {
-        let mut terminal = Terminal::new(TestBackend::new(100, 28)).expect("terminal");
-        terminal
-            .draw(|frame| {
-                let area = frame.area();
-                draw_learn(frame, area, state);
-            })
-            .expect("draws");
-        terminal
-            .backend()
-            .buffer()
-            .content()
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect()
-    }
-
-    #[test]
-    fn draws_repository_and_package_candidates() {
-        let state = LearnState::Candidates {
-            app_name: "Example".to_owned(),
-            matches: vec![RepoMatch {
-                candidate: RepoCandidate {
-                    full_name: "owner/example".to_owned(),
-                    description: Some("An example".to_owned()),
-                    stars: 7,
-                    archived: false,
-                    fork: false,
-                    language: Some("Rust".to_owned()),
-                    pushed_at: Some("2026-12-01T00:00:00Z".to_owned()),
-                    updated_at: None,
-                    html_url: None,
-                },
-                score: 70,
-            }],
-            packages: vec![PackageCandidate {
-                name: "Example".to_owned(),
-                id: "Vendor.Example".to_owned(),
-                version: Some("1.0".to_owned()),
-                source: "winget".to_owned(),
-            }],
-            cursor: 1,
-        };
-        let text = draw_text(&state);
-        assert!(text.contains("owner/example"));
-        assert!(text.contains("Package managers"));
-        assert!(text.contains("Vendor.Example"));
-    }
-
-    #[test]
-    fn draws_asset_prompt() {
-        let text = draw_text(&LearnState::Asset {
-            app_name: "Example".to_owned(),
-            repo: "owner/example".to_owned(),
-            input: "macos".to_owned(),
-            error: Some("bad asset".to_owned()),
-        });
-        assert!(text.contains("Asset substring"));
-        assert!(text.contains("owner/example"));
-        assert!(text.contains("bad asset"));
-    }
 }

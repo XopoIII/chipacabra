@@ -1,175 +1,179 @@
-//! Rendering of the terminal UI.
+//! Adaptive 3-zone rendering of the terminal UI (Rail + Workspace + Inspector).
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Paragraph, TableState};
+use ratatui::widgets::{Block, Paragraph, TableState};
 
 use super::app::App;
-use super::model::{Phase, Section};
+use super::i18n::t;
+use super::model::{HitMap, Phase, Section};
 
+mod activity;
+mod apps;
+mod cleanup;
+mod inspector;
+mod modals;
 mod overlays;
+mod rail;
 mod sections;
+mod settings;
+#[cfg(test)]
+mod tests;
+mod toolbar;
 mod updates;
 
 /// Spinner frames while a background operation runs.
 pub(super) const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-/// Renders one frame of the terminal UI.
-pub(super) fn draw(frame: &mut Frame, app: &App, table_state: &mut TableState) {
-    let [header, tabs, body, log_area, footer] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Min(5),
-        Constraint::Length(5),
-        Constraint::Length(2),
-    ])
-    .areas(frame.area());
+/// Minimum terminal width for the left Navigation Rail.
+const WIDE_RAIL_WIDTH: u16 = 96;
+/// Minimum terminal width for the right live Inspector split-pane.
+const WIDE_INSPECTOR_WIDTH: u16 = 122;
 
-    draw_header(frame, header, app);
-    draw_tabs(frame, tabs, app);
-    match app.section() {
-        Section::Updates => updates::draw_body(frame, body, app, table_state),
-        section => sections::draw_body(frame, body, app, section),
+/// Renders one frame of the terminal UI and populates `hits` for mouse interaction.
+pub(super) fn draw(frame: &mut Frame, app: &App, table_state: &mut TableState, hits: &mut HitMap) {
+    hits.clear();
+    let area = frame.area();
+    let theme = app.theme();
+
+    // Paint base canvas background (no-op in Terminal ANSI mode since bg_base == Reset).
+    frame.render_widget(Block::default().style(theme.base_style()), area);
+
+    let [main_area, footer_area] =
+        Layout::vertical([Constraint::Min(8), Constraint::Length(2)]).areas(area);
+
+    let use_rail = area.width >= WIDE_RAIL_WIDTH;
+    let use_inspector = app.show_inspector() && area.width >= WIDE_INSPECTOR_WIDTH;
+
+    if use_rail && use_inspector {
+        let [rail_area, work_area, insp_area] = Layout::horizontal([
+            Constraint::Length(22),
+            Constraint::Min(48),
+            Constraint::Length(38),
+        ])
+        .areas(main_area);
+        rail::draw_rail(frame, rail_area, app, hits);
+        draw_workspace(frame, work_area, app, table_state, hits);
+        inspector::draw_inspector(frame, insp_area, app, hits);
+    } else if use_rail {
+        let [rail_area, work_area] =
+            Layout::horizontal([Constraint::Length(22), Constraint::Min(40)]).areas(main_area);
+        rail::draw_rail(frame, rail_area, app, hits);
+        draw_workspace(frame, work_area, app, table_state, hits);
+    } else {
+        let [tabs_area, work_area] =
+            Layout::vertical([Constraint::Length(1), Constraint::Min(6)]).areas(main_area);
+        rail::draw_top_tabs(frame, tabs_area, app, hits);
+        draw_workspace(frame, work_area, app, table_state, hits);
     }
-    draw_log(frame, log_area, app);
-    draw_footer(frame, footer, app);
+
+    draw_footer(frame, footer_area, app);
+
+    // Layer modals in priority order (lowest to highest).
     if let Some(detail) = app.detail() {
-        overlays::draw_detail(frame, frame.area(), detail);
+        overlays::draw_detail(frame, area, app, detail);
     }
-    if let Some(confirm) = app.confirm_state() {
-        overlays::draw_confirm(frame, frame.area(), confirm);
+    if let Some(modal) = app.quarantine_modal() {
+        overlays::draw_quarantine(frame, area, app, modal);
+    }
+    if let Some(modal) = app.doctor_modal() {
+        overlays::draw_doctor(frame, area, app, modal);
+    }
+    if let Some(modal) = app.settings_modal() {
+        settings::draw_settings(frame, area, app, modal);
     }
     if let Some(state) = app.learn_state() {
-        overlays::draw_learn(frame, frame.area(), state);
+        modals::draw_learn(frame, area, app, state);
+    }
+    if let Some(modal) = app.uninstall_modal() {
+        modals::draw_uninstall(frame, area, app, modal);
+    }
+    if let Some(confirm) = app.confirm_state() {
+        overlays::draw_confirm(frame, area, app, confirm);
     }
 }
 
-/// Human-readable phase label.
-pub(super) fn phase_label(phase: Phase) -> &'static str {
-    match phase {
-        Phase::Checking => "checking",
-        Phase::Ready => "ready",
-        Phase::Installing => "installing",
-        Phase::Uninstalling => "uninstalling",
-        Phase::Cleaning => "cleaning",
-        Phase::Maintaining => "maintaining",
-        Phase::Fixing => "fixing",
+/// Draws the central workspace: toolbar + optional alert banner + active section body.
+fn draw_workspace(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    table_state: &mut TableState,
+    hits: &mut HitMap,
+) {
+    let banner = toolbar::active_banner(app);
+    let body_area = if let Some((text, is_error)) = banner {
+        let [tool_area, banner_area, body] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(4),
+        ])
+        .areas(area);
+        toolbar::draw_toolbar(frame, tool_area, app, hits);
+        toolbar::draw_banner(frame, banner_area, app, &text, is_error);
+        body
+    } else {
+        let [tool_area, body] =
+            Layout::vertical([Constraint::Length(1), Constraint::Min(4)]).areas(area);
+        toolbar::draw_toolbar(frame, tool_area, app, hits);
+        body
+    };
+
+    match app.section() {
+        Section::Updates => updates::draw_body(frame, body_area, app, table_state, hits),
+        section => sections::draw_body(frame, body_area, app, table_state, section, hits),
     }
 }
 
-/// Top line with section, phase and counts.
-fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
-    let title = format!(
-        " chipacabra | {} | {} updates | {} selected",
-        phase_label(app.phase()),
-        app.results().updates.len(),
-        app.selected_count()
-    );
-    let style = Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD);
-    frame.render_widget(Paragraph::new(Span::styled(title, style)), area);
-}
-
-/// Section tab bar.
-fn draw_tabs(frame: &mut Frame, area: Rect, app: &App) {
-    let mut spans = Vec::new();
-    for (index, section) in Section::ALL.iter().enumerate() {
-        if index > 0 {
-            spans.push(Span::raw("  "));
-        }
-        let active = *section == app.section();
-        let label = format!(" {} {} ", section.number(), section.title());
-        let style = if active {
-            Style::new()
-                .fg(Color::Black)
-                .bg(Color::Cyan)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            Style::new().fg(Color::DarkGray)
-        };
-        spans.push(Span::styled(label, style));
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), area);
-}
-
-/// Operation log tail and first provider error.
-fn draw_log(frame: &mut Frame, area: Rect, app: &App) {
-    let mut lines: Vec<Line> = Vec::new();
-    for error in app.errors().iter().take(2) {
-        lines.push(Line::from(Span::styled(
-            format!("error: {error}"),
-            Style::new().fg(Color::Red),
-        )));
-    }
-    let remaining = usize::from(area.height.saturating_sub(2)).saturating_sub(lines.len());
-    let tail: Vec<&String> = app.log_lines().iter().rev().take(remaining).collect();
-    for line in tail.into_iter().rev() {
-        lines.push(Line::from(Span::styled(
-            line.clone(),
-            Style::new().fg(Color::DarkGray),
-        )));
-    }
-    let title = app
-        .log_path()
-        .and_then(|path| path.file_name())
-        .map_or_else(
-            || "Operations".to_owned(),
-            |name| format!("Operations ({})", name.to_string_lossy()),
-        );
-    let paragraph = Paragraph::new(lines).block(
-        ratatui::widgets::Block::default()
-            .borders(ratatui::widgets::Borders::ALL)
-            .title(title),
-    );
-    frame.render_widget(paragraph, area);
-}
-
-/// Key help for the active section.
-fn section_help(section: Section) -> &'static str {
-    match section {
-        Section::Updates => {
-            "↑/↓ move  space select  a all  / filter  n notes  i skip  u install  r refresh  q quit"
-        }
-        Section::Apps => {
-            "↑/↓ move  space select  a all  / filter  Enter details/source  x uninstall  r refresh  q quit"
-        }
-        Section::Cleanup => {
-            "↑/↓ move  space select  a safe  / filter  u clean  z undo  Enter details  q quit"
-        }
-        Section::Maintenance => {
-            "↑/↓ move  space select  a all  / filter  u run  Enter details  r reload  q quit"
-        }
-        Section::Activity => "↑/↓ move  / filter  Enter details  r reload  q quit",
-        Section::Doctor => "↑/↓ move  / filter  f fix  Enter details  r recheck  q quit",
+/// Human-readable localized phase label.
+fn phase_label(app: &App) -> &'static str {
+    let locale = app.locale();
+    match app.phase() {
+        Phase::Checking => t(locale, "phase.checking"),
+        Phase::Ready => t(locale, "phase.ready"),
+        Phase::Installing => t(locale, "phase.installing"),
+        Phase::Uninstalling => t(locale, "phase.uninstalling"),
+        Phase::Cleaning => t(locale, "phase.cleaning"),
+        Phase::Maintaining => t(locale, "phase.maintaining"),
+        Phase::Fixing => t(locale, "phase.fixing"),
+        Phase::Planning => t(locale, "phase.planning"),
     }
 }
 
-/// Status or filter prompt, plus the key help line.
+/// Bottom 2-line status bar + keyboard shortcuts hint.
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
+    let theme = app.theme();
+    let locale = app.locale();
     let [status_area, help_area] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(area);
-    let (status, style) = if app.filter_editing() {
-        (
-            format!("/ {}", app.filter()),
-            Style::new().fg(Color::Yellow),
-        )
-    } else if !app.filter().is_empty() {
-        (
-            format!("filter: {} (Esc clears)   {}", app.filter(), app.status()),
-            Style::new(),
-        )
+
+    let (dot, dot_color) = if app.busy() {
+        (SPINNER[app.ticks() % SPINNER.len()], theme.accent)
+    } else if !app.errors().is_empty() || !app.failed_updates().is_empty() {
+        ("●", theme.danger)
     } else {
-        (app.status().to_owned(), Style::new())
+        ("●", theme.fresh)
     };
-    let status = match app.results().sync_error.as_deref() {
-        Some(error) => format!("{status}   sync error: {}", error.replace('\n', "; ")),
-        None => status,
-    };
-    frame.render_widget(Paragraph::new(Span::styled(status, style)), status_area);
-    let help_style = Style::new().fg(Color::DarkGray);
+
+    let status_line = Line::from(vec![
+        Span::styled(format!(" {dot} "), Style::new().fg(dot_color)),
+        Span::styled(phase_label(app), Style::new().fg(dot_color)),
+        Span::styled(" · ", theme.muted()),
+        Span::styled(app.status().to_owned(), Style::new().fg(theme.text)),
+    ]);
     frame.render_widget(
-        Paragraph::new(Span::styled(section_help(app.section()), help_style)),
+        Paragraph::new(status_line).style(theme.surface_style()),
+        status_area,
+    );
+
+    let help_line = Line::from(Span::styled(
+        format!(" {}", t(locale, "bar.helpHint")),
+        theme.muted(),
+    ));
+    frame.render_widget(
+        Paragraph::new(help_line).style(theme.surface_style()),
         help_area,
     );
 }
@@ -183,150 +187,5 @@ pub(super) fn popup_rect(area: Rect, max_width: u16, max_height: u16) -> Rect {
         y: area.y + area.height.saturating_sub(height) / 2,
         width,
         height,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use chipacabra_app::CheckResults;
-    use chipacabra_core::config::Profile;
-    use chipacabra_core::leftovers::{Leftover, LeftoverKind, LeftoverRisk};
-    use chipacabra_core::model::{
-        AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
-        Scope,
-    };
-    use chipacabra_core::ops::UpToDateApp;
-    use ratatui::Terminal;
-    use ratatui::backend::TestBackend;
-    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-    use ratatui::widgets::TableState;
-
-    use super::draw;
-    use crate::tui::app::App;
-    use crate::tui::model::WorkerEvent;
-
-    fn update() -> AppUpdate {
-        AppUpdate {
-            app: InstalledApp {
-                entry_id: EntryId::new("KDE.krita"),
-                name: "Krita".to_owned(),
-                publisher: None,
-                version: None,
-                reported_versions: ReportedVersions::default(),
-                source: InstallSource::WindowsRegistry,
-                install: InstallInfo::default(),
-                uninstall: None,
-                meta: AppMeta::default(),
-            },
-            package: "KDE.krita".to_owned(),
-            available: "2.0".to_owned(),
-            provider: "winget".to_owned(),
-            source: None,
-            current_released: None,
-            available_released: None,
-            release_notes: Some("New brushes".to_owned()),
-            release_url: None,
-            scope: Scope::Host,
-        }
-    }
-
-    fn ready_app() -> App {
-        let mut results = CheckResults::default();
-        results.updates.push(update());
-        results.leftovers.push(Leftover {
-            id: "leftover:1".to_owned(),
-            kind: LeftoverKind::OrphanedApp,
-            name: "Orphan".to_owned(),
-            detail: "files are gone".to_owned(),
-            path: None,
-            reason: "missing files".to_owned(),
-            size_bytes: 1024,
-            risk: LeftoverRisk::Safe,
-            detail_message: None,
-            reason_message: None,
-        });
-        results.up_to_date.push(UpToDateApp {
-            app: InstalledApp {
-                entry_id: EntryId::new("test:krita"),
-                name: "Krita Stable".to_owned(),
-                publisher: None,
-                version: None,
-                reported_versions: ReportedVersions::default(),
-                source: InstallSource::MacApplication,
-                install: InstallInfo::default(),
-                uninstall: None,
-                meta: AppMeta::default(),
-            },
-            provider: "brew".to_owned(),
-            source: Some("krita".to_owned()),
-        });
-        let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
-        app.apply_event(WorkerEvent::Checked(Ok(results)));
-        app
-    }
-
-    fn draw_text(app: &App) -> String {
-        let mut terminal = Terminal::new(TestBackend::new(110, 32)).expect("terminal");
-        let mut state = TableState::default();
-        terminal
-            .draw(|frame| draw(frame, app, &mut state))
-            .expect("frame draws");
-        terminal
-            .backend()
-            .buffer()
-            .content()
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect()
-    }
-
-    fn key(code: KeyCode) -> KeyEvent {
-        KeyEvent::new(code, KeyModifiers::NONE)
-    }
-
-    #[test]
-    fn renders_updates_tabs_and_details_overlay() {
-        let mut app = ready_app();
-        let text = draw_text(&app);
-        assert!(text.contains("Krita"));
-        assert!(text.contains("2.0"));
-        assert!(text.contains("winget"));
-        assert!(text.contains("Updates"));
-        assert!(text.contains("Apps"));
-        assert!(text.contains("Cleanup"));
-
-        app.on_key(key(KeyCode::Char('n')));
-        let text = draw_text(&app);
-        assert!(text.contains("Release notes"));
-        assert!(text.contains("New brushes"));
-    }
-
-    #[test]
-    fn renders_apps_and_cleanup_confirmation() {
-        let mut app = ready_app();
-        app.on_key(key(KeyCode::Char('2')));
-        let text = draw_text(&app);
-        assert!(text.contains("Krita Stable"));
-        assert!(text.contains("up to date"));
-        assert!(text.contains("Apps"));
-
-        app.on_key(key(KeyCode::Char('3')));
-        let text = draw_text(&app);
-        assert!(text.contains("Orphan"));
-        assert!(text.contains("safe"));
-        app.on_key(key(KeyCode::Char(' ')));
-        app.on_key(key(KeyCode::Char('u')));
-        let text = draw_text(&app);
-        assert!(text.contains("Confirm"));
-        assert!(text.contains("Clean 1 leftover"));
-    }
-
-    #[test]
-    fn renders_empty_update_state() {
-        let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
-        app.apply_event(WorkerEvent::Checked(Ok(CheckResults::default())));
-        let text = draw_text(&app);
-        assert!(text.contains("No updates"));
-        assert!(text.contains("up to date"));
     }
 }

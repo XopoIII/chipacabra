@@ -1,16 +1,18 @@
 //! Background transitions, overlays, confirmations and section actions for the TUI.
 
-use std::sync::mpsc::Receiver;
+use std::time::Instant;
 
 use chipacabra_app::OperationContext;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use super::App;
-use crate::tui::model::{ConfirmState, PendingAction, Phase, Section, WorkerEvent};
+use super::rows::UpdateRow;
+use super::{App, row_update};
+use crate::tui::format;
+use crate::tui::model::{AppsSubTab, CleanupSubTab, PendingAction, Phase, Section};
 use crate::tui::worker;
 
 impl App {
-    /// Remembers a failed startup profile sync for the footer.
+    /// Remembers a failed startup profile sync for the banner.
     pub(in crate::tui) fn set_sync_error(&mut self, error: String) {
         self.results.sync_error = Some(error);
     }
@@ -33,82 +35,109 @@ impl App {
         false
     }
 
-    /// Starts a background provider check.
+    /// Starts a background host check (plus WSL2 on Windows and Doctor health check).
     pub(in crate::tui) fn start_check(&mut self) {
         self.phase = Phase::Checking;
         self.operation_context = None;
-        if self.workers_enabled() {
-            self.rx = Some(worker::spawn_check(self.profile_path.clone()));
-        }
         self.errors.clear();
+        self.failed_updates.clear();
         self.progress = None;
+        self.check_percent = 0;
+        self.check_stages.clear();
+        self.install_stage = None;
+        self.stage_started = None;
         self.blockers.clear();
         self.confirm = None;
         self.detail = None;
         self.learn = None;
-        self.filter_editing = false;
+        self.uninstall_modal = None;
+        self.filter.editing = false;
         "checking for updates...".clone_into(&mut self.status);
+
+        if self.workers_enabled() {
+            worker::spawn_check_host(self.profile_path.clone(), self.tx.clone());
+            if cfg!(windows) {
+                self.wsl_progress = Some((0, "preparing WSL2 check...".to_owned()));
+                worker::spawn_check_wsl(self.profile_path.clone(), self.tx.clone());
+            }
+            if self.doctor_checks.is_empty() {
+                worker::spawn_doctor(self.tx.clone());
+            }
+        }
     }
 
-    /// Starts installing currently selected updates.
+    /// Starts installing selected updates (or the highlighted update if none are checked).
     pub(super) fn start_install(&mut self) {
         if self.busy() {
             self.set_status("wait for the current operation to finish");
             return;
         }
-        let selected = self.selected_updates();
+        let mut selected = self.selected_updates();
+        if selected.is_empty()
+            && let Some(row) = self.updates_visible().get(self.cursor()).cloned()
+            && let Some(update) = row_update(&self.results, &row)
+            && matches!(row, UpdateRow::Active(_) | UpdateRow::WslUpdate(_))
+        {
+            selected.push(update.clone());
+        }
         if selected.is_empty() {
             self.set_status("nothing selected: press space to toggle an update");
             return;
         }
-        let total = selected.len();
-        self.phase = Phase::Installing;
-        let context = OperationContext::new();
-        self.operation_context = Some(context.clone());
-        if self.workers_enabled() {
-            self.rx = Some(worker::spawn_install(
-                self.profile.clone(),
-                selected,
-                context,
-            ));
-        }
-        self.errors.clear();
-        self.progress = Some((0, total, "preparing...".to_owned()));
-        self.log_lines.clear();
-        self.blockers.clear();
-        self.confirm = None;
-        self.detail = None;
-        self.set_status(format!("installing {total} update(s)..."));
+        self.run_install_batch(selected);
     }
 
-    /// Starts another background operation with a common phase/status setup.
+    /// Retries updates that failed in the previous install batch.
+    pub(super) fn retry_failed_updates(&mut self) {
+        if self.busy() || self.failed_updates.is_empty() {
+            return;
+        }
+        let keys: Vec<String> = self
+            .failed_updates
+            .iter()
+            .map(|(key, _)| key.clone())
+            .collect();
+        let updates: Vec<_> = keys
+            .iter()
+            .filter_map(|key| self.results.find_target(key))
+            .collect();
+        if updates.is_empty() {
+            self.failed_updates.clear();
+            return;
+        }
+        self.run_install_batch(updates);
+    }
+
+    /// Starts an install batch for the given list of updates.
+    fn run_install_batch(&mut self, updates: Vec<chipacabra_core::model::AppUpdate>) {
+        let total = updates.len();
+        let context = OperationContext::new();
+        self.failed_updates.clear();
+        self.begin_operation(
+            context.clone(),
+            Phase::Installing,
+            format!("installing {total} update(s)..."),
+        );
+        self.progress = Some((0, total, "preparing...".to_owned()));
+        self.stage_started = Some(Instant::now());
+        if self.workers_enabled() {
+            worker::spawn_install(self.profile.clone(), updates, context, self.tx.clone());
+        }
+    }
+
+    /// Starts a mutating background operation with a common phase/status setup.
     pub(super) fn begin_operation(
         &mut self,
-        rx: Receiver<WorkerEvent>,
         context: OperationContext,
         phase: Phase,
         status: String,
     ) {
         self.operation_context = Some(context);
-        if self.workers_enabled() {
-            self.rx = Some(rx);
-        }
         self.phase = phase;
         self.errors.clear();
         self.progress = None;
-        self.blockers.clear();
-        self.confirm = None;
-        self.detail = None;
-        self.log_lines.clear();
-        self.status = status;
-    }
-
-    /// Test/helper path that changes phase without spawning a worker.
-    fn begin_operation_fake(&mut self, context: OperationContext, phase: Phase, status: String) {
-        self.operation_context = Some(context);
-        self.phase = phase;
-        self.errors.clear();
-        self.progress = None;
+        self.install_stage = None;
+        self.stage_started = Some(Instant::now());
         self.blockers.clear();
         self.confirm = None;
         self.detail = None;
@@ -129,18 +158,21 @@ impl App {
             .collect()
     }
 
+    /// Loads maintenance plan asynchronously if not loaded yet.
+    pub(super) fn ensure_maintenance_loaded(&mut self) {
+        if self.cleanup_sub_tab == CleanupSubTab::Maintenance
+            && self.maintenance_actions.is_empty()
+            && !self.maintenance_loading
+        {
+            self.reload_maintenance();
+        }
+    }
+
     /// Reloads lazily loaded section data when first opened.
     pub(super) fn reload_section_if_needed(&mut self) {
         match self.section {
-            Section::Maintenance if self.maintenance_actions.is_empty() => {
-                self.reload_maintenance();
-            }
-            Section::Activity if self.history.is_empty() => {
-                self.reload_history();
-            }
-            Section::Doctor if self.doctor_checks.is_empty() => {
-                self.reload_doctor();
-            }
+            Section::Cleanup => self.ensure_maintenance_loaded(),
+            Section::Activity if self.history.is_empty() => self.reload_history(),
             _ => {}
         }
     }
@@ -152,46 +184,60 @@ impl App {
             return;
         }
         match self.section {
-            Section::Updates | Section::Apps | Section::Cleanup => self.start_check(),
-            Section::Maintenance => {
-                self.reload_maintenance();
-                self.set_status(format!(
-                    "loaded {} maintenance action(s)",
-                    self.maintenance_actions.len()
-                ));
-            }
+            Section::Updates | Section::Apps => self.start_check(),
+            Section::Cleanup => match self.cleanup_sub_tab {
+                CleanupSubTab::Leftovers => self.start_check(),
+                CleanupSubTab::Maintenance => self.reload_maintenance(),
+            },
             Section::Activity => {
                 self.reload_history();
                 self.set_status(format!("loaded {} history entries", self.history.len()));
             }
-            Section::Doctor => {
-                self.reload_doctor();
-                self.set_status(format!(
-                    "loaded {} diagnostic checks",
-                    self.doctor_checks.len()
-                ));
-            }
         }
     }
 
-    /// Loads maintenance actions for all known providers.
-    fn reload_maintenance(&mut self) {
-        let providers = chipacabra_app::cleanup::default_maintenance_providers();
-        self.maintenance_actions = chipacabra_app::cleanup::maintenance_plan(&providers);
+    /// Loads maintenance actions asynchronously for all known providers.
+    pub(super) fn reload_maintenance(&mut self) {
         self.action_selected.clear();
-        self.clamp_cursor();
+        if self.workers_enabled() {
+            self.maintenance_loading = true;
+            let providers = chipacabra_app::cleanup::default_maintenance_providers();
+            worker::spawn_maintenance_plan(providers, self.tx.clone());
+        } else {
+            let providers = chipacabra_app::cleanup::default_maintenance_providers();
+            self.maintenance_actions = chipacabra_app::cleanup::maintenance_plan(&providers);
+            self.maintenance_loading = false;
+            self.clamp_cursor();
+        }
     }
 
     /// Loads history entries from disk.
-    fn reload_history(&mut self) {
+    pub(super) fn reload_history(&mut self) {
         self.history = chipacabra_app::activity::history();
         self.clamp_cursor();
     }
 
-    /// Runs doctor checks synchronously.
-    fn reload_doctor(&mut self) {
-        self.doctor_checks = chipacabra_app::diagnostics::doctor_checks();
-        self.clamp_cursor();
+    /// Triggers the primary action bar button for the active section.
+    pub(super) fn trigger_primary_action(&mut self) {
+        match self.section {
+            Section::Updates => self.start_install(),
+            Section::Apps => self.start_uninstall_flow(),
+            Section::Cleanup => match self.cleanup_sub_tab {
+                CleanupSubTab::Leftovers => self.confirm_clean(),
+                CleanupSubTab::Maintenance => self.confirm_maintenance(),
+            },
+            Section::Activity => self.open_history_details(),
+        }
+    }
+
+    /// Triggers the secondary action bar button for the active section.
+    pub(super) fn trigger_secondary_action(&mut self) {
+        match self.section {
+            Section::Updates => self.toggle_skip_current(),
+            Section::Apps => self.learn_current_unmanaged(),
+            Section::Cleanup => self.open_quarantine_modal(),
+            Section::Activity => self.open_log_overlay(),
+        }
     }
 
     /// Handles keys specific to the active section.
@@ -200,9 +246,7 @@ impl App {
             Section::Updates => self.on_updates_key(key),
             Section::Apps => self.on_apps_key(key),
             Section::Cleanup => self.on_cleanup_key(key),
-            Section::Maintenance => self.on_maintenance_key(key),
             Section::Activity => self.on_activity_key(key),
-            Section::Doctor => self.on_doctor_key(key),
         }
     }
 
@@ -211,23 +255,31 @@ impl App {
         match key.code {
             KeyCode::Char('n') => self.open_update_details(),
             KeyCode::Char('i') => self.toggle_skip_current(),
+            KeyCode::Char('x') => self.start_uninstall_flow(),
+            KeyCode::Char('g') => self.toggle_group_mode(),
+            KeyCode::Char('p') => self.cycle_provider_filter(),
+            KeyCode::Char('o') => self.open_current_release_url(),
+            KeyCode::Char('y') => self.copy_current_cli(),
+            KeyCode::Char('R') => self.retry_failed_updates(),
             KeyCode::Char('l') => {
                 if !self.busy() {
                     self.switch_to_unmanaged();
                 }
             }
             KeyCode::Char('c') if !self.blockers.is_empty() => self.close_blockers_and_retry(),
-            KeyCode::Char('u') | KeyCode::Enter => self.start_install(),
+            KeyCode::Char('u') => self.start_install(),
+            KeyCode::Enter if !self.toggle_current_group() => self.open_update_details(),
             _ => {}
         }
     }
 
-    /// Jumps to the unmanaged applications in the Apps section.
+    /// Jumps to the unmanaged applications sub-tab in Apps.
     fn switch_to_unmanaged(&mut self) {
         self.section = Section::Apps;
-        "no source".clone_into(&mut self.filter);
-        self.filter_editing = false;
-        self.reload_section_if_needed();
+        self.apps_sub_tab = AppsSubTab::Unmanaged;
+        self.provider_filter = None;
+        self.filter.text.clear();
+        self.filter.editing = false;
         self.clamp_cursor();
         self.set_status("unmanaged applications: press Enter to find a source");
     }
@@ -235,6 +287,16 @@ impl App {
     /// Apps-section key bindings.
     fn on_apps_key(&mut self, key: KeyEvent) {
         match key.code {
+            KeyCode::Char('[') | KeyCode::Left => {
+                self.apps_sub_tab = self.apps_sub_tab.previous();
+                self.clamp_cursor();
+            }
+            KeyCode::Char(']') | KeyCode::Right => {
+                self.apps_sub_tab = self.apps_sub_tab.next();
+                self.clamp_cursor();
+            }
+            KeyCode::Char('p') => self.cycle_provider_filter(),
+            KeyCode::Char('e') => self.reveal_current_path(),
             KeyCode::Enter | KeyCode::Char('l') => {
                 if self
                     .apps_visible()
@@ -246,7 +308,7 @@ impl App {
                     self.open_app_details();
                 }
             }
-            KeyCode::Char('x') | KeyCode::Char('u') => self.confirm_uninstall(),
+            KeyCode::Char('x' | 'u') => self.start_uninstall_flow(),
             _ => {}
         }
     }
@@ -254,18 +316,20 @@ impl App {
     /// Cleanup-section key bindings.
     fn on_cleanup_key(&mut self, key: KeyEvent) {
         match key.code {
-            KeyCode::Char('u') => self.confirm_clean(),
-            KeyCode::Char('z') => self.undo_latest(),
-            KeyCode::Enter => self.open_leftover_details(),
-            _ => {}
-        }
-    }
-
-    /// Maintenance-section key bindings.
-    fn on_maintenance_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Char('u') => self.confirm_maintenance(),
-            KeyCode::Enter => self.open_action_details(),
+            KeyCode::Char('[' | ']') | KeyCode::Left | KeyCode::Right => {
+                self.cleanup_sub_tab = self.cleanup_sub_tab.toggle();
+                self.ensure_maintenance_loaded();
+                self.clamp_cursor();
+            }
+            KeyCode::Char('u') => match self.cleanup_sub_tab {
+                CleanupSubTab::Leftovers => self.confirm_clean(),
+                CleanupSubTab::Maintenance => self.confirm_maintenance(),
+            },
+            KeyCode::Char('e') => self.reveal_current_path(),
+            KeyCode::Enter => match self.cleanup_sub_tab {
+                CleanupSubTab::Leftovers => self.open_leftover_details(),
+                CleanupSubTab::Maintenance => self.open_action_details(),
+            },
             _ => {}
         }
     }
@@ -277,21 +341,57 @@ impl App {
         }
     }
 
-    /// Doctor-section key bindings.
-    fn on_doctor_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Char('f') => {
-                if self.busy() {
-                    self.set_status("wait for the current operation to finish");
-                    return;
-                }
-                self.confirm = Some(ConfirmState {
-                    prompt: "Apply safe automatic fixes for failing checks?".to_owned(),
-                    action: PendingAction::DoctorFix,
-                });
-            }
-            KeyCode::Enter => self.open_doctor_details(),
-            _ => {}
+    /// Opens the highlighted update's release URL in the default browser.
+    fn open_current_release_url(&mut self) {
+        let Some(row) = self.updates_visible().get(self.cursor()).cloned() else {
+            return;
+        };
+        let Some(update) = row_update(&self.results, &row) else {
+            return;
+        };
+        let Some(url) = &update.release_url else {
+            self.set_status("no release URL available for this update");
+            return;
+        };
+        match chipacabra_app::settings::open_browser(url) {
+            Ok(()) => self.set_status(format!("opened {url}")),
+            Err(error) => self.set_status(format!("cannot open browser: {error}")),
+        }
+    }
+
+    /// Copies the highlighted update's CLI upgrade command via OSC 52.
+    fn copy_current_cli(&mut self) {
+        let Some(row) = self.updates_visible().get(self.cursor()).cloned() else {
+            return;
+        };
+        let Some(update) = row_update(&self.results, &row) else {
+            return;
+        };
+        let cmd = format::cli_command_for_update(update);
+        format::copy_osc52(&cmd);
+        self.set_status(format!("copied: {cmd}"));
+    }
+
+    /// Reveals the highlighted app or leftover's path in the OS file manager.
+    fn reveal_current_path(&mut self) {
+        let path = match self.section {
+            Section::Apps => self
+                .apps_visible()
+                .get(self.cursor())
+                .and_then(|row| chipacabra_app::keys::install_path(&row.app)),
+            Section::Cleanup if self.cleanup_sub_tab == CleanupSubTab::Leftovers => self
+                .leftovers_visible()
+                .get(self.cursor())
+                .and_then(|item| item.path.as_ref().map(|p| p.display().to_string())),
+            _ => None,
+        };
+        let Some(path) = path else {
+            self.set_status("no local path available to reveal");
+            return;
+        };
+        match format::reveal_path(&path) {
+            Ok(()) => self.set_status(format!("revealed {path}")),
+            Err(error) => self.set_status(format!("cannot reveal path: {error}")),
         }
     }
 
@@ -318,60 +418,47 @@ impl App {
             return;
         }
         match action {
-            PendingAction::Uninstall { keys } => {
-                let updates: Vec<_> = keys
-                    .iter()
-                    .filter_map(|key| self.results.find_target(key))
-                    .collect();
-                if updates.is_empty() {
-                    self.set_status("nothing to uninstall");
-                    return;
-                }
-                let selections: Vec<chipacabra_app::removal::UninstallSelection> = updates
-                    .iter()
-                    .map(|update| chipacabra_app::removal::UninstallSelection {
-                        key: chipacabra_app::update_key(update),
-                        selected: None,
-                    })
-                    .collect();
-                let context = OperationContext::new();
-                let status = format!("uninstalling {} application(s)...", keys.len());
-                if self.workers_enabled() {
-                    let rx = worker::spawn_uninstall(updates, selections, context.clone());
-                    self.begin_operation(rx, context, Phase::Uninstalling, status);
-                } else {
-                    self.begin_operation_fake(context, Phase::Uninstalling, status);
-                }
-            }
             PendingAction::Clean { items } => {
                 let context = OperationContext::new();
-                let status = "cleaning leftovers...".to_owned();
+                self.begin_operation(
+                    context.clone(),
+                    Phase::Cleaning,
+                    "cleaning leftovers...".to_owned(),
+                );
                 if self.workers_enabled() {
-                    let rx = worker::spawn_cleanup(items, context.clone());
-                    self.begin_operation(rx, context, Phase::Cleaning, status);
-                } else {
-                    self.begin_operation_fake(context, Phase::Cleaning, status);
+                    worker::spawn_cleanup(items, context, self.tx.clone());
                 }
             }
             PendingAction::Maintenance { actions } => {
                 let count = actions.len();
                 let context = OperationContext::new();
-                let status = format!("running {count} maintenance action(s)...");
+                self.begin_operation(
+                    context.clone(),
+                    Phase::Maintaining,
+                    format!("running {count} maintenance action(s)..."),
+                );
                 if self.workers_enabled() {
-                    let rx = worker::spawn_maintenance(actions, context.clone());
-                    self.begin_operation(rx, context, Phase::Maintaining, status);
-                } else {
-                    self.begin_operation_fake(context, Phase::Maintaining, status);
+                    worker::spawn_maintenance(actions, context, self.tx.clone());
                 }
             }
             PendingAction::DoctorFix => {
                 let context = OperationContext::new();
-                let status = "applying doctor fixes...".to_owned();
+                self.begin_operation(
+                    context.clone(),
+                    Phase::Fixing,
+                    "applying doctor fixes...".to_owned(),
+                );
                 if self.workers_enabled() {
-                    let rx = worker::spawn_doctor_fix(self.profile_path.clone(), context.clone());
-                    self.begin_operation(rx, context, Phase::Fixing, status);
-                } else {
-                    self.begin_operation_fake(context, Phase::Fixing, status);
+                    worker::spawn_doctor_fix(self.profile_path.clone(), context, self.tx.clone());
+                }
+            }
+            PendingAction::DeleteGist => {
+                if let Some(modal) = self.settings_modal.as_mut() {
+                    modal.busy = true;
+                    modal.message = Some("deleting Gist on GitHub...".to_owned());
+                }
+                if self.workers_enabled() {
+                    worker::spawn_sync_remove(true, self.tx.clone());
                 }
             }
         }

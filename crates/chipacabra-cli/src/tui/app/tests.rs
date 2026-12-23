@@ -1,7 +1,5 @@
 mod learn;
 
-use std::sync::mpsc;
-
 use chipacabra_app::{
     AppEvent, CheckResults, InstallProgress, InstallResult, InstallSummary, OperationContext,
 };
@@ -14,7 +12,11 @@ use chipacabra_core::ops::UpToDateApp;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::App;
-use crate::tui::model::{OperationResult, Phase, Section, WorkerEvent};
+use crate::tui::i18n::{Language, Locale};
+use crate::tui::model::{
+    AppsSubTab, CleanupSubTab, GroupMode, OperationResult, Phase, Section, WorkerEvent,
+};
+use crate::tui::theme::ThemeMode;
 
 fn update(name: &str, package: &str) -> AppUpdate {
     AppUpdate {
@@ -140,11 +142,8 @@ fn backspace_shortens_the_filter() {
 }
 
 #[test]
-fn install_requires_selection_and_idle_phase() {
+fn install_starts_for_highlighted_or_selected_and_blocks_quit() {
     let mut app = ready_app();
-    app.on_key(key(KeyCode::Char('u')));
-    assert_eq!(app.phase(), Phase::Ready);
-    assert!(app.status().contains("nothing selected"));
     app.on_key(key(KeyCode::Char(' ')));
     app.on_key(key(KeyCode::Char('u')));
     assert_eq!(app.phase(), Phase::Installing);
@@ -199,7 +198,7 @@ fn install_events_update_status_log_and_results() {
     assert_eq!(app.phase(), Phase::Ready);
     assert_eq!(app.results().updates.len(), 2);
     assert!(
-        app.log_lines()
+        app.log_lines
             .iter()
             .any(|line| line.contains("done: Krita"))
     );
@@ -207,20 +206,29 @@ fn install_events_update_status_log_and_results() {
 }
 
 #[test]
-fn lost_worker_returns_to_ready_with_an_error() {
-    let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
-    app.workers_enabled = false;
-    let (tx, rx) = mpsc::channel();
-    app.rx = Some(rx);
-    app.phase = Phase::Checking;
-    drop(tx);
-    app.drain_events();
-    assert_eq!(app.phase(), Phase::Ready);
-    assert!(app.errors().iter().next().is_some());
+fn grouping_and_provider_filter_work_in_updates() {
+    let mut app = ready_app();
+    let mut brew_update = update("Ripgrep", "ripgrep");
+    brew_update.provider = "brew".to_owned();
+    app.results.updates.push(brew_update);
+
+    assert_eq!(app.group_mode(), GroupMode::Flat);
+    app.on_key(key(KeyCode::Char('g')));
+    assert_eq!(app.group_mode(), GroupMode::ByProvider);
+    // 2 provider headers + 4 updates = 6 rows
+    assert_eq!(app.updates_visible().len(), 6);
+
+    // Collapsing first provider header hides its children
+    app.on_key(key(KeyCode::Enter));
+    assert!(app.updates_visible().len() < 6);
+
+    // Provider filter cycles through providers
+    app.on_key(key(KeyCode::Char('p')));
+    assert!(app.provider_filter().is_some());
 }
 
 #[test]
-fn section_switching_loads_apps_cleanup_and_clears_filter() {
+fn section_switching_loads_apps_and_cleanup() {
     let mut app = ready_app();
     app.results
         .leftovers
@@ -238,9 +246,15 @@ fn section_switching_loads_apps_cleanup_and_clears_filter() {
     });
     app.on_key(key(KeyCode::Char('2')));
     assert_eq!(app.section(), Section::Apps);
+    assert_eq!(app.apps_sub_tab(), AppsSubTab::All);
     assert_eq!(app.apps_visible().len(), 1);
+    app.on_key(key(KeyCode::Right));
+    assert_eq!(app.apps_sub_tab(), AppsSubTab::UpToDate);
+    assert!(app.apps_visible().is_empty());
+
     app.on_key(key(KeyCode::Char('3')));
     assert_eq!(app.section(), Section::Cleanup);
+    assert_eq!(app.cleanup_sub_tab(), CleanupSubTab::Leftovers);
     assert_eq!(app.leftovers_visible().len(), 1);
     app.on_key(key(KeyCode::Char(' ')));
     assert_eq!(app.selected_count(), 1);
@@ -251,7 +265,21 @@ fn section_switching_loads_apps_cleanup_and_clears_filter() {
 }
 
 #[test]
-fn apps_rows_include_up_to_date_and_managed_selection() {
+fn cleanup_maintenance_subtab_loads_and_confirms() {
+    let mut app = ready_app();
+    app.on_key(key(KeyCode::Char('3')));
+    app.on_key(key(KeyCode::Right));
+    assert_eq!(app.cleanup_sub_tab(), CleanupSubTab::Maintenance);
+    assert_ne!(app.maintenance_actions.len(), 0);
+    app.on_key(key(KeyCode::Char(' ')));
+    app.on_key(key(KeyCode::Char('u')));
+    assert!(app.confirm_state().is_some());
+    app.on_key(key(KeyCode::Esc));
+    assert!(app.confirm_state().is_none());
+}
+
+#[test]
+fn apps_uninstall_opens_preview_modal() {
     let mut app = ready_app();
     app.results.up_to_date.push(UpToDateApp {
         app: InstalledApp {
@@ -274,41 +302,57 @@ fn apps_rows_include_up_to_date_and_managed_selection() {
     app.on_key(key(KeyCode::Char(' ')));
     assert_eq!(app.selected_count(), 1);
     app.on_key(key(KeyCode::Char('x')));
-    assert!(app.confirm_state().is_some());
-    app.on_key(key(KeyCode::Char('n')));
-}
-
-#[test]
-fn maintenance_section_loads_actions_and_confirms() {
-    let mut app = ready_app();
-    app.on_key(key(KeyCode::Char('4')));
-    assert_eq!(app.section(), Section::Maintenance);
-    assert!(app.maintenance_actions().iter().next().is_some());
-    app.on_key(key(KeyCode::Char(' ')));
-    app.on_key(key(KeyCode::Char('u')));
-    assert!(app.confirm_state().is_some());
+    assert!(app.uninstall_modal().is_some());
     app.on_key(key(KeyCode::Esc));
-    assert!(app.confirm_state().is_none());
+    assert!(app.uninstall_modal().is_none());
 }
 
 #[test]
-fn doctor_section_loads_checks_and_confirms_fix() {
+fn doctor_modal_opens_and_confirms_fix() {
     let mut app = ready_app();
-    app.on_key(key(KeyCode::Char('6')));
-    assert_eq!(app.section(), Section::Doctor);
-    assert!(app.doctor_checks().iter().next().is_some());
+    app.on_key(key(KeyCode::Char('d')));
+    assert!(app.doctor_modal().is_some());
     app.on_key(key(KeyCode::Char('f')));
     assert!(app.confirm_state().is_some());
     app.on_key(key(KeyCode::Char('n')));
+    assert!(app.confirm_state().is_none());
+    app.on_key(key(KeyCode::Esc));
+    assert!(app.doctor_modal().is_none());
 }
 
 #[test]
-fn activity_section_loads_history() {
+fn settings_modal_cycles_theme_language_and_mouse() {
     let mut app = ready_app();
-    app.on_key(key(KeyCode::Char('5')));
+    app.prefs.theme_mode = ThemeMode::Terminal;
+    app.prefs.language = Language::En;
+    app.prefs.locale = Locale::En;
+    app.prefs.mouse_enabled = true;
+
+    app.on_key(key(KeyCode::Char('s')));
+    assert!(app.settings_modal().is_some());
+    // Item 0: Theme
+    app.on_key(key(KeyCode::Enter));
+    assert_eq!(app.theme_mode(), ThemeMode::OneDark);
+    // Item 1: Language
+    app.on_key(key(KeyCode::Down));
+    app.on_key(key(KeyCode::Enter));
+    assert_eq!(app.language(), Language::Ru);
+    assert_eq!(app.locale(), Locale::Ru);
+    // Item 2: Mouse
+    app.on_key(key(KeyCode::Down));
+    app.on_key(key(KeyCode::Enter));
+    assert!(!app.mouse_enabled());
+    assert_eq!(app.take_mouse_change(), Some(false));
+
+    app.on_key(key(KeyCode::Esc));
+    assert!(app.settings_modal().is_none());
+}
+
+#[test]
+fn activity_section_opens_on_key_4() {
+    let mut app = ready_app();
+    app.on_key(key(KeyCode::Char('4')));
     assert_eq!(app.section(), Section::Activity);
-    // History is machine-local; the section still renders cleanly.
-    assert_eq!(app.history_visible().len(), app.history_visible().len());
 }
 
 #[test]
@@ -351,10 +395,12 @@ fn skipped_rows_can_be_unskipped_when_profile_saves() {
     profile.save(&path).expect("profile saves");
     let mut app = App::new(profile, path.clone());
     app.workers_enabled = false;
+    app.collapsed_groups.remove("skipped");
     let mut check = CheckResults::default();
     check.skipped.push(skipped);
     app.apply_event(WorkerEvent::Checked(Ok(check)));
-    let _ = OperationContext::new();
+    // Row 0 is SkippedHeader, row 1 is the skipped update
+    app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Char('i')));
     assert!(app.results().skipped.is_empty());
     assert_eq!(app.results().updates.len(), 1);

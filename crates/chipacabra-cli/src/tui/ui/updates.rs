@@ -1,36 +1,85 @@
-//! Rendering of the Updates section and progress states.
+//! Rendering of the Updates section, scan/install progress and action bar.
 
 use ratatui::Frame;
-use ratatui::layout::{Alignment, Rect};
-use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::Span;
-use ratatui::widgets::{Block, Borders, Cell, Gauge, Paragraph, Row, Table, TableState};
+use ratatui::layout::{Alignment, Constraint, Layout, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{
+    Block, BorderType, Borders, Cell, Gauge, Paragraph, Row, Table, TableState,
+};
 
 use super::SPINNER;
 use crate::tui::app::{App, UpdateRow, row_update};
-use crate::tui::model::Phase;
+use crate::tui::format::{self, VersionBump};
+use crate::tui::i18n::{t, t_fmt};
+use crate::tui::model::{HitMap, HitTarget, Phase, Section};
 
-/// Draws the Updates body: spinner, progress gauge or table.
-pub(super) fn draw_body(frame: &mut Frame, area: Rect, app: &App, table_state: &mut TableState) {
+/// Draws the Updates body: scan card, install gauge or grouped/flat table + action bar.
+pub(super) fn draw_body(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    table_state: &mut TableState,
+    hits: &mut HitMap,
+) {
     match app.phase() {
         Phase::Checking => draw_checking(frame, area, app),
         Phase::Installing => draw_installing(frame, area, app),
-        _ => draw_table(frame, area, app, table_state),
+        _ => draw_table_with_bar(frame, area, app, table_state, hits),
     }
 }
 
-/// Centered spinner while providers are queried.
+/// Scan progress card with gauge and recent stage log.
 fn draw_checking(frame: &mut Frame, area: Rect, app: &App) {
+    let theme = app.theme();
+    let locale = app.locale();
     let spinner = SPINNER[app.ticks() % SPINNER.len()];
-    let text = format!("{spinner} {}", app.status());
-    let paragraph = Paragraph::new(text)
-        .alignment(Alignment::Center)
-        .block(Block::default().borders(Borders::ALL).title(" Check "));
-    frame.render_widget(paragraph, area);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(theme.border_focus))
+        .style(theme.surface_style())
+        .title(format!(" {spinner} {} ", t(locale, "updates.scanTitle")));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    if inner.height < 3 {
+        return;
+    }
+    let [gauge_area, _, log_area] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Min(1),
+    ])
+    .areas(inner);
+
+    let pct = app.check_percent();
+    let gauge = Gauge::default()
+        .gauge_style(Style::new().fg(theme.accent).bg(theme.bg_elevated))
+        .ratio(f64::from(pct) / 100.0)
+        .label(format!("{pct}%  {}", app.status()));
+    frame.render_widget(gauge, gauge_area);
+
+    let stage_lines: Vec<Line> = app
+        .check_stages()
+        .iter()
+        .rev()
+        .take(usize::from(log_area.height))
+        .map(|(p, label)| {
+            Line::from(vec![
+                Span::styled(format!("  {p:>3}%  "), Style::new().fg(theme.accent)),
+                Span::styled(label.clone(), theme.muted()),
+            ])
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(stage_lines), log_area);
 }
 
-/// Progress while selected updates are installed.
+/// Progress card while selected updates are installed.
 fn draw_installing(frame: &mut Frame, area: Rect, app: &App) {
+    let theme = app.theme();
+    let locale = app.locale();
+    let spinner = SPINNER[app.ticks() % SPINNER.len()];
     let (done, total, current) = app
         .progress()
         .cloned()
@@ -40,93 +89,269 @@ fn draw_installing(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         (done as f64 / total as f64).clamp(0.0, 1.0)
     };
-    let label = format!("installing {}/{}: {current}", done + 1, total);
+    let elapsed = app
+        .stage_elapsed_secs()
+        .map_or_else(String::new, |s| format!(" ({})", format::format_elapsed(s)));
+    let stage = app
+        .install_stage()
+        .map_or_else(String::new, |s| format!(" · {s}"));
+    let label = format!("{}/{total} {current}{stage}{elapsed}", done + 1);
     let gauge = Gauge::default()
-        .block(Block::default().borders(Borders::ALL).title(" Installing "))
-        .gauge_style(Style::new().fg(Color::Cyan))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(theme.border_focus))
+                .style(theme.surface_style())
+                .title(format!(
+                    " {spinner} {} ",
+                    t(locale, "updates.installingTitle")
+                )),
+        )
+        .gauge_style(Style::new().fg(theme.accent).bg(theme.bg_elevated))
         .ratio(ratio)
         .label(label);
     frame.render_widget(gauge, area);
 }
 
-/// Table of updates with cursor highlighting and skipped rows.
-fn draw_table(frame: &mut Frame, area: Rect, app: &App, table_state: &mut TableState) {
+/// Table of updates plus contextual bottom action bar.
+fn draw_table_with_bar(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    table_state: &mut TableState,
+    hits: &mut HitMap,
+) {
+    let [table_area, bar_area] =
+        Layout::vertical([Constraint::Min(3), Constraint::Length(1)]).areas(area);
+    hits.list_area = table_area;
+    draw_table(frame, table_area, app, table_state, hits);
+    draw_action_bar(frame, bar_area, app, hits);
+}
+
+/// Table of updates with collapsible group headers, provider chips and version bumps.
+fn draw_table(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    table_state: &mut TableState,
+    hits: &mut HitMap,
+) {
+    let theme = app.theme();
+    let locale = app.locale();
     let visible = app.updates_visible();
+    let meta = t_fmt(
+        locale,
+        "updates.meta",
+        &[
+            ("active", &app.results().updates.len().to_string()),
+            ("skipped", &app.results().skipped.len().to_string()),
+        ],
+    );
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::new().fg(theme.border_focus))
+        .style(theme.surface_style())
+        .title(format!(" {} ({meta}) ", t(locale, "nav.updates")));
+
     if visible.is_empty() {
         let message = if app.results().updates.is_empty() && app.results().skipped.is_empty() {
-            "No updates for the configured providers."
+            t(locale, "updates.emptyAll")
         } else {
-            "No updates match the filter."
+            t(locale, "updates.emptyFilter")
         };
-        let paragraph = Paragraph::new(message)
-            .alignment(Alignment::Center)
-            .block(Block::default().borders(Borders::ALL).title(" Updates "));
+        let paragraph = Paragraph::new(Line::from(Span::styled(
+            message,
+            Style::new().fg(theme.fresh),
+        )))
+        .alignment(Alignment::Center)
+        .block(block);
         frame.render_widget(paragraph, area);
         return;
     }
+
     let header = Row::new(vec![
         Cell::from(""),
-        Cell::from("Application"),
-        Cell::from("Installed"),
-        Cell::from("Available"),
-        Cell::from("Provider"),
-        Cell::from("State"),
+        Cell::from(t(locale, "updates.colApp")),
+        Cell::from(t(locale, "updates.colInstalled")),
+        Cell::from(t(locale, "updates.colAvailable")),
+        Cell::from(t(locale, "updates.colProvider")),
     ])
-    .style(Style::new().add_modifier(Modifier::BOLD));
+    .style(theme.muted().add_modifier(Modifier::BOLD));
+
     let rows: Vec<Row> = visible
         .iter()
-        .filter_map(|row| {
-            let update = row_update(app.results(), *row)?;
-            let key = chipacabra_app::update_key(update);
-            let selected = app.is_selected(crate::tui::model::Section::Updates, &key);
-            let (mark, mark_style, state) = match row {
-                UpdateRow::Active(_) => (
-                    if selected { "[x]" } else { "[ ]" },
-                    if selected {
-                        Style::new().fg(Color::Green).add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::new().fg(Color::DarkGray)
-                    },
-                    "active",
-                ),
-                UpdateRow::Skipped(_) => (" - ", Style::new().fg(Color::DarkGray), "skipped"),
-            };
-            let installed = update
-                .app
-                .version
-                .as_ref()
-                .map_or_else(|| "?".to_owned(), ToString::to_string);
-            let provider = update.scope.wsl_distro().map_or_else(
-                || update.provider.clone(),
-                |distro| format!("{}:{distro}", update.provider),
-            );
-            Some(Row::new(vec![
-                Cell::from(mark).style(mark_style),
-                Cell::from(update.app.name.clone()),
-                Cell::from(installed),
-                Cell::from(update.available.clone()),
-                Cell::from(provider),
-                Cell::from(state),
-            ]))
-        })
+        .filter_map(|row| build_update_row(app, row))
         .collect();
+
     let widths = [
-        ratatui::layout::Constraint::Length(4),
-        ratatui::layout::Constraint::Min(18),
-        ratatui::layout::Constraint::Length(16),
-        ratatui::layout::Constraint::Length(16),
-        ratatui::layout::Constraint::Length(14),
-        ratatui::layout::Constraint::Length(8),
+        Constraint::Length(4),
+        Constraint::Min(18),
+        Constraint::Length(14),
+        Constraint::Length(16),
+        Constraint::Length(16),
     ];
     let table = Table::new(rows, widths)
         .header(header)
-        .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED))
-        .highlight_symbol("> ")
-        .block(Block::default().borders(Borders::ALL).title(format!(
-            " Updates ({} active, {} skipped) ",
-            app.results().updates.len(),
-            app.results().skipped.len()
-        )));
+        .row_highlight_style(theme.row_highlight())
+        .highlight_symbol("▸ ")
+        .block(block);
     frame.render_stateful_widget(table, area, table_state);
-    let _ = Span::raw("");
+
+    register_update_hits(area, table_state.offset(), visible.len(), hits);
+}
+
+/// Builds one display row for the Updates table.
+fn build_update_row(app: &App, row: &UpdateRow) -> Option<Row<'static>> {
+    let theme = app.theme();
+    let locale = app.locale();
+    match row {
+        UpdateRow::ProviderHeader {
+            provider,
+            count,
+            collapsed,
+        } => {
+            let arrow = if *collapsed { "▸" } else { "▾" };
+            Some(
+                Row::new(vec![
+                    Cell::from(arrow).style(Style::new().fg(theme.accent)),
+                    Cell::from(format!("{provider} ({count})"))
+                        .style(theme.provider_style(provider).add_modifier(Modifier::BOLD)),
+                    Cell::from(""),
+                    Cell::from(""),
+                    Cell::from(""),
+                ])
+                .style(Style::new().bg(theme.bg_elevated)),
+            )
+        }
+        UpdateRow::WslDistroHeader {
+            distro,
+            count,
+            collapsed,
+        } => {
+            let arrow = if *collapsed { "▸" } else { "▾" };
+            Some(
+                Row::new(vec![
+                    Cell::from(arrow).style(Style::new().fg(theme.fam_wsl)),
+                    Cell::from(format!(
+                        "{} · {distro} ({count})",
+                        t(locale, "updates.wslGroup")
+                    ))
+                    .style(Style::new().fg(theme.fam_wsl).add_modifier(Modifier::BOLD)),
+                    Cell::from(""),
+                    Cell::from(""),
+                    Cell::from(""),
+                ])
+                .style(Style::new().bg(theme.bg_elevated)),
+            )
+        }
+        UpdateRow::SkippedHeader { count, collapsed } => {
+            let arrow = if *collapsed { "▸" } else { "▾" };
+            Some(
+                Row::new(vec![
+                    Cell::from(arrow).style(theme.muted()),
+                    Cell::from(format!("{} ({count})", t(locale, "updates.skippedGroup")))
+                        .style(theme.muted().add_modifier(Modifier::BOLD)),
+                    Cell::from(""),
+                    Cell::from(""),
+                    Cell::from(""),
+                ])
+                .style(Style::new().bg(theme.bg_elevated)),
+            )
+        }
+        UpdateRow::Active(_) | UpdateRow::WslUpdate(_) | UpdateRow::Skipped(_) => {
+            let update = row_update(app.results(), row)?;
+            let key = chipacabra_app::update_key(update);
+            let selected = app.is_selected(Section::Updates, &key);
+            let is_skipped = matches!(row, UpdateRow::Skipped(_));
+            let (mark, mark_style) = if is_skipped {
+                (" - ", theme.muted())
+            } else if selected {
+                (
+                    "[x]",
+                    Style::new().fg(theme.fresh).add_modifier(Modifier::BOLD),
+                )
+            } else {
+                ("[ ]", theme.muted())
+            };
+            let installed_raw = update.app.version.as_ref().map(ToString::to_string);
+            let installed = format::display_version(installed_raw.as_deref());
+            let available_base = format::display_version(Some(&update.available));
+            let bump = format::version_bump(installed_raw.as_deref(), &update.available);
+            let available = if bump == Some(VersionBump::Major) {
+                format!("{available_base} !")
+            } else {
+                available_base
+            };
+            let provider = format::provider_label(update);
+            let name_style = if is_skipped {
+                theme.muted()
+            } else {
+                Style::new().fg(theme.text_strong)
+            };
+            Some(Row::new(vec![
+                Cell::from(mark).style(mark_style),
+                Cell::from(update.app.name.clone()).style(name_style),
+                Cell::from(installed).style(theme.muted()),
+                Cell::from(available).style(theme.bump_style(bump)),
+                Cell::from(format!("[{provider}]")).style(theme.provider_style(&update.provider)),
+            ]))
+        }
+    }
+}
+
+/// Registers mouse hit regions for visible rows of the Updates table.
+fn register_update_hits(area: Rect, offset: usize, total: usize, hits: &mut HitMap) {
+    let inner = Rect::new(
+        area.x.saturating_add(1),
+        area.y.saturating_add(2),
+        area.width.saturating_sub(2),
+        area.height.saturating_sub(3),
+    );
+    for vis_row in 0..usize::from(inner.height) {
+        let idx = offset + vis_row;
+        if idx >= total {
+            break;
+        }
+        let y = inner.y.saturating_add(vis_row as u16);
+        hits.push(Rect::new(inner.x, y, inner.width, 1), HitTarget::Row(idx));
+        hits.push(
+            Rect::new(inner.x, y, 6.min(inner.width), 1),
+            HitTarget::RowCheck(idx),
+        );
+    }
+}
+
+/// Contextual bottom action bar for Updates.
+fn draw_action_bar(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
+    let theme = app.theme();
+    let locale = app.locale();
+    let sel = app.selected_count();
+    let sel_text = format!(
+        " {} ",
+        t_fmt(locale, "bar.selected", &[("n", &sel.to_string())])
+    );
+    let primary_label = if sel > 0 {
+        format!(" [u] {} ({sel}) ", t(locale, "updates.updateNow"))
+    } else {
+        format!(" [u] {} ", t(locale, "updates.updateNow"))
+    };
+    let secondary_label = format!(" [i] {} ", t(locale, "updates.skip"));
+
+    let mut x = area.x.saturating_add(sel_text.chars().count() as u16 + 1);
+    let p_w = primary_label.chars().count() as u16;
+    hits.push(Rect::new(x, area.y, p_w, 1), HitTarget::PrimaryAction);
+    x = x.saturating_add(p_w + 1);
+    let s_w = secondary_label.chars().count() as u16;
+    hits.push(Rect::new(x, area.y, s_w, 1), HitTarget::SecondaryAction);
+
+    let line = Line::from(vec![
+        Span::styled(sel_text, theme.muted()),
+        Span::raw(" "),
+        Span::styled(primary_label, theme.pill_active()),
+        Span::raw(" "),
+        Span::styled(secondary_label, theme.pill_muted()),
+    ]);
+    frame.render_widget(Paragraph::new(line).style(theme.surface_style()), area);
 }

@@ -98,44 +98,43 @@ created.
 ## TUI
 
 `cpc tui` runs checks and mutating operations on worker threads through
-`chipacabra-app` and reports progress over a channel. The event loop polls keys every
-100 ms.
+`chipacabra-app` and reports progress over a shared channel. On wide terminals it uses
+an adaptive 3-zone layout matching the desktop GUI: left Navigation Rail with live
+counts, central Workspace with Toolbar and Action Bar, and a live right Inspector panel
+(collapsible with `I`). Mouse clicks and scroll wheel are enabled by default and can be
+toggled in Settings.
 
-Sections: `Updates`, `Apps`, `Cleanup`, `Maintenance`, `Activity`, `Doctor`. Switch with
-the number keys `1`–`6` or `Tab` / `Shift+Tab`.
+Primary sections: `Updates`, `Apps`, `Cleanup` (Leftovers + Source cleanup), `Activity`.
+Switch with `1`–`4` or `Tab` / `Shift+Tab`, and open `Doctor` (`d`), `Settings` (`s`),
+`Quarantine / Undo` (`z`), `Session log` (`L`) or `Help` (`?`) from anywhere.
 
 | Key | Action |
 | --- | --- |
-| `1`–`6`, `Tab`, `Shift+Tab` | Switch sections. |
+| `1`–`4`, `Tab`, `Shift+Tab` | Switch primary sections. |
+| `[`/`]` or `Left`/`Right` | Switch sub-tabs in Apps (`All`/`Up to date`/`WSL2`/`No source`) and Cleanup (`Leftovers`/`Source cleanup`). |
 | `Up`/`Down` or `k`/`j` | Move the cursor. |
-| `PageUp`/`PageDown` | Move by 10 rows. |
-| `Home`/`End` or `g`/`G` | Jump to the first/last row. |
-| `Space` | Toggle selection of the current row. |
-| `a` | Toggle visible selectable rows (non-risky leftovers in Cleanup). |
-| `/` | Start editing the filter; `Enter` applies it, `Esc` clears it. |
-| `Esc` (not editing) | Clear the filter, or cancel the running mutating operation. |
-| `c` (while an operation runs) | Cancel the current install/cleanup/maintenance/uninstall/fix operation. |
-| `r` | Refresh the current section (re-check for Updates/Apps/Cleanup, reload actions/history/checks otherwise). |
-| `n` | Updates: open release notes for the highlighted update (`j`/`k` or `PageUp`/`PageDown` scroll, `Esc` closes). |
-| `i` | Updates: skip the highlighted version, or unskip a skipped row. |
-| `u` or `Enter` | Updates: install selected updates. Apps: uninstall selected/current managed app. Cleanup: clean selected/current leftovers. Maintenance: run selected/current actions. |
-| `l` | Updates: jump to unmanaged applications in Apps. Apps: find a source for the highlighted unmanaged app. |
-| `x` | Apps: uninstall selected/current managed application. |
-| `z` | Cleanup: undo the newest quarantined cleanup. |
-| `f` | Doctor: apply safe automatic fixes after confirmation. |
-| `Enter` | Apps: details for a managed app or source search for an unmanaged one. Other sections: details overlay. |
-| `c` | Updates: after a failed install blocked by a running process, close those processes and retry. |
-| `y`/`Enter` / `n`/`Esc` | Confirm / cancel a destructive-action modal. |
-| `q` | Quit; waits for a running operation to finish. |
-| `Ctrl-C` | Quit. |
+| `J`/`K` | Scroll the right Inspector panel. |
+| `PageUp`/`PageDown`, `Home`/`G` | Jump by 10 rows or to the first/last row. |
+| `Space` / `a` | Toggle selection of the current row / all visible selectable rows (non-risky in Cleanup). |
+| `/` or `Ctrl+K` | Start editing the live search filter (`Enter` applies, `Esc` clears). |
+| `p` / `g` | Cycle provider filter / toggle Flat vs By-provider grouping (Updates). |
+| `u` | Updates: install selected (or highlighted) updates. Cleanup: clean leftovers / run maintenance. |
+| `i` | Updates: skip or restore the highlighted update. |
+| `x` | Updates / Apps: open interactive Uninstall Preview modal (with selectable leftovers on macOS). |
+| `n` / `Enter` | Details / release notes / toggle group header / Find Source for unmanaged apps. |
+| `o` / `e` / `y` | Open release URL in browser / reveal install path / copy CLI upgrade command (OSC 52). |
+| `r` / `R` | Refresh current section / retry failed updates. |
+| `d` / `s` / `z` | Open Doctor diagnostics (`f` fixes), Settings (Theme, Language, Mouse, GitHub, Gist Sync, Scheduler), or Quarantine/Undo picker. |
+| `I` / `L` / `?` | Toggle right Inspector / open session log / open shortcuts help. |
+| `Esc` / `c` | Clear filters, close modal, cancel running operation, or close blocking processes and retry. |
+| `q` / `Ctrl-C` | Quit; waits for a running operation to finish. |
 
-The source picker for unmanaged applications shows GitHub repositories and package-manager
-candidates. `Enter` adds the selected source, `a` opens an optional asset-substring prompt
-for a GitHub repository, `u` pastes a GitHub URL or `owner/repo`, and `Esc` cancels.
+Settings (`s`) lets you switch between `Terminal (ANSI)` (default), `One Dark` and
+`One Light` themes, pick the interface language (`System`, `English`, `Russian`,
+`Simplified Chinese`), toggle mouse support, sign in to GitHub (OAuth Device Flow or PAT), manage
+GitHub Gist profile sync, and enable or disable the daily scheduler.
 
-The footer shows the current progress and status. Cleanup, maintenance, uninstall and
-doctor-fix operations ask for confirmation (`y`/`Enter`) and can be cancelled while
-running. Every mutating operation writes an operation log to
+Every mutating operation writes an operation log to
 `<cache>/chipacabra/logs/operations-<timestamp>-<pid>.log` with elapsed-seconds
 prefixes; the path is printed in the TUI on exit.
 
