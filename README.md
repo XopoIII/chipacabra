@@ -3,7 +3,7 @@
 English · [Russian](README.ru.md) · [Chinese](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/)
-[![Version](https://img.shields.io/badge/version-0.17.1-61afef?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.17.2-61afef?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **A personal-first software updater for Windows and macOS.** Scans what is actually
@@ -18,28 +18,44 @@ running it, and applies updates from the CLI (`cpc`), interactive TUI, or deskto
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/overview-light.png">
-    <img src="docs/screenshots/overview-dark.png" width="820" alt="chipacabra desktop GUI — Updates and Inspector">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/gui-overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/en/gui-overview-light.png">
+    <img src="docs/screenshots/en/gui-overview-dark.png" width="840" alt="chipacabra desktop GUI — Updates and Inspector">
   </picture>
   <br>
-  <sub>Three-pane desktop GUI (One Dark / One Light) with native icons, release notes, and package inspector</sub>
+  <sub>Desktop GUI (One Dark / One Light) — three-pane layout with native app icons, release notes, and package inspector</sub>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/tui-overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/en/tui-overview-light.png">
+    <img src="docs/screenshots/en/tui-overview-dark.png" width="840" alt="chipacabra interactive TUI — Updates and live Inspector">
+  </picture>
+  <br>
+  <sub>Interactive TUI (<code>cpc tui</code>) — adaptive three-zone terminal layout with mouse &amp; keyboard support, live inspector, and Terminal / One Dark / One Light themes</sub>
 </p>
 
 <details>
-<summary>More screenshots — Light theme, WSL2, Cleanup, Apps</summary>
+<summary>More screenshots — Light theme, WSL2, Cleanup, Apps, and TUI views</summary>
 <br>
 <p align="center">
-  <img src="docs/screenshots/overview-light.png" width="48%" alt="Light theme">
-  <img src="docs/screenshots/wsl2.png" width="48%" alt="WSL2 distribution updates">
+  <img src="docs/screenshots/en/gui-overview-light.png" width="48%" alt="Desktop GUI — One Light theme">
+  <img src="docs/screenshots/en/gui-wsl2.png" width="48%" alt="Desktop GUI — WSL2 distribution updates">
   <br>
-  <sub>Light theme · WSL2 distributions (<code>apt</code>, <code>pacman</code>, global ecosystems)</sub>
+  <sub>GUI · One Light theme &nbsp;·&nbsp; GUI · WSL2 distributions (<code>apt</code>, <code>pacman</code>, global ecosystems)</sub>
 </p>
 <p align="center">
-  <img src="docs/screenshots/cleanup.png" width="48%" alt="Cleanup and leftovers">
-  <img src="docs/screenshots/apps.png" width="48%" alt="Applications and unmanaged apps">
+  <img src="docs/screenshots/en/gui-cleanup.png" width="48%" alt="Desktop GUI — Cleanup leftovers and source caches">
+  <img src="docs/screenshots/en/gui-apps.png" width="48%" alt="Desktop GUI — Applications, WSL2 and Find source">
   <br>
-  <sub>Cleanup with quarantine &amp; undo · Up-to-date and unmanaged apps (<code>Find source</code>)</sub>
+  <sub>GUI · Leftovers, quarantine &amp; source caches &nbsp;·&nbsp; GUI · Up-to-date, WSL2 and unmanaged apps (<code>Find source</code>)</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/en/tui-cleanup.png" width="48%" alt="Interactive TUI — Cleanup and source maintenance">
+  <img src="docs/screenshots/en/tui-apps.png" width="48%" alt="Interactive TUI — Applications and Inspector">
+  <br>
+  <sub>TUI · Leftovers &amp; source maintenance &nbsp;·&nbsp; TUI · Applications segmented view and Inspector</sub>
 </p>
 </details>
 

@@ -17,6 +17,8 @@ mod inspector;
 mod modals;
 mod overlays;
 mod rail;
+#[cfg(test)]
+mod screenshot_export;
 mod sections;
 mod settings;
 #[cfg(test)]
@@ -49,7 +51,7 @@ pub(super) fn draw(frame: &mut Frame, app: &App, table_state: &mut TableState, h
 
     if use_rail && use_inspector {
         let [rail_area, work_area, insp_area] = Layout::horizontal([
-            Constraint::Length(22),
+            Constraint::Length(24),
             Constraint::Min(48),
             Constraint::Length(38),
         ])
@@ -59,7 +61,7 @@ pub(super) fn draw(frame: &mut Frame, app: &App, table_state: &mut TableState, h
         inspector::draw_inspector(frame, insp_area, app, hits);
     } else if use_rail {
         let [rail_area, work_area] =
-            Layout::horizontal([Constraint::Length(22), Constraint::Min(40)]).areas(main_area);
+            Layout::horizontal([Constraint::Length(24), Constraint::Min(40)]).areas(main_area);
         rail::draw_rail(frame, rail_area, app, hits);
         draw_workspace(frame, work_area, app, table_state, hits);
     } else {

@@ -3,7 +3,7 @@
 [English](README.md) · Русский · [简体中文](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/ru/)
-[![Version](https://img.shields.io/badge/version-0.17.1-61afef?style=flat-square)](CHANGELOG.ru.md)
+[![Version](https://img.shields.io/badge/version-0.17.2-61afef?style=flat-square)](CHANGELOG.ru.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **Персональный апдейтер для Windows и macOS.** Сканирует реально установленное ПО,
@@ -18,28 +18,44 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/overview-light.png">
-    <img src="docs/screenshots/overview-dark.png" width="820" alt="Настольный GUI chipacabra — обновления и инспектор">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ru/gui-overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/ru/gui-overview-light.png">
+    <img src="docs/screenshots/ru/gui-overview-dark.png" width="840" alt="Настольный GUI chipacabra — обновления и инспектор">
   </picture>
   <br>
-  <sub>Трёхпанельный GUI (One Dark / One Light) с нативными иконками, заметками о релизах и инспектором пакетов</sub>
+  <sub>Настольный GUI (One Dark / One Light) — трёхпанельный интерфейс с нативными иконками, заметками о релизах и инспектором пакетов</sub>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ru/tui-overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/ru/tui-overview-light.png">
+    <img src="docs/screenshots/ru/tui-overview-dark.png" width="840" alt="Интерактивный TUI chipacabra — обновления и живой инспектор">
+  </picture>
+  <br>
+  <sub>Интерактивный TUI (<code>cpc tui</code>) — адаптивный трёхпанельный интерфейс в терминале с мышью, живым инспектором и темами Terminal / One Dark / One Light</sub>
 </p>
 
 <details>
-<summary>Больше скриншотов — светлая тема, WSL2, очистка, приложения</summary>
+<summary>Больше скриншотов — светлая тема, WSL2, очистка, приложения и экраны TUI</summary>
 <br>
 <p align="center">
-  <img src="docs/screenshots/overview-light.png" width="48%" alt="Светлая тема">
-  <img src="docs/screenshots/wsl2.png" width="48%" alt="Обновления дистрибутивов WSL2">
+  <img src="docs/screenshots/ru/gui-overview-light.png" width="48%" alt="Настольный GUI — светлая тема One Light">
+  <img src="docs/screenshots/ru/gui-wsl2.png" width="48%" alt="Настольный GUI — обновления дистрибутивов WSL2">
   <br>
-  <sub>Светлая тема · Дистрибутивы WSL2 (<code>apt</code>, <code>pacman</code>, глобальные экосистемы)</sub>
+  <sub>GUI · Светлая тема One Light &nbsp;·&nbsp; GUI · Дистрибутивы WSL2 (<code>apt</code>, <code>pacman</code>, глобальные экосистемы)</sub>
 </p>
 <p align="center">
-  <img src="docs/screenshots/cleanup.png" width="48%" alt="Очистка остатков">
-  <img src="docs/screenshots/apps.png" width="48%" alt="Приложения и поиск источников">
+  <img src="docs/screenshots/ru/gui-cleanup.png" width="48%" alt="Настольный GUI — очистка остатков и кэшей">
+  <img src="docs/screenshots/ru/gui-apps.png" width="48%" alt="Настольный GUI — приложения, WSL2 и поиск источников">
   <br>
-  <sub>Очистка с карантином и откатом · Актуальные и неуправляемые приложения (<code>Find source</code>)</sub>
+  <sub>GUI · Остатки, карантин и очистка кэшей &nbsp;·&nbsp; GUI · Актуальные, WSL2 и приложения без источника (<code>Найти источник</code>)</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/ru/tui-cleanup.png" width="48%" alt="Интерактивный TUI — очистка остатков и кэшей">
+  <img src="docs/screenshots/ru/tui-apps.png" width="48%" alt="Интерактивный TUI — список программ и инспектор">
+  <br>
+  <sub>TUI · Остатки и обслуживание кэшей &nbsp;·&nbsp; TUI · Сегменты программ и живой инспектор</sub>
 </p>
 </details>
 

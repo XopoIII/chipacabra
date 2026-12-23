@@ -4,6 +4,15 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.17.2 - 2026-12-23
+
+### 文档与 TUI
+
+- 替换过时截图，新增英文、俄文和简体中文本地化高 DPI 截图（`docs/screenshots/{en,ru,zh}/`），覆盖桌面 GUI（One Dark / One Light 更新页、WSL2、清理、应用）和交互式 `cpc tui`（One Dark / One Light 更新页、清理、应用）。
+- 新增可复现的截图生成脚本（`scripts/gen-screenshots.mjs`），渲染真实 SolidJS GUI 与真实 `ratatui` 帧，并使用原生 `.app` 图标。
+- 重写三种语言的 README 截图展示区：带主题自适应切换的 GUI 与 TUI 主视觉，以及可折叠图库。
+- TUI 左侧导航栏从 22 列加宽到 24 列，避免宽布局下清理大小徽章（`610.0 MiB`）被截断。
+
 ## v0.17.1 - 2026-12-23
 
 ### TUI

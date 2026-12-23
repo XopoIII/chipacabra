@@ -112,6 +112,30 @@ fn renders_wide_three_zone_layout_with_rail_and_inspector() {
 }
 
 #[test]
+fn wide_rail_fits_large_leftover_badge() {
+    let mut results = CheckResults::default();
+    results.leftovers.push(Leftover {
+        id: "leftover:big".to_owned(),
+        kind: LeftoverKind::OrphanedApp,
+        name: "Big leftover".to_owned(),
+        detail: "test leftover".to_owned(),
+        path: None,
+        reason: "test reason".to_owned(),
+        size_bytes: 610 * 1024 * 1024,
+        risk: LeftoverRisk::Safe,
+        detail_message: None,
+        reason_message: None,
+    });
+    let mut app = App::new(Profile::default(), std::path::PathBuf::from("apps.toml"));
+    app.workers_enabled = false;
+    app.set_test_locale_en();
+    app.apply_event(WorkerEvent::Checked(Ok(results)));
+    app.on_key(key(KeyCode::Char('3')));
+    let (text, _) = draw_text_sized(&app, 140, 36);
+    assert!(text.contains("610.0 MiB"));
+}
+
+#[test]
 fn renders_narrow_80x24_layout_cleanly() {
     let mut app = ready_app();
     let (text, hits) = draw_text_sized(&app, 80, 24);

@@ -6,6 +6,21 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.17.2 - 2026-12-23
+
+### Documentation and TUI
+
+- Replaced outdated screenshots with localized high-DPI captures for English,
+  Russian and Simplified Chinese (`docs/screenshots/{en,ru,zh}/`) covering the desktop
+  GUI (Updates in One Dark and One Light, WSL2, Cleanup, Apps) and the interactive
+  `cpc tui` (Updates in One Dark and One Light, Cleanup, Apps).
+- Added a reproducible screenshot pipeline (`scripts/gen-screenshots.mjs`) that renders
+  the real SolidJS GUI and real `ratatui` frames with native `.app` icons.
+- Rewrote the README screenshot showcase in all three languages with theme-aware GUI and
+  TUI heroes plus a collapsible gallery.
+- Widened the TUI Navigation Rail from 22 to 24 columns so cleanup size badges
+  (`610.0 MiB`) are not truncated in wide layouts.
+
 ## v0.17.1 - 2026-12-23
 
 ### TUI

@@ -30,6 +30,8 @@ mod keys;
 pub(super) mod learn;
 mod mouse;
 mod rows;
+#[cfg(test)]
+mod screenshot_helpers;
 mod select;
 pub(super) mod settings;
 mod settings_events;

@@ -3,25 +3,22 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.17.1
+## chipacabra v0.17.2
 
-A TUI reliability release fixing input, filtering and uninstall feedback.
+Localized screenshot and TUI polish release.
 
 ### Highlights
 
-- `u` never uninstalls: use `x` in Updates or Apps to uninstall selected (or highlighted)
-  applications through the preview modal. The Updates action bar now shows `[x] Uninstall`.
-- Uninstall operations show a dedicated progress card, and failed removals appear in the
-  session log and alert banner.
-- Mouse support is more dependable: capture errors are surfaced, pending terminal events
-  are drained each tick, narrow-header Doctor/Settings buttons are clickable, hitboxes
-  account for wide Unicode characters, modal lists scroll with the wheel, clicking outside
-  a non-destructive modal closes it, and modal scrolling works on short terminals.
-- Filters and selection are consistent: `a` includes WSL updates, hidden selections are
-  dropped, search covers all displayed fields and localized labels, app kinds are properly
-  localized, stale provider filters reset, and counters agree.
-- `n` opens details in every section, help is localized in English, Russian and Chinese,
-  and Windows system language is detected from the OS locale.
+- Fresh high-DPI screenshots for English, Russian and Simplified Chinese
+  (`docs/screenshots/{en,ru,zh}/`) covering both the desktop GUI (Updates in One Dark
+  and One Light, WSL2, Cleanup, Apps) and the interactive `cpc tui` (Updates in One Dark
+  and One Light, Cleanup, Apps).
+- New reproducible screenshot pipeline (`scripts/gen-screenshots.mjs`) that renders the
+  real SolidJS GUI and real `ratatui` frames with native `.app` icons.
+- README screenshot showcase rewritten in all three languages with theme-aware GUI and
+  TUI heroes plus a collapsible gallery.
+- TUI Navigation Rail widened from 22 to 24 columns so cleanable-size badges
+  (`610.0 MiB`) are no longer truncated in wide layouts.
 
 ### Important
 

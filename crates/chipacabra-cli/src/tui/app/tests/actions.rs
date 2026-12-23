@@ -84,6 +84,7 @@ fn app_rows_use_localizable_kind_keys() {
 #[test]
 fn mouse_clicks_dispatch_and_dismiss_modals() {
     let mut app = ready_app();
+    app.prefs.mouse_enabled = true;
     app.hit_map = HitMap {
         list_area: Rect::new(0, 0, 20, 10),
         inspector_area: Rect::default(),

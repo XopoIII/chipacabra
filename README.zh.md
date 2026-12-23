@@ -3,7 +3,7 @@
 [English](README.md) · [Русский](README.ru.md) · 简体中文
 
 [![文档](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/zh/)
-[![版本](https://img.shields.io/badge/version-0.17.1-61afef?style=flat-square)](CHANGELOG.zh.md)
+[![版本](https://img.shields.io/badge/version-0.17.2-61afef?style=flat-square)](CHANGELOG.zh.md)
 [![许可证](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **面向 Windows 和 macOS 的个人优先软件更新工具。** 扫描真正已安装的软件，检查你已经在用的更新来源，在运行前验证每个安装程序，并通过 CLI（`cpc`）、交互式 TUI 或桌面 GUI 应用更新。
@@ -13,28 +13,44 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/overview-light.png">
-    <img src="docs/screenshots/overview-dark.png" width="820" alt="chipacabra 桌面 GUI — 更新与检查器">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/gui-overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zh/gui-overview-light.png">
+    <img src="docs/screenshots/zh/gui-overview-dark.png" width="840" alt="chipacabra 桌面 GUI — 更新与检查器">
   </picture>
   <br>
-  <sub>三栏桌面 GUI（One Dark / One Light），带原生图标、发布说明和软件包检查器</sub>
+  <sub>桌面 GUI（One Dark / One Light）— 三栏布局，支持原生应用图标、发布说明和软件包检查器</sub>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/zh/tui-overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/zh/tui-overview-light.png">
+    <img src="docs/screenshots/zh/tui-overview-dark.png" width="840" alt="chipacabra 交互式 TUI — 更新与实时检查器">
+  </picture>
+  <br>
+  <sub>交互式 TUI（<code>cpc tui</code>）— 自适应三栏终端界面，支持鼠标与键盘操作、实时检查器及 Terminal / One Dark / One Light 主题</sub>
 </p>
 
 <details>
-<summary>更多截图 — 浅色主题、WSL2、残留清理、应用列表</summary>
+<summary>更多截图 — 浅色主题、WSL2、残留清理、应用列表与 TUI 界面</summary>
 <br>
 <p align="center">
-  <img src="docs/screenshots/overview-light.png" width="48%" alt="浅色主题">
-  <img src="docs/screenshots/wsl2.png" width="48%" alt="WSL2 发行版更新">
+  <img src="docs/screenshots/zh/gui-overview-light.png" width="48%" alt="桌面 GUI — One Light 浅色主题">
+  <img src="docs/screenshots/zh/gui-wsl2.png" width="48%" alt="桌面 GUI — WSL2 发行版更新">
   <br>
-  <sub>浅色主题 · WSL2 发行版（<code>apt</code>、<code>pacman</code>、全局语言生态）</sub>
+  <sub>GUI · One Light 浅色主题 &nbsp;·&nbsp; GUI · WSL2 发行版（<code>apt</code>、<code>pacman</code>、全局语言生态）</sub>
 </p>
 <p align="center">
-  <img src="docs/screenshots/cleanup.png" width="48%" alt="残留清理">
-  <img src="docs/screenshots/apps.png" width="48%" alt="应用列表与查找来源">
+  <img src="docs/screenshots/zh/gui-cleanup.png" width="48%" alt="桌面 GUI — 残留清理与来源缓存维护">
+  <img src="docs/screenshots/zh/gui-apps.png" width="48%" alt="桌面 GUI — 应用列表、WSL2 与查找来源">
   <br>
-  <sub>带隔离区和撤销的残留清理 · 已最新和无来源应用（<code>Find source</code>）</sub>
+  <sub>GUI · 残留清理、隔离区撤销与来源缓存 &nbsp;·&nbsp; GUI · 已最新、WSL2 与无来源应用（<code>查找来源</code>）</sub>
+</p>
+<p align="center">
+  <img src="docs/screenshots/zh/tui-cleanup.png" width="48%" alt="交互式 TUI — 残留清理与维护">
+  <img src="docs/screenshots/zh/tui-apps.png" width="48%" alt="交互式 TUI — 应用列表与检查器">
+  <br>
+  <sub>TUI · 残留清理与来源维护 &nbsp;·&nbsp; TUI · 应用分类视图与实时检查器</sub>
 </p>
 </details>
 
