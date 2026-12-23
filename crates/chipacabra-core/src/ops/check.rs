@@ -94,6 +94,7 @@ where
     populate_system_packages(&mut report);
     progress("Combining results", 96);
     finalize_report(profile, &apps, &orphan_names, &mut report);
+    enrich_osv(profile, &mut report);
     progress("Finishing up", 100);
     report
 }
@@ -135,6 +136,7 @@ where
     populate_system_packages(&mut report);
     progress("Combining results", 96);
     finalize_report(profile, &apps, &orphan_names, &mut report);
+    enrich_osv(profile, &mut report);
     progress("Finishing up", 100);
     report
 }
@@ -169,6 +171,7 @@ where
     }
     progress("Combining WSL2 results", 96);
     combine_report(profile, &BTreeSet::new(), &mut report);
+    enrich_osv(profile, &mut report);
     progress("Finishing WSL2 check", 100);
     report
 }
@@ -396,6 +399,15 @@ impl<F: FnMut(&str, u8)> StageRunner<'_, F> {
         (self.progress)(label, percent);
         collect(provider, apps, report);
     }
+}
+
+/// Optionally enriches a report with OSV advisory comparisons.
+fn enrich_osv(profile: &Profile, report: &mut CheckReport) {
+    if profile.policy.security_advisories != Some(true) {
+        return;
+    }
+    let warnings = crate::osv::enrich(&report.updates, &mut report.hints, None);
+    report.warnings.extend(warnings);
 }
 
 /// Sorts results, splits skipped versions and records host coverage lists.

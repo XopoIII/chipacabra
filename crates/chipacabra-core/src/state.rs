@@ -43,6 +43,12 @@ pub struct CheckSnapshot {
     /// Installed apps no provider or rule can update.
     #[serde(default)]
     pub unmanaged: Vec<InstalledApp>,
+    /// Advisory comparison keyed by update key.
+    #[serde(default)]
+    pub security: std::collections::BTreeMap<String, crate::osv::SecurityInfo>,
+    /// Non-fatal lookup warnings.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 impl CheckSnapshot {
@@ -54,6 +60,8 @@ impl CheckSnapshot {
             leftovers: report.leftovers.clone(),
             errors: report.errors.iter().map(ToString::to_string).collect(),
             unmanaged: report.unmanaged.clone(),
+            security: report.security.clone(),
+            warnings: report.warnings.clone(),
         }
     }
 

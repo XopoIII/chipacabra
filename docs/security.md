@@ -99,6 +99,11 @@ credentials.
   miss or a failed write only costs a request.
 - Provider commands run with timeouts; on Linux the single `sudo -v` authorisation
   prompt is the only interactive step. No telemetry is collected and nothing is uploaded.
+  If `security_advisories = true` is explicitly enabled in `[policy]`, exact package
+  names and versions of outdated ecosystem packages (`npm`, `cargo`, `pip`/`pipx`, `gem`,
+  `go`, including inside WSL) are sent to `https://api.osv.dev/v1/querybatch`; results are
+  cached locally for 24 hours and the option is off by default. Advisory lookup failures
+  are warnings and never hide updates.
 
 ## Reporting a vulnerability
 

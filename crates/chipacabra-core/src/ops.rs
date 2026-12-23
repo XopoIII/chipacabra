@@ -74,6 +74,10 @@ pub struct CheckReport {
     pub system_packages: Vec<AppUpdate>,
     /// Policy hints keyed by [`crate::model::update_key`].
     pub hints: std::collections::BTreeMap<String, crate::policy::UpdateHints>,
+    /// Advisory comparison keyed by [`crate::model::update_key`].
+    pub security: std::collections::BTreeMap<String, crate::osv::SecurityInfo>,
+    /// Non-fatal lookup warnings.
+    pub warnings: Vec<String>,
 }
 
 /// Installs one update through the provider that offers it.

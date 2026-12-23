@@ -81,6 +81,8 @@ fn snapshot_from_results(results: &chipacabra_app::CheckResults) -> CheckSnapsho
         leftovers: results.leftovers.clone(),
         errors: results.errors.clone(),
         unmanaged: results.unmanaged.clone(),
+        security: results.security.clone(),
+        warnings: results.warnings.clone(),
     }
 }
 
@@ -119,6 +121,9 @@ pub(crate) fn check(profile_path: &Path, json: bool) -> Result<()> {
             println!("leftover\t{}\t{kind}\t{}", leftover.name, leftover.detail);
         }
     }
+    for warning in &results.warnings {
+        eprintln!("warning: {warning}");
+    }
     for error in &results.errors {
         eprintln!("error: {error}");
     }
@@ -149,8 +154,15 @@ pub(crate) fn show(profile_path: &Path, package: &str, json: bool) -> Result<()>
         }
         bail!("no update offered for package {package}");
     };
+    let security = results.security.get(&update_key(update));
     if json {
-        println!("{}", serde_json::to_string_pretty(update)?);
+        let mut value = serde_json::to_value(update)?;
+        if let Some(info) = security
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert("security".to_owned(), serde_json::to_value(info)?);
+        }
+        println!("{}", serde_json::to_string_pretty(&value)?);
         return Ok(());
     }
     let installed = update
@@ -171,7 +183,24 @@ pub(crate) fn show(profile_path: &Path, package: &str, json: bool) -> Result<()>
         println!();
         println!("{notes}");
     }
+    if let Some(info) = security {
+        print_security_info(info);
+    }
     Ok(())
+}
+
+/// Prints advisory comparison details for `cpc show`.
+fn print_security_info(info: &chipacabra_core::osv::SecurityInfo) {
+    for (label, items) in [
+        ("fixes", &info.fixes),
+        ("still affects", &info.remaining),
+        ("introduces", &info.introduced),
+    ] {
+        if !items.is_empty() {
+            let ids: Vec<&str> = items.iter().map(|item| item.id.as_str()).collect();
+            println!("security {label}: {}", ids.join(", "));
+        }
+    }
 }
 
 /// Skips the offered version of one update in the local profile.

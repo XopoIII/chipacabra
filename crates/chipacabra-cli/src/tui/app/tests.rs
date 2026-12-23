@@ -80,6 +80,8 @@ fn results() -> CheckResults {
         system_packages: Vec::new(),
         sync_error: None,
         hints: std::collections::BTreeMap::new(),
+        security: std::collections::BTreeMap::new(),
+        warnings: Vec::new(),
     }
 }
 

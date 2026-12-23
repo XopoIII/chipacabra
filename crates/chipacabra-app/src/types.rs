@@ -42,6 +42,12 @@ pub struct CheckResults {
     /// Update policy hints keyed by update key.
     #[serde(default)]
     pub hints: std::collections::BTreeMap<String, chipacabra_core::policy::UpdateHints>,
+    /// Advisory comparison keyed by update key.
+    #[serde(default)]
+    pub security: std::collections::BTreeMap<String, chipacabra_core::osv::SecurityInfo>,
+    /// Non-fatal lookup warnings.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 impl CheckResults {
@@ -59,6 +65,8 @@ impl CheckResults {
             system_packages: report.system_packages.clone(),
             sync_error,
             hints: report.hints.clone(),
+            security: report.security.clone(),
+            warnings: report.warnings.clone(),
         }
     }
 
@@ -73,6 +81,8 @@ impl CheckResults {
         self.wsl_packages.extend(other.wsl_packages);
         self.system_packages.extend(other.system_packages);
         self.hints.extend(other.hints);
+        self.security.extend(other.security);
+        self.warnings.extend(other.warnings);
         if other.sync_error.is_some() {
             self.sync_error = other.sync_error;
         }

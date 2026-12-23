@@ -44,7 +44,7 @@ CLI 更新清单（`chipacabra-release.json`）使用内置 Minisign 公钥对�
 - OAuth Device Flow 请求 `gist read:user` scope，使同一次登录可以通过私有 Gist 同步配置并读取账号登录名。也可以改用 PAT（Gist 同步需要 `gist` scope）。
 - 所有 GitHub API 请求都经过同一个客户端，令牌只发送给 GitHub，认证和限流错误不会回显密钥。
 - HTTP 响应缓存在 `<cache>/chipacabra/` 中用于 ETag 重新验证；缓存未命中或写入失败只会多发一次请求。
-- 来源命令带超时运行；在 Linux 上唯一的交互步骤是 `sudo -v` 授权提示。不收集遥测，也不会上传任何内容。
+- 来源命令带超时运行；在 Linux 上唯一的交互步骤是 `sudo -v` 授权提示。不收集遥测，也不会上传任何内容。如果在 `[policy]` 中显式启用 `security_advisories = true`，过时生态包（`npm`、`cargo`、`pip`/`pipx`、`gem`、`go`，包括 WSL 内）的精确包名和版本会发送到 `https://api.osv.dev/v1/querybatch`；结果在本地缓存 24 小时，该选项默认关闭。OSV 查询失败只会成为警告，绝不会隐藏更新。
 
 ## 报告漏洞
 
