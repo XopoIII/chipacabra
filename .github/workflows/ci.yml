@@ -132,6 +132,30 @@ jobs:
         run: cargo clippy --all-targets --locked --target ${{ matrix.target }} -- -D warnings
       - name: Test
         run: cargo nextest run --locked --target ${{ matrix.target }}
+      - name: Set up GUI Node (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: crates/chipacabra-gui/ui/package-lock.json
+      - name: Build GUI frontend (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          npm ci --prefix crates/chipacabra-gui/ui
+          npm run build --prefix crates/chipacabra-gui/ui
+      - name: Test GUI frontend (macOS)
+        if: runner.os == 'macOS'
+        run: npm run test:coverage --prefix crates/chipacabra-gui/ui
+      - name: Clippy GUI (macOS)
+        if: runner.os == 'macOS'
+        run: cargo clippy --manifest-path crates/chipacabra-gui/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Test GUI (macOS)
+        if: runner.os == 'macOS'
+        run: cargo test --manifest-path crates/chipacabra-gui/Cargo.toml --locked
+      - name: Build GUI (macOS)
+        if: runner.os == 'macOS'
+        run: cargo build --manifest-path crates/chipacabra-gui/Cargo.toml --locked
       # Test binaries only: Actions artifacts are private to the repository and expire,
       # so nothing here is a public release.
       - name: Upload test binary
@@ -148,7 +172,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-14, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

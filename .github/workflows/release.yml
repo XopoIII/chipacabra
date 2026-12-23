@@ -95,12 +95,6 @@ jobs:
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             rustflags: "-D warnings -C target-feature=+crt-static"
-          - target: aarch64-apple-darwin
-            os: macos-14
-            rustflags: "-D warnings"
-          - target: x86_64-apple-darwin
-            os: macos-14
-            rustflags: "-D warnings"
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
             rustflags: "-D warnings"
@@ -289,9 +283,85 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build-macos:
+    name: Build macOS
+    needs: preflight
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: crates/chipacabra-gui/ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-dual
+      - name: Install frontend dependencies
+        run: npm ci --prefix crates/chipacabra-gui/ui
+      - name: Build and package macOS targets
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for TARGET in aarch64-apple-darwin x86_64-apple-darwin; do
+            RUSTFLAGS="-D warnings" cargo build --release --locked --target "$TARGET" -p chipacabra-cli
+            (
+              cd crates/chipacabra-gui
+              ./ui/node_modules/.bin/tauri build --target "$TARGET" --bundles app --ci
+            )
+            binary="target/${TARGET}/release/cpc"
+            case "${TARGET}" in
+              aarch64-*) expected_arch="arm64" ;;
+              x86_64-*) expected_arch="x86_64" ;;
+              *)
+                echo "::error::Unsupported target ${TARGET}"
+                exit 1
+                ;;
+            esac
+            if [ "$(uname -m)" = "${expected_arch}" ]; then
+              version=$("${binary}" --version)
+              if [ "${version}" != "cpc ${VERSION}" ]; then
+                echo "::error::Unexpected --version output: ${version}"
+                exit 1
+              fi
+            else
+              file "${binary}"
+            fi
+            COPYFILE_DISABLE=1 tar -czf "dist/cpc-${TARGET}.tar.gz" \
+              -C "target/${TARGET}/release" cpc
+            app="crates/chipacabra-gui/target/${TARGET}/release/bundle/macos/chipacabra.app"
+            if [ ! -x "${app}/Contents/MacOS/chipacabra-gui" ]; then
+              echo "::error::macOS app bundle was not produced for ${TARGET}"
+              exit 1
+            fi
+            plist_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+              "${app}/Contents/Info.plist")
+            if [ "${plist_version}" != "${VERSION}" ]; then
+              echo "::error::Unexpected bundle version: ${plist_version}"
+              exit 1
+            fi
+            codesign --force --deep --sign - "${app}"
+            codesign --verify --deep --strict "${app}"
+            COPYFILE_DISABLE=1 tar -czf "dist/chipacabra-gui-${TARGET}.tar.gz" \
+              -C "$(dirname "${app}")" chipacabra.app
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-macos
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     name: Publish GitHub Release
-    needs: [preflight, build]
+    needs: [preflight, build, build-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
