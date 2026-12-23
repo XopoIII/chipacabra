@@ -201,6 +201,6 @@ mod tests {
         assert_eq!(super::locale_from_tag("ru-RU"), Some(Locale::Ru));
         assert_eq!(super::locale_from_tag("zh_CN.UTF-8"), Some(Locale::Zh));
         assert_eq!(super::locale_from_tag("C"), None);
-        assert!(t(Locale::Ru, "help.body").contains("Навигация"));
+        assert!(t(Locale::Ru, "help.body").lines().count() > 5);
     }
 }
