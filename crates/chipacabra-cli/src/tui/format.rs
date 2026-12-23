@@ -15,6 +15,11 @@ pub(super) enum VersionBump {
     Patch,
 }
 
+/// Terminal cell width of `text`, accounting for wide Unicode characters.
+pub(super) fn display_width(text: &str) -> u16 {
+    u16::try_from(ratatui::text::Span::raw(text).width()).unwrap_or(u16::MAX)
+}
+
 /// Strips build metadata after `+` for compact display in rows.
 pub(super) fn display_version(raw: Option<&str>) -> String {
     let Some(raw) = raw.filter(|value| !value.trim().is_empty()) else {

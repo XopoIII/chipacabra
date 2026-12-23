@@ -5,6 +5,7 @@ use std::time::Instant;
 use chipacabra_app::AppEvent;
 
 use super::App;
+use super::provider_counts;
 use super::uninstall::UninstallModal;
 use crate::tui::model::{OperationResult, Phase, WorkerEvent};
 
@@ -114,7 +115,16 @@ impl App {
         let skipped = results.skipped.len();
         let unmanaged = results.unmanaged.len();
         self.errors = results.errors.clone();
+        self.failed_operations.clear();
         self.results = results;
+        if let Some(current) = self.provider_filter.as_deref() {
+            let still_available = provider_counts(&self.results, self.section)
+                .iter()
+                .any(|(provider, _)| provider == current);
+            if !still_available {
+                self.provider_filter = None;
+            }
+        }
         self.update_selected.clear();
         self.selected_apps.clear();
         self.leftover_selected.clear();
@@ -226,7 +236,9 @@ impl App {
                     self.push_log(format!("removed: {}", result.name));
                 } else {
                     let error = result.error.as_deref().unwrap_or("uninstall failed");
-                    self.push_log(format!("failed: {}: {error}", result.name));
+                    let detail = format!("{}: {error}", result.name);
+                    self.push_log(format!("failed: {detail}"));
+                    self.failed_operations.push(detail);
                 }
                 for warning in warnings {
                     self.push_log(format!("warning: {warning}"));
@@ -302,7 +314,7 @@ impl App {
             summary.succeeded, summary.failed
         ));
         self.push_log(format!(
-            "uninstall finished: {} succeeded, {} failed",
+            "{verb}: {} succeeded, {} failed",
             summary.succeeded, summary.failed
         ));
         self.clamp_cursor();

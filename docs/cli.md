@@ -102,7 +102,9 @@ created.
 an adaptive 3-zone layout matching the desktop GUI: left Navigation Rail with live
 counts, central Workspace with Toolbar and Action Bar, and a live right Inspector panel
 (collapsible with `I`). Mouse clicks and scroll wheel are enabled by default and can be
-toggled in Settings.
+toggled in Settings. Mouse clicks cover the rail, tabs, rows, checkboxes and action bar
+buttons; the wheel scrolls lists, the Inspector and open modal lists. Clicking outside a
+non-destructive modal closes it.
 
 Primary sections: `Updates`, `Apps`, `Cleanup` (Leftovers + Source cleanup), `Activity`.
 Switch with `1`–`4` or `Tab` / `Shift+Tab`, and open `Doctor` (`d`), `Settings` (`s`),
@@ -118,9 +120,9 @@ Switch with `1`–`4` or `Tab` / `Shift+Tab`, and open `Doctor` (`d`), `Settings
 | `Space` / `a` | Toggle selection of the current row / all visible selectable rows (non-risky in Cleanup). |
 | `/` or `Ctrl+K` | Start editing the live search filter (`Enter` applies, `Esc` clears). |
 | `p` / `g` | Cycle provider filter / toggle Flat vs By-provider grouping (Updates). |
-| `u` | Updates: install selected (or highlighted) updates. Cleanup: clean leftovers / run maintenance. |
+| `u` | Updates: install selected (or highlighted) updates. Cleanup: clean leftovers / run maintenance. Never uninstalls. |
 | `i` | Updates: skip or restore the highlighted update. |
-| `x` | Updates / Apps: open interactive Uninstall Preview modal (with selectable leftovers on macOS). |
+| `x` | Updates / Apps: uninstall selected or highlighted application(s) via the interactive Uninstall Preview modal (with selectable leftovers on macOS). |
 | `n` / `Enter` | Details / release notes / toggle group header / Find Source for unmanaged apps. |
 | `o` / `e` / `y` | Open release URL in browser / reveal install path / copy CLI upgrade command (OSC 52). |
 | `r` / `R` | Refresh current section / retry failed updates. |

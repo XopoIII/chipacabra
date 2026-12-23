@@ -2,13 +2,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chipacabra_app::{CheckResults, up_to_date_as_update, up_to_date_key, update_key};
+use chipacabra_app::CheckResults;
 use chipacabra_core::leftovers::Leftover;
 use chipacabra_core::maintenance::MaintenanceAction;
-use chipacabra_core::model::{AppUpdate, InstalledApp};
+use chipacabra_core::model::AppUpdate;
 use chipacabra_core::state::HistoryEntry;
 
-use crate::tui::model::{AppsSubTab, GroupMode, Section};
+use crate::tui::i18n::{Locale, leftover_kind_label, leftover_risk_label, t};
+use crate::tui::model::{GroupMode, Section};
+
+mod apps;
+pub(in crate::tui) use apps::AppRow;
+pub(super) use apps::app_rows;
 
 /// Special provider filter key for unmanaged applications in Apps.
 pub(in crate::tui) const NO_SOURCE_PROVIDER: &str = "__no_source__";
@@ -47,32 +52,6 @@ impl UpdateRow {
             Self::SkippedHeader { .. } => Some("skipped".to_owned()),
             Self::Active(_) | Self::WslUpdate(_) | Self::Skipped(_) => None,
         }
-    }
-}
-
-/// One application row from the Apps section.
-#[derive(Debug, Clone)]
-pub(in crate::tui) struct AppRow {
-    /// Stable uninstall key for managed applications.
-    pub key: Option<String>,
-    /// Synthetic update used for details and uninstall.
-    pub update: Option<AppUpdate>,
-    /// Installed application.
-    pub app: InstalledApp,
-    /// Display kind (`up to date`, `WSL package`, `WSL update`, `no source`).
-    pub kind: String,
-    /// Provider or source label.
-    pub source: String,
-    /// Underlying provider name for chip styling.
-    pub provider: String,
-    /// Reason an application has no update source.
-    pub reason: Option<String>,
-}
-
-impl AppRow {
-    /// Whether the row can be uninstalled and selected.
-    pub(in crate::tui) fn managed(&self) -> bool {
-        self.key.is_some()
     }
 }
 
@@ -132,6 +111,14 @@ fn update_matches(update: &AppUpdate, needle: &str, provider_filter: Option<&str
         Some("wsl") => update.scope.wsl_distro().is_some(),
         Some(p) => update.scope.wsl_distro().is_none() && update.provider == p,
     };
+    let installed = update
+        .app
+        .version
+        .as_ref()
+        .map_or_default(ToString::to_string);
+    let publisher = update.app.publisher.as_deref().unwrap_or("");
+    let source = update.source.as_deref().unwrap_or("");
+    let distro = update.scope.wsl_distro().unwrap_or("");
     provider_ok
         && matches(
             needle,
@@ -140,7 +127,10 @@ fn update_matches(update: &AppUpdate, needle: &str, provider_filter: Option<&str
                 &update.package,
                 &update.provider,
                 &update.available,
-                update.scope.wsl_distro().unwrap_or(""),
+                &installed,
+                publisher,
+                source,
+                distro,
             ],
         )
 }
@@ -257,162 +247,32 @@ pub(super) fn update_rows(
     rows
 }
 
-/// Appends up-to-date host application rows.
-fn push_up_to_date_rows(
-    results: &CheckResults,
-    needle: &str,
-    provider_filter: Option<&str>,
-    rows: &mut Vec<AppRow>,
-) {
-    for item in &results.up_to_date {
-        if let Some(p) = provider_filter
-            && item.provider != p
-        {
-            continue;
-        }
-        let update = up_to_date_as_update(item);
-        let key = up_to_date_key(
-            &item.provider,
-            item.source.as_deref(),
-            item.app.entry_id.as_str(),
-        );
-        let source = item.source.as_ref().map_or_else(
-            || item.provider.clone(),
-            |source| format!("{} · {source}", item.provider),
-        );
-        let kind = "up to date";
-        let version = item.app.version.as_ref().map(ToString::to_string);
-        if matches(
-            needle,
-            &[
-                &item.app.name,
-                &source,
-                kind,
-                &update.package,
-                version.as_deref().unwrap_or(""),
-            ],
-        ) {
-            rows.push(AppRow {
-                key: Some(key),
-                update: Some(update),
-                app: item.app.clone(),
-                kind: kind.to_owned(),
-                source,
-                provider: item.provider.clone(),
-                reason: None,
-            });
-        }
-    }
-}
-
-/// Appends installed WSL2 package rows.
-fn push_wsl_app_rows(results: &CheckResults, needle: &str, rows: &mut Vec<AppRow>) {
-    for update in &results.wsl_packages {
-        let key = update_key(update);
-        let distro = update.scope.wsl_distro().unwrap_or("WSL");
-        let manager = update.source.as_deref().unwrap_or(&update.provider);
-        let source = format!("wsl:{distro} · {manager}");
-        let has_update = results
-            .updates
-            .iter()
-            .chain(&results.skipped)
-            .any(|candidate| update_key(candidate) == key);
-        let kind = if has_update {
-            "WSL update"
-        } else {
-            "WSL package"
-        };
-        if matches(needle, &[&update.app.name, &source, kind, &update.package]) {
-            rows.push(AppRow {
-                key: Some(key),
-                update: Some(update.clone()),
-                app: update.app.clone(),
-                kind: kind.to_owned(),
-                source,
-                provider: "wsl".to_owned(),
-                reason: None,
-            });
-        }
-    }
-}
-
-/// Appends unmanaged application rows without an update source.
-fn push_unmanaged_rows(results: &CheckResults, needle: &str, rows: &mut Vec<AppRow>) {
-    for app in &results.unmanaged {
-        let reason = chipacabra_core::ops::unmanaged_reason(app);
-        let source = app
-            .publisher
-            .clone()
-            .unwrap_or_else(|| "no source".to_owned());
-        if matches(
-            needle,
-            &[
-                &app.name,
-                &source,
-                "no source",
-                &reason,
-                &app.entry_id.to_string(),
-            ],
-        ) {
-            rows.push(AppRow {
-                key: None,
-                update: None,
-                app: app.clone(),
-                kind: "no source".to_owned(),
-                source,
-                provider: "unmanaged".to_owned(),
-                reason: Some(reason),
-            });
-        }
-    }
-}
-
-/// Builds visible application rows respecting `AppsSubTab` and `provider_filter`.
-pub(super) fn app_rows(
-    results: &CheckResults,
-    filter: &str,
-    sub_tab: AppsSubTab,
-    provider_filter: Option<&str>,
-) -> Vec<AppRow> {
-    let needle = filter.to_lowercase();
-    let mut rows = Vec::new();
-
-    let show_up_to_date = matches!(sub_tab, AppsSubTab::All | AppsSubTab::UpToDate)
-        && provider_filter != Some("wsl")
-        && provider_filter != Some(NO_SOURCE_PROVIDER);
-    if show_up_to_date {
-        push_up_to_date_rows(results, &needle, provider_filter, &mut rows);
-    }
-
-    let show_wsl = matches!(sub_tab, AppsSubTab::All | AppsSubTab::Wsl)
-        && matches!(provider_filter, None | Some("wsl"));
-    if show_wsl {
-        push_wsl_app_rows(results, &needle, &mut rows);
-    }
-
-    let show_unmanaged = matches!(sub_tab, AppsSubTab::All | AppsSubTab::Unmanaged)
-        && matches!(provider_filter, None | Some(NO_SOURCE_PROVIDER));
-    if show_unmanaged {
-        push_unmanaged_rows(results, &needle, &mut rows);
-    }
-
-    rows
-}
-
 /// Builds visible leftover rows, sorted by kind then size descending.
-pub(super) fn leftover_rows<'a>(results: &'a CheckResults, filter: &str) -> Vec<&'a Leftover> {
+pub(super) fn leftover_rows<'a>(
+    results: &'a CheckResults,
+    filter: &str,
+    locale: Locale,
+) -> Vec<&'a Leftover> {
     let needle = filter.to_lowercase();
     let mut rows: Vec<&'a Leftover> = results
         .leftovers
         .iter()
         .filter(|item| {
+            let size = chipacabra_core::storage::human_bytes(item.size_bytes);
+            let path = item
+                .path
+                .as_ref()
+                .map_or_default(|path| path.display().to_string());
             matches(
                 &needle,
                 &[
                     &item.name,
-                    crate::tools::leftover_kind_label(item.kind),
+                    leftover_kind_label(locale, item.kind),
+                    leftover_risk_label(locale, item.risk),
                     &item.reason,
                     &item.detail,
+                    &size,
+                    &path,
                     item.id.as_str(),
                 ],
             )
@@ -431,11 +291,16 @@ pub(super) fn leftover_rows<'a>(results: &'a CheckResults, filter: &str) -> Vec<
 pub(super) fn action_rows<'a>(
     actions: &'a [MaintenanceAction],
     filter: &str,
+    _locale: Locale,
 ) -> Vec<&'a MaintenanceAction> {
     let needle = filter.to_lowercase();
     actions
         .iter()
         .filter(|action| {
+            let size = action
+                .size_bytes
+                .map_or_else(|| "?".to_owned(), chipacabra_core::storage::human_bytes);
+            let paths = action.paths.join(", ");
             matches(
                 &needle,
                 &[
@@ -444,6 +309,8 @@ pub(super) fn action_rows<'a>(
                     &action.kind,
                     &action.title_key,
                     &action.description_key,
+                    &size,
+                    &paths,
                     action.command.as_deref().unwrap_or(""),
                 ],
             )
@@ -452,11 +319,33 @@ pub(super) fn action_rows<'a>(
 }
 
 /// Builds visible activity rows, newest first.
-pub(super) fn history_rows<'a>(history: &'a [HistoryEntry], filter: &str) -> Vec<&'a HistoryEntry> {
+pub(super) fn history_rows<'a>(
+    history: &'a [HistoryEntry],
+    filter: &str,
+    locale: Locale,
+) -> Vec<&'a HistoryEntry> {
     let needle = filter.to_lowercase();
     history
         .iter()
         .rev()
-        .filter(|entry| matches(&needle, &[&entry.name, &entry.action, &entry.detail]))
+        .filter(|entry| {
+            let when = crate::tui::format::format_timestamp(entry.timestamp);
+            let result = if entry.ok {
+                t(locale, "activity.ok")
+            } else {
+                t(locale, "activity.failed")
+            };
+            matches(
+                &needle,
+                &[
+                    &entry.name,
+                    &entry.action,
+                    &entry.detail,
+                    entry.package.as_deref().unwrap_or(""),
+                    &when,
+                    result,
+                ],
+            )
+        })
         .collect()
 }

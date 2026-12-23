@@ -1,3 +1,4 @@
+mod actions;
 mod learn;
 
 use chipacabra_app::{
@@ -301,6 +302,11 @@ fn apps_uninstall_opens_preview_modal() {
     assert!(app.apps_visible()[0].managed());
     app.on_key(key(KeyCode::Char(' ')));
     assert_eq!(app.selected_count(), 1);
+    app.on_key(key(KeyCode::Char('u')));
+    assert!(
+        app.uninstall_modal().is_none(),
+        "u must never trigger uninstall"
+    );
     app.on_key(key(KeyCode::Char('x')));
     assert!(app.uninstall_modal().is_some());
     app.on_key(key(KeyCode::Esc));

@@ -396,6 +396,8 @@ pub(super) enum HitTarget {
     PrimaryAction,
     /// Secondary action bar button (Skip / Find Source / Undo).
     SecondaryAction,
+    /// Tertiary action bar button (Uninstall in Updates).
+    TertiaryAction,
 }
 
 /// Collection of clickable regions for the most recently drawn frame.
@@ -405,6 +407,8 @@ pub(super) struct HitMap {
     pub list_area: Rect,
     /// Inspector rectangle (for mouse wheel scrolling).
     pub inspector_area: Rect,
+    /// Topmost modal popup rectangle.
+    pub modal_area: Rect,
     /// Ordered hit regions; last-registered wins on overlap.
     pub targets: Vec<(Rect, HitTarget)>,
 }
@@ -414,6 +418,7 @@ impl HitMap {
     pub(super) fn clear(&mut self) {
         self.list_area = Rect::default();
         self.inspector_area = Rect::default();
+        self.modal_area = Rect::default();
         self.targets.clear();
     }
 

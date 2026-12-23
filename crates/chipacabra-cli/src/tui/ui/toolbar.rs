@@ -17,7 +17,9 @@ pub(super) fn draw_toolbar(frame: &mut Frame, area: Rect, app: &App, hits: &mut 
     let title = t(locale, app.section().title_key());
 
     let mut spans = vec![Span::styled(format!(" {title} "), theme.strong())];
-    let mut x = area.x.saturating_add(title.chars().count() as u16 + 2);
+    let mut x = area
+        .x
+        .saturating_add(crate::tui::format::display_width(&format!(" {title} ")));
 
     // Search pill
     let search_text = if app.filter_editing() {
@@ -27,7 +29,7 @@ pub(super) fn draw_toolbar(frame: &mut Frame, area: Rect, app: &App, hits: &mut 
     } else {
         format!(" {} ", t(locale, "toolbar.searchHint"))
     };
-    let search_w = search_text.chars().count() as u16;
+    let search_w = crate::tui::format::display_width(&search_text);
     hits.push(Rect::new(x, area.y, search_w, 1), HitTarget::Search);
     x = x.saturating_add(search_w + 1);
     let search_style = if app.filter_editing() {
@@ -57,7 +59,7 @@ pub(super) fn draw_toolbar(frame: &mut Frame, area: Rect, app: &App, hits: &mut 
             Some("wsl") => format!(" {}: WSL2 ", t(locale, "toolbar.providerPrefix")),
             Some(provider) => format!(" {}: {provider} ", t(locale, "toolbar.providerPrefix")),
         };
-        let width = label.chars().count() as u16;
+        let width = crate::tui::format::display_width(&label);
         hits.push(Rect::new(x, area.y, width, 1), HitTarget::ProviderFilter);
         x = x.saturating_add(width + 1);
         let style = if app.provider_filter().is_some() {
@@ -75,7 +77,7 @@ pub(super) fn draw_toolbar(frame: &mut Frame, area: Rect, app: &App, hits: &mut 
             GroupMode::Flat => format!(" {} ", t(locale, "toolbar.groupFlat")),
             GroupMode::ByProvider => format!(" {} ", t(locale, "toolbar.groupProvider")),
         };
-        let width = label.chars().count() as u16;
+        let width = crate::tui::format::display_width(&label);
         hits.push(Rect::new(x, area.y, width, 1), HitTarget::GroupToggle);
         x = x.saturating_add(width + 1);
         let style = if app.group_mode() == GroupMode::ByProvider {
@@ -89,7 +91,7 @@ pub(super) fn draw_toolbar(frame: &mut Frame, area: Rect, app: &App, hits: &mut 
 
     // Refresh pill
     let refresh_label = " ↻ r ";
-    let refresh_w = refresh_label.chars().count() as u16;
+    let refresh_w = crate::tui::format::display_width(refresh_label);
     hits.push(Rect::new(x, area.y, refresh_w, 1), HitTarget::Refresh);
     spans.push(Span::styled(refresh_label, theme.pill_muted()));
 
@@ -109,6 +111,10 @@ pub(super) fn active_banner(app: &App) -> Option<(String, bool)> {
     if !app.failed_updates().is_empty() {
         let n = app.failed_updates().len().to_string();
         return Some((t_fmt(locale, "banner.failedUpdates", &[("n", &n)]), true));
+    }
+    if !app.failed_operations().is_empty() {
+        let n = app.failed_operations().len().to_string();
+        return Some((t_fmt(locale, "banner.failedOperations", &[("n", &n)]), true));
     }
     if !app.errors().is_empty() {
         let n = app.errors().len().to_string();
@@ -131,6 +137,13 @@ pub(super) fn active_banner(app: &App) -> Option<(String, bool)> {
                 &[("kind", &batch.kind), ("done", &done), ("total", &total)],
             ),
             false,
+        ));
+    }
+    if let Some(error) = app.mouse_error() {
+        let short = error.replace('\n', "; ");
+        return Some((
+            t_fmt(locale, "banner.mouseUnavailable", &[("error", &short)]),
+            true,
         ));
     }
     None

@@ -10,13 +10,21 @@ use super::{SPINNER, popup_rect};
 use crate::tui::app::App;
 use crate::tui::app::settings::{SettingsItem, SettingsModal, SettingsSubMode};
 use crate::tui::i18n::{self, Locale, t};
+use crate::tui::model::HitMap;
 use crate::tui::theme::Theme;
 
 /// Renders the Settings modal.
-pub(super) fn draw_settings(frame: &mut Frame, area: Rect, app: &App, modal: &SettingsModal) {
+pub(super) fn draw_settings(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    modal: &SettingsModal,
+    hits: &mut HitMap,
+) {
     let theme = app.theme();
     let locale = app.locale();
     let popup = popup_rect(area, 92, 28);
+    hits.modal_area = popup;
     let mut lines = Vec::new();
 
     build_submode_lines(app, modal, &mut lines);
@@ -36,17 +44,30 @@ pub(super) fn draw_settings(frame: &mut Frame, area: Rect, app: &App, modal: &Se
         )));
     }
 
-    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::new().fg(theme.border_focus))
-            .style(theme.surface_style())
-            .title(Span::styled(
-                format!(" {} ", t(locale, "settings.title")),
-                theme.strong(),
-            )),
-    );
+    let active_line = lines
+        .iter()
+        .position(|line| {
+            line.spans
+                .first()
+                .is_some_and(|span| span.content.starts_with("▸ "))
+        })
+        .unwrap_or(0);
+    let visible = usize::from(popup.height.saturating_sub(4));
+    let scroll = active_line.saturating_sub(visible.saturating_sub(1));
+    let paragraph = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(theme.border_focus))
+                .style(theme.surface_style())
+                .title(Span::styled(
+                    format!(" {} ", t(locale, "settings.title")),
+                    theme.strong(),
+                )),
+        );
     frame.render_widget(Clear, popup);
     frame.render_widget(paragraph, popup);
 }

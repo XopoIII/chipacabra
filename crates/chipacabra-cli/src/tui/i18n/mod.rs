@@ -80,26 +80,36 @@ pub(super) enum Locale {
     Zh,
 }
 
-/// Detects the terminal locale from standard POSIX environment variables.
+/// Parses a locale tag such as `ru-RU`, `zh_CN` or `en_US.UTF-8`.
+fn locale_from_tag(tag: &str) -> Option<Locale> {
+    let trimmed = tag.trim().to_lowercase();
+    if trimmed.is_empty() || trimmed == "c" || trimmed == "posix" {
+        return None;
+    }
+    if trimmed.starts_with("ru") {
+        Some(Locale::Ru)
+    } else if trimmed.starts_with("zh") {
+        Some(Locale::Zh)
+    } else if trimmed.starts_with("en") {
+        Some(Locale::En)
+    } else {
+        None
+    }
+}
+
+/// Detects the terminal locale from POSIX environment variables or the OS locale.
 fn detect_system_locale() -> Locale {
     for var in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Ok(value) = std::env::var(var) {
-            let trimmed = value.trim().to_lowercase();
-            if trimmed.is_empty() || trimmed == "c" || trimmed == "posix" {
-                continue;
-            }
-            if trimmed.starts_with("ru") {
-                return Locale::Ru;
-            }
-            if trimmed.starts_with("zh") {
-                return Locale::Zh;
-            }
-            if trimmed.starts_with("en") {
-                return Locale::En;
-            }
+        if let Ok(value) = std::env::var(var)
+            && let Some(locale) = locale_from_tag(&value)
+        {
+            return locale;
         }
     }
-    Locale::En
+    sys_locale::get_locale()
+        .as_deref()
+        .and_then(locale_from_tag)
+        .unwrap_or(Locale::En)
 }
 
 /// Looks up one localized string by key, falling back to English.
@@ -188,5 +198,9 @@ mod tests {
         );
         assert_eq!(Language::from_str("ru"), Language::Ru);
         assert_eq!(Language::from_str("zh"), Language::Zh);
+        assert_eq!(super::locale_from_tag("ru-RU"), Some(Locale::Ru));
+        assert_eq!(super::locale_from_tag("zh_CN.UTF-8"), Some(Locale::Zh));
+        assert_eq!(super::locale_from_tag("C"), None);
+        assert!(t(Locale::Ru, "help.body").contains("Навигация"));
     }
 }

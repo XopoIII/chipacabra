@@ -10,12 +10,19 @@ use super::popup_rect;
 use crate::tui::app::App;
 use crate::tui::format;
 use crate::tui::i18n::t;
-use crate::tui::model::{ConfirmState, DetailOverlay, DoctorModal, QuarantineModal};
+use crate::tui::model::{ConfirmState, DetailOverlay, DoctorModal, HitMap, QuarantineModal};
 
 /// Renders the scrollable detail, log or help overlay.
-pub(super) fn draw_detail(frame: &mut Frame, area: Rect, app: &App, detail: &DetailOverlay) {
+pub(super) fn draw_detail(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    detail: &DetailOverlay,
+    hits: &mut HitMap,
+) {
     let theme = app.theme();
     let popup = popup_rect(area, 100, 32);
+    hits.modal_area = popup;
     let lines: Vec<Line> = detail
         .lines
         .iter()
@@ -37,10 +44,17 @@ pub(super) fn draw_detail(frame: &mut Frame, area: Rect, app: &App, detail: &Det
 }
 
 /// Renders the destructive-action confirmation modal.
-pub(super) fn draw_confirm(frame: &mut Frame, area: Rect, app: &App, confirm: &ConfirmState) {
+pub(super) fn draw_confirm(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    confirm: &ConfirmState,
+    hits: &mut HitMap,
+) {
     let theme = app.theme();
     let locale = app.locale();
     let popup = popup_rect(area, 80, 8);
+    hits.modal_area = popup;
     let lines = vec![
         Line::from(""),
         Line::from(Span::styled(confirm.prompt.clone(), theme.strong())),
@@ -69,10 +83,17 @@ pub(super) fn draw_confirm(frame: &mut Frame, area: Rect, app: &App, confirm: &C
 }
 
 /// Renders the Quarantine / Undo Cleanup picker modal.
-pub(super) fn draw_quarantine(frame: &mut Frame, area: Rect, app: &App, modal: &QuarantineModal) {
+pub(super) fn draw_quarantine(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    modal: &QuarantineModal,
+    hits: &mut HitMap,
+) {
     let theme = app.theme();
     let locale = app.locale();
     let popup = popup_rect(area, 92, 22);
+    hits.modal_area = popup;
     let mut lines = Vec::new();
     if modal.entries.is_empty() {
         lines.push(Line::from(""));
@@ -106,26 +127,39 @@ pub(super) fn draw_quarantine(frame: &mut Frame, area: Rect, app: &App, modal: &
         theme.muted(),
     )));
 
-    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .border_style(Style::new().fg(theme.border_focus))
-            .style(theme.surface_style())
-            .title(Span::styled(
-                format!(" {} ", t(locale, "modal.quarantineTitle")),
-                theme.strong(),
-            )),
-    );
+    let footer_lines = 2usize;
+    let visible = usize::from(popup.height.saturating_sub(2)).saturating_sub(footer_lines);
+    let scroll = modal.cursor.saturating_sub(visible.saturating_sub(1));
+    let paragraph = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(theme.border_focus))
+                .style(theme.surface_style())
+                .title(Span::styled(
+                    format!(" {} ", t(locale, "modal.quarantineTitle")),
+                    theme.strong(),
+                )),
+        );
     frame.render_widget(Clear, popup);
     frame.render_widget(paragraph, popup);
 }
 
 /// Renders the Environment Diagnostics (Doctor) modal.
-pub(super) fn draw_doctor(frame: &mut Frame, area: Rect, app: &App, modal: &DoctorModal) {
+pub(super) fn draw_doctor(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    modal: &DoctorModal,
+    hits: &mut HitMap,
+) {
     let theme = app.theme();
     let locale = app.locale();
     let popup = popup_rect(area, 104, 28);
+    hits.modal_area = popup;
     let mut lines = Vec::new();
 
     if app.doctor_checks().is_empty() {

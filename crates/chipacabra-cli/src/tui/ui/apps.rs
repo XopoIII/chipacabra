@@ -60,7 +60,7 @@ fn draw_sub_tabs(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
     let mut x = area.x.saturating_add(1);
     for (tab, label, count) in tabs {
         let text = format!(" {label} ({count}) ");
-        let w = text.chars().count() as u16;
+        let w = format::display_width(&text);
         hits.push(Rect::new(x, area.y, w, 1), HitTarget::AppsSubTab(tab));
         x = x.saturating_add(w + 1);
         let style = if app.apps_sub_tab() == tab {
@@ -136,7 +136,7 @@ fn draw_apps_table(
                 Cell::from(row.app.name.clone()).style(Style::new().fg(theme.text_strong)),
                 Cell::from(ver).style(theme.muted()),
                 Cell::from(row.source.clone()).style(theme.provider_style(&row.provider)),
-                Cell::from(row.kind.clone()).style(kind_style),
+                Cell::from(t(locale, row.kind)).style(kind_style),
             ])
         })
         .collect();
@@ -176,12 +176,20 @@ fn draw_apps_bar(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
     } else {
         format!(" [x] {} ", t(locale, "apps.uninstall"))
     };
-    let secondary_label = format!(" [l] {} ", t(locale, "apps.findSource"));
-    let mut bx = area.x.saturating_add(sel_text.chars().count() as u16 + 1);
-    let p_w = primary_label.chars().count() as u16;
+    let unmanaged = app
+        .apps_visible()
+        .get(app.cursor())
+        .is_some_and(|row| !row.managed());
+    let secondary_label = if unmanaged {
+        format!(" [l] {} ", t(locale, "apps.findSource"))
+    } else {
+        format!(" [n] {} ", t(locale, "apps.details"))
+    };
+    let mut bx = area.x.saturating_add(format::display_width(&sel_text) + 1);
+    let p_w = format::display_width(&primary_label);
     hits.push(Rect::new(bx, area.y, p_w, 1), HitTarget::PrimaryAction);
     bx = bx.saturating_add(p_w + 1);
-    let s_w = secondary_label.chars().count() as u16;
+    let s_w = format::display_width(&secondary_label);
     hits.push(Rect::new(bx, area.y, s_w, 1), HitTarget::SecondaryAction);
     frame.render_widget(
         Paragraph::new(Line::from(vec![

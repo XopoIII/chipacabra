@@ -58,17 +58,17 @@ fn draw_sub_tabs(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
     let maint_label = format!(
         " {} ({}) ",
         t(locale, "cleanup.subMaintenance"),
-        app.actions_visible().len()
+        app.maintenance_total()
     );
 
     let mut x = area.x.saturating_add(1);
-    let l_w = leftovers_label.chars().count() as u16;
+    let l_w = crate::tui::format::display_width(&leftovers_label);
     hits.push(
         Rect::new(x, area.y, l_w, 1),
         HitTarget::CleanupSubTab(CleanupSubTab::Leftovers),
     );
     x = x.saturating_add(l_w + 1);
-    let m_w = maint_label.chars().count() as u16;
+    let m_w = crate::tui::format::display_width(&maint_label);
     hits.push(
         Rect::new(x, area.y, m_w, 1),
         HitTarget::CleanupSubTab(CleanupSubTab::Maintenance),
@@ -292,11 +292,13 @@ fn draw_cleanup_bar(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap)
         format!(" [u] {verb} ")
     };
     let secondary_label = format!(" [z] {} ", t(locale, "nav.undo"));
-    let mut bx = area.x.saturating_add(sel_text.chars().count() as u16 + 1);
-    let p_w = primary_label.chars().count() as u16;
+    let mut bx = area
+        .x
+        .saturating_add(crate::tui::format::display_width(&sel_text) + 1);
+    let p_w = crate::tui::format::display_width(&primary_label);
     hits.push(Rect::new(bx, area.y, p_w, 1), HitTarget::PrimaryAction);
     bx = bx.saturating_add(p_w + 1);
-    let s_w = secondary_label.chars().count() as u16;
+    let s_w = crate::tui::format::display_width(&secondary_label);
     hits.push(Rect::new(bx, area.y, s_w, 1), HitTarget::SecondaryAction);
     frame.render_widget(
         Paragraph::new(Line::from(vec![

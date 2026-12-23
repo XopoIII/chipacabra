@@ -40,8 +40,10 @@ pub(super) fn run(
     if let Some(error) = sync_error {
         app.set_sync_error(error);
     }
-    if app.mouse_enabled() {
-        let _ = execute!(stdout(), EnableMouseCapture);
+    if app.mouse_enabled()
+        && let Err(error) = execute!(stdout(), EnableMouseCapture)
+    {
+        app.set_mouse_error(Some(error.to_string()));
     }
     let result = event_loop(&mut terminal, &mut app);
     let _ = execute!(stdout(), DisableMouseCapture);
@@ -64,13 +66,22 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
         app.hit_map = hits.clone();
         app.tick();
         if event::poll(FRAME_INTERVAL)? {
-            handle_terminal_event(app)?;
+            loop {
+                handle_terminal_event(app)?;
+                if !event::poll(Duration::ZERO)? {
+                    break;
+                }
+            }
         }
         if let Some(enabled) = app.take_mouse_change() {
-            if enabled {
-                let _ = execute!(stdout(), EnableMouseCapture);
+            let capture = if enabled {
+                execute!(stdout(), EnableMouseCapture)
             } else {
-                let _ = execute!(stdout(), DisableMouseCapture);
+                execute!(stdout(), DisableMouseCapture)
+            };
+            match capture {
+                Ok(()) => app.set_mouse_error(None),
+                Err(error) => app.set_mouse_error(Some(error.to_string())),
             }
         }
         app.drain_events();

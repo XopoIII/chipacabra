@@ -37,6 +37,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Updates
         "updates.meta" => "{active} 可用, {skipped} 已跳过",
+        "updates.metaFiltered" => "显示 {visible} · {active} 可用, {skipped} 已跳过",
         "updates.emptyAll" => "已配置的来源均已是最新版本。",
         "updates.emptyFilter" => "没有符合当前筛选条件的更新。",
         "updates.skippedGroup" => "已跳过",
@@ -50,6 +51,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "updates.stateSkipped" => "已跳过",
         "updates.scanTitle" => "正在检查更新",
         "updates.installingTitle" => "正在安装更新",
+        "updates.uninstallingTitle" => "正在卸载应用",
         "updates.updateNow" => "更新",
         "updates.skip" => "跳过",
         "updates.restore" => "恢复",
@@ -72,6 +74,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "apps.kindNoSource" => "无来源",
         "apps.uninstall" => "卸载",
         "apps.findSource" => "查找来源",
+        "apps.details" => "详情",
 
         // Cleanup
         "cleanup.subLeftovers" => "残留项",
@@ -135,11 +138,11 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "inspector.noNotes" => "未提供更新说明。",
         "inspector.hintsUpdate" => "[u] 更新  [i] 跳过  [o] 打开链接  [y] 复制 CLI  [x] 卸载",
         "inspector.hintsSkipped" => "[i] 恢复  [o] 打开链接  [y] 复制 CLI",
-        "inspector.hintsApp" => "[x] 卸载  [e] 打开路径",
+        "inspector.hintsApp" => "[x] 卸载  [e] 打开路径  [Enter/n] 详情",
         "inspector.hintsUnmanaged" => "[Enter/l] 查找更新来源  [e] 打开路径",
-        "inspector.hintsLeftover" => "[u] 清理  [e] 打开路径",
-        "inspector.hintsMaintenance" => "[u] 运行操作",
-        "inspector.hintsActivity" => "[Enter] 查看详情  [L] 会话日志",
+        "inspector.hintsLeftover" => "[u] 清理  [e] 打开路径  [Enter/n] 详情",
+        "inspector.hintsMaintenance" => "[u] 运行操作  [Enter/n] 详情",
+        "inspector.hintsActivity" => "[Enter/n] 查看详情  [L] 会话日志",
 
         // Doctor
         "doctor.title" => "环境诊断",
@@ -187,6 +190,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "modal.confirm" => "确认",
         "modal.confirmHint" => "y / Enter 确认    n / Esc 取消",
         "modal.uninstallTitle" => "卸载预览",
+        "modal.uninstallSelected" => "选中待删除：{size}",
         "modal.uninstallHint" => "j/k 移动  Space 切换项  a 全选/清空  Enter 卸载  Esc 取消",
         "modal.quarantineTitle" => "隔离区 / 撤销清理",
         "modal.quarantineEmpty" => "隔离区为空，没有可恢复的项目。",
@@ -198,6 +202,10 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Action bar & banners
         "bar.selected" => "已选 {n} 项",
+        "bar.mouseOff" => "鼠标已关闭: 按 s 启用",
+        "help.body" => {
+            "导航:\n  1-4 / Tab / Shift+Tab   切换分区（更新、应用、清理、活动）\n  j/k 或 ↑/↓              移动光标\n  J/K                     滚动右侧检查器\n  [ / ] 或 ←/→            切换应用与清理子标签\n  I                       显示/隐藏右侧检查器\n\n筛选与分组:\n  / 或 Ctrl+K             实时搜索（Enter 应用，Esc 清除）\n  p                       切换来源筛选\n  g                       切换列表 / 按来源分组（更新）\n\n操作:\n  Space / a               选择当前行 / 所有可见可选行\n  u                       安装更新 / 清理残留 / 运行维护\n  x                       卸载所选或当前应用\n  i                       跳过或恢复更新\n  Enter / n               详情、发行说明、展开分组、查找来源\n  o / y                   打开发行链接 / 复制 CLI（更新）\n  e                       打开安装路径（应用、残留）\n  r / R                   刷新检查 / 重试失败更新\n\n工具与窗口:\n  z                       隔离区 / 撤销清理\n  d                       环境诊断与自动修复\n  s                       设置（主题、语言、鼠标、GitHub、Gist、计划任务）\n  L                       会话操作日志\n  ?                       此帮助\n  q / Ctrl+C              退出（Esc/c 取消当前操作）\n\n鼠标:\n  点击侧栏、标签、行、复选框和操作按钮。\n  滚轮滚动列表、检查器和弹出的列表。\n  点击非破坏性窗口外部可关闭窗口。\n  按住 Shift 拖动可选择终端文本。"
+        }
         "bar.helpHint" => {
             "1-4 切换  j/k 移动  Space 选择  / 搜索  p 来源  g 分组  d 诊断  s 设置  ? 帮助  q 退出"
         }
@@ -205,7 +213,9 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "banner.syncError" => "配置同步失败: {error}",
         "banner.providerErrors" => "{n} 个来源出错 — 按 d 查看详情, r 重试",
         "banner.failedUpdates" => "{n} 个更新失败 — 按 R 重试失败项, 4 查看活动",
+        "banner.failedOperations" => "{n} 个操作失败 — 按 L 查看会话日志",
         "banner.interrupted" => "上次 {kind} 批处理被中断 ({done}/{total})",
+        "banner.mouseUnavailable" => "无法捕获鼠标: {error} — 请使用键盘或在设置中切换鼠标支持",
 
         _ => return None,
     })

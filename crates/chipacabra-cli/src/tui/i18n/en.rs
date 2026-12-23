@@ -37,6 +37,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Updates
         "updates.meta" => "{active} active, {skipped} skipped",
+        "updates.metaFiltered" => "{visible} shown · {active} active, {skipped} skipped",
         "updates.emptyAll" => "Everything is up to date for the configured providers.",
         "updates.emptyFilter" => "No updates match the current filter.",
         "updates.skippedGroup" => "Skipped",
@@ -50,6 +51,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "updates.stateSkipped" => "skipped",
         "updates.scanTitle" => "Checking for updates",
         "updates.installingTitle" => "Installing updates",
+        "updates.uninstallingTitle" => "Uninstalling applications",
         "updates.updateNow" => "Update",
         "updates.skip" => "Skip",
         "updates.restore" => "Restore",
@@ -72,6 +74,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "apps.kindNoSource" => "no source",
         "apps.uninstall" => "Uninstall",
         "apps.findSource" => "Find source",
+        "apps.details" => "Details",
 
         // Cleanup
         "cleanup.subLeftovers" => "Leftovers",
@@ -137,11 +140,11 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
             "[u] Update  [i] Skip  [o] Open URL  [y] Copy CLI  [x] Uninstall"
         }
         "inspector.hintsSkipped" => "[i] Restore  [o] Open URL  [y] Copy CLI",
-        "inspector.hintsApp" => "[x] Uninstall  [e] Reveal path",
+        "inspector.hintsApp" => "[x] Uninstall  [e] Reveal path  [Enter/n] Details",
         "inspector.hintsUnmanaged" => "[Enter/l] Find update source  [e] Reveal path",
-        "inspector.hintsLeftover" => "[u] Clean  [e] Reveal path",
-        "inspector.hintsMaintenance" => "[u] Run action",
-        "inspector.hintsActivity" => "[Enter] Full detail  [L] Session log",
+        "inspector.hintsLeftover" => "[u] Clean  [e] Reveal path  [Enter/n] Details",
+        "inspector.hintsMaintenance" => "[u] Run action  [Enter/n] Details",
+        "inspector.hintsActivity" => "[Enter/n] Full detail  [L] Session log",
 
         // Doctor
         "doctor.title" => "Environment Diagnostics",
@@ -189,6 +192,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "modal.confirm" => "Confirm",
         "modal.confirmHint" => "y / Enter confirm    n / Esc cancel",
         "modal.uninstallTitle" => "Uninstall Preview",
+        "modal.uninstallSelected" => "Selected to remove: {size}",
         "modal.uninstallHint" => {
             "j/k move  Space toggle item  a all/none  Enter uninstall  Esc cancel"
         }
@@ -202,6 +206,11 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
 
         // Action bar & banners
         "bar.selected" => "{n} selected",
+        "bar.mouseOff" => "mouse off: press s to enable",
+        "help.body" => {
+            "Navigation:\n  1-4 / Tab / Shift+Tab   Switch sections (Updates, Apps, Cleanup, Activity)\n  j/k or Up/Down          Move cursor\n  J/K                     Scroll right Inspector\n  [ / ] or Left/Right     Switch Apps and Cleanup sub-tabs\n  I                       Toggle right Inspector\n\nFiltering & Grouping:\n  / or Ctrl+K             Live search (Enter applies, Esc clears)\n  p                       Cycle provider filter\n  g                       Toggle Flat / By-provider grouping (Updates)\n\nActions:\n  Space / a               Toggle row / toggle all visible selectable rows\n  u                       Install updates / Clean leftovers / Run maintenance\n  x                       Uninstall selected or highlighted application(s)\n  i                       Skip or restore update\n  Enter / n               Details, release notes, toggle group, Find source (unmanaged)\n  o / y                   Open release URL / copy CLI command (Updates)\n  e                       Reveal install path (Apps, Cleanup leftovers)\n  r / R                   Refresh check / retry failed updates\n\nTools & Modals:\n  z                       Quarantine / Undo cleanup picker\n  d                       Environment diagnostics (Doctor) & auto-fix\n  s                       Settings (Theme, Language, Mouse, GitHub, Gist, Scheduler)\n  L                       Session operation log\n  ?                       This help\n  q / Ctrl+C              Quit (Esc/c cancels an active operation)\n\nMouse:\n  Click Rail, tabs, rows, checkboxes and action bar buttons.\n  Wheel scrolls lists, Inspector and open modal lists.\n  Click outside a non-destructive modal to close it.\n  Hold Shift/Option while dragging to select terminal text."
+        }
+
         "bar.helpHint" => {
             "1-4 nav  j/k move  Space select  / search  p provider  g group  d doctor  s settings  ? help  q quit"
         }
@@ -209,7 +218,11 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "banner.syncError" => "Profile sync failed: {error}",
         "banner.providerErrors" => "{n} provider error(s) — press d for details, r to retry",
         "banner.failedUpdates" => "{n} update(s) failed — press R to retry failed, 4 for Activity",
+        "banner.failedOperations" => "{n} operation(s) failed — press L for the session log",
         "banner.interrupted" => "Previous {kind} batch was interrupted ({done}/{total} done)",
+        "banner.mouseUnavailable" => {
+            "Mouse capture unavailable: {error} — use the keyboard or toggle mouse in Settings"
+        }
 
         _ => return None,
     })

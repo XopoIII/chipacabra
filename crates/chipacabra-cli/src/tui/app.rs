@@ -58,6 +58,7 @@ pub(super) struct App {
     status: String,
     errors: Vec<String>,
     failed_updates: Vec<(String, String)>,
+    failed_operations: Vec<String>,
     interrupted: Option<InterruptedBatch>,
     log_lines: Vec<String>,
     log_path: Option<PathBuf>,
@@ -91,6 +92,7 @@ pub(super) struct App {
     stage_started: Option<Instant>,
     operation_context: Option<OperationContext>,
     prefs: UiPrefs,
+    mouse_error: Option<String>,
     pub(super) hit_map: HitMap,
     tx: Sender<WorkerEvent>,
     rx: Receiver<WorkerEvent>,
@@ -126,6 +128,7 @@ impl App {
             status: "starting check...".to_owned(),
             errors: Vec::new(),
             failed_updates: Vec::new(),
+            failed_operations: Vec::new(),
             interrupted,
             log_lines: Vec::new(),
             log_path: None,
@@ -159,6 +162,7 @@ impl App {
             stage_started: None,
             operation_context: None,
             prefs,
+            mouse_error: None,
             hit_map: HitMap::default(),
             tx,
             rx,
@@ -206,6 +210,16 @@ impl App {
 
     pub(super) fn mouse_enabled(&self) -> bool {
         self.prefs.mouse_enabled
+    }
+
+    /// Records or clears the last terminal mouse-capture error.
+    pub(in crate::tui) fn set_mouse_error(&mut self, error: Option<String>) {
+        self.mouse_error = error;
+    }
+
+    /// Last terminal mouse-capture error, if any.
+    pub(super) fn mouse_error(&self) -> Option<&str> {
+        self.mouse_error.as_deref()
     }
 
     /// Returns `Some(enabled)` when the user toggled mouse support in Settings.
@@ -268,6 +282,10 @@ impl App {
 
     pub(super) fn failed_updates(&self) -> &[(String, String)] {
         &self.failed_updates
+    }
+
+    pub(super) fn failed_operations(&self) -> &[String] {
+        &self.failed_operations
     }
 
     pub(super) fn blockers(&self) -> &[chipacabra_core::blockers::Blocker] {
@@ -394,19 +412,32 @@ impl App {
             &self.filter.text,
             self.apps_sub_tab,
             self.provider_filter.as_deref(),
+            self.prefs.locale,
         )
     }
 
     pub(super) fn leftovers_visible(&self) -> Vec<&chipacabra_core::leftovers::Leftover> {
-        rows::leftover_rows(&self.results, &self.filter.text)
+        rows::leftover_rows(&self.results, &self.filter.text, self.prefs.locale)
     }
 
     pub(super) fn actions_visible(&self) -> Vec<&MaintenanceAction> {
-        rows::action_rows(&self.maintenance_actions, &self.filter.text)
+        rows::action_rows(
+            &self.maintenance_actions,
+            &self.filter.text,
+            self.prefs.locale,
+        )
     }
 
     pub(super) fn history_visible(&self) -> Vec<&HistoryEntry> {
-        rows::history_rows(&self.history, &self.filter.text)
+        rows::history_rows(&self.history, &self.filter.text, self.prefs.locale)
+    }
+
+    pub(super) fn history_len(&self) -> usize {
+        self.history.len()
+    }
+
+    pub(super) fn maintenance_total(&self) -> usize {
+        self.maintenance_actions.len()
     }
 
     pub(super) fn leftover_total_bytes(&self) -> u64 {

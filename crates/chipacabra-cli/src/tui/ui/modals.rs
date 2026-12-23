@@ -11,17 +11,29 @@ use crate::tui::app::App;
 use crate::tui::app::learn::LearnState;
 use crate::tui::app::uninstall::{UninstallModal, UninstallModalRow};
 use crate::tui::format;
-use crate::tui::i18n::t;
+use crate::tui::i18n::{t, t_fmt};
+use crate::tui::model::HitMap;
 
 /// Renders the interactive Uninstall Preview modal (single or batch).
-pub(super) fn draw_uninstall(frame: &mut Frame, area: Rect, app: &App, modal: &UninstallModal) {
+pub(super) fn draw_uninstall(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    modal: &UninstallModal,
+    hits: &mut HitMap,
+) {
     let theme = app.theme();
     let locale = app.locale();
     let popup = popup_rect(area, 102, 28);
+    hits.modal_area = popup;
     let rows = modal.rows();
     let mut lines = Vec::new();
+    let mut cursor_line = 0usize;
 
     for (idx, row) in rows.iter().enumerate() {
+        if idx == modal.cursor {
+            cursor_line = lines.len();
+        }
         push_uninstall_row(app, modal, idx, row, &mut lines);
     }
 
@@ -29,21 +41,22 @@ pub(super) fn draw_uninstall(frame: &mut Frame, area: Rect, app: &App, modal: &U
     lines.push(Line::from(""));
     if bytes > 0 {
         lines.push(Line::from(Span::styled(
-            format!(
-                "Selected to remove: {}",
-                chipacabra_core::storage::human_bytes(bytes)
+            t_fmt(
+                locale,
+                "modal.uninstallSelected",
+                &[("size", &chipacabra_core::storage::human_bytes(bytes))],
             ),
             Style::new().fg(theme.warn),
         )));
     }
+    let footer_lines = if bytes > 0 { 3usize } else { 2usize };
     lines.push(Line::from(Span::styled(
         t(locale, "modal.uninstallHint"),
         theme.muted(),
     )));
 
-    let scroll = modal
-        .cursor
-        .saturating_sub(usize::from(popup.height.saturating_sub(8)));
+    let visible = usize::from(popup.height.saturating_sub(2)).saturating_sub(footer_lines);
+    let scroll = cursor_line.saturating_sub(visible.saturating_sub(1));
     let paragraph = Paragraph::new(lines)
         .wrap(Wrap { trim: false })
         .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
@@ -146,9 +159,16 @@ fn push_uninstall_row(
 }
 
 /// Renders the Find Source (`learn`) modal including searching, candidates, release preview and manual input.
-pub(super) fn draw_learn(frame: &mut Frame, area: Rect, app: &App, state: &LearnState) {
+pub(super) fn draw_learn(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    state: &LearnState,
+    hits: &mut HitMap,
+) {
     let theme = app.theme();
     let popup = popup_rect(area, 102, 28);
+    hits.modal_area = popup;
     let spinner = SPINNER[app.ticks() % SPINNER.len()];
     let (title, lines, scroll) = learn_state_view(app, state, spinner, popup.height);
 
@@ -212,7 +232,14 @@ fn learn_state_view(
             preview,
             asset_cursor,
             error,
-        } => preview_view(app, app_name, preview, *asset_cursor, error.as_deref()),
+        } => preview_view(
+            app,
+            app_name,
+            preview,
+            *asset_cursor,
+            error.as_deref(),
+            height,
+        ),
         LearnState::Asset {
             app_name,
             repo,
@@ -281,7 +308,11 @@ fn candidates_view(
 ) -> (String, Vec<Line<'static>>, usize) {
     let theme = app.theme();
     let mut lines = Vec::new();
+    let mut cursor_line = 0usize;
     for (index, matched) in matches.iter().enumerate() {
+        if index == cursor {
+            cursor_line = lines.len();
+        }
         let active = index == cursor;
         let marker = if active { "▸ " } else { "  " };
         let c = &matched.candidate;
@@ -321,6 +352,9 @@ fn candidates_view(
         )));
         for (offset, pkg) in packages.iter().enumerate() {
             let index = matches.len() + offset;
+            if index == cursor {
+                cursor_line = lines.len();
+            }
             let active = index == cursor;
             let marker = if active { "▸ " } else { "  " };
             let ver = pkg.version.as_deref().unwrap_or("unknown");
@@ -338,8 +372,8 @@ fn candidates_view(
             )));
         }
     }
-    let visible = usize::from(height.saturating_sub(3));
-    let scroll = cursor.saturating_sub(visible.saturating_sub(1));
+    let visible = usize::from(height.saturating_sub(2));
+    let scroll = cursor_line.saturating_sub(visible.saturating_sub(1));
     (
         format!(" Source for {app_name} (Enter preview/add, a asset, u URL, Esc cancel) "),
         lines,
@@ -353,6 +387,7 @@ fn preview_view(
     preview: &chipacabra_core::providers::github::RepoPreview,
     asset_cursor: usize,
     error: Option<&str>,
+    height: u16,
 ) -> (String, Vec<Line<'static>>, usize) {
     let theme = app.theme();
     let tag = preview.latest_tag.as_deref().unwrap_or("none");
@@ -390,6 +425,7 @@ fn preview_view(
     } else {
         Style::new().fg(theme.text)
     };
+    let auto_line = lines.len();
     lines.push(Line::from(Span::styled(
         format!(
             "{}{auto_label}",
@@ -397,8 +433,12 @@ fn preview_view(
         ),
         auto_style,
     )));
+    let mut cursor_line = auto_line;
     for (idx, asset) in preview.compatible_assets.iter().enumerate() {
         let active = asset_cursor == idx + 1;
+        if active {
+            cursor_line = lines.len();
+        }
         let style = if active {
             theme.row_highlight()
         } else {
@@ -416,5 +456,7 @@ fn preview_view(
             Style::new().fg(theme.danger),
         )));
     }
-    (format!(" Preview source for {app_name} "), lines, 0)
+    let visible = usize::from(height.saturating_sub(2));
+    let scroll = cursor_line.saturating_sub(visible.saturating_sub(1));
+    (format!(" Preview source for {app_name} "), lines, scroll)
 }

@@ -41,6 +41,7 @@ impl App {
         self.operation_context = None;
         self.errors.clear();
         self.failed_updates.clear();
+        self.failed_operations.clear();
         self.progress = None;
         self.check_percent = 0;
         self.check_stages.clear();
@@ -135,6 +136,7 @@ impl App {
         self.operation_context = Some(context);
         self.phase = phase;
         self.errors.clear();
+        self.failed_operations.clear();
         self.progress = None;
         self.install_stage = None;
         self.stage_started = Some(Instant::now());
@@ -234,9 +236,26 @@ impl App {
     pub(super) fn trigger_secondary_action(&mut self) {
         match self.section {
             Section::Updates => self.toggle_skip_current(),
-            Section::Apps => self.learn_current_unmanaged(),
+            Section::Apps => {
+                let unmanaged = self
+                    .apps_visible()
+                    .get(self.cursor())
+                    .is_some_and(|row| !row.managed());
+                if unmanaged {
+                    self.learn_current_unmanaged();
+                } else {
+                    self.open_app_details();
+                }
+            }
             Section::Cleanup => self.open_quarantine_modal(),
             Section::Activity => self.open_log_overlay(),
+        }
+    }
+
+    /// Triggers the tertiary action bar button for the active section.
+    pub(super) fn trigger_tertiary_action(&mut self) {
+        if self.section == Section::Updates {
+            self.start_uninstall_flow();
         }
     }
 
@@ -288,15 +307,16 @@ impl App {
     fn on_apps_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Char('[') | KeyCode::Left => {
-                self.apps_sub_tab = self.apps_sub_tab.previous();
-                self.clamp_cursor();
+                let tab = self.apps_sub_tab.previous();
+                self.set_apps_sub_tab(tab);
             }
             KeyCode::Char(']') | KeyCode::Right => {
-                self.apps_sub_tab = self.apps_sub_tab.next();
-                self.clamp_cursor();
+                let tab = self.apps_sub_tab.next();
+                self.set_apps_sub_tab(tab);
             }
             KeyCode::Char('p') => self.cycle_provider_filter(),
             KeyCode::Char('e') => self.reveal_current_path(),
+            KeyCode::Char('n') => self.open_app_details(),
             KeyCode::Enter | KeyCode::Char('l') => {
                 if self
                     .apps_visible()
@@ -308,7 +328,7 @@ impl App {
                     self.open_app_details();
                 }
             }
-            KeyCode::Char('x' | 'u') => self.start_uninstall_flow(),
+            KeyCode::Char('x') => self.start_uninstall_flow(),
             _ => {}
         }
     }
@@ -326,7 +346,7 @@ impl App {
                 CleanupSubTab::Maintenance => self.confirm_maintenance(),
             },
             KeyCode::Char('e') => self.reveal_current_path(),
-            KeyCode::Enter => match self.cleanup_sub_tab {
+            KeyCode::Enter | KeyCode::Char('n') => match self.cleanup_sub_tab {
                 CleanupSubTab::Leftovers => self.open_leftover_details(),
                 CleanupSubTab::Maintenance => self.open_action_details(),
             },
@@ -336,7 +356,7 @@ impl App {
 
     /// Activity-section key bindings.
     fn on_activity_key(&mut self, key: KeyEvent) {
-        if matches!(key.code, KeyCode::Enter) {
+        if matches!(key.code, KeyCode::Enter | KeyCode::Char('n')) {
             self.open_history_details();
         }
     }

@@ -1,6 +1,8 @@
 //! Mouse event handling using the frame-rendered [`HitMap`].
 
-use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 
 use super::App;
 use crate::tui::model::{HitTarget, Section, contains};
@@ -11,19 +13,17 @@ impl App {
         if !self.prefs.mouse_enabled {
             return;
         }
-        // When a modal is open, only allow scrolling or dismissing outside;
-        // keep keyboard modal interaction predictable.
         if self.has_modal_open() {
+            let inside_modal = contains(self.hit_map.modal_area, event.column, event.row);
             match event.kind {
-                MouseEventKind::ScrollUp => {
-                    if let Some(detail) = self.detail.as_mut() {
-                        detail.scroll = detail.scroll.saturating_sub(3);
-                    }
+                MouseEventKind::ScrollUp if inside_modal => {
+                    self.repeat_modal_key(KeyCode::Up);
                 }
-                MouseEventKind::ScrollDown => {
-                    if let Some(detail) = self.detail.as_mut() {
-                        detail.scroll = detail.scroll.saturating_add(3);
-                    }
+                MouseEventKind::ScrollDown if inside_modal => {
+                    self.repeat_modal_key(KeyCode::Down);
+                }
+                MouseEventKind::Down(MouseButton::Left) if !inside_modal => {
+                    self.dismiss_modal_on_outside_click();
                 }
                 _ => {}
             }
@@ -55,6 +55,23 @@ impl App {
         }
     }
 
+    /// Sends a few up/down key presses to the active modal for wheel scrolling.
+    fn repeat_modal_key(&mut self, code: KeyCode) {
+        for _ in 0..3 {
+            self.on_key(KeyEvent::new(code, KeyModifiers::NONE));
+        }
+    }
+
+    /// Closes dismissible overlays when the user clicks outside their popup.
+    fn dismiss_modal_on_outside_click(&mut self) {
+        if self.confirm.is_some() || self.uninstall_modal.is_some() {
+            return;
+        }
+        if self.has_modal_open() {
+            self.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        }
+    }
+
     /// Dispatches one left-click [`HitTarget`].
     fn handle_hit(&mut self, target: HitTarget) {
         match target {
@@ -68,8 +85,7 @@ impl App {
             HitTarget::Refresh => self.refresh_current_section(),
             HitTarget::AppsSubTab(tab) => {
                 if self.section == Section::Apps {
-                    self.apps_sub_tab = tab;
-                    self.clamp_cursor();
+                    self.set_apps_sub_tab(tab);
                 }
             }
             HitTarget::CleanupSubTab(tab) => {
@@ -89,6 +105,7 @@ impl App {
             }
             HitTarget::PrimaryAction => self.trigger_primary_action(),
             HitTarget::SecondaryAction => self.trigger_secondary_action(),
+            HitTarget::TertiaryAction => self.trigger_tertiary_action(),
         }
     }
 }

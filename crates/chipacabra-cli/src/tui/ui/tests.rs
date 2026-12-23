@@ -14,7 +14,7 @@ use ratatui::widgets::TableState;
 
 use super::draw;
 use crate::tui::app::App;
-use crate::tui::model::{HitMap, WorkerEvent};
+use crate::tui::model::{HitMap, HitTarget, WorkerEvent};
 
 fn update() -> AppUpdate {
     AppUpdate {
@@ -114,12 +114,33 @@ fn renders_wide_three_zone_layout_with_rail_and_inspector() {
 #[test]
 fn renders_narrow_80x24_layout_cleanly() {
     let mut app = ready_app();
-    let (text, _) = draw_text_sized(&app, 80, 24);
+    let (text, hits) = draw_text_sized(&app, 80, 24);
     assert!(text.contains("Krita"));
+    assert!(
+        hits.targets
+            .iter()
+            .any(|(_, target)| matches!(target, HitTarget::Doctor))
+    );
+    assert!(
+        hits.targets
+            .iter()
+            .any(|(_, target)| matches!(target, HitTarget::Settings))
+    );
     app.on_key(key(KeyCode::Char('n')));
     let (text, _) = draw_text_sized(&app, 80, 24);
     assert!(text.contains("Release notes"));
     assert!(text.contains("New brushes"));
+}
+
+#[test]
+fn update_action_bar_exposes_uninstall_button() {
+    let app = ready_app();
+    let (_, hits) = draw_text_sized(&app, 140, 36);
+    assert!(
+        hits.targets
+            .iter()
+            .any(|(_, target)| matches!(target, HitTarget::TertiaryAction))
+    );
 }
 
 #[test]

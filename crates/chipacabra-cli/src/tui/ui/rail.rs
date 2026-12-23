@@ -71,7 +71,7 @@ fn draw_nav_items(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
     } else {
         app.results().leftovers.len().to_string()
     };
-    let activity_count = app.history_visible().len();
+    let activity_count = app.history_len();
 
     let nav_specs = [
         (
@@ -106,8 +106,10 @@ fn draw_nav_items(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
             t(locale, section.title_key())
         );
         let badge_text = format!(" {badge} ");
-        let pad = usize::from(row_rect.width)
-            .saturating_sub(label.chars().count() + badge_text.chars().count());
+        let pad = usize::from(row_rect.width).saturating_sub(
+            usize::from(crate::tui::format::display_width(&label))
+                + usize::from(crate::tui::format::display_width(&badge_text)),
+        );
 
         let row_style = if active {
             theme.row_highlight()
@@ -231,7 +233,7 @@ pub(super) fn draw_top_tabs(frame: &mut Frame, area: Rect, app: &App, hits: &mut
     for section in Section::ALL {
         let active = app.section() == section;
         let label = format!(" {} {} ", section.number(), t(locale, section.title_key()));
-        let width = label.chars().count() as u16;
+        let width = crate::tui::format::display_width(&label);
         hits.push(Rect::new(x, area.y, width, 1), HitTarget::Nav(section));
         x = x.saturating_add(width + 1);
         let style = if active {
@@ -243,8 +245,14 @@ pub(super) fn draw_top_tabs(frame: &mut Frame, area: Rect, app: &App, hits: &mut
         spans.push(Span::raw(" "));
     }
     let doctor_label = format!(" [d] {} ", t(locale, "nav.doctor"));
+    let doctor_w = crate::tui::format::display_width(&doctor_label);
+    hits.push(Rect::new(x, area.y, doctor_w, 1), HitTarget::Doctor);
+    x = x.saturating_add(doctor_w + 1);
     let settings_label = format!(" [s] {} ", t(locale, "nav.settings"));
+    let settings_w = crate::tui::format::display_width(&settings_label);
+    hits.push(Rect::new(x, area.y, settings_w, 1), HitTarget::Settings);
     spans.push(Span::styled(doctor_label, theme.muted()));
+    spans.push(Span::raw(" "));
     spans.push(Span::styled(settings_label, theme.muted()));
     frame.render_widget(
         Paragraph::new(Line::from(spans)).style(theme.surface_style()),

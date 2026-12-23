@@ -54,7 +54,7 @@ impl App {
         };
         let mut lines = vec![
             format!("name:   {}", row.app.name),
-            format!("kind:   {}", row.kind),
+            format!("kind:   {}", t(self.locale(), row.kind)),
             format!("source: {}", row.source),
         ];
         if let Some(version) = &row.app.version {
@@ -211,40 +211,10 @@ impl App {
 
     /// Opens the keyboard & mouse shortcuts help overlay (`?`).
     pub(super) fn open_help_overlay(&mut self) {
-        let lines = vec![
-            "Navigation:".to_owned(),
-            "  1-4 / Tab / Shift+Tab   Switch main sections (Updates, Apps, Cleanup, Activity)".to_owned(),
-            "  j/k or ↑/↓              Move cursor".to_owned(),
-            "  J/K                     Scroll right Inspector panel".to_owned(),
-            "  [ / ] or ← / →          Switch sub-tabs in Apps & Cleanup".to_owned(),
-            "  I                       Toggle right Inspector panel".to_owned(),
-            String::new(),
-            "Filtering & Grouping:".to_owned(),
-            "  / or Ctrl+K             Live search filter (Esc clears)".to_owned(),
-            "  p                       Cycle provider filter".to_owned(),
-            "  g                       Toggle Flat / By-provider grouping (Updates)".to_owned(),
-            String::new(),
-            "Actions:".to_owned(),
-            "  Space / a               Toggle selection / Toggle all visible".to_owned(),
-            "  u                       Install updates / Clean leftovers / Run maintenance".to_owned(),
-            "  i                       Skip or restore update".to_owned(),
-            "  x                       Uninstall with interactive preview".to_owned(),
-            "  Enter / n               Details / Release notes / Find source (unmanaged)".to_owned(),
-            "  o / e / y               Open release URL / Reveal path / Copy CLI command".to_owned(),
-            "  r / R                   Refresh check / Retry failed updates".to_owned(),
-            String::new(),
-            "Tools & Modals:".to_owned(),
-            "  z                       Quarantine / Undo cleanup picker".to_owned(),
-            "  d                       Environment diagnostics (Doctor) & auto-fix".to_owned(),
-            "  s                       Settings (Theme, Language, Mouse, GitHub, Gist Sync, Scheduler)".to_owned(),
-            "  L                       Session operation log".to_owned(),
-            "  ?                       This help".to_owned(),
-            "  q / Ctrl+C              Quit (Esc/c cancels active operation)".to_owned(),
-            String::new(),
-            "Mouse:".to_owned(),
-            "  Click Rail / sub-tabs / rows / action bar buttons; wheel scrolls list or Inspector.".to_owned(),
-            "  Hold Shift/Option while dragging to select terminal text.".to_owned(),
-        ];
+        let lines: Vec<String> = t(self.locale(), "help.body")
+            .lines()
+            .map(str::to_owned)
+            .collect();
         self.detail = Some(DetailOverlay {
             title: format!(
                 " {} (j/k scroll, Esc close) ",

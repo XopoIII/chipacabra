@@ -19,24 +19,27 @@ impl App {
         }
         let keys = match self.section {
             Section::Updates => {
-                let Some(row) = self.updates_visible().get(self.cursor()).cloned() else {
-                    return;
-                };
-                let Some(update) = row_update(&self.results, &row) else {
-                    return;
-                };
-                vec![chipacabra_app::update_key(update)]
+                let selected = self.selected_updates();
+                if selected.is_empty() {
+                    let Some(row) = self.updates_visible().get(self.cursor()).cloned() else {
+                        return;
+                    };
+                    let Some(update) = row_update(&self.results, &row) else {
+                        self.set_status("select an application row to uninstall");
+                        return;
+                    };
+                    vec![chipacabra_app::update_key(update)]
+                } else {
+                    selected.iter().map(chipacabra_app::update_key).collect()
+                }
             }
             Section::Apps => {
                 let rows = self.apps_visible();
-                let mut keys: Vec<String> = self
-                    .selected_apps
+                let mut keys: Vec<String> = rows
                     .iter()
-                    .filter(|key| {
-                        rows.iter()
-                            .any(|row| row.key.as_deref() == Some(key.as_str()))
-                    })
-                    .cloned()
+                    .filter_map(|row| row.key.as_deref())
+                    .filter(|key| self.selected_apps.contains(*key))
+                    .map(str::to_owned)
                     .collect();
                 if keys.is_empty() {
                     let Some(row) = rows.get(self.cursor()) else {
@@ -198,10 +201,6 @@ impl App {
         let blockers = std::mem::take(&mut self.blockers);
         match chipacabra_app::updates::close_blockers(&blockers) {
             Ok(()) => {
-                if self.selected_updates().is_empty() {
-                    self.set_status("closed blocking processes; select the update and press u");
-                    return;
-                }
                 self.start_install();
             }
             Err(error) => {

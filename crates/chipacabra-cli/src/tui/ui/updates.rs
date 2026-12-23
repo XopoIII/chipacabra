@@ -30,7 +30,7 @@ pub(super) fn draw_body(
 }
 
 /// Scan progress card with gauge and recent stage log.
-fn draw_checking(frame: &mut Frame, area: Rect, app: &App) {
+pub(super) fn draw_checking(frame: &mut Frame, area: Rect, app: &App) {
     let theme = app.theme();
     let locale = app.locale();
     let spinner = SPINNER[app.ticks() % SPINNER.len()];
@@ -114,6 +114,43 @@ fn draw_installing(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(gauge, area);
 }
 
+/// Progress card while selected applications are uninstalled.
+pub(super) fn draw_uninstalling(frame: &mut Frame, area: Rect, app: &App) {
+    let theme = app.theme();
+    let locale = app.locale();
+    let spinner = SPINNER[app.ticks() % SPINNER.len()];
+    let (done, total, current) = app
+        .progress()
+        .cloned()
+        .unwrap_or_else(|| (0, 1, "preparing...".to_owned()));
+    let ratio = if total == 0 {
+        0.0
+    } else {
+        (done as f64 / total as f64).clamp(0.0, 1.0)
+    };
+    let elapsed = app
+        .stage_elapsed_secs()
+        .map_or_else(String::new, |s| format!(" ({})", format::format_elapsed(s)));
+    let shown = if total == 0 { 0 } else { (done + 1).min(total) };
+    let label = format!("{shown}/{total} {current}{elapsed}");
+    let gauge = Gauge::default()
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(theme.danger))
+                .style(theme.surface_style())
+                .title(format!(
+                    " {spinner} {} ",
+                    t(locale, "updates.uninstallingTitle")
+                )),
+        )
+        .gauge_style(Style::new().fg(theme.danger).bg(theme.bg_elevated))
+        .ratio(ratio)
+        .label(label);
+    frame.render_widget(gauge, area);
+}
+
 /// Table of updates plus contextual bottom action bar.
 fn draw_table_with_bar(
     frame: &mut Frame,
@@ -140,14 +177,36 @@ fn draw_table(
     let theme = app.theme();
     let locale = app.locale();
     let visible = app.updates_visible();
-    let meta = t_fmt(
-        locale,
-        "updates.meta",
-        &[
-            ("active", &app.results().updates.len().to_string()),
-            ("skipped", &app.results().skipped.len().to_string()),
-        ],
-    );
+    let active_total = app.results().updates.len().to_string();
+    let skipped_total = app.results().skipped.len().to_string();
+    let filtered = !app.filter().is_empty() || app.provider_filter().is_some();
+    let meta = if filtered {
+        let shown = visible
+            .iter()
+            .filter(|row| {
+                matches!(
+                    row,
+                    UpdateRow::Active(_) | UpdateRow::WslUpdate(_) | UpdateRow::Skipped(_)
+                )
+            })
+            .count()
+            .to_string();
+        t_fmt(
+            locale,
+            "updates.metaFiltered",
+            &[
+                ("visible", &shown),
+                ("active", &active_total),
+                ("skipped", &skipped_total),
+            ],
+        )
+    } else {
+        t_fmt(
+            locale,
+            "updates.meta",
+            &[("active", &active_total), ("skipped", &skipped_total)],
+        )
+    };
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
@@ -338,13 +397,17 @@ fn draw_action_bar(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) 
         format!(" [u] {} ", t(locale, "updates.updateNow"))
     };
     let secondary_label = format!(" [i] {} ", t(locale, "updates.skip"));
+    let tertiary_label = format!(" [x] {} ", t(locale, "apps.uninstall"));
 
-    let mut x = area.x.saturating_add(sel_text.chars().count() as u16 + 1);
-    let p_w = primary_label.chars().count() as u16;
+    let mut x = area.x.saturating_add(format::display_width(&sel_text) + 1);
+    let p_w = format::display_width(&primary_label);
     hits.push(Rect::new(x, area.y, p_w, 1), HitTarget::PrimaryAction);
     x = x.saturating_add(p_w + 1);
-    let s_w = secondary_label.chars().count() as u16;
+    let s_w = format::display_width(&secondary_label);
     hits.push(Rect::new(x, area.y, s_w, 1), HitTarget::SecondaryAction);
+    x = x.saturating_add(s_w + 1);
+    let t_w = format::display_width(&tertiary_label);
+    hits.push(Rect::new(x, area.y, t_w, 1), HitTarget::TertiaryAction);
 
     let line = Line::from(vec![
         Span::styled(sel_text, theme.muted()),
@@ -352,6 +415,8 @@ fn draw_action_bar(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) 
         Span::styled(primary_label, theme.pill_active()),
         Span::raw(" "),
         Span::styled(secondary_label, theme.pill_muted()),
+        Span::raw(" "),
+        Span::styled(tertiary_label, theme.pill_danger()),
     ]);
     frame.render_widget(Paragraph::new(line).style(theme.surface_style()), area);
 }

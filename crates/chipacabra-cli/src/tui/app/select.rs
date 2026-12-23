@@ -4,7 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::rows::UpdateRow;
 use super::{App, action_key};
-use crate::tui::model::{CleanupSubTab, Section};
+use crate::tui::model::{AppsSubTab, CleanupSubTab, Section};
 
 impl App {
     /// Number of visible rows in the current section.
@@ -90,14 +90,60 @@ impl App {
         }
     }
 
-    /// Clamps the current cursor after rows change.
+    /// Clamps the current cursor after rows change and drops hidden selections.
     pub(super) fn clamp_cursor(&mut self) {
+        self.prune_selections();
         let len = self.visible_len();
         let index = self.section_index();
         if len == 0 {
             self.cursors[index] = 0;
         } else {
             self.cursors[index] = self.cursors[index].min(len - 1);
+        }
+    }
+
+    /// Drops selections that no longer correspond to visible selectable rows.
+    fn prune_selections(&mut self) {
+        match self.section {
+            Section::Updates => {
+                let visible: Vec<String> = self
+                    .updates_visible()
+                    .into_iter()
+                    .filter_map(|row| match row {
+                        UpdateRow::Active(index) | UpdateRow::WslUpdate(index) => self
+                            .results
+                            .updates
+                            .get(index)
+                            .map(chipacabra_app::update_key),
+                        _ => None,
+                    })
+                    .collect();
+                self.update_selected.retain(|key| visible.contains(key));
+            }
+            Section::Apps => {
+                let visible: Vec<String> = self
+                    .apps_visible()
+                    .into_iter()
+                    .filter_map(|row| row.key)
+                    .collect();
+                self.selected_apps.retain(|key| visible.contains(key));
+            }
+            Section::Cleanup => match self.cleanup_sub_tab {
+                CleanupSubTab::Leftovers => {
+                    let visible: Vec<String> = self
+                        .leftovers_visible()
+                        .into_iter()
+                        .map(|item| item.id.clone())
+                        .collect();
+                    self.leftover_selected.retain(|key| visible.contains(key));
+                }
+                CleanupSubTab::Maintenance => {
+                    let visible: Vec<String> =
+                        self.actions_visible().into_iter().map(action_key).collect();
+                    self.action_selected.retain(|key| visible.contains(key));
+                }
+            },
+            Section::Activity => {}
         }
     }
 
@@ -119,7 +165,55 @@ impl App {
             }
         };
         self.provider_filter = next;
+        if self.section == Section::Apps {
+            self.reconcile_apps_subtab_with_filter();
+        }
         self.clamp_cursor();
+    }
+
+    /// Switches the Apps sub-tab and clears an incompatible provider filter.
+    pub(super) fn set_apps_sub_tab(&mut self, tab: AppsSubTab) {
+        self.apps_sub_tab = tab;
+        self.reconcile_apps_provider_filter();
+        self.clamp_cursor();
+    }
+
+    /// Selects an Apps sub-tab compatible with the active provider filter.
+    fn reconcile_apps_subtab_with_filter(&mut self) {
+        match self.provider_filter.as_deref() {
+            Some("wsl") if !matches!(self.apps_sub_tab, AppsSubTab::All | AppsSubTab::Wsl) => {
+                self.apps_sub_tab = AppsSubTab::Wsl;
+            }
+            Some(super::rows::NO_SOURCE_PROVIDER)
+                if !matches!(self.apps_sub_tab, AppsSubTab::All | AppsSubTab::Unmanaged) =>
+            {
+                self.apps_sub_tab = AppsSubTab::Unmanaged;
+            }
+            Some(provider)
+                if provider != "wsl"
+                    && provider != super::rows::NO_SOURCE_PROVIDER
+                    && matches!(self.apps_sub_tab, AppsSubTab::Wsl | AppsSubTab::Unmanaged) =>
+            {
+                self.apps_sub_tab = AppsSubTab::All;
+            }
+            _ => {}
+        }
+    }
+
+    /// Clears a provider filter that cannot match the selected Apps sub-tab.
+    fn reconcile_apps_provider_filter(&mut self) {
+        match (self.provider_filter.as_deref(), self.apps_sub_tab) {
+            (Some("wsl"), AppsSubTab::UpToDate | AppsSubTab::Unmanaged)
+            | (Some(super::rows::NO_SOURCE_PROVIDER), AppsSubTab::UpToDate | AppsSubTab::Wsl) => {
+                self.provider_filter = None;
+            }
+            (Some(provider), AppsSubTab::Wsl | AppsSubTab::Unmanaged)
+                if provider != "wsl" && provider != super::rows::NO_SOURCE_PROVIDER =>
+            {
+                self.provider_filter = None;
+            }
+            _ => {}
+        }
     }
 
     /// Toggles Flat vs By-provider grouping in Updates.
@@ -220,7 +314,7 @@ impl App {
                     .updates_visible()
                     .into_iter()
                     .filter_map(|row| match row {
-                        UpdateRow::Active(index) => self
+                        UpdateRow::Active(index) | UpdateRow::WslUpdate(index) => self
                             .results
                             .updates
                             .get(index)

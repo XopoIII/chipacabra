@@ -73,25 +73,25 @@ pub(super) fn draw(frame: &mut Frame, app: &App, table_state: &mut TableState, h
 
     // Layer modals in priority order (lowest to highest).
     if let Some(detail) = app.detail() {
-        overlays::draw_detail(frame, area, app, detail);
+        overlays::draw_detail(frame, area, app, detail, hits);
     }
     if let Some(modal) = app.quarantine_modal() {
-        overlays::draw_quarantine(frame, area, app, modal);
+        overlays::draw_quarantine(frame, area, app, modal, hits);
     }
     if let Some(modal) = app.doctor_modal() {
-        overlays::draw_doctor(frame, area, app, modal);
+        overlays::draw_doctor(frame, area, app, modal, hits);
     }
     if let Some(modal) = app.settings_modal() {
-        settings::draw_settings(frame, area, app, modal);
+        settings::draw_settings(frame, area, app, modal, hits);
     }
     if let Some(state) = app.learn_state() {
-        modals::draw_learn(frame, area, app, state);
+        modals::draw_learn(frame, area, app, state, hits);
     }
     if let Some(modal) = app.uninstall_modal() {
-        modals::draw_uninstall(frame, area, app, modal);
+        modals::draw_uninstall(frame, area, app, modal, hits);
     }
     if let Some(confirm) = app.confirm_state() {
-        overlays::draw_confirm(frame, area, app, confirm);
+        overlays::draw_confirm(frame, area, app, confirm, hits);
     }
 }
 
@@ -121,6 +121,14 @@ fn draw_workspace(
         body
     };
 
+    if app.phase() == Phase::Checking {
+        updates::draw_checking(frame, body_area, app);
+        return;
+    }
+    if app.phase() == Phase::Uninstalling {
+        updates::draw_uninstalling(frame, body_area, app);
+        return;
+    }
     match app.section() {
         Section::Updates => updates::draw_body(frame, body_area, app, table_state, hits),
         section => sections::draw_body(frame, body_area, app, table_state, section, hits),
@@ -168,10 +176,12 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         status_area,
     );
 
-    let help_line = Line::from(Span::styled(
-        format!(" {}", t(locale, "bar.helpHint")),
-        theme.muted(),
-    ));
+    let mut help = t(locale, "bar.helpHint").to_owned();
+    if !app.mouse_enabled() {
+        help.push_str(" · ");
+        help.push_str(t(locale, "bar.mouseOff"));
+    }
+    let help_line = Line::from(Span::styled(format!(" {help}"), theme.muted()));
     frame.render_widget(
         Paragraph::new(help_line).style(theme.surface_style()),
         help_area,
