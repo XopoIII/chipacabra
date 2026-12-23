@@ -93,7 +93,9 @@ fn learn_with_sync(
             if sync_profile {
                 auto_sync(profile_path);
             }
-            if result.matched {
+            if result.from_metadata {
+                println!("found {} from the app's update metadata", result.repo);
+            } else if result.matched {
                 println!("matched {} -> {}", name, result.repo);
             }
             println!("learned: {name} -> github {}", result.repo);

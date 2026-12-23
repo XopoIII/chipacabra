@@ -44,6 +44,7 @@ cpc [--profile <路径>] <命令>
 
 ### 选项
 
+- `cpc learn` 会先检查已安装应用自带的 `app-update.yml`（若其中声明 `provider: github` 以及 `owner`/`repo`）；仓库仍会通过 GitHub API 验证，并且只有在当前平台有发布资源后才会保存规则。
 - `cpc learn` 还接受 `--asset <子串>`（安装包名称过滤）和 `--silent-args <参数>`（静默安装参数）。显式 `--asset` 保存在当前 `os-arch` 键下的 `assets` 中，不影响其他平台。
 - `cpc upgrade` 需要 `--id`、`--all` 或 `--auto` 之一，可组合使用。`--close-blockers` 会在安装失败时关闭属于该应用的进程并重试一次；在交互式终端中会先询问。不指定时只打印阻塞进程并给出提示。`--allow-publisher-change` 和 `--allow-weaker-evidence` 用于手动确认发布者身份或证据弱于上次已验证版本的安装；自动运行从不接受这些变化。
 - `cpc check` 退出码：`0` 表示没有更新，`10` 表示有可用更新，`1` 表示至少一个来源失败（详情在标准错误）。

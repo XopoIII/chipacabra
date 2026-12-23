@@ -8,6 +8,7 @@ use crate::matching::{self, RepoMatch};
 use crate::model::InstalledApp;
 use crate::providers::ProviderError;
 use crate::scan::normalize;
+use hint::metadata_repo_hint;
 use serde::Serialize;
 
 /// One installed application without an update source and why it is listed.
@@ -262,6 +263,8 @@ pub struct LearnResult {
     pub repo: String,
     /// Whether the repository was picked automatically by heuristic search.
     pub matched: bool,
+    /// Whether the repository came from the app's bundled update metadata.
+    pub from_metadata: bool,
 }
 
 /// Adds or updates a GitHub rule in `profile`.
@@ -280,14 +283,24 @@ pub fn learn_github(
     asset: Option<&str>,
     silent_args: Option<&str>,
 ) -> Result<LearnResult, LearnError> {
-    let (repo, matched) = if let Some(repo) = repo {
+    let normalized = normalize::name(name);
+    let installed = apps
+        .iter()
+        .find(|app| normalize::name(&app.name) == normalized);
+    let (repo, matched, from_metadata) = if let Some(repo) = repo {
         let parsed =
             parse_repo_ref(repo).ok_or_else(|| LearnError::InvalidRepo(repo.to_owned()))?;
-        (parsed, false)
+        (parsed, false, false)
+    } else if let Some(hint) = installed.and_then(metadata_repo_hint)
+        && let Ok(preview) = github_provider(profile).preview_repo(&hint)
+        && preview.latest_tag.is_some()
+        && preview.selected_asset.is_some()
+    {
+        (preview.full_name, true, true)
     } else {
         let matches = search_github(profile, apps, name)?;
         if let Some(best) = matching::pick(&matches) {
-            (best.candidate.full_name.clone(), true)
+            (best.candidate.full_name.clone(), true, false)
         } else if matches.is_empty() {
             return Err(LearnError::NoMatch);
         } else {
@@ -319,7 +332,11 @@ pub fn learn_github(
         distro: None,
     };
     profile.upsert(rule);
-    Ok(LearnResult { repo, matched })
+    Ok(LearnResult {
+        repo,
+        matched,
+        from_metadata,
+    })
 }
 
 /// Searches GitHub repositories for an installed application by display name.
@@ -337,11 +354,30 @@ pub fn search_github(
         .find(|app| normalize::name(&app.name) == normalized)
         .cloned()
         .unwrap_or_else(|| synthetic_app(name));
-    github_provider(profile)
-        .suggest(&app)
-        .map_err(LearnError::Provider)
+    let provider = github_provider(profile);
+    if let Some(hint) = metadata_repo_hint(&app)
+        && let Ok(preview) = provider.preview_repo(&hint)
+    {
+        let candidate = matching::RepoCandidate {
+            full_name: preview.full_name,
+            description: preview.description,
+            stars: preview.stars,
+            archived: preview.archived,
+            fork: preview.fork,
+            language: preview.language,
+            pushed_at: preview.pushed_at,
+            updated_at: None,
+            html_url: preview.html_url,
+        };
+        return Ok(vec![RepoMatch {
+            candidate,
+            score: 100,
+        }]);
+    }
+    provider.suggest(&app).map_err(LearnError::Provider)
 }
 
+mod hint;
 mod packages;
 #[cfg(test)]
 pub(super) use packages::parse_search_table;

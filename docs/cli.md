@@ -47,7 +47,10 @@ profile file is treated as an empty profile.
 
 ### Options
 
-- `cpc learn` also accepts `--asset <substring>` (asset name filter) and
+- `cpc learn` first checks the installed application's bundled `app-update.yml` when it
+declares `provider: github` with `owner`/`repo`; the repository is still validated against
+the GitHub API and must have a release asset for this platform before a rule is saved.
+`cpc learn` also accepts `--asset <substring>` (asset name filter) and
   `--silent-args <args>` (arguments for a silent install). An explicit `--asset`
   is stored in `assets` under the current `os-arch` key, leaving other platforms
   untouched.
