@@ -3,23 +3,26 @@
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
 
-## chipacabra v0.16.2
+## chipacabra v0.17.0
 
-A shared application layer and a full terminal toolkit for console workflows.
+A redesigned terminal UI with GUI-level layout, themes, localization and settings.
 
 ### Highlights
 
-- Added `chipacabra-app` with shared use cases for checks, installs, cleanup,
-  maintenance, uninstall, diagnostics, GitHub auth, Gist sync and scheduling; CLI, TUI
-  and GUI now share orchestration, events, cancellation and DTOs.
-- New CLI commands `cpc clean`, `cpc maintenance`, `cpc uninstall`, `cpc quarantine` and
-  `cpc doctor --fix` with plan previews, `--dry-run`, `--yes` and `--json`; destructive
-  commands require `--yes` without a TTY.
-- `cpc tui` expanded to Updates, Apps, Cleanup, Maintenance, Activity and Doctor sections
-  with confirmations, cancellation, uninstall, source search with package managers and
-  optional assets, leftovers cleanup/undo and safe doctor fixes.
-- GUI cleanup, maintenance, doctor fixes, GitHub auth, Gist sync, source search and
-  single uninstall now use the shared services.
+- `cpc tui` now uses an adaptive 3-zone layout: Navigation Rail with live counts and
+  Doctor health, central Toolbar / Workspace / Action Bar, and a live right Inspector
+  (toggle with `I`). Works from wide terminals down to 80x24.
+- Themes: `Terminal (ANSI)` by default, plus `One Dark` and `One Light`; localized
+  interface (`System`, `English`, `Russian`, `Simplified Chinese`); mouse clicks and
+  wheel scrolling enabled by default and toggleable in Settings.
+- Updates and Apps reach feature parity with the GUI: provider filter, Flat / By-provider
+  grouping, collapsible WSL2 and Skipped sections with background WSL2 scanning, Apps
+  sub-tabs (`All`, `Up to date`, `WSL2`, `No source`), interactive Uninstall Preview
+  modal with selectable leftovers on macOS, and non-blocking Find Source with release
+  preview and asset picker.
+- Unified Cleanup (Leftovers + async Source cleanup), Quarantine / Undo picker,
+  Activity session log overlay, Doctor modal with auto-fix report, and a Settings modal
+  covering GitHub Device Flow / PAT auth, Gist profile sync and the daily scheduler.
 
 ### Important
 

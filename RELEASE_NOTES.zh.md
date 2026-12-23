@@ -3,16 +3,16 @@
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
 
-## chipacabra v0.16.2
+## chipacabra v0.17.0
 
-共享应用层和面向控制台工作流的完整终端工具集。
+重新设计的终端界面，带来桌面 GUI 级别的布局、主题、本地化和设置。
 
 ### 主要更新
 
-- 新增 `chipacabra-app`，共享检查、安装、清理、维护、卸载、诊断、GitHub 认证、Gist 同步和计划任务用例；CLI、TUI 和 GUI 现在共享编排、事件、取消和 DTO。
-- 新 CLI 命令 `cpc clean`、`cpc maintenance`、`cpc uninstall`、`cpc quarantine` 和 `cpc doctor --fix`，支持计划预览、`--dry-run`、`--yes` 和 `--json`；非 TTY 环境下破坏性命令需要 `--yes`。
-- `cpc tui` 扩展到 Updates、Apps、Cleanup、Maintenance、Activity 和 Doctor 分区，支持确认、取消操作、卸载、带包管理器和可选资产的来源搜索、残留清理/撤销以及安全的 doctor 修复。
-- GUI 的清理、维护、doctor 修复、GitHub 认证、Gist 同步、来源搜索和单项卸载使用共享服务。
+- `cpc tui` 现在采用自适应三栏布局：带实时计数与 Doctor 状态的导航栏、中间的工具栏 / 工作区 / 操作栏，以及右侧实时检查器（按 `I` 切换）。从宽终端到 80x24 均可正常使用。
+- 主题：默认 `Terminal (ANSI)`，另提供 `One Dark` 和 `One Light`；界面本地化（`System`、`English`、`Русский`、`简体中文`）；默认启用鼠标点击与滚轮，可在设置中关闭。
+- Updates 与 Apps 达到与 GUI 相同的功能：来源过滤、平铺 / 按来源分组、可折叠的 WSL2 与 Skipped 区域（后台扫描 WSL2）、Apps 子标签（`All`、`Up to date`、`WSL2`、`No source`）、可勾选残留项的交互式卸载预览，以及带发布预览和资产选择的非阻塞来源查找。
+- 统一的 Cleanup（残留项 + 异步缓存维护）、隔离区撤销选择器、Activity 会话日志窗口、带自动修复报告的 Doctor 弹窗，以及包含 GitHub Device Flow / PAT 认证、Gist 同步和每日计划任务的设置弹窗。
 
 ### 重要
 

@@ -6,6 +6,36 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.17.0 - 2026-12-23
+
+### TUI
+
+- Redesigned `cpc tui` with an adaptive 3-zone component layout matching the desktop
+  GUI: left Navigation Rail with live counts and Doctor health, central Toolbar with
+  search/provider/grouping controls, workspace lists with Action Bar, and a live right
+  Inspector panel (toggle with `I`, scroll with `J`/`K` or mouse wheel). Layout adapts
+  from wide terminals down to 80x24.
+- Theme system: `Terminal (ANSI)` default plus `One Dark` and `One Light` truecolor
+  themes; interface localization (`System`, `English`, `Russian`, `Simplified Chinese`);
+  mouse click and wheel support enabled by default and toggleable in Settings. Theme,
+  language and mouse preferences persist in `gui-settings.json`.
+- Updates and Apps parity: provider filter (`p`), Flat / By-provider grouping (`g`) with
+  collapsible groups, collapsible WSL2 and Skipped sections with background WSL2 scan on
+  Windows, Apps segmented sub-tabs (`All`, `Up to date`, `WSL2`, `No source`).
+- Interactive Uninstall Preview modal (single and batch, with selectable leftovers on
+  macOS), non-blocking Find Source with GitHub release preview and asset picker,
+  contextual alert banners for blockers, failed updates, provider errors, sync errors and
+  interrupted batches.
+- Unified Cleanup section (Leftovers sorted by kind and size with reclaimable total plus
+  async Source cleanup), Quarantine / Undo picker (`z`), session log overlay (`L`),
+  Doctor modal (`d`) with auto-fix report, OSC 52 CLI copy (`y`), release URL (`o`) and
+  reveal path (`e`).
+- Settings modal (`s`): theme, language, mouse, GitHub Device Flow / PAT auth and API
+  quota, GitHub Gist profile sync (enable, link, sync now, disconnect, delete) and daily
+  scheduler controls.
+- Added tests for TUI state, i18n, formatting and wide/narrow render layouts; updated
+  CLI/TUI documentation in English, Russian and Chinese.
+
 ## v0.16.2 - 2026-12-22
 
 ### Shared application layer
