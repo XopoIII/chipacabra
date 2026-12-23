@@ -2,6 +2,28 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
+## chipacabra v0.19.0
+
+Signed self-update, publisher continuity, safer cleanup, update policy and advisory lookup.
+
+### Highlights
+
+- **Signed self-update:** `cpc self-update` checks a Minisign-signed release manifest, verifies the archive SHA-256 and `--version` smoke test, and replaces the CLI atomically. The desktop app can check and install updates through the signed Tauri updater endpoint in Settings.
+- **Publisher continuity:** downloaded installers and bundles are checked against the publisher identity of the installed application and a local trust ledger (`trust.json`); a changed publisher or weaker cryptographic evidence is refused unless manually confirmed with `--allow-publisher-change` / `--allow-weaker-evidence`.
+- **Safer cleanup:** failed quarantines and registry exports now keep the original item instead of deleting it; orphan folders with documents, databases or nested executables are marked `risky` and never bulk-selected; symlinks are ignored.
+- **Update policy:** optional `[policy]` supports `auto_cooldown_days`, `auto_major_upgrades` and `security_advisories`; Sparkle appcast parsing handles critical updates, minimum auto-update versions, publication dates and phased rollouts.
+- **OSV advisories:** when `security_advisories = true`, outdated ecosystem packages are compared on OSV.dev; `cpc show` reports fixes, remaining and newly introduced advisories, and automatic installs can bypass cooldown for a clean security fix.
+- **Source learning:** `learn` reads `provider: github` hints from bundled `app-update.yml` metadata, validates the repository and requires a compatible release asset.
+- **Faster checks:** independent GitHub rules and Sparkle feeds are fetched in parallel with deterministic result ordering.
+
+### Important
+
+- The desktop app remains ad-hoc signed on macOS and unsigned on Windows, so Gatekeeper and SmartScreen may still warn; update signatures are verified independently of OS code signing.
+- OSV advisory lookup is opt-in and sends exact package names/versions to `osv.dev` when enabled.
+- Existing profiles keep legacy behavior unless the new `[policy]` options are set.
+- The CLI release manifest signing key is stored in GitHub Actions secrets; losing it prevents updating existing installations.
+
+
 ## chipacabra v0.18.0
 
 Linux support release.

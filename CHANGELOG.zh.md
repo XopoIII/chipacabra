@@ -4,6 +4,22 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.19.0 - 2026-12-24
+
+### 功能
+- 新增 `cpc self-update`：使用经 Minisign 签名的发布清单（`chipacabra-release.json`），验证 SHA-256/大小，解压归档并原子替换二进制文件；拒绝开发构建。
+- 设置中新增通过已签名 Tauri updater 检查并安装桌面应用更新。
+- 新增发布者身份固定（macOS Team ID、Windows 证书主题）与本地信任账本；发布者变更和证据变弱需要显式手动标志。
+- 新增可选 `[policy]` 设置：发布冷却、手动 major 升级、OSV 公告查询，以及 Sparkle critical/phased/minimum-auto 提示。
+- `learn` 可从自带 `app-update.yml` 读取提示（`provider: github`，验证 owner/repo）。
+- 显式启用后使用 OSV 公告比较丰富生态包更新；`cpc show` 和 JSON 显示已修复/仍存在/新引入的公告。
+- 独立 GitHub 规则和 Sparkle 源并行加载，同时保持确定性输出顺序。
+
+### 修复与清理安全
+- 隔离或注册表导出失败时保留残留项目，而不是永久删除。
+- 包含文档、数据库或嵌套可执行文件的孤立应用数据文件夹标记为 `risky`，忽略符号链接，并在清理前重新评估风险。
+- 所有 GitHub Actions 固定到 commit SHA，添加检查脚本，并把可变的 actionlint 下载替换为固定校验解压。
+
 ## v0.18.0 - 2026-12-23
 
 ### Linux 支持

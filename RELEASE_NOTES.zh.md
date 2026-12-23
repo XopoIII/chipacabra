@@ -2,6 +2,28 @@
 
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
+## chipacabra v0.19.0
+
+已签名自更新、发布者连续性、更安全的清理、更新策略和漏洞公告查询。
+
+### 主要更新
+
+- **已签名自更新：** `cpc self-update` 检查经 Minisign 签名的发布清单，验证归档 SHA-256 和 `--version` 冒烟测试后原子替换 CLI。桌面应用可在设置中通过已签名的 Tauri updater 检查并安装更新。
+- **发布者连续性：** 下载的安装程序和包会与已安装应用的发布者标识及本地信任账本（`trust.json`）比对；发布者变更或加密证据变弱会被拒绝，除非用 `--allow-publisher-change` / `--allow-weaker-evidence` 手动确认。
+- **更安全的清理：** 隔离或注册表导出失败时会保留原项目而不是永久删除；包含文档、数据库或嵌套可执行文件的孤立文件夹标记为 `risky`，绝不会被批量选中；忽略符号链接。
+- **更新策略：** 可选的 `[policy]` 支持 `auto_cooldown_days`、`auto_major_upgrades` 和 `security_advisories`；Sparkle appcast 解析支持 critical 更新、最低自动更新版本、发布日期和分阶段发布。
+- **OSV 公告：** 启用 `security_advisories = true` 时，过时的生态包会在 OSV.dev 上比较；`cpc show` 报告已修复、仍存在和新引入的公告，自动安装可为纯安全修复绕过冷却期。
+- **来源学习：** `learn` 从内置 `app-update.yml` 读取 `provider: github` 提示，验证仓库并要求当前平台有兼容的发布资源。
+- **更快检查：** 独立的 GitHub 规则和 Sparkle 源使用并行获取，并保持确定性的结果顺序。
+
+### 重要
+
+- 桌面应用在 macOS 上仍为 ad-hoc 签名、Windows 上未签名，因此 Gatekeeper 和 SmartScreen 仍可能警告；更新签名独立于操作系统代码签名进行验证。
+- OSV 查询为显式选项，启用时会将精确的包名/版本发送到 `osv.dev`。
+- 现有配置文件在未设置新的 `[policy]` 选项时保持旧行为。
+- CLI 清单签名私钥保存在 GitHub Actions secret 中；丢失后将无法更新已安装的副本。
+
+
 ## chipacabra v0.18.0
 
 Linux 支持版本。

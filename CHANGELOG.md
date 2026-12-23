@@ -6,6 +6,22 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.19.0 - 2026-12-24
+
+### Features
+- Added `cpc self-update` with a Minisign-signed release manifest (`chipacabra-release.json`), SHA-256/size verification, archive extraction and an atomic binary replacement; development builds are refused.
+- Added desktop self-update checks and installation through the signed Tauri updater endpoint in Settings.
+- Added publisher identity pinning (macOS Team ID, Windows certificate subject) with a local trust ledger; changed publishers and weaker evidence require explicit manual flags.
+- Added optional `[policy]` settings: release cooldown, manual major upgrades, OSV advisory lookup, plus Sparkle critical/phased/minimum-auto hints.
+- Added `learn` hints from bundled `app-update.yml` (`provider: github`, validated owner/repo).
+- Enriched ecosystem updates with OSV advisory comparisons when opted in; `cpc show` and JSON expose fixes/remaining/introduced advisories.
+- Parallelized independent GitHub rule and Sparkle feed lookups with deterministic output order.
+
+### Bug fixes and cleanup safety
+- Failed quarantines and registry export failures keep leftovers in place instead of deleting them permanently.
+- Orphan application-data folders with documents, databases or nested executables are marked `risky`, symlinks are ignored, and risk is reassessed at clean time.
+- Pinned all GitHub Actions to commit SHAs, verified their checksums in a check script, and replaced the mutable actionlint download with pinned extraction.
+
 ## v0.18.0 - 2026-12-23
 
 ### Linux support
