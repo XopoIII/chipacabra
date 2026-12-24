@@ -6,6 +6,15 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.19.1 - 2026-12-24
+
+### Bug fixes
+- Fixed Linux clippy and tests in leftover code (`leftovers/assess.rs`, `leftovers/orphans.rs`).
+- Updated the Windows self-update archive test to use the expected binary name (`self_update/archive.rs`).
+- Switched the macOS arm64 CI runner to `macos-15`.
+- Updated GUI development tooling to override the vulnerable `parse5` dependency.
+- No user-facing behavior changed; the release was rebuilt from a green `main`.
+
 ## v0.19.0 - 2026-12-24
 
 ### Features

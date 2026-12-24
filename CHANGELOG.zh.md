@@ -4,6 +4,15 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.19.1 - 2026-12-24
+
+### 修复
+- 修复残留代码中的 Linux clippy 和测试（`leftovers/assess.rs`、`leftovers/orphans.rs`）。
+- Windows self-update 归档测试改用预期的二进制文件名（`self_update/archive.rs`）。
+- macOS arm64 CI 的 runner 切换为 `macos-15`。
+- 更新 GUI 开发工具，覆盖存在漏洞的 `parse5` 依赖。
+- 未改变用户可见行为；本次发布基于通过检查的 `main` 重新构建。
+
 ## v0.19.0 - 2026-12-24
 
 ### 功能

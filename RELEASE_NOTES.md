@@ -2,6 +2,21 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
+## chipacabra v0.19.1
+
+Patch release with CI and test fixes; user-facing behavior is unchanged.
+
+### Fixes
+
+- Linux clippy and tests fixed in leftover code (`leftovers/assess.rs`, `leftovers/orphans.rs`).
+- Windows self-update archive test now uses the expected binary name (`self_update/archive.rs`).
+- macOS arm64 CI now runs on `macos-15`.
+- Updated GUI development tooling to override the vulnerable `parse5` dependency.
+
+### Important
+
+- No user-facing behavior changed. This release is rebuilt from the green `main` after v0.19.0.
+
 ## chipacabra v0.19.0
 
 Signed self-update, publisher continuity, safer cleanup, update policy and advisory lookup.

@@ -2,6 +2,21 @@
 
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
+## chipacabra v0.19.1
+
+包含 CI 和测试修复的补丁版本；用户可见行为未改变。
+
+### 修复
+
+- 修复残留代码中的 Linux clippy 和测试（`leftovers/assess.rs`、`leftovers/orphans.rs`）。
+- Windows self-update 归档测试现在使用预期的二进制文件名（`self_update/archive.rs`）。
+- macOS arm64 CI 现在在 `macos-15` 上运行。
+- 更新 GUI 开发工具，覆盖存在漏洞的 `parse5` 依赖。
+
+### 重要
+
+- 未改变用户可见行为。本版本在 v0.19.0 之后基于通过检查的 `main` 重新构建。
+
 ## chipacabra v0.19.0
 
 已签名自更新、发布者连续性、更安全的清理、更新策略和漏洞公告查询。

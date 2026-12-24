@@ -7,6 +7,15 @@
 [English](RELEASE_NOTES.md), [Русский](RELEASE_NOTES.ru.md) и
 [简体中文](RELEASE_NOTES.zh.md).
 
+## v0.19.1 - 2026-12-24
+
+### Исправления
+- Исправлены clippy и тесты Linux в коде остатков (`leftovers/assess.rs`, `leftovers/orphans.rs`).
+- Windows-тест архива self-update теперь использует ожидаемое имя бинарника (`self_update/archive.rs`).
+- CI для macOS arm64 переведён на runner `macos-15`.
+- Обновлены dev-инструменты GUI: уязвимая зависимость `parse5` переопределена.
+- Пользовательское поведение не изменилось; релиз пересобран с зелёного `main`.
+
 ## v0.19.0 - 2026-12-24
 
 ### Возможности
