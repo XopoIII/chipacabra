@@ -56,10 +56,6 @@ const AGENT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>"#;
 
 #[test]
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "one test asserts every leftover category"
-)]
 fn plans_library_containers_launch_agents_and_receipts() {
     let root = temp_dir("plan");
     let home = root.join("home");
