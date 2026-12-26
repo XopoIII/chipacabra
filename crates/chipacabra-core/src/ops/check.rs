@@ -48,7 +48,9 @@ use crate::scan::normalize;
 use crate::wsl::Wsl;
 
 use super::CheckReport;
-pub(super) use super::check_stages::{GithubHost, StageRunner, extend};
+#[cfg(windows)]
+pub(super) use super::check_stages::extend;
+pub(super) use super::check_stages::{GithubHost, StageRunner};
 use super::github_provider;
 use super::remove::provider_priority;
 use super::unmanaged_apps_with_updates;
