@@ -6,6 +6,13 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.21.0 - 2026-12-26
+
+### Features
+- Unlocked read-only navigation, selection and Inspector while update, uninstall or cleanup operations run.
+- Added backend operation claims for updates, uninstalls, leftover cleanup and maintenance: unrelated apps and leftovers can be removed while an update batch runs, while queued updates, overlapping paths and shared package managers stay protected.
+- Added per-operation cancellation (`cancel_operation`), active operation snapshots (`active_operations`) and scoped journals/logs for concurrent operations.
+
 ## v0.20.1 - 2026-12-26
 
 ### Bug fixes

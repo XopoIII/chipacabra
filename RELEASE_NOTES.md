@@ -2,6 +2,21 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
+## chipacabra v0.21.0
+
+Concurrent cleanup and uninstall without blocking unrelated updates.
+
+### Highlights
+
+- Read-only UI remains available during updates, uninstalls and cleanup: tabs, selection, filters and Inspector.
+- Unrelated applications and leftovers can be removed while an update batch is running.
+- Backend resource claims protect every queued update, overlapping paths, shared package managers and exclusive operations, with clear conflict errors.
+
+### Important
+
+- Operations touching the same application, the same filesystem path, the same package manager/cache or global system state still wait for the active operation to finish.
+- Destructive actions are validated again by the backend, so stale UI state cannot bypass protection.
+
 ## chipacabra v0.20.1
 
 Patch release fixing update detection for macOS system updates, Ruby gems and Homebrew failures.
