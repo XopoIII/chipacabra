@@ -74,12 +74,20 @@ impl App {
             self.set_status("wait for the current operation to finish");
             return;
         }
-        let mut selected = self.selected_updates();
+        let mut selected: Vec<_> = self
+            .selected_updates()
+            .into_iter()
+            .filter(|update| !update.is_pending_reboot())
+            .collect();
         if selected.is_empty()
             && let Some(row) = self.updates_visible().get(self.cursor()).cloned()
             && let Some(update) = row_update(&self.results, &row)
             && matches!(row, UpdateRow::Active(_) | UpdateRow::WslUpdate(_))
         {
+            if update.is_pending_reboot() {
+                self.set_status("already installed — restart your computer to finish");
+                return;
+            }
             selected.push(update.clone());
         }
         if selected.is_empty() {

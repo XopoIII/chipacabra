@@ -74,7 +74,7 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 
 `cpc tui` 通过 `chipacabra-app` 在工作线程中执行检查和修改操作，并通过共享通道报告进度。在宽终端下采用与桌面 GUI 一致的自适应三栏布局：左侧导航栏（实时计数）、中间工作区（工具栏与操作栏）以及右侧实时检查器（按 `I` 切换）。默认启用鼠标点击与滚轮滚动，可在设置中开关。点击覆盖侧栏、标签、行、复选框和操作按钮；滚轮可滚动列表、检查器和打开的弹窗列表；点击非破坏性弹窗外部可将其关闭。
 
-主要分区：`Updates`、`System`、`Apps`、`Cleanup`（残留项 + 缓存维护）、`Activity`。`System` 显示操作系统更新（Windows Update 与驱动、macOS `softwareupdate`、Linux 发行版软件包与固件、Flatpak 运行时）；系统更新可以安装，但不能跳过或卸载。使用 `1`–`5` 或 `Tab` / `Shift+Tab` 切换；在任意位置均可打开 `Doctor`（`d`）、`Settings`（`s`）、`Quarantine / Undo`（`z`）、会话日志（`L`）和帮助（`?`）。
+主要分区：`Updates`、`System`、`Apps`、`Cleanup`（残留项 + 缓存维护）、`Activity`。`System` 显示操作系统更新（Windows Update 与驱动、macOS `softwareupdate`、Linux 发行版软件包与固件、Flatpak 运行时）；系统更新可以安装，但不能跳过或卸载；已安装/已暂存、仅等待重启的更新会标记为 `等待重启`，不可选中或重复安装。使用 `1`–`5` 或 `Tab` / `Shift+Tab` 切换；在任意位置均可打开 `Doctor`（`d`）、`Settings`（`s`）、`Quarantine / Undo`（`z`）、会话日志（`L`）和帮助（`?`）。
 
 | 按键 | 动作 |
 | --- | --- |

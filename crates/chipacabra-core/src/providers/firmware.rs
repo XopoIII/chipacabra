@@ -11,7 +11,8 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::model::{
-    AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
+    AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+    SOURCE_REBOOT_PENDING, SOURCE_REBOOT_REQUIRED, Scope,
 };
 #[cfg(target_os = "linux")]
 use crate::providers::process::run;
@@ -48,6 +49,10 @@ struct FwupdDevice {
     name: String,
     #[serde(default, alias = "Version")]
     version: String,
+    #[serde(default, alias = "Flags")]
+    flags: Vec<String>,
+    #[serde(default, alias = "UpdateState")]
+    update_state: Option<u32>,
     #[serde(default, alias = "Releases")]
     releases: Vec<FwupdRelease>,
 }
@@ -113,6 +118,11 @@ impl Provider for Firmware {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
+        if update.is_pending_reboot() {
+            return Err(ProviderError::Unavailable(
+                "firmware update is already staged; restart your computer to finish".to_owned(),
+            ));
+        }
         if !valid_device_id(&update.package) {
             return Err(ProviderError::Unavailable(format!(
                 "invalid firmware device id {:?}",
@@ -199,12 +209,28 @@ fn build_update(device: FwupdDevice) -> Option<AppUpdate> {
         meta: AppMeta::default(),
     };
     let notes = release.description.trim();
+    let pending_reboot = device.update_state == Some(3)
+        || device
+            .flags
+            .iter()
+            .any(|flag| flag.eq_ignore_ascii_case("needs-reboot"));
+    let needs_restart = device
+        .flags
+        .iter()
+        .any(|flag| flag.eq_ignore_ascii_case("needs-activation"));
+    let source = if pending_reboot {
+        Some(SOURCE_REBOOT_PENDING.to_owned())
+    } else if needs_restart {
+        Some(SOURCE_REBOOT_REQUIRED.to_owned())
+    } else {
+        None
+    };
     Some(AppUpdate {
         app,
         package: device_id.to_owned(),
         available: release.version.trim().to_owned(),
         provider: PROVIDER_ID.to_owned(),
-        source: None,
+        source,
         current_released: None,
         available_released: None,
         release_notes: (!notes.is_empty()).then(|| notes.to_owned()),
@@ -239,6 +265,13 @@ mod tests {
                     "Releases": [{"Version": "1.2", "Description": "Fixes battery reporting"}]
                 },
                 {
+                    "DeviceId": "5678efgh-1234",
+                    "Name": "BIOS Staged",
+                    "Version": "2.0",
+                    "Flags": ["needs-reboot"],
+                    "Releases": [{"Version": "2.1", "Description": "Security patch"}]
+                },
+                {
                     "DeviceId": "no-releases",
                     "Name": "Up to date device",
                     "Version": "2.0",
@@ -247,7 +280,7 @@ mod tests {
             ]
         }"#;
         let updates = parse_updates(text).expect("parses");
-        assert_eq!(updates.len(), 1);
+        assert_eq!(updates.len(), 2);
         let update = &updates[0];
         assert_eq!(update.provider, PROVIDER_ID);
         assert_eq!(update.package, "1234abcd-5678");
@@ -262,6 +295,8 @@ mod tests {
             Some("1.0")
         );
         assert_eq!(update.origin(), UpdateOrigin::System);
+        assert!(!update.is_pending_reboot());
+        assert!(updates[1].is_pending_reboot());
     }
 
     #[test]

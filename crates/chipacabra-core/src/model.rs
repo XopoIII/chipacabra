@@ -314,6 +314,12 @@ pub fn provider_origin(provider: &str) -> UpdateOrigin {
     }
 }
 
+/// Source marker set on system updates that are already installed/staged and waiting for reboot.
+pub const SOURCE_REBOOT_PENDING: &str = "reboot-pending";
+
+/// Source marker set on system updates that will require a restart after installation.
+pub const SOURCE_REBOOT_REQUIRED: &str = "reboot";
+
 impl AppUpdate {
     /// Whether this update belongs to the operating system.
     #[must_use]
@@ -325,6 +331,18 @@ impl AppUpdate {
     #[must_use]
     pub fn is_system(&self) -> bool {
         self.origin() == UpdateOrigin::System
+    }
+
+    /// Whether this system update is already installed/staged and only waits for a restart.
+    #[must_use]
+    pub fn is_pending_reboot(&self) -> bool {
+        self.is_system() && self.source.as_deref() == Some(SOURCE_REBOOT_PENDING)
+    }
+
+    /// Whether installing this system update will require a restart afterward.
+    #[must_use]
+    pub fn requires_restart(&self) -> bool {
+        self.is_system() && self.source.as_deref() == Some(SOURCE_REBOOT_REQUIRED)
     }
 }
 

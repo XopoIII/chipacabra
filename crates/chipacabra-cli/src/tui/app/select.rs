@@ -271,6 +271,10 @@ impl App {
                 if let Some(index) = index
                     && let Some(update) = self.results.updates.get(index)
                 {
+                    if update.is_pending_reboot() {
+                        self.set_status("already installed — restart your computer to finish");
+                        return;
+                    }
                     let key = chipacabra_app::update_key(update);
                     if !self.update_selected.remove(&key) {
                         self.update_selected.insert(key);
@@ -326,6 +330,7 @@ impl App {
                             .results
                             .updates
                             .get(index)
+                            .filter(|update| !update.is_pending_reboot())
                             .map(chipacabra_app::update_key),
                         _ => None,
                     })

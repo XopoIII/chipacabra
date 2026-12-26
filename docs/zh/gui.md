@@ -38,7 +38,7 @@ npm run test:coverage
 
 - 单个不透明桌面窗口（默认 960×660，最小 600×520），采用 Obsidian Minimal 主题（深色 `#0e0e13` / 浅色 `#f4f4f8`），并在 **Settings** 中提供 **System / Dark / Light** 切换。故意关闭透明度以保留 WebView2 的次像素文字抗锯齿。macOS 上窗口使用原生 overlay 标题栏与可拖拽区域。
 - 三栏布局：左侧 **Navigation rail** 显示 **Updates**、**System**、**Apps**、**Cleanup** 与 **Activity** 的实时计数（以及 WSL2 后台扫描进度、**Undo cleanup**、**Doctor** 和 **Settings**）；中间工作区包含统一工具栏（实时搜索、来源过滤、平铺/按来源分组、刷新）与底部操作栏；右侧 **Inspector** 面板在窗口窄于 840 px 时自动切换为滑出抽屉。
-- **System** 是独立的顶级分区，列出操作系统更新：Windows Update 与驱动、macOS `softwareupdate`、Linux 发行版软件包与固件、Flatpak 运行时。系统更新可单个或批量安装并在 Inspector 中查看，但不能跳过或卸载，且不受配置文件跳过规则影响。
+- **System** 是独立的顶级分区，列出操作系统更新：Windows Update 与驱动、macOS `softwareupdate`、Linux 发行版软件包与固件、Flatpak 运行时。系统更新可单个或批量安装并在 Inspector 中查看，但不能跳过或卸载，且不受配置文件跳过规则影响。已安装或已暂存、仅需重启即可完成的更新会标记为**等待重启**，并禁用勾选和重复安装。
 - 键盘快捷键：`/` 或 `⌘K`/`Ctrl+K` 聚焦搜索，`1`–`5` 切换分区（Updates、System、Apps、Cleanup、Activity），`⌘R`/`Ctrl+R` 刷新检查，`Esc` 关闭弹窗、菜单或滑出面板。
 - 启动时自动检查更新。有新的桌面版本时，横幅提供带进度下载安装并重启应用；已安装 `cpc` 的更新检查在后台进行并在设置中显示。自动检查失败不打扰用户，手动检查会显示错误。
 - 点击行会在 **Inspector** 中展示详情而不改变勾选状态；复选框用于批量安装主机更新，每行还提供快捷 **Update** 与 **Skip** 操作。版本号采用等宽字体和等宽数字，`+` 后的构建元数据在行中隐藏并在 Inspector 中保留，主版本升级（major）会高亮提示。

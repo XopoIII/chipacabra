@@ -3624,4 +3624,90 @@ describe("App (Obsidian Minimal)", () => {
     expect(invokeMap.cancel_operation).toHaveBeenCalledWith({ id: "op-3" });
   });
 
+  it("marks staged pending-reboot system updates and excludes them from selection and install", async () => {
+    const install = vi.fn().mockResolvedValue({ succeeded: 1, failed: 0, logPath: null });
+    invokeMap.install_updates = install;
+    invokeMap.check_updates = (): CheckView => ({
+      updates: [
+        {
+          package: "macOS 27.3.1-26C91",
+          provider: "macos-update",
+          source: "reboot-pending",
+          name: "macOS 27.3.1",
+          version: "26.6.2",
+          available: "27.3.1",
+          currentReleased: null,
+          availableReleased: null,
+          origin: "system",
+        },
+        {
+          package: "macOS Tahoe 26.7.5-25G450",
+          provider: "macos-update",
+          source: "reboot",
+          name: "macOS Tahoe 26.7.5",
+          version: "26.6.2",
+          available: "26.7.5",
+          currentReleased: null,
+          availableReleased: null,
+          origin: "system",
+        },
+      ],
+      skipped: [],
+      upToDate: [],
+      errors: [],
+      leftovers: [],
+      unmanaged: [],
+      checkId: 9,
+      wslPending: false,
+    });
+    mountApp();
+    await flush();
+
+    click(byText(host, "button.nav-item", "System"));
+    await flush();
+
+    expect(host.textContent).toContain("Restart pending");
+    expect(host.textContent).toContain("Restart required");
+
+    const stagedCheck = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Select macOS 27.3.1"]',
+    );
+    const availableCheck = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Select macOS Tahoe 26.7.5"]',
+    );
+    expect(stagedCheck?.disabled).toBe(true);
+    expect(availableCheck?.disabled).toBe(false);
+    expect(host.querySelector('button[aria-label="Update macOS 27.3.1"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="Update macOS Tahoe 26.7.5"]')).not.toBeNull();
+
+    click(byText(host, "button", "Select all"));
+    await flush();
+    expect(byText(host, "button.install-button", "Update 1")).toBeTruthy();
+
+    click(byText(host, "button.row-body", "macOS 27.3.1"));
+    await flush();
+    expect(host.textContent).toContain("This update is already installed and staged.");
+    const inspectorBtn = host.querySelector<HTMLButtonElement>(
+      ".inspector-actions button.btn-primary",
+    );
+    expect(inspectorBtn?.disabled).toBe(true);
+    expect(inspectorBtn?.textContent).toBe("Restart pending");
+
+    click(byText(host, "button.row-body", "macOS Tahoe 26.7.5"));
+    await flush();
+    const regularBtn = host.querySelector<HTMLButtonElement>(
+      ".inspector-actions button.btn-primary",
+    );
+    expect(regularBtn?.disabled).toBe(false);
+    expect(regularBtn?.textContent).toBe("Update now");
+
+    click(byText(host, "button.install-button", "Update 1"));
+    await flush();
+    expect(install).toHaveBeenCalledWith({
+      profilePath: null,
+      keys: ["macos-update:macOS Tahoe 26.7.5-25G450"],
+      elevateMode: "auto",
+    });
+  });
+
 });

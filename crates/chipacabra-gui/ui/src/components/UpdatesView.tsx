@@ -16,11 +16,13 @@ import type {
 } from "../types";
 import {
   displayVersion,
+  isPendingReboot,
   isSystemUpdate,
   keyOf,
   progressLabel,
   providerChipClass,
   providerLabel,
+  requiresRestart,
   versionBump,
   wslManagers,
 } from "../utils";
@@ -44,6 +46,8 @@ function UpdateRow(props: {
   const showPkgId = () =>
     props.update.package.toLowerCase() !== props.update.name.toLowerCase();
   const allowSkip = () => !props.systemMode && !isSystemUpdate(props.update);
+  const pendingReboot = () => isPendingReboot(props.update);
+  const restartRequired = () => requiresRestart(props.update);
 
   return (
     <div
@@ -57,7 +61,7 @@ function UpdateRow(props: {
         role="checkbox"
         aria-checked={props.checked ? "true" : "false"}
         aria-label={t("update.selectAria", { name: props.update.name })}
-        disabled={props.disableCheck}
+        disabled={props.disableCheck || pendingReboot()}
         onClick={props.onToggleCheck}
       >
         <Check class="icon-svg" aria-hidden="true" />
@@ -88,6 +92,12 @@ function UpdateRow(props: {
             <Show when={bump() === "major"}>
               <span class="chip warn">{t("update.major")}</span>
             </Show>
+            <Show when={pendingReboot()}>
+              <span class="chip warn">{t("update.restartPending")}</span>
+            </Show>
+            <Show when={restartRequired()}>
+              <span class="chip">{t("update.restartRequired")}</span>
+            </Show>
             <span class="ver-pair">
               <span class="ver-old">{displayVersion(props.update.version)}</span>
               <span class="ver-arrow">
@@ -105,7 +115,7 @@ function UpdateRow(props: {
       </button>
 
       <div class="row-hover-actions">
-        <Show when={!props.update.wslDistro}>
+        <Show when={!props.update.wslDistro && !pendingReboot()}>
           <button
             class="btn btn-sm"
             type="button"
@@ -247,13 +257,15 @@ export function UpdatesView(props: {
                 ? t("system.section", { count: props.hostFiltered.length })
                 : t("updates.hostUpdates", { count: props.hostFiltered.length })}
             </span>
-            <button
-              class="btn btn-sm"
-              type="button"
-              onClick={props.onToggleAllVisible}
-            >
-              {props.allVisibleSelected ? t("updates.clearSelection") : t("updates.selectAll")}
-            </button>
+            <Show when={props.hostFiltered.some((update) => !isPendingReboot(update))}>
+              <button
+                class="btn btn-sm"
+                type="button"
+                onClick={props.onToggleAllVisible}
+              >
+                {props.allVisibleSelected ? t("updates.clearSelection") : t("updates.selectAll")}
+              </button>
+            </Show>
           </div>
 
           <Show

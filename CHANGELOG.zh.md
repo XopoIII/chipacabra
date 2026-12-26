@@ -10,6 +10,7 @@ chipacabra 自首个公开版本以来的所有重要变更。发布版本使用
 - 将通用立方体图标和 `cp` 文本徽章替换为基于统一 `13x12` 像素网格（`chipacabra_core::brand`）的像素风 Chupacabra 吉祥物，并遵循各平台视觉规范（macOS `824/1024` 圆角矩形与 `~15pt` 菜单栏尺寸，Windows/Linux `896/1024`），覆盖 macOS、Windows、Linux、桌面 GUI、TUI、CLI 以及文档网站。
 - 在桌面 GUI 和 TUI 的设置中新增**图标颜色**选择（`自动`自适应单色、`薄荷绿`、`珊瑚橙`、`电光蓝`），持久化到 `gui-settings.json`，并实时更新 GUI 侧栏、macOS 程序坞与菜单栏模板图标、Windows/Linux 托盘和窗口图标、TUI 导航栏和 CLI 横幅。
 - 在 `cpc tui`、`cpc` 和 `cpc doctor` 中新增 Unicode 半块像素吉祥物横幅，遵循所选图标颜色、终端主题和 `NO_COLOR`。
+- 新增跨平台检测已安装/已暂存但等待重启的系统更新：覆盖 macOS（Update 卷中的 `SystemVersion.plist`）、Windows（`IUpdate.RebootRequired`）和 Linux 固件（`fwupd` 的 `needs-reboot` / `needs-activation`）；GUI、TUI 和 CLI 现在会将其标记为**等待重启**、在 Inspector 中说明状态并阻止重复安装。
 
 ## v0.21.0 - 2026-12-26
 

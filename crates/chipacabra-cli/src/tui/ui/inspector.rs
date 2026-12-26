@@ -172,24 +172,43 @@ fn update_lines(
             theme.bump_style(Some(kind)),
         ));
     }
+    if update.is_pending_reboot() {
+        chips.push(Span::raw(" "));
+        chips.push(Span::styled(
+            format!("[{}]", t(locale, "update.restartPending")),
+            Style::new().fg(theme.warn).add_modifier(Modifier::BOLD),
+        ));
+    } else if update.requires_restart() {
+        chips.push(Span::raw(" "));
+        chips.push(Span::styled(
+            format!("[{}]", t(locale, "update.restartRequired")),
+            theme.muted(),
+        ));
+    }
 
     let mut lines = vec![
         Line::from(Span::styled(update.app.name.clone(), theme.strong())),
         Line::from(chips),
-        Line::from(""),
-        kv_line(
-            t(locale, "inspector.installed"),
-            installed,
-            Style::new().fg(theme.text),
-            theme.muted(),
-        ),
-        kv_line(
-            t(locale, "inspector.available"),
-            available,
-            theme.bump_style(bump),
-            theme.muted(),
-        ),
     ];
+    if update.is_pending_reboot() {
+        lines.push(Line::from(Span::styled(
+            t(locale, "inspector.restartPendingNote"),
+            Style::new().fg(theme.warn),
+        )));
+    }
+    lines.push(Line::from(""));
+    lines.push(kv_line(
+        t(locale, "inspector.installed"),
+        installed,
+        Style::new().fg(theme.text),
+        theme.muted(),
+    ));
+    lines.push(kv_line(
+        t(locale, "inspector.available"),
+        available,
+        theme.bump_style(bump),
+        theme.muted(),
+    ));
     if let Some(date) = &update.available_released {
         lines.push(kv_line(
             t(locale, "inspector.released"),

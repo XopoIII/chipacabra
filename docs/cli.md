@@ -121,9 +121,10 @@ non-destructive modal closes it.
 Primary sections: `Updates`, `System`, `Apps`, `Cleanup` (Leftovers + Source cleanup),
 `Activity`. `System` lists operating-system updates (Windows Update and drivers, macOS
 `softwareupdate`, Linux distribution packages and firmware, Flatpak runtimes); system
-rows can be installed but never skipped or uninstalled. Switch with `1`–`5` or `Tab` /
-`Shift+Tab`, and open `Doctor` (`d`), `Settings` (`s`), `Quarantine / Undo` (`z`),
-`Session log` (`L`) or `Help` (`?`) from anywhere.
+rows can be installed but never skipped or uninstalled, and updates already staged for
+a reboot are marked `restart pending` and cannot be selected or re-installed. Switch
+with `1`–`5` or `Tab` / `Shift+Tab`, and open `Doctor` (`d`), `Settings` (`s`),
+`Quarantine / Undo` (`z`), `Session log` (`L`) or `Help` (`?`) from anywhere.
 
 | Key | Action |
 | --- | --- |

@@ -9,7 +9,8 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::model::{
-    AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
+    AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+    SOURCE_REBOOT_PENDING, SOURCE_REBOOT_REQUIRED, Scope,
 };
 use crate::providers::process::run_command;
 use crate::providers::{Provider, ProviderCheck, ProviderError};
@@ -41,6 +42,8 @@ struct UpdateRow {
     #[serde(default)]
     reboot: bool,
     #[serde(default)]
+    reboot_pending: bool,
+    #[serde(default)]
     released: String,
     #[serde(default)]
     browse_only: bool,
@@ -68,13 +71,16 @@ foreach ($u in $found.Updates) {
   try { foreach ($c in $u.Categories) { $categories += [string]$c.Name } } catch {}
   $released = ''
   try { $released = ([datetime]$u.LastDeploymentChangeTime).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } catch {}
+  $rebootBehavior = 0
+  try { $rebootBehavior = [int]$u.InstallationBehavior.RebootBehavior } catch {}
   $items += [pscustomobject]@{
     id = [string]$u.Identity.UpdateID
     title = [string]$u.Title
     kb = ($kb -join ',')
     categories = ($categories -join ';')
     size = [int64]$u.MaxDownloadSize
-    reboot = [bool]$u.RebootRequired
+    reboot = ($rebootBehavior -eq 1 -or $rebootBehavior -eq 2)
+    reboot_pending = [bool]$u.RebootRequired
     released = $released
     browse_only = [bool]$u.BrowseOnly
   }
@@ -147,6 +153,11 @@ impl Provider for WindowsUpdate {
     }
 
     fn update(&self, update: &AppUpdate) -> Result<(), ProviderError> {
+        if update.is_pending_reboot() {
+            return Err(ProviderError::Unavailable(
+                "update is already installed; restart your computer to finish".to_owned(),
+            ));
+        }
         if !valid_update_id(&update.package) {
             return Err(ProviderError::Unavailable(format!(
                 "invalid Windows update id {:?}",
@@ -238,12 +249,19 @@ fn build_update(row: UpdateRow) -> Option<AppUpdate> {
         meta: AppMeta::default(),
     };
     let released = row.released.trim();
+    let source = if row.reboot_pending {
+        Some(SOURCE_REBOOT_PENDING.to_owned())
+    } else if row.reboot {
+        Some(SOURCE_REBOOT_REQUIRED.to_owned())
+    } else {
+        None
+    };
     Some(AppUpdate {
         app,
         package: row.id,
         available,
         provider: PROVIDER_ID.to_owned(),
-        source: row.reboot.then(|| "reboot".to_owned()),
+        source,
         current_released: None,
         available_released: looks_like_date(released).then(|| released.to_owned()),
         release_notes,
@@ -280,16 +298,18 @@ mod tests {
     #[test]
     fn parses_and_filters_windows_updates() {
         let text = format!(
-            r#"{{"updates":[{{"id":"{ID}","title":"2026-12 Cumulative Update for Windows 11","kb":"5041234","categories":"Security Updates;Critical Updates","size":123456,"reboot":true,"released":"2026-12-10","browse_only":false}},{{"id":"{ID}","title":"Preview update","kb":"5040000","browse_only":true}}]}}"#
+            r#"{{"updates":[{{"id":"{ID}","title":"2026-12 Cumulative Update for Windows 11","kb":"5041234","categories":"Security Updates;Critical Updates","size":123456,"reboot":true,"released":"2026-12-10","browse_only":false}},{{"id":"{ID}","title":"Staged Security Update","kb":"5049999","reboot":true,"reboot_pending":true,"browse_only":false}},{{"id":"{ID}","title":"Preview update","kb":"5040000","browse_only":true}}]}}"#
         );
         let updates = parse_updates(&text).expect("parses");
-        assert_eq!(updates.len(), 1);
+        assert_eq!(updates.len(), 2);
         let update = &updates[0];
         assert_eq!(update.provider, PROVIDER_ID);
         assert_eq!(update.available, "KB5041234");
         assert_eq!(update.app.name, "2026-12 Cumulative Update for Windows 11");
         assert_eq!(update.source.as_deref(), Some("reboot"));
+        assert!(update.requires_restart());
         assert_eq!(update.origin(), UpdateOrigin::System);
+        assert!(updates[1].is_pending_reboot());
         assert!(
             update
                 .release_notes
@@ -315,6 +335,7 @@ mod tests {
                 kb: String::new(),
                 categories: String::new(),
                 reboot: false,
+                reboot_pending: false,
                 released: String::new(),
                 browse_only: false,
             })

@@ -17,6 +17,7 @@ import {
   isEffectiveDarkTheme,
   isElevationCancelled,
   isLinuxPlatform,
+  isPendingReboot,
   keyOf,
   leftoverGroupTitle,
   matchesNameOrPackage,
@@ -31,6 +32,7 @@ import {
   providerLabel,
   readStoredIconColor,
   readStoredTheme,
+  requiresRestart,
   storeIconColor,
   tileColor,
   upToDateEntry,
@@ -396,6 +398,13 @@ describe("utils", () => {
     expect(formatElapsed(-5)).toBe("0:00");
     expect(formatElapsed(65)).toBe("1:05");
     expect(formatElapsed(3661)).toBe("1:01:01");
+
+    expect(isPendingReboot(sampleUpdate({ source: "reboot-pending" }))).toBe(true);
+    expect(isPendingReboot(sampleUpdate({ source: "reboot" }))).toBe(false);
+    expect(isPendingReboot(sampleUpdate({ source: null }))).toBe(false);
+    expect(requiresRestart(sampleUpdate({ source: "reboot" }))).toBe(true);
+    expect(requiresRestart(sampleUpdate({ source: "reboot-pending" }))).toBe(false);
+    expect(requiresRestart(sampleUpdate({ source: null }))).toBe(false);
   });
 });
 

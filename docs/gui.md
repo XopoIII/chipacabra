@@ -65,6 +65,8 @@ npm run test:coverage
   and drivers, macOS `softwareupdate`, Linux distribution packages and firmware, and
   Flatpak runtimes. System rows can be installed from the tab (or in a batch) and
   inspected, but they cannot be skipped or uninstalled and ignore profile skip rules.
+  Updates that are already installed/staged and only waiting for a system reboot are
+  badged **Restart pending** with selection and re-install disabled.
 - Keyboard shortcuts: `/` or `⌘K`/`Ctrl+K` focuses search, `1`–`5` switches sections
   (Updates, System, Apps, Cleanup, Activity), `⌘R`/`Ctrl+R` refreshes, and `Esc` closes
   open dialogs, popovers or the slide-over inspector.

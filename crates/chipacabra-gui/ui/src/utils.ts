@@ -204,6 +204,16 @@ export function isSystemUpdate(update: UpdateView): boolean {
   return SYSTEM_ORIGIN_PROVIDERS.has(update.provider);
 }
 
+/** Whether an update is already installed/staged and only waiting for a system restart. */
+export function isPendingReboot(update: UpdateView): boolean {
+  return update.source === "reboot-pending";
+}
+
+/** Whether installing an update will require a system restart afterwards. */
+export function requiresRestart(update: UpdateView): boolean {
+  return update.source === "reboot";
+}
+
 /** Display label for a provider id, translating known system providers. */
 export function providerDisplayName(provider: string): string {
   if (LOCALIZED_PROVIDERS.has(provider)) {

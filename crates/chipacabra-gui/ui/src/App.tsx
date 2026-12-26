@@ -97,6 +97,7 @@ import {
   installProgressFraction,
   isEffectiveDarkTheme,
   isElevationCancelled,
+  isPendingReboot,
   isSystemUpdate,
   keyOf,
   matchesNameOrPackage,
@@ -607,7 +608,7 @@ function App() {
   });
 
   const allVisibleSelected = createMemo(() => {
-    const visible = hostFiltered();
+    const visible = hostFiltered().filter((update) => !isPendingReboot(update));
     return visible.length > 0 && visible.every((update) => selected().has(keyOf(update)));
   });
 
@@ -956,7 +957,9 @@ function App() {
       ) {
         setProviderFilter(null);
       }
-      const available = new Set(result.updates.map(keyOf));
+      const available = new Set(
+        result.updates.filter((update) => !isPendingReboot(update)).map(keyOf),
+      );
       setSelected((previous) => new Set([...previous].filter((key) => available.has(key))));
       if (result.wslPending && typeof result.checkId === "number") {
         setWslChecking(true);
@@ -1776,7 +1779,9 @@ function App() {
 
   async function installSelected() {
     const keys = tabUpdates()
-      .filter((update) => !update.wslDistro && selected().has(keyOf(update)))
+      .filter(
+        (update) => !update.wslDistro && !isPendingReboot(update) && selected().has(keyOf(update)),
+      )
       .map(keyOf);
     await installKeys(keys);
   }
@@ -2085,7 +2090,7 @@ function App() {
   }
 
   function toggleAllVisible() {
-    const visible = hostFiltered();
+    const visible = hostFiltered().filter((update) => !isPendingReboot(update));
     setSelected((previous) => {
       const next = new Set(previous);
       if (allVisibleSelected()) {

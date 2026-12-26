@@ -2409,6 +2409,15 @@ select:focus-visible {
   gap: 8px;
 }
 
+.notes-card.warn {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+}
+
+.notes-card.warn .notes-content {
+  color: var(--warn);
+}
+
 .notes-content {
   font-size: 12px;
   line-height: 1.5;

@@ -19,12 +19,14 @@ import {
   cliCommandForUpdate,
   displayVersion,
   formatBytes,
+  isPendingReboot,
   isSystemUpdate,
   keyOf,
   leftoverKindLabel,
   leftoverRiskLabel,
   providerChipClass,
   providerLabel,
+  requiresRestart,
   resolveText,
   upToDateKeyOf,
   versionBump,
@@ -164,6 +166,8 @@ export function Inspector(props: {
               const update = current.item;
               const isSkipped = current.kind === "skipped";
               const isSystem = isSystemUpdate(update);
+              const pendingReboot = isPendingReboot(update);
+              const restartRequired = requiresRestart(update);
               const bump = versionBump(update.version, update.available);
               const cli = cliCommandForUpdate(update);
               const key = keyOf(update);
@@ -190,6 +194,12 @@ export function Inspector(props: {
                               {bumpLabel(kind())}
                             </span>
                           )}
+                        </Show>
+                        <Show when={pendingReboot}>
+                          <span class="chip warn">{t("update.restartPending")}</span>
+                        </Show>
+                        <Show when={restartRequired}>
+                          <span class="chip">{t("update.restartRequired")}</span>
                         </Show>
                       </div>
                     </div>
@@ -224,6 +234,12 @@ export function Inspector(props: {
                     </div>
                   </div>
 
+                  <Show when={pendingReboot}>
+                    <div class="notes-card warn">
+                      <span class="notes-content">{t("inspector.restartPendingNote")}</span>
+                    </div>
+                  </Show>
+
                   <div class="inspector-actions">
                     <Show
                       when={isSkipped}
@@ -232,10 +248,10 @@ export function Inspector(props: {
                           <button
                             class="btn btn-primary"
                             type="button"
-                            disabled={props.busy}
+                            disabled={props.busy || pendingReboot}
                             onClick={() => props.onInstallOne(update)}
                           >
-                            {t("inspector.updateNow")}
+                            {pendingReboot ? t("update.restartPending") : t("inspector.updateNow")}
                           </button>
                           <Show when={!isSystem}>
                             <button

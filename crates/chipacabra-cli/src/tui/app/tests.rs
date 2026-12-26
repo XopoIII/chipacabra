@@ -459,3 +459,30 @@ fn skipped_rows_can_be_unskipped_when_profile_saves() {
     assert_eq!(app.results().updates.len(), 1);
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn pending_reboot_system_update_blocks_selection_and_install() {
+    let mut app = ready_app();
+    let mut staged = update("macOS 27.3.1", "macOS 27.3.1-26C91");
+    staged.provider = "macos-update".to_owned();
+    staged.source = Some(chipacabra_core::model::SOURCE_REBOOT_PENDING.to_owned());
+    let mut available = update("macOS Tahoe 26.7.5", "macOS Tahoe 26.7.5-25G450");
+    available.provider = "macos-update".to_owned();
+    available.source = Some(chipacabra_core::model::SOURCE_REBOOT_REQUIRED.to_owned());
+    app.results.updates = vec![staged, available];
+
+    app.on_key(key(KeyCode::Char('2')));
+    assert_eq!(app.section(), Section::System);
+    app.on_key(key(KeyCode::Char(' ')));
+    assert_eq!(app.selected_count(), 0);
+    app.on_key(key(KeyCode::Char('u')));
+    assert_eq!(app.phase(), Phase::Ready);
+    assert!(app.status().contains("restart"));
+
+    app.on_key(key(KeyCode::Char('a')));
+    assert_eq!(app.selected_count(), 1);
+    assert_eq!(
+        app.selected_updates()[0].package,
+        "macOS Tahoe 26.7.5-25G450"
+    );
+}

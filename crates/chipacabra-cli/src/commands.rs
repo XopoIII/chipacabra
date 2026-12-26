@@ -111,8 +111,15 @@ pub(crate) fn check(profile_path: &Path, json: bool) -> Result<()> {
                 || update.provider.clone(),
                 |distro| format!("{}:{distro}", update.provider),
             );
+            let status = if update.is_pending_reboot() {
+                " · restart pending"
+            } else if update.requires_restart() {
+                " · restart required"
+            } else {
+                ""
+            };
             println!(
-                "{}\t{installed} -> {}\t{}\t[{provider}]",
+                "{}\t{installed} -> {}\t{}\t[{provider}{status}]",
                 update.app.name, update.available, update.package
             );
         }
@@ -253,16 +260,23 @@ pub(crate) fn upgrade(
         eprintln!("error: {error}");
     }
     let today = policy::today_days();
-    let selected: Vec<AppUpdate> = results
-        .updates
-        .iter()
-        .filter(|update| {
-            let allowed_auto =
-                profile.allows_auto_with(update, results.hints.get(&update_key(update)), today);
-            all || (auto && allowed_auto) || id == Some(update.package.as_str())
-        })
-        .cloned()
-        .collect();
+    let mut selected = Vec::new();
+    for update in &results.updates {
+        let allowed_auto =
+            profile.allows_auto_with(update, results.hints.get(&update_key(update)), today);
+        let matched = all || (auto && allowed_auto) || id == Some(update.package.as_str());
+        if !matched {
+            continue;
+        }
+        if update.is_pending_reboot() {
+            println!(
+                "restart pending: {} ({}) is already installed — restart to finish",
+                update.app.name, update.package
+            );
+            continue;
+        }
+        selected.push(update.clone());
+    }
     if selected.is_empty() {
         if results.errors.is_empty() {
             println!("nothing to upgrade");
