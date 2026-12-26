@@ -2,6 +2,16 @@
 
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
+## chipacabra v0.20.1
+
+修复 macOS 系统更新、Ruby gem 和 Homebrew 失败检测的补丁版本。
+
+### 修复
+
+- macOS 系统更新现在显示已安装的 macOS 或 Safari 版本，并接受包含不换行空格的 `softwareupdate` 标签，因此可以从 chipacabra 安装 macOS 更新。
+- Ruby 默认 gem 现在可正确解析，`bundler` 达到所提供版本后不再被报告为失败。
+- Homebrew 升级失败现在包含 stdout 诊断，链接错误会显示冲突文件。
+
 ## chipacabra v0.20.0
 
 系统更新分区、启动时自更新以及更新的依赖。

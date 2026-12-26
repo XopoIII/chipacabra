@@ -2,6 +2,16 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
+## chipacabra v0.20.1
+
+Patch release fixing update detection for macOS system updates, Ruby gems and Homebrew failures.
+
+### Fixes
+
+- macOS system updates now show the installed macOS or Safari version and accept `softwareupdate` labels with non-breaking spaces, so macOS updates can be installed from chipacabra.
+- Ruby default gems are parsed correctly, so `bundler` is no longer reported as failed after already reaching the offered version.
+- Failed Homebrew upgrades include stdout diagnostics, exposing conflicting files behind link errors.
+
 ## chipacabra v0.20.0
 
 System updates section, startup self-update and refreshed dependencies.

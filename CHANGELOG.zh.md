@@ -4,6 +4,13 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.20.1 - 2026-12-26
+
+### 修复
+- macOS 系统更新检查现在显示已安装的 macOS 和 Safari 版本，并接受包含不换行空格的 `softwareupdate` 标签。
+- 修复 gem 版本校验将 Ruby 默认 gem（如 `bundler (default: 4.1.4, 4.1.3)`）误判为过旧的问题。
+- Homebrew 升级失败错误现在包含 `stdout` 诊断，链接冲突会列出冲突文件。
+
 ## v0.20.0 - 2026-12-26
 
 ### 新功能

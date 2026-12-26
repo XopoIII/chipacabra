@@ -6,6 +6,13 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.20.1 - 2026-12-26
+
+### Bug fixes
+- Fixed macOS system update checks to show the installed macOS and Safari versions and accept `softwareupdate` labels containing non-breaking spaces.
+- Fixed gem version verification misreading Ruby default gems such as `bundler (default: 4.1.4, 4.1.3)` as outdated.
+- Included Homebrew `stdout` diagnostics in failed upgrade errors so link conflicts list the conflicting file.
+
 ## v0.20.0 - 2026-12-26
 
 ### Features
