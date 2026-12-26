@@ -1,7 +1,7 @@
 //! Half-block pixel-art mascot rendering for the terminal UI.
 
 use chipacabra_core::brand::{IconColor, Pixel, Rgb, WIDTH, terminal_rows};
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::tui::theme::{Theme, ThemeMode};
@@ -72,7 +72,12 @@ pub(super) fn mascot_lines(
                 (Some(t), None) => Span::styled("▀", Style::new().fg(t).bg(theme.bg_surface)),
                 (None, Some(b)) => Span::styled("▄", Style::new().fg(b).bg(theme.bg_surface)),
                 (Some(t), Some(b)) if t == b => {
-                    Span::styled("█", Style::new().fg(t).bg(theme.bg_surface))
+                    let style = if t == Color::Reset {
+                        Style::new().add_modifier(Modifier::REVERSED)
+                    } else {
+                        Style::new().bg(t)
+                    };
+                    Span::styled(" ", style)
                 }
                 (Some(t), Some(b)) => Span::styled("▀", Style::new().fg(t).bg(b)),
             };
@@ -82,4 +87,42 @@ pub(super) fn mascot_lines(
     }
 
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use chipacabra_core::brand::IconColor;
+    use ratatui::style::{Color, Modifier};
+
+    use super::mascot_lines;
+    use crate::tui::theme::{Theme, ThemeMode};
+
+    #[test]
+    fn full_cells_use_background_spaces_instead_of_full_block_glyphs() {
+        let dark = Theme::for_mode(ThemeMode::OneDark);
+        let lines = mascot_lines(22, ThemeMode::OneDark, IconColor::Mint, dark);
+        assert_eq!(lines.len(), 6);
+        let all_spans: Vec<_> = lines.iter().flat_map(|l| l.spans.iter()).collect();
+        assert!(all_spans.iter().all(|s| s.content != "█"));
+        assert!(
+            all_spans
+                .iter()
+                .any(|s| s.content == " " && s.style.bg == Some(Color::Rgb(0x38, 0xd9, 0xa9)))
+        );
+        assert!(
+            all_spans
+                .iter()
+                .any(|s| s.content == " " && s.style.bg == Some(Color::Rgb(0xff, 0x6b, 0x57)))
+        );
+
+        let term = Theme::for_mode(ThemeMode::Terminal);
+        let mono_lines = mascot_lines(22, ThemeMode::Terminal, IconColor::Auto, term);
+        let mono_spans: Vec<_> = mono_lines.iter().flat_map(|l| l.spans.iter()).collect();
+        assert!(mono_spans.iter().all(|s| s.content != "█"));
+        assert!(
+            mono_spans
+                .iter()
+                .any(|s| s.content == " " && s.style.add_modifier.contains(Modifier::REVERSED))
+        );
+    }
 }

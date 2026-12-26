@@ -314,16 +314,23 @@ function buildTuiShotHtml(frame, theme, title) {
   const gridW = (frame.cols * cellW).toFixed(2);
   const gridH = frame.rows * cellH;
 
+  const snap = (px) => Math.round(px * SCALE) / SCALE;
+  const BLOCK_GLYPHS = new Set(["▀", "▄", "█"]);
+
   const linesHtml = frame.lines
     .map((cells) => {
       // Merge consecutive 1-column cells with identical style for crisp kerning,
-      // while keeping every 2-column CJK cell in its exact 2*cellW box.
+      // while keeping every 2-column CJK cell in its exact 2*cellW box and
+      // rendering Unicode block elements as exact pixel-crisp half/full fills.
       const runs = [];
       for (const cell of cells) {
+        const isBlock = cell.w === 1 && BLOCK_GLYPHS.has(cell.t);
         const prev = runs[runs.length - 1];
         if (
+          !isBlock &&
           prev &&
           prev.single &&
+          !prev.block &&
           cell.w === 1 &&
           prev.fg === cell.fg &&
           prev.bg === cell.bg &&
@@ -342,16 +349,26 @@ function buildTuiShotHtml(frame, theme, title) {
             b: cell.b,
             d: cell.d,
             single: cell.w === 1,
+            block: isBlock,
           });
         }
       }
       const inner = runs
         .map((run) => {
-          const styles = [
-            `left:${(run.x * cellW).toFixed(2)}px`,
-            `width:${(run.w * cellW).toFixed(2)}px`,
-            `color:${run.fg}`,
-          ];
+          const left = snap(run.x * cellW);
+          const width = snap((run.x + run.w) * cellW) - left;
+          const styles = [`left:${left}px`, `width:${width}px`];
+          if (run.block) {
+            if (run.t === "▀") {
+              styles.push(`background:linear-gradient(to bottom,${run.fg} 0 50%,${run.bg} 50% 100%)`);
+            } else if (run.t === "▄") {
+              styles.push(`background:linear-gradient(to bottom,${run.bg} 0 50%,${run.fg} 50% 100%)`);
+            } else {
+              styles.push(`background:${run.fg}`);
+            }
+            return `<span class="tui-run" style="${styles.join(";")}"></span>`;
+          }
+          styles.push(`color:${run.fg}`);
           if (run.bg !== termBg) styles.push(`background:${run.bg}`);
           if (run.b) styles.push("font-weight:700");
           if (run.d) styles.push("opacity:0.65");

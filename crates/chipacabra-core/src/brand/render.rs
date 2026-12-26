@@ -232,17 +232,17 @@ pub fn render_ansi_banner(
     let version_line = format!("chipacabra v{version}");
 
     for (idx, row) in rows.iter().enumerate() {
-        render_ansi_row(&mut out, row, use_rgb.then_some(palette));
+        render_ansi_row(&mut out, row, use_rgb.then_some(palette), allow_color);
         match idx {
             1 => {
-                if use_rgb {
+                if allow_color {
                     let _ = write!(out, "  \x1b[1m{version_line}\x1b[0m");
                 } else {
                     let _ = write!(out, "  {version_line}");
                 }
             }
             2 => {
-                if use_rgb {
+                if allow_color {
                     let _ = write!(out, "  \x1b[2m{subtitle}\x1b[0m");
                 } else {
                     let _ = write!(out, "  {subtitle}");
@@ -255,7 +255,12 @@ pub fn render_ansi_banner(
     out
 }
 
-fn render_ansi_row(out: &mut String, row: &[(Pixel, Pixel); WIDTH], palette: Option<Palette>) {
+fn render_ansi_row(
+    out: &mut String,
+    row: &[(Pixel, Pixel); WIDTH],
+    palette: Option<Palette>,
+    allow_color: bool,
+) {
     let mode = match palette {
         Some(p) => RenderMode::Color(p),
         None => RenderMode::Monochrome {
@@ -267,33 +272,49 @@ fn render_ansi_row(out: &mut String, row: &[(Pixel, Pixel); WIDTH], palette: Opt
     for &(top, bot) in row {
         let top_rgb = pixel_rgb(top, mode);
         let bot_rgb = pixel_rgb(bot, mode);
-        match (palette.is_some(), top_rgb, bot_rgb) {
-            (_, None, None) => {
+        match (palette.is_some(), allow_color, top_rgb, bot_rgb) {
+            (_, _, None, None) => {
                 if active_escape {
                     out.push_str("\x1b[0m");
                     active_escape = false;
                 }
                 out.push(' ');
             }
-            (false, Some(_), None) => out.push('▀'),
-            (false, None, Some(_)) => out.push('▄'),
-            (false, Some(_), Some(_)) => out.push('█'),
-            (true, Some(t), None) => {
+            (false, _, Some(_), None) => {
+                if active_escape {
+                    out.push_str("\x1b[0m");
+                    active_escape = false;
+                }
+                out.push('▀');
+            }
+            (false, _, None, Some(_)) => {
+                if active_escape {
+                    out.push_str("\x1b[0m");
+                    active_escape = false;
+                }
+                out.push('▄');
+            }
+            (false, false, Some(_), Some(_)) => out.push('█'),
+            (false, true, Some(_), Some(_)) => {
+                out.push_str("\x1b[7m ");
+                active_escape = true;
+            }
+            (true, _, Some(t), None) => {
                 let _ = write!(out, "\x1b[0;38;2;{};{};{}m▀", t.0, t.1, t.2);
                 active_escape = true;
             }
-            (true, None, Some(b)) => {
+            (true, _, None, Some(b)) => {
                 let _ = write!(out, "\x1b[0;38;2;{};{};{}m▄", b.0, b.1, b.2);
                 active_escape = true;
             }
-            (true, Some(t), Some(b)) if t == b => {
-                let _ = write!(out, "\x1b[0;38;2;{};{};{}m█", t.0, t.1, t.2);
+            (true, _, Some(t), Some(b)) if t == b => {
+                let _ = write!(out, "\x1b[0;48;2;{};{};{}m ", t.0, t.1, t.2);
                 active_escape = true;
             }
-            (true, Some(t), Some(b)) => {
+            (true, _, Some(t), Some(b)) => {
                 let _ = write!(
                     out,
-                    "\x1b[38;2;{};{};{};48;2;{};{};{}m▀",
+                    "\x1b[0;38;2;{};{};{};48;2;{};{};{}m▀",
                     t.0, t.1, t.2, b.0, b.1, b.2
                 );
                 active_escape = true;
@@ -389,12 +410,17 @@ mod tests {
         assert!(mono_svg.contains("viewBox=\"0 0 16 16\""));
         assert!(!mono_svg.contains("#ff6b57"));
 
+        let plain_banner = render_ansi_banner("0.22.0", "Personal updater", IconColor::Auto, false);
+        assert!(!plain_banner.contains("\x1b["));
+        assert!(plain_banner.contains("chipacabra v0.22.0"));
+
         let auto_banner = render_ansi_banner("0.22.0", "Personal updater", IconColor::Auto, true);
-        assert!(!auto_banner.contains("\x1b["));
+        assert!(auto_banner.contains("\x1b[7m "));
+        assert!(!auto_banner.contains('█'));
         assert!(auto_banner.contains("chipacabra v0.22.0"));
 
         let colored = render_ansi_banner("0.22.0", "Personal updater", IconColor::Coral, true);
-        assert!(colored.contains("\x1b["));
-        assert!(colored.contains("224;108;88"));
+        assert!(colored.contains("\x1b[0;48;2;224;108;88m "));
+        assert!(!colored.contains('█'));
     }
 }
