@@ -10,6 +10,13 @@ fn parses_gem_list_and_outdated() {
         parse_installed("default: 1.0\nrake (13.0.6, 12.3.3)\nbad name (1.0)\n"),
         vec![("rake".to_owned(), "13.0.6".to_owned())]
     );
+    assert_eq!(
+        parse_installed("bundler (default: 4.1.4, 4.1.3)\ndate (3.7.1, default: 3.5.1)\n"),
+        vec![
+            ("bundler".to_owned(), "4.1.4".to_owned()),
+            ("date".to_owned(), "3.7.1".to_owned()),
+        ]
+    );
     let text = "\
 Fetching gem metadata from https://rubygems.org/...
 rake (13.0.6 < 13.1.0)

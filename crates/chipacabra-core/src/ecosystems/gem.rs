@@ -321,7 +321,7 @@ pub(crate) fn parse_installed(text: &str) -> Vec<(String, String)> {
         }
         let best = versions
             .split(',')
-            .map(str::trim)
+            .map(clean_version_token)
             .filter(|version| !version.is_empty())
             .max_by(|left, right| AppVersion::parse(left).cmp(&AppVersion::parse(right)));
         if let Some(version) = best {
@@ -330,6 +330,12 @@ pub(crate) fn parse_installed(text: &str) -> Vec<(String, String)> {
     }
     gems.sort_by(|left, right| left.0.cmp(&right.0));
     gems
+}
+
+/// Strips the `default:` marker `RubyGems` adds to bundled default gems.
+fn clean_version_token(version: &str) -> &str {
+    let version = version.trim();
+    version.strip_prefix("default:").map_or(version, str::trim)
 }
 
 /// Parses `gem outdated` lines (`name (installed < available)`).
@@ -347,8 +353,8 @@ pub(crate) fn parse_outdated(text: &str) -> Vec<GemOutdated> {
         let Some((installed, available)) = versions.split_once('<') else {
             continue;
         };
-        let installed = installed.trim();
-        let available = available.split_whitespace().next().unwrap_or("").trim();
+        let installed = clean_version_token(installed);
+        let available = clean_version_token(available.split_whitespace().next().unwrap_or(""));
         if !valid_name(name)
             || installed.is_empty()
             || available.is_empty()
