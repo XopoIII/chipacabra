@@ -6,6 +6,7 @@
 
 pub mod automation;
 pub mod blockers;
+pub mod brand;
 pub mod cache;
 pub mod cancel;
 pub mod config;

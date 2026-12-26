@@ -113,7 +113,10 @@ npm run test:coverage
 - Клик по **Doctor** в левой панели открывает **Environment diagnostics** со всеми
   проверками `cpc doctor`, статусами и **Check again**; ошибки провайдеров показаны в
   раскрываемом предупреждении.
-- **Settings** объединяет **Appearance** (System / Dark / Light), **Language** (System /
+- **Settings** объединяет **Appearance** (тема System / Dark / Light и **Цвет иконки**
+  пиксельного маскота: Авто (монохром) / Мятный / Коралл / Синий — мгновенно обновляет
+  иконку в боковой панели, Dock и менюбаре macOS, а также в трее и окне Windows/Linux,
+  синхронизируясь с TUI и CLI), **Language** (System /
   English / Russian / Simplified Chinese), **GitHub** (OAuth Device Flow, персональный
   токен, логин и квота API, выход; токены хранятся в системном хранилище ключей) и
   **Sync across machines** (подключение или привязка приватного GitHub Gist,

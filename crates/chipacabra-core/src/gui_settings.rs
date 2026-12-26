@@ -23,6 +23,9 @@ pub struct GuiSettings {
     /// Whether mouse capture is enabled in the TUI (defaults to `true`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tui_mouse: Option<bool>,
+    /// Preferred mascot icon color preset (`auto`, `mint`, `coral`, `blue`, `mono`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_color: Option<String>,
 }
 
 /// Summary of one completed Gist synchronization stored locally.
@@ -136,5 +139,17 @@ mod tests {
         );
         let empty: GuiSettings = serde_json::from_str("{}").expect("empty parses");
         assert_eq!(empty.gist_id, None);
+        assert_eq!(empty.icon_color, None);
+
+        let with_icon = GuiSettings {
+            icon_color: Some("coral".to_owned()),
+            ..GuiSettings::default()
+        };
+        let icon_json = serde_json::to_string(&with_icon).expect("serializes icon color");
+        assert_eq!(icon_json, r#"{"iconColor":"coral"}"#);
+        assert_eq!(
+            serde_json::from_str::<GuiSettings>(&icon_json).expect("parses icon color"),
+            with_icon
+        );
     }
 }

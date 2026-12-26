@@ -8,10 +8,12 @@ import Settings from "lucide-solid/icons/settings";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Undo2 from "lucide-solid/icons/undo-2";
 import { t, type TranslationKey } from "../i18n";
-import type { CheckProgress, DoctorCheck, NavTab, QuarantineEntry } from "../types";
+import type { CheckProgress, DoctorCheck, IconColor, NavTab, QuarantineEntry } from "../types";
 import { formatBytes, progressLabel, resolveText } from "../utils";
+import { BrandMark } from "./BrandMark";
 
 export function Sidebar(props: {
+  iconColor: IconColor;
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   updatesCount: number;
@@ -53,11 +55,11 @@ export function Sidebar(props: {
     <aside class="rail" aria-label={t("nav.aria")}>
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
-          cp
+          <BrandMark color={props.iconColor} size={28} badge />
         </span>
         <span class="brand-text">
           <span class="brand-name">chipacabra</span>
-          <span class="brand-sub">v0.21.0</span>
+          <span class="brand-sub">v0.22.0</span>
         </span>
       </div>
 

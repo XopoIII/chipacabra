@@ -141,15 +141,18 @@ rows can be installed but never skipped or uninstalled. Switch with `1`–`5` or
 | `n` / `Enter` | Details / release notes / toggle group header / Find Source for unmanaged apps. |
 | `o` / `e` / `y` | Open release URL in browser / reveal install path / copy CLI upgrade command (OSC 52). |
 | `r` / `R` | Refresh current section / retry failed updates. |
-| `d` / `s` / `z` | Open Doctor diagnostics (`f` fixes), Settings (Check for updates, Theme, Language, Mouse, GitHub, Gist Sync, Scheduler), or Quarantine/Undo picker. |
+| `d` / `s` / `z` | Open Doctor diagnostics (`f` fixes), Settings (Check for updates, Theme, Icon color, Language, Mouse, GitHub, Gist Sync, Scheduler), or Quarantine/Undo picker. |
 | `U` | Open the cpc self-update modal (an automatic startup check shows a banner and a rail action when a newer release exists). |
 | `I` / `L` / `?` | Toggle right Inspector / open session log / open shortcuts help. |
 | `Esc` / `c` | Clear filters, close modal, cancel running operation, or close blocking processes and retry. |
 | `q` / `Ctrl-C` | Quit; waits for a running operation to finish. |
 
 Settings (`s`) lets you switch between `Terminal (ANSI)` (default), `One Dark` and
-`One Light` themes, pick the interface language (`System`, `English`, `Russian`,
-`Simplified Chinese`), toggle mouse support, sign in to GitHub (OAuth Device Flow or PAT), manage
+`One Light` themes, pick the pixel-art Chupacabra **Icon color** (`Auto` adaptive
+monochrome, `Mint`, `Coral`, `Blue` — rendered with Unicode half-blocks in the
+Navigation Rail and in `cpc` / `cpc doctor` banners and shared with the desktop GUI),
+pick the interface language (`System`, `English`, `Russian`, `Simplified Chinese`),
+toggle mouse support, sign in to GitHub (OAuth Device Flow or PAT), manage
 GitHub Gist profile sync, enable or disable the daily scheduler, and check for `cpc`
 updates. The self-update modal (`U`, or **Check for updates** in Settings) verifies the
 signed release manifest, downloads the archive with progress and installs the new `cpc`

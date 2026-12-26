@@ -16,6 +16,7 @@ use crate::tui::worker;
 pub(in crate::tui) enum SettingsItem {
     SelfUpdate,
     Theme,
+    IconColor,
     Language,
     Mouse,
     GithubDeviceLogin,
@@ -100,6 +101,7 @@ impl SettingsModal {
         let mut list = vec![
             SettingsItem::SelfUpdate,
             SettingsItem::Theme,
+            SettingsItem::IconColor,
             SettingsItem::Language,
             SettingsItem::Mouse,
         ];
@@ -285,6 +287,10 @@ impl App {
         match item {
             SettingsItem::Theme => {
                 self.prefs.theme_mode = self.prefs.theme_mode.next();
+                self.save_tui_preferences();
+            }
+            SettingsItem::IconColor => {
+                self.prefs.icon_color = self.prefs.icon_color.next();
                 self.save_tui_preferences();
             }
             SettingsItem::Language => {

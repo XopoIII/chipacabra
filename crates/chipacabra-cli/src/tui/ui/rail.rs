@@ -6,7 +6,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Paragraph};
 
-use super::SPINNER;
+use super::{SPINNER, brand_ui};
 use crate::tui::app::App;
 use crate::tui::app::doctor::DoctorHealth;
 use crate::tui::i18n::{t, t_fmt};
@@ -32,34 +32,50 @@ pub(super) fn draw_rail(frame: &mut Frame, area: Rect, app: &App, hits: &mut Hit
     } else {
         5
     };
+    let show_mascot = inner.height >= footer_height + 13 && inner.width >= 13;
+    let brand_height = if show_mascot { 8 } else { 3 };
     let [brand_area, nav_area, _, footer_area] = Layout::vertical([
-        Constraint::Length(3),
+        Constraint::Length(brand_height),
         Constraint::Length(5),
         Constraint::Min(0),
         Constraint::Length(footer_height),
     ])
     .areas(inner);
 
-    draw_brand(frame, brand_area, app);
+    draw_brand(frame, brand_area, app, show_mascot);
     draw_nav_items(frame, nav_area, app, hits);
     draw_rail_footer(frame, footer_area, app, hits);
 }
 
-/// Draws the `cp chipacabra` brand block at the top of the Rail.
-fn draw_brand(frame: &mut Frame, area: Rect, app: &App) {
+/// Draws the pixel-art Chupacabra brand block at the top of the Rail.
+fn draw_brand(frame: &mut Frame, area: Rect, app: &App, show_mascot: bool) {
     let theme = app.theme();
-    let brand = Paragraph::new(vec![
-        Line::from(vec![
-            Span::styled(" cp ", theme.pill_active()),
-            Span::raw(" "),
-            Span::styled("chipacabra", theme.strong()),
-        ]),
-        Line::from(Span::styled(
-            format!("    v{}", env!("CARGO_PKG_VERSION")),
-            theme.muted(),
-        )),
-    ]);
-    frame.render_widget(brand, area);
+    let lines = if show_mascot {
+        let mut out = brand_ui::mascot_lines(area.width, app.theme_mode(), app.icon_color(), theme);
+        let title = "chipacabra";
+        let ver = format!(" v{}", env!("CARGO_PKG_VERSION"));
+        let label_len = title.len() + ver.len();
+        let pad = usize::from(area.width).saturating_sub(label_len) / 2;
+        out.push(Line::from(vec![
+            Span::raw(" ".repeat(pad)),
+            Span::styled(title, theme.strong()),
+            Span::styled(ver, theme.muted()),
+        ]));
+        out
+    } else {
+        vec![
+            Line::from(vec![
+                Span::styled(" cp ", theme.pill_active()),
+                Span::raw(" "),
+                Span::styled("chipacabra", theme.strong()),
+            ]),
+            Line::from(Span::styled(
+                format!("    v{}", env!("CARGO_PKG_VERSION")),
+                theme.muted(),
+            )),
+        ]
+    };
+    frame.render_widget(Paragraph::new(lines), area);
 }
 
 /// Draws the primary navigation items with live count badges.

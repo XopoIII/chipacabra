@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ICON_COLOR_STORAGE_KEY,
   THEME_STORAGE_KEY,
   applyTheme,
   cliCommandForUpdate,
@@ -13,6 +14,7 @@ import {
   formatSpeed,
   initials,
   installProgressFraction,
+  isEffectiveDarkTheme,
   isElevationCancelled,
   isLinuxPlatform,
   keyOf,
@@ -20,13 +22,16 @@ import {
   matchesNameOrPackage,
   leftoverKindLabel,
   leftoverRiskLabel,
+  normalizeIconColor,
   packageKey,
   pathOverlaps,
   normalizeFsPath,
   providerChipClass,
   providerFamilyClass,
   providerLabel,
+  readStoredIconColor,
   readStoredTheme,
+  storeIconColor,
   tileColor,
   upToDateEntry,
   upToDateKeyOf,
@@ -78,6 +83,44 @@ describe("utils", () => {
     });
     expect(readStoredTheme()).toBe("system");
     expect(() => applyTheme("dark")).not.toThrow();
+  });
+
+  it("reads, normalizes, and persists icon color presets", () => {
+    expect(readStoredIconColor()).toBe("auto");
+    expect(normalizeIconColor("monochrome")).toBe("auto");
+    expect(normalizeIconColor("unknown")).toBe("auto");
+
+    storeIconColor("coral");
+    expect(localStorage.getItem(ICON_COLOR_STORAGE_KEY)).toBe("coral");
+    expect(readStoredIconColor()).toBe("coral");
+
+    storeIconColor("auto");
+    expect(readStoredIconColor()).toBe("auto");
+    expect(isEffectiveDarkTheme("dark")).toBe(true);
+    expect(isEffectiveDarkTheme("light")).toBe(false);
+    expect(typeof isEffectiveDarkTheme("system")).toBe("boolean");
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    expect(readStoredIconColor()).toBe("auto");
+    expect(() => storeIconColor("blue")).not.toThrow();
+
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: () => {
+        throw new Error("unavailable");
+      },
+    });
+    expect(isEffectiveDarkTheme("system")).toBe(true);
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: originalMatchMedia,
+    });
   });
 
   it("matches search queries by app name or package ID only", () => {

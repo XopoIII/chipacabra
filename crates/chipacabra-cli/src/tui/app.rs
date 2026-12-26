@@ -210,6 +210,9 @@ impl App {
     pub(super) fn theme_mode(&self) -> ThemeMode {
         self.prefs.theme_mode
     }
+    pub(super) fn icon_color(&self) -> chipacabra_core::brand::IconColor {
+        self.prefs.icon_color
+    }
 
     pub(super) fn language(&self) -> Language {
         self.prefs.language

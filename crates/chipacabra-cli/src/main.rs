@@ -410,7 +410,11 @@ fn main() -> Result<()> {
             asset,
             silent_args,
         }) => profile_cmds::learn(&cli.profile, name, repo, asset, silent_args)?,
-        None => Cli::command().print_help()?,
+        None => {
+            tools::print_brand_banner("Personal-first software updater");
+            println!();
+            Cli::command().print_help()?;
+        }
     }
 
     Ok(())

@@ -2,6 +2,16 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
+## chipacabra v0.22.0
+
+New pixel-art Chupacabra mascot and selectable icon colors across GUI, TUI, tray and CLI.
+
+### Highlights
+
+- **Pixel-art Chupacabra mascot:** one canonical `13x12` pixel matrix drives crisp nearest-neighbor app icons (`.icns` with Apple `824/1024` squircle safe area, `.ico` and PNGs with `896/1024` Windows/Linux safe area), SVG brand marks, documentation site assets and Unicode half-block terminal art.
+- **Selectable icon color everywhere:** pick `Auto` (theme-adaptive monochrome), `Mint`, `Coral` or `Blue` from GUI or TUI Settings to update the GUI sidebar, macOS Dock and menu bar, Windows/Linux tray and window icon, TUI rail and CLI banners live.
+- **Terminal pixel art:** `cpc tui`, `cpc` and `cpc doctor` render the pixel Chupacabra directly in the terminal with truecolor, 16-color ANSI or monochrome half-blocks.
+
 ## chipacabra v0.21.0
 
 Concurrent cleanup and uninstall without blocking unrelated updates.

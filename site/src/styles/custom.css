@@ -1,12 +1,17 @@
-/* chipacabra accent: the blue-violet of the app icon. */
+/* chipacabra accent: harmonized with the mint-teal pixel Chupacabra icon. */
 :root {
-  --sl-color-accent-low: #2a2352;
-  --sl-color-accent: #8c7bff;
-  --sl-color-accent-high: #e6e1ff;
+  --sl-color-accent-low: #12362d;
+  --sl-color-accent: #38d9a9;
+  --sl-color-accent-high: #ccf7ea;
 }
 
 :root[data-theme='light'] {
-  --sl-color-accent-low: #e6e1ff;
-  --sl-color-accent: #3556d8;
-  --sl-color-accent-high: #1c2a6b;
+  --sl-color-accent-low: #d9f8ef;
+  --sl-color-accent: #178a6a;
+  --sl-color-accent-high: #0e4a39;
+}
+
+.site-title img,
+.hero img {
+  image-rendering: pixelated;
 }

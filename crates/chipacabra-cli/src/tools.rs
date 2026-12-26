@@ -1,13 +1,28 @@
 //! Diagnostics, history, leftovers and scheduler commands.
 
+use std::io::IsTerminal as _;
 use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
 use chipacabra_app::OperationContext;
 use chipacabra_core::automation::{self, ScheduleMode};
+use chipacabra_core::brand::{IconColor, render_ansi_banner};
 use chipacabra_core::storage::{self, human_bytes};
 
 use crate::ScheduleAction;
+
+/// Prints the pixel-art Chupacabra banner using the saved icon color preference.
+pub(crate) fn print_brand_banner(subtitle: &str) {
+    let color = chipacabra_core::gui_settings::load()
+        .icon_color
+        .as_deref()
+        .map_or(IconColor::Auto, IconColor::from_key);
+    let allow_color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+    print!(
+        "{}",
+        render_ansi_banner(env!("CARGO_PKG_VERSION"), subtitle, color, allow_color)
+    );
+}
 
 /// Short label for a leftover kind.
 pub(crate) fn leftover_kind_label(kind: chipacabra_core::leftovers::LeftoverKind) -> &'static str {
@@ -99,6 +114,8 @@ pub(crate) fn run_doctor(json: bool) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(&checks)?);
     } else {
+        print_brand_banner("System & provider diagnostics");
+        println!();
         for check in &checks {
             let mark = match check.status.as_str() {
                 "ok" => "ok",

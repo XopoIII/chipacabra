@@ -131,6 +131,10 @@ function guiMockBootstrap(lang, theme, view, mockData) {
             switch (cmd) {
               case "system_locale":
                 return LANG;
+              case "get_icon_color":
+                return "mint";
+              case "set_icon_color":
+                return args?.color ?? "auto";
               case "check_updates":
                 return MOCK.check;
               case "check_wsl_updates":
@@ -195,12 +199,12 @@ function guiMockBootstrap(lang, theme, view, mockData) {
               if (firstWslRow) firstWslRow.click();
             }
           } else if (VIEW === "cleanup") {
-            navButtons[2]?.click();
+            navButtons[3]?.click();
             await sleep(180);
             const firstLeftover = document.querySelector(".item-row .row-body");
             if (firstLeftover) firstLeftover.click();
           } else if (VIEW === "apps") {
-            navButtons[1]?.click();
+            navButtons[2]?.click();
             await sleep(160);
             const appRows = document.querySelectorAll(".item-row");
             if (appRows[0]) appRows[0].querySelector(".row-body")?.click();
@@ -538,7 +542,7 @@ async function startAssetServer(tuiFrames, mockData) {
         res.end("missing frame");
         return;
       }
-      const title = "cpc tui - chipacabra v0.18.0";
+      const title = "cpc tui - chipacabra v0.22.0";
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
         "X-Content-Type-Options": "nosniff",

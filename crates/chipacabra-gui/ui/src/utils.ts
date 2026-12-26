@@ -8,6 +8,7 @@ import {
 } from "./i18n";
 import type {
   Activity,
+  IconColor,
   InstallProgress,
   InstallStageEvent,
   LeftoverKind,
@@ -89,6 +90,7 @@ const LOCALIZED_PROVIDERS = new Set([
 ]);
 
 export const THEME_STORAGE_KEY = "chipacabra.theme";
+export const ICON_COLOR_STORAGE_KEY = "chipacabra.iconColor";
 export const NO_SOURCE_FILTER = "__no_source";
 
 /** Matches an app or update by its display name or package identifier only. */
@@ -125,6 +127,39 @@ export function applyTheme(mode: ThemeMode) {
     localStorage.setItem(THEME_STORAGE_KEY, mode);
   } catch {
     // Ignore storage write failures.
+  }
+}
+
+export function normalizeIconColor(value: string | null | undefined): IconColor {
+  if (value === "auto" || value === "mint" || value === "coral" || value === "blue") {
+    return value;
+  }
+  return "auto";
+}
+
+export function readStoredIconColor(): IconColor {
+  try {
+    return normalizeIconColor(localStorage.getItem(ICON_COLOR_STORAGE_KEY));
+  } catch {
+    return "auto";
+  }
+}
+
+export function storeIconColor(color: IconColor) {
+  try {
+    localStorage.setItem(ICON_COLOR_STORAGE_KEY, color);
+  } catch {
+    // Ignore storage write failures.
+  }
+}
+
+export function isEffectiveDarkTheme(mode: ThemeMode): boolean {
+  if (mode === "dark") return true;
+  if (mode === "light") return false;
+  try {
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true;
+  } catch {
+    return true;
   }
 }
 

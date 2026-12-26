@@ -63,6 +63,7 @@ import type {
   SyncOutcome,
   TextMessage,
   ThemeMode,
+  IconColor,
   TouchIdStatus,
   UndoReport,
   UninstallBatchProgress,
@@ -94,16 +95,20 @@ import {
   formatUninstallTooltip,
   formatWarningDetail,
   installProgressFraction,
+  isEffectiveDarkTheme,
   isElevationCancelled,
   isSystemUpdate,
   keyOf,
   matchesNameOrPackage,
   mergeBy,
+  normalizeIconColor,
   packageKey,
   pathOverlaps,
   plural,
+  readStoredIconColor,
   readStoredTheme,
   resolveText,
+  storeIconColor,
   upToDateEntry,
   upToDateKeyOf,
 } from "./utils";
@@ -145,6 +150,20 @@ function App() {
   const initialTheme = readStoredTheme();
   const [theme, setTheme] = createSignal<ThemeMode>(initialTheme);
   applyTheme(initialTheme);
+  const [iconColor, setIconColor] = createSignal<IconColor>(readStoredIconColor());
+  void invoke<string>("get_icon_color")
+    .then((saved) => {
+      const normalized = normalizeIconColor(saved);
+      setIconColor(normalized);
+      storeIconColor(normalized);
+      return invoke("set_icon_color", {
+        color: normalized,
+        darkTheme: isEffectiveDarkTheme(theme()),
+      });
+    })
+    .catch(() => {
+      // Ignore when running outside Tauri (e.g. unit tests or browser preview).
+    });
 
   const [activeTab, setActiveTab] = createSignal<NavTab>("updates");
   const [appsSubTab, setAppsSubTab] = createSignal<AppsSubTab>("all");
@@ -789,6 +808,19 @@ function App() {
   function updateTheme(mode: ThemeMode) {
     setTheme(mode);
     applyTheme(mode);
+    void invoke("set_icon_color", {
+      color: iconColor(),
+      darkTheme: isEffectiveDarkTheme(mode),
+    }).catch(() => {});
+  }
+
+  function updateIconColor(color: IconColor) {
+    setIconColor(color);
+    storeIconColor(color);
+    void invoke("set_icon_color", {
+      color,
+      darkTheme: isEffectiveDarkTheme(theme()),
+    }).catch(() => {});
   }
 
   function selectTab(tab: NavTab) {
@@ -2402,6 +2434,7 @@ function App() {
       </Show>
 
       <Sidebar
+        iconColor={iconColor()}
         activeTab={activeTab()}
         onSelectTab={selectTab}
         updatesCount={applicationUpdates().length}
@@ -3040,6 +3073,8 @@ function App() {
         open={settingsOpen()}
         theme={theme()}
         onThemeChange={updateTheme}
+        iconColor={iconColor()}
+        onIconColorChange={updateIconColor}
         language={languagePreference()}
         onLanguageChange={setLanguagePreference}
         githubStatus={githubStatus()}

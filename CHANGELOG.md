@@ -6,6 +6,13 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.22.0 - 2026-12-26
+
+### Features
+- Replaced the generic cube app icon and `cp` badges with a new pixel-art Chupacabra mascot rendered from one canonical `13x12` grid (`chipacabra_core::brand`) using platform HIG proportions (Apple `824/1024` squircle & `~15pt` menu bar glyph on macOS, `896/1024` on Windows/Linux) across macOS, Windows, Linux, GUI, TUI, CLI and the documentation site.
+- Added selectable **Icon color** (`Auto` adaptive monochrome, `Mint`, `Coral`, `Blue`) in both desktop GUI and TUI Settings, persisted in `gui-settings.json` and updating the GUI sidebar, macOS Dock and menu bar template, Windows/Linux tray and window icon, TUI Navigation Rail and CLI banners live.
+- Added Unicode half-block pixel-art Chupacabra headers in `cpc tui`, `cpc` and `cpc doctor`, respecting the saved icon color, terminal theme and `NO_COLOR`.
+
 ## v0.21.0 - 2026-12-26
 
 ### Features

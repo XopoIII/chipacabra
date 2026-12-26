@@ -2,6 +2,16 @@
 
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
+## chipacabra v0.22.0
+
+全新像素风 Chupacabra 吉祥物，并支持在 GUI、TUI、托盘和 CLI 中切换图标颜色。
+
+### 主要更新
+
+- **像素风 Chupacabra 吉祥物：** 统一的 `13x12` 像素矩阵按各平台规范生成清晰的桌面应用图标（macOS `.icns` `824/1024` 圆角矩形，Windows/Linux `.ico` 与 PNG `896/1024`）、GUI 与文档站点 SVG，以及终端半块像素图。
+- **全局可选图标颜色：** 在 GUI 或 TUI 设置中切换 `自动`（跟随明暗主题的单色）、`薄荷绿`、`珊瑚橙` 或 `电光蓝`，实时同步更新 GUI 侧栏、macOS 程序坞与菜单栏、Windows/Linux 托盘与窗口图标、TUI 侧栏及 CLI 横幅。
+- **终端像素渲染：** `cpc tui`、`cpc` 和 `cpc doctor` 直接在终端中以真彩色、16 色 ANSI 或单色半块字符绘制吉祥物。
+
 ## chipacabra v0.21.0
 
 并发清理和卸载，不再阻塞不相关的更新。

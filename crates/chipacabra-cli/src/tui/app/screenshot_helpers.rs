@@ -29,6 +29,7 @@ impl App {
         self.interrupted = None;
         self.mouse_error = None;
         self.prefs.mouse_enabled = true;
+        self.prefs.icon_color = chipacabra_core::brand::IconColor::Mint;
         self.apply_event(WorkerEvent::Checked(Ok(results)));
         self.maintenance_actions = maintenance;
         self.maintenance_loading = false;

@@ -263,6 +263,14 @@ fn push_appearance_section(
                 i18n::theme_label(locale, app.theme_mode()).to_owned(),
                 false,
             ),
+            SettingsItem::IconColor => push_settings_row(
+                lines,
+                theme,
+                active,
+                t(locale, "settings.iconColor"),
+                i18n::icon_color_label(locale, app.icon_color()).to_owned(),
+                false,
+            ),
             SettingsItem::Language => push_settings_row(
                 lines,
                 theme,

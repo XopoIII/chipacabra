@@ -335,6 +335,7 @@ fn doctor_modal_opens_and_confirms_fix() {
 fn settings_modal_cycles_theme_language_and_mouse() {
     let mut app = ready_app();
     app.prefs.theme_mode = ThemeMode::Terminal;
+    app.prefs.icon_color = chipacabra_core::brand::IconColor::Auto;
     app.prefs.language = Language::En;
     app.prefs.locale = Locale::En;
     app.prefs.mouse_enabled = true;
@@ -345,12 +346,18 @@ fn settings_modal_cycles_theme_language_and_mouse() {
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     assert_eq!(app.theme_mode(), ThemeMode::OneDark);
-    // Item 2: Language
+    // Item 2: Icon color
+    app.on_key(key(KeyCode::Down));
+    app.on_key(key(KeyCode::Enter));
+    assert_eq!(app.icon_color(), chipacabra_core::brand::IconColor::Mint);
+    app.on_key(key(KeyCode::Enter));
+    assert_eq!(app.icon_color(), chipacabra_core::brand::IconColor::Coral);
+    // Item 3: Language
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     assert_eq!(app.language(), Language::Ru);
     assert_eq!(app.locale(), Locale::Ru);
-    // Item 3: Mouse
+    // Item 4: Mouse
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     assert!(!app.mouse_enabled());

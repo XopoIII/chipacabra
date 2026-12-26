@@ -114,7 +114,10 @@ npm run test:coverage
 - Clicking **Doctor** in the rail opens **Environment diagnostics** with every
   `cpc doctor` check, status and **Check again**; provider check errors appear in an
   expandable warning banner.
-- **Settings** groups **Appearance** (System / Dark / Light), **Language** (System /
+- **Settings** groups **Appearance** (System / Dark / Light theme and pixel-art
+  Chupacabra **Icon color**: Auto monochrome / Mint / Coral / Blue, updating the
+  sidebar mark, macOS Dock and menu bar template, and Windows/Linux tray and window
+  icon live, shared with the TUI and CLI), **Language** (System /
   English / Russian / Simplified Chinese), **GitHub** (OAuth Device Flow login,
   personal access token, signed-in login and API quota, sign out; tokens stay in the
   OS keychain), **Sync across machines** (enable or link a private GitHub Gist,

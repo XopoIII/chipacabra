@@ -941,6 +941,18 @@ describe("App (Obsidian Minimal)", () => {
     click(byText(host, 'button[role="radio"]', "System"));
     expect(document.documentElement.getAttribute("data-theme")).toBeNull();
 
+    // Switch mascot icon color presets
+    const coralBtn = byText(host, 'button[role="radio"]', "Coral");
+    click(coralBtn);
+    await flush();
+    expect(coralBtn?.getAttribute("aria-checked")).toBe("true");
+    expect(host.querySelector('.brand-mark svg rect[fill="#e06c58"]')).not.toBeNull();
+    const autoBtn = byText(host, 'button[role="radio"]', "Auto");
+    click(autoBtn);
+    await flush();
+    expect(autoBtn?.getAttribute("aria-checked")).toBe("true");
+    expect(host.querySelector('.brand-mark svg rect[fill="currentColor"]')).not.toBeNull();
+
     // Device login
     click(byText(host, "button", "Sign in with GitHub"));
     await flush();

@@ -1,9 +1,9 @@
-# chipacabra
+# <img src="crates/chipacabra-gui/icons/icon.svg" width="40" height="40" alt="chipacabra icon" align="absmiddle">&nbsp;chipacabra
 
 English · [Russian](README.ru.md) · [Chinese](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/)
-[![Version](https://img.shields.io/badge/version-0.21.0-61afef?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.22.0-61afef?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **A personal-first software updater for Windows, macOS and Linux.** Scans what is actually

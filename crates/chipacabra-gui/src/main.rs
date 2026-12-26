@@ -13,6 +13,7 @@
 mod cancel_cmd;
 mod checks;
 mod commands;
+mod dock_icon;
 mod doctor_fix;
 mod elevated_install;
 mod elevated_resume;
@@ -220,6 +221,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             sync_cmd::github_sync_disconnect,
             sync_cmd::github_sync_delete,
             commands::system_locale,
+            tray::get_icon_color,
+            tray::set_icon_color,
             touch_id::touch_id_status,
             touch_id::enable_touch_id,
             touch_id::open_full_disk_access_settings,

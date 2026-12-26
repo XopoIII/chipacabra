@@ -77,7 +77,8 @@ function takeTitle(source, text) {
     return { title: path.basename(source, '.md'), body: text };
   }
   const body = `${text.slice(0, match.index)}${text.slice(match.index + match[0].length)}`;
-  return { title: match[1].trim(), body: body.replace(/^\n+/, '') };
+  const title = match[1].replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+  return { title, body: body.replace(/^\n+/, '') };
 }
 
 /**

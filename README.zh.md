@@ -1,9 +1,9 @@
-# chipacabra
+# <img src="crates/chipacabra-gui/icons/icon.svg" width="40" height="40" alt="chipacabra 图标" align="absmiddle">&nbsp;chipacabra
 
 [English](README.md) · [Русский](README.ru.md) · 简体中文
 
 [![文档](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/zh/)
-[![版本](https://img.shields.io/badge/version-0.21.0-61afef?style=flat-square)](CHANGELOG.zh.md)
+[![版本](https://img.shields.io/badge/version-0.22.0-61afef?style=flat-square)](CHANGELOG.zh.md)
 [![许可证](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **面向 Windows、macOS 和 Linux 的个人优先软件更新工具。** 扫描真正已安装的软件，检查你已经在用的更新来源，在运行前验证每个安装程序，并通过 CLI（`cpc`）、交互式 TUI 或桌面 GUI 应用更新。

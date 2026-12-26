@@ -20,6 +20,10 @@ export default defineConfig({
     sitemap(),
     starlight({
       title: 'chipacabra',
+      logo: {
+        light: './src/assets/logo-light.svg',
+        dark: './src/assets/logo-dark.svg',
+      },
       // src/pages/404.astro says why.
       disable404Route: true,
       components: {

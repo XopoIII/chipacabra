@@ -7,6 +7,7 @@ mod en;
 mod ru;
 mod zh;
 
+use chipacabra_core::brand::IconColor;
 use chipacabra_core::leftovers::{LeftoverKind, LeftoverRisk};
 
 use super::format::VersionBump;
@@ -136,6 +137,16 @@ pub(super) fn theme_label(locale: Locale, mode: ThemeMode) -> &'static str {
         ThemeMode::Terminal => t(locale, "settings.theme.terminal"),
         ThemeMode::OneDark => t(locale, "settings.theme.oneDark"),
         ThemeMode::OneLight => t(locale, "settings.theme.oneLight"),
+    }
+}
+
+/// Localized label for an [`IconColor`] preset.
+pub(super) fn icon_color_label(locale: Locale, color: IconColor) -> &'static str {
+    match color {
+        IconColor::Auto => t(locale, "settings.iconColor.auto"),
+        IconColor::Mint => t(locale, "settings.iconColor.mint"),
+        IconColor::Coral => t(locale, "settings.iconColor.coral"),
+        IconColor::Blue => t(locale, "settings.iconColor.blue"),
     }
 }
 

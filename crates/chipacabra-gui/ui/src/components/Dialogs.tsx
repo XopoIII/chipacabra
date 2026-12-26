@@ -26,6 +26,7 @@ import type {
   DoctorFixReport,
   GistSummary,
   GithubStatus,
+  IconColor,
   PackageCandidate,
   SourceCandidate,
   SourceDialogState,
@@ -48,6 +49,7 @@ import {
   resolveText,
   touchIdNeedsFullDiskAccess,
 } from "../utils";
+import { BrandMark } from "./BrandMark";
 
 export function WslProgressDialog(props: {
   open: boolean;
@@ -141,6 +143,8 @@ export function SettingsDialog(props: {
   open: boolean;
   theme: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
+  iconColor: IconColor;
+  onIconColorChange: (color: IconColor) => void;
   language: LanguagePreference;
   onLanguageChange: (language: LanguagePreference) => void;
   githubStatus: GithubStatus | null;
@@ -271,6 +275,43 @@ export function SettingsDialog(props: {
                     </button>
                   )}
                 </For>
+              </div>
+              <div class="settings-subtitle">{t("settings.iconColor")}</div>
+              <div class="icon-color-row">
+                <span class="icon-color-preview" aria-hidden="true">
+                  <BrandMark color={props.iconColor} size={30} badge />
+                </span>
+                <div
+                  class="segmented icon-color-picker"
+                  role="radiogroup"
+                  aria-label={t("settings.iconColorAria")}
+                >
+                  <For
+                    each={[
+                      { color: "auto" as const, label: t("settings.iconColorAuto"), swatch: "currentColor" },
+                      { color: "mint" as const, label: t("settings.iconColorMint"), swatch: "#38d9a9" },
+                      { color: "coral" as const, label: t("settings.iconColorCoral"), swatch: "#e06c58" },
+                      { color: "blue" as const, label: t("settings.iconColorBlue"), swatch: "#61afef" },
+                    ]}
+                  >
+                    {(entry) => (
+                      <button
+                        class={`segment-btn${props.iconColor === entry.color ? " active" : ""}`}
+                        type="button"
+                        role="radio"
+                        aria-checked={props.iconColor === entry.color ? "true" : "false"}
+                        onClick={() => props.onIconColorChange(entry.color)}
+                      >
+                        <span
+                          class={`icon-swatch${entry.color === "auto" ? " auto" : ""}`}
+                          style={entry.color === "auto" ? undefined : { background: entry.swatch }}
+                          aria-hidden="true"
+                        />
+                        {entry.label}
+                      </button>
+                    )}
+                  </For>
+                </div>
               </div>
             </section>
 

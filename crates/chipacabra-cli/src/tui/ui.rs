@@ -12,6 +12,7 @@ use super::model::{HitMap, Phase, Section};
 
 mod activity;
 mod apps;
+mod brand_ui;
 mod cleanup;
 mod inspector;
 mod modals;

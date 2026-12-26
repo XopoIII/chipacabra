@@ -7,6 +7,7 @@ use chipacabra_app::{
     LeftoverBatchSummary, MaintenanceSummary, UninstallBatchSummary,
 };
 use chipacabra_core::automation::ScheduleStatus;
+use chipacabra_core::brand::IconColor;
 use chipacabra_core::doctor::Check;
 use chipacabra_core::gist_sync::{GistSummary, GistSyncReport};
 use chipacabra_core::github_device::{DeviceLogin, GithubStatus};
@@ -25,6 +26,8 @@ use super::theme::ThemeMode;
 pub(super) struct UiPrefs {
     /// Active color theme.
     pub theme_mode: ThemeMode,
+    /// Preferred mascot icon color preset.
+    pub icon_color: IconColor,
     /// Preferred interface language.
     pub language: Language,
     /// Resolved concrete locale for rendering.
@@ -43,6 +46,10 @@ impl UiPrefs {
             .tui_theme
             .as_deref()
             .map_or(ThemeMode::Terminal, ThemeMode::from_str);
+        let icon_color = saved
+            .icon_color
+            .as_deref()
+            .map_or(IconColor::Auto, IconColor::from_key);
         let language = saved
             .tui_language
             .as_deref()
@@ -51,6 +58,7 @@ impl UiPrefs {
         let mouse_enabled = saved.tui_mouse.unwrap_or(true);
         Self {
             theme_mode,
+            icon_color,
             language,
             locale,
             mouse_enabled,
@@ -62,6 +70,7 @@ impl UiPrefs {
     pub(super) fn save(&self) {
         let mut settings = chipacabra_core::gui_settings::load();
         settings.tui_theme = Some(self.theme_mode.as_str().to_owned());
+        settings.icon_color = Some(self.icon_color.as_str().to_owned());
         settings.tui_language = Some(self.language.as_str().to_owned());
         settings.tui_mouse = Some(self.mouse_enabled);
         let _ = chipacabra_core::gui_settings::save(&settings);
