@@ -8,16 +8,23 @@
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
 use crate::cache;
 use crate::state::{HistoryEntry, append_history_in, now_unix};
 
+/// Distinguishes scoped journal files created in one process.
+static NEXT_JOURNAL: AtomicU64 = AtomicU64::new(0);
+
 /// Snapshot of a running batch operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveBatch {
+    /// Journal file for this batch; `None` uses the default resumable path.
+    #[serde(skip)]
+    journal_path: Option<PathBuf>,
     /// Operation kind: `install` or `uninstall`.
     pub kind: String,
     /// Unix timestamp when the batch started.
@@ -50,6 +57,7 @@ impl ActiveBatch {
     /// Creates a journal entry for a new batch.
     pub fn new(kind: &str, log_path: Option<String>, total: usize) -> Self {
         Self {
+            journal_path: None,
             kind: kind.to_owned(),
             started_at: now_unix(),
             log_path,
@@ -61,6 +69,18 @@ impl ActiveBatch {
             job_path: None,
             cancel_path: None,
         }
+    }
+
+    /// Creates a journal in a unique file so concurrent batches do not share
+    /// `active-operation.json`.
+    pub fn new_scoped(kind: &str, log_path: Option<String>, total: usize) -> Self {
+        let mut batch = Self::new(kind, log_path, total);
+        let sequence = NEXT_JOURNAL.fetch_add(1, Ordering::Relaxed);
+        batch.journal_path = Some(cache::cache_dir().join("journals").join(format!(
+            "active-operation-{}-{sequence}.json",
+            std::process::id()
+        )));
+        batch
     }
 
     /// Whether an elevated helper heartbeat was updated recently.
@@ -80,12 +100,22 @@ impl ActiveBatch {
         cache::cache_dir().join("active-operation.json")
     }
 
-    /// Writes the journal to its default location.
+    /// Path this batch writes to.
+    fn file_path(&self) -> PathBuf {
+        self.journal_path.clone().unwrap_or_else(Self::path)
+    }
+
+    /// Writes the journal to its configured location.
     ///
     /// # Errors
     /// Returns the I/O error when the file cannot be written.
     pub fn save(&self) -> std::io::Result<()> {
-        write_journal(&Self::path(), self)
+        write_journal(&self.file_path(), self)
+    }
+
+    /// Removes this batch's own journal file, leaving other batches intact.
+    pub fn remove_file(&self) {
+        let _ = std::fs::remove_file(self.file_path());
     }
 
     /// Writes the journal to an explicit path.
@@ -117,32 +147,62 @@ pub struct InterruptedBatch {
     pub remaining: usize,
 }
 
-/// Recovers an interrupted batch, writing history and a log closing marker.
+/// Recovers interrupted batches, writing history and log closing markers.
 ///
-/// Returns `None` when no journal was left behind.
+/// Returns the last recovered batch or `None` when no journal was left behind.
 pub fn recover_interrupted() -> Option<InterruptedBatch> {
-    let path = ActiveBatch::path();
-    let batch = load_journal(&path)?;
-    if batch.is_helper_active() {
-        return None;
+    let mut recovered = None;
+    for path in journal_files() {
+        let Some(batch) = load_journal(&path) else {
+            continue;
+        };
+        if batch.is_helper_active() {
+            continue;
+        }
+        let _ = std::fs::remove_file(&path);
+        if let Some(log_path) = batch.log_path.as_deref() {
+            append_log_marker(Path::new(log_path), &batch);
+        }
+        let remaining = batch.total.saturating_sub(batch.completed);
+        let detail = format!(
+            "interrupted after {} of {} item(s); {} not completed",
+            batch.completed, batch.total, remaining
+        );
+        let entry = HistoryEntry::new(&batch.kind, batch_title(&batch.kind), None, false, detail);
+        let _ = append_history_in(&crate::state::history_path(), &entry);
+        recovered = Some(InterruptedBatch {
+            kind: batch.kind,
+            completed: batch.completed,
+            total: batch.total,
+            remaining,
+        });
     }
-    let _ = std::fs::remove_file(&path);
-    if let Some(log_path) = batch.log_path.as_deref() {
-        append_log_marker(Path::new(log_path), &batch);
+    recovered
+}
+
+/// Lists default and scoped journal files under the cache directory.
+fn journal_files() -> Vec<PathBuf> {
+    let dir = cache::cache_dir();
+    let mut paths = vec![ActiveBatch::path()];
+    let scoped = dir.join("journals");
+    if let Ok(entries) = std::fs::read_dir(scoped) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    name.starts_with("active-operation-")
+                        && path
+                            .extension()
+                            .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+                })
+            {
+                paths.push(path);
+            }
+        }
     }
-    let remaining = batch.total.saturating_sub(batch.completed);
-    let detail = format!(
-        "interrupted after {} of {} item(s); {} not completed",
-        batch.completed, batch.total, remaining
-    );
-    let entry = HistoryEntry::new(&batch.kind, batch_title(&batch.kind), None, false, detail);
-    let _ = append_history_in(&crate::state::history_path(), &entry);
-    Some(InterruptedBatch {
-        kind: batch.kind,
-        completed: batch.completed,
-        total: batch.total,
-        remaining,
-    })
+    paths
 }
 
 /// Title shown for an interrupted batch in the activity list.
@@ -203,6 +263,19 @@ mod tests {
         let loaded = load_journal(&path).expect("load");
         assert_eq!(loaded, batch);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn scoped_journals_have_distinct_paths() {
+        let first = ActiveBatch::new_scoped("install", None, 1);
+        let second = ActiveBatch::new_scoped("install", None, 1);
+        assert_ne!(first.file_path(), second.file_path());
+        assert_ne!(first.file_path(), ActiveBatch::path());
+        assert!(
+            first
+                .file_path()
+                .starts_with(crate::cache::cache_dir().join("journals"))
+        );
     }
 
     #[test]

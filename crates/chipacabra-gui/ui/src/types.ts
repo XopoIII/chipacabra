@@ -18,6 +18,17 @@ export type GroupMode = "flat" | "provider";
 
 export type Phase = "checking" | "ready" | "installing";
 
+export type ActiveOperation = {
+  id: string;
+  kind: string;
+  label: string;
+  keys: string[];
+  identities: string[];
+  paths: string[];
+  providers: string[];
+  global: boolean;
+};
+
 export type UpdateView = {
   package: string;
   provider: string;

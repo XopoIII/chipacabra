@@ -128,6 +128,26 @@ export function applyTheme(mode: ThemeMode) {
   }
 }
 
+
+/** Normalizes a filesystem path for conservative overlap checks. */
+export function normalizeFsPath(path: string): string {
+  let text = path.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+  while (text.length > 1 && text.endsWith("/")) text = text.slice(0, -1);
+  return text.toLowerCase();
+}
+
+/** Whether two paths are equal or one contains the other. */
+export function pathOverlaps(left: string, right: string): boolean {
+  if (!left || !right) return false;
+  const first = normalizeFsPath(left);
+  const second = normalizeFsPath(right);
+  return (
+    first === second ||
+    first.startsWith(`${second}/`) ||
+    second.startsWith(`${first}/`)
+  );
+}
+
 export function packageKey(candidate: PackageCandidate): string {
   return `${candidate.source}:${candidate.id}`;
 }

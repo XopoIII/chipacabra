@@ -705,6 +705,7 @@ const ru: Record<keyof typeof en, string> = {
   "uninstall.method.scoop": "Пакет Scoop",
   "uninstall.method.chocolatey": "Пакет Chocolatey",
   "uninstall.method.macports": "Порт MacPorts",
+  "operation.blocked": "Недоступно: конфликтует с выполняемой операцией",
   "provider.error.unavailable": "Бэкенд источника недоступен: {detail}",
   "provider.error.timeout": "Команда источника превысила время ожидания",
   "provider.error.cancelled": "Отменено пользователем",

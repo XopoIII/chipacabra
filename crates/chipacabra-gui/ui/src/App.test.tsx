@@ -3474,4 +3474,142 @@ describe("App (Obsidian Minimal)", () => {
     await flush();
     expect(host.textContent).toContain("cli boom");
   });
+  it("allows unrelated app work during an active update and locks claimed targets", async () => {
+    invokeMap.active_operations = () => [
+      {
+        id: "op-1",
+        kind: "install",
+        label: "updating 1 update(s)",
+        keys: ["winget:ZedIndustries.Zed"],
+        identities: ["entry:entry:zed", "bundle:dev.zed.zed"],
+        paths: ["/applications/zed.app"],
+        providers: ["winget"],
+        global: false,
+      },
+    ];
+    invokeMap.plan_uninstall = vi.fn().mockResolvedValue({
+      name: "Ghostty",
+      bundleId: "com.mitchellh.ghostty",
+      bundlePath: "/Applications/Ghostty.app",
+      method: "brew",
+      command: "brew uninstall --cask ghostty",
+      items: [],
+      adminRequired: false,
+      notes: [],
+    });
+    invokeMap.uninstall_app = vi.fn().mockResolvedValue({
+      key: "uptodate:brew:ghostty",
+      name: "Ghostty",
+      command: "brew uninstall --cask ghostty",
+      removedPaths: [],
+      removedRegistryKeys: [],
+      keptPaths: [],
+      warnings: [],
+      logPath: null,
+    });
+
+    mountApp();
+    await flush();
+
+    // A queued update cannot be uninstalled from its Inspector row.
+    click(byText(host, "button.row-body", "Zed"));
+    await flush();
+    expect(
+      host.querySelector<HTMLButtonElement>('button[aria-label="Uninstall Zed"]')?.disabled,
+    ).toBe(true);
+
+    // Read-only selection stays available and an unrelated app can be removed.
+    click(byText(host, "button.nav-item", "Apps"));
+    await flush();
+    const selector = host.querySelector<HTMLButtonElement>('button[aria-label="Select Ghostty"]');
+    expect(selector?.disabled).toBe(false);
+    click(byText(host, "button.row-body", "Ghostty"));
+    await flush();
+    const uninstall = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Uninstall Ghostty"]',
+    );
+    expect(uninstall?.disabled).toBe(false);
+    click(uninstall);
+    await flush();
+    expect(invokeMap.plan_uninstall).toHaveBeenCalledWith({ key: "uptodate:brew:ghostty" });
+  });
+
+  it("blocks claimed leftovers and provider maintenance while keeping unrelated cleanup active", async () => {
+    invokeMap.maintenance_plan = vi.fn().mockResolvedValue([
+      {
+        id: "brew.cache",
+        provider: "brew",
+        kind: "cache",
+        titleKey: "maintenance.brew.cache.title",
+        descriptionKey: "maintenance.brew.cache.desc",
+        command: "brew cleanup",
+        paths: [],
+        sizeBytes: null,
+        requiresAdmin: false,
+      },
+    ]);
+    invokeMap.cancel_operation = vi.fn().mockResolvedValue(true);
+    mountApp();
+    await flush();
+    listeners.get("operations-changed")?.({
+      payload: [
+        {
+          id: "op-2",
+          kind: "uninstall",
+          label: "removing Something",
+          keys: [],
+          identities: ["leftover:orphan:link"],
+          paths: [],
+          providers: ["brew"],
+          global: false,
+        },
+      ],
+    });
+    await flush();
+    click(byText(host, "button.nav-item", "Cleanup"));
+    await flush();
+
+    const blockedDelete = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Delete leftover BrokenLink"]',
+    );
+    const freeDelete = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Delete leftover OldApp"]',
+    );
+    expect(blockedDelete?.disabled).toBe(true);
+    expect(freeDelete?.disabled).toBe(false);
+    expect(host.querySelector<HTMLButtonElement>("button.maintenance-clean")?.disabled).toBe(true);
+
+    listeners.get("cleanup-progress")?.({
+      payload: {
+        kind: "maintenance",
+        label: "brew",
+        provider: "brew",
+        actionId: "brew.cache",
+        current: "Cleaning",
+        done: 0,
+        total: 1,
+        bytes: 0,
+        cancellable: true,
+      },
+    });
+    listeners.get("operations-changed")?.({
+      payload: [
+        {
+          id: "op-3",
+          kind: "maintenance",
+          label: "cleaning brew/brew.cache",
+          keys: [],
+          identities: [],
+          paths: [],
+          providers: ["brew"],
+          global: false,
+        },
+      ],
+    });
+    await flush();
+    click(byText(host, "button", "Stop"));
+    await flush();
+    expect(invokeMap.cancel_operation).toHaveBeenCalledWith({ id: "op-3" });
+  });
+
 });

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use chipacabra_app::self_update::DownloadProgress;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, State};
 
 /// Timeout for querying an installed `cpc --version`.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(8);
@@ -93,15 +93,22 @@ pub(crate) async fn self_update_check(app: AppHandle) -> Result<Option<SelfUpdat
 
 /// Downloads, verifies and installs the available desktop update, then restarts.
 #[tauri::command]
-pub(crate) async fn self_update_install(app: AppHandle) -> Result<(), String> {
+pub(crate) async fn self_update_install(
+    app: AppHandle,
+    state: State<'_, crate::AppState>,
+) -> Result<(), String> {
+    let handle = state.operations.begin(
+        "self-update",
+        "updating chipacabra",
+        crate::operations::global_claims(),
+        Some(&app),
+    )?;
     #[cfg(target_os = "linux")]
-    {
-        install_desktop_linux(app).await
-    }
+    let result = install_desktop_linux(app).await;
     #[cfg(not(target_os = "linux"))]
-    {
-        install_desktop_plugin(app).await
-    }
+    let result = install_desktop_plugin(app).await;
+    drop(handle);
+    result
 }
 
 /// Checks the signed manifest for a desktop update on Linux.
@@ -195,10 +202,21 @@ pub(crate) async fn cli_update_check() -> Result<Option<CliUpdateView>, String> 
 
 /// Installs the available `cpc` CLI update over the located executable.
 #[tauri::command]
-pub(crate) async fn cli_update_install(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || install_cli_update(&app))
+pub(crate) async fn cli_update_install(
+    app: AppHandle,
+    state: State<'_, crate::AppState>,
+) -> Result<(), String> {
+    let handle = state.operations.begin(
+        "cli-update",
+        "updating cpc",
+        crate::operations::global_claims(),
+        Some(&app),
+    )?;
+    let result = tauri::async_runtime::spawn_blocking(move || install_cli_update(&app))
         .await
-        .map_err(|error| format!("CLI update task failed: {error}"))?
+        .map_err(|error| format!("CLI update task failed: {error}"));
+    drop(handle);
+    result?
 }
 
 /// Locates `cpc`, reads its version and checks the signed release manifest.

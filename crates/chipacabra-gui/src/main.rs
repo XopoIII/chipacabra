@@ -21,6 +21,7 @@ mod helper;
 mod install;
 mod maintenance_cmd;
 mod messages;
+mod operations;
 mod removal;
 mod self_update_cmd;
 mod shell;
@@ -50,6 +51,7 @@ pub(crate) struct AppState {
     up_to_date: Mutex<Vec<ops::UpToDateApp>>,
     wsl_packages: Mutex<Vec<AppUpdate>>,
     check_generation: Mutex<u64>,
+    operations: operations::OperationRegistry,
 }
 
 /// Resolves the profile path requested by the webview.
@@ -221,6 +223,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             touch_id::touch_id_status,
             touch_id::enable_touch_id,
             touch_id::open_full_disk_access_settings,
+            commands::active_operations,
+            commands::cancel_operation,
             commands::operation_history,
             commands::quarantine_list,
             commands::undo_quarantine,

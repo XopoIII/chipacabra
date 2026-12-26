@@ -45,6 +45,8 @@ export function Inspector(props: {
   openMobile: boolean;
   onCloseMobile: () => void;
   busy: boolean;
+  uninstallBlocked?: boolean;
+  cleanBlocked?: boolean;
   learning: string | null;
   updatesCount: number;
   upToDateCount: number;
@@ -262,7 +264,12 @@ export function Inspector(props: {
                         class="btn btn-danger-ghost"
                         type="button"
                         aria-label={t("inspector.uninstallAria", { name: update.name })}
-                        disabled={props.busy}
+                        disabled={props.uninstallBlocked ?? props.busy}
+                        title={
+                          (props.uninstallBlocked ?? props.busy)
+                            ? t("operation.blocked")
+                            : undefined
+                        }
                         onClick={() => props.onUninstallKey(key, update.name)}
                       >
                         <span class="btn-icon">
@@ -422,7 +429,12 @@ export function Inspector(props: {
                       class="btn btn-danger-ghost"
                       type="button"
                       aria-label={t("inspector.uninstallAria", { name: app.name })}
-                      disabled={props.busy}
+                      disabled={props.uninstallBlocked ?? props.busy}
+                      title={
+                        (props.uninstallBlocked ?? props.busy)
+                          ? t("operation.blocked")
+                          : undefined
+                      }
                       onClick={() => props.onUninstallKey(key, app.name)}
                     >
                       <span class="btn-icon">
@@ -588,7 +600,10 @@ export function Inspector(props: {
                     <button
                       class="btn btn-danger"
                       type="button"
-                      disabled={props.busy}
+                      disabled={props.cleanBlocked ?? props.busy}
+                      title={
+                        (props.cleanBlocked ?? props.busy) ? t("operation.blocked") : undefined
+                      }
                       onClick={() => props.onCleanLeftover(item)}
                     >
                       {t("inspector.cleanLeftover")}

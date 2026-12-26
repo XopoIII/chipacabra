@@ -704,6 +704,7 @@ const en = {
   "uninstall.method.scoop": "Scoop package",
   "uninstall.method.chocolatey": "Chocolatey package",
   "uninstall.method.macports": "MacPorts port",
+  "operation.blocked": "Unavailable while a conflicting operation is running",
   "provider.error.unavailable": "Provider backend is not available: {detail}",
   "provider.error.timeout": "Provider command timed out",
   "provider.error.cancelled": "Cancelled by user",

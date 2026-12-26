@@ -103,7 +103,6 @@ export function Toolbar(props: {
                   : t("toolbar.filterByProvider")
               }
               aria-expanded={props.filterOpen ? "true" : "false"}
-              disabled={props.busy}
               onClick={props.onToggleFilter}
             >
               <Funnel class="icon-svg" aria-hidden="true" />

@@ -21,6 +21,8 @@ import {
   leftoverKindLabel,
   leftoverRiskLabel,
   packageKey,
+  pathOverlaps,
+  normalizeFsPath,
   providerChipClass,
   providerFamilyClass,
   providerLabel,
@@ -85,6 +87,14 @@ describe("utils", () => {
     expect(matchesNameOrPackage("winget", "Zed", "ZedIndustries.Zed")).toBe(false);
     expect(matchesNameOrPackage("2.0.0", "Zed", "ZedIndustries.Zed")).toBe(false);
     expect(matchesNameOrPackage("zed", "Zed", null)).toBe(true);
+  });
+
+  it("compares filesystem paths conservatively", () => {
+    expect(normalizeFsPath("/Applications/Zed.app/")).toBe("/applications/zed.app");
+    expect(normalizeFsPath("C:\\Program Files\\App\\")).toBe("c:/program files/app");
+    expect(pathOverlaps("/Applications/Zed.app", "/Applications/Zed.app/Contents")).toBe(true);
+    expect(pathOverlaps("/Applications/Zed.app", "/Applications/Zed2.app")).toBe(false);
+    expect(pathOverlaps("", "/Applications/Zed.app")).toBe(false);
   });
 
   it("formats keys, provider labels, families and WSL managers", () => {

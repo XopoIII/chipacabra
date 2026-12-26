@@ -132,39 +132,46 @@ pub(crate) async fn install_updates(
     if selected.is_empty() {
         return Err("no updates selected; run a check first".to_owned());
     }
+    let claims = crate::operations::update_claims(&selected);
+    let label = format!("updating {} update(s)", selected.len());
+    let handle = state
+        .operations
+        .begin("install", &label, claims, Some(&app))?;
+    let token = handle.token();
     let path = resolve_profile(profile_path);
     tauri::async_runtime::spawn_blocking(move || {
+        let context = chipacabra_app::OperationContext::with_token(token);
         let profile = load_profile(&path)?;
-        chipacabra_core::cancel::clear();
-        let (elevated, direct) = elevation::partition_updates(&selected, elevate_mode.as_deref());
-        let mut combined = InstallSummary {
-            succeeded: 0,
-            failed: 0,
-            log_path: None,
-            cancelled: false,
-        };
-        if !elevated.is_empty() {
-            let summary = match crate::elevated_install::install_elevated(&path, &elevated, &app) {
-                Ok(summary) => summary,
-                Err(crate::elevated_install::ElevatedInstallError::Cancelled) => {
-                    chipacabra_core::cancel::clear();
-                    return Err(format!(
-                        "{ELEVATION_CANCELLED}: administrator authorisation was cancelled"
-                    ));
-                }
-                Err(crate::elevated_install::ElevatedInstallError::Failed(message)) => {
-                    chipacabra_core::cancel::clear();
-                    return Err(message);
-                }
+        context.scope(|| {
+            let (elevated, direct) =
+                elevation::partition_updates(&selected, elevate_mode.as_deref());
+            let mut combined = InstallSummary {
+                succeeded: 0,
+                failed: 0,
+                log_path: None,
+                cancelled: false,
             };
-            elevation::merge_summary(&mut combined, summary);
-        }
-        if !combined.cancelled && !direct.is_empty() {
-            let summary = install_selected(&profile, &direct, &app);
-            elevation::merge_summary(&mut combined, summary);
-        }
-        chipacabra_core::cancel::clear();
-        Ok(combined)
+            if !elevated.is_empty() {
+                let summary =
+                    match crate::elevated_install::install_elevated(&path, &elevated, &app) {
+                        Ok(summary) => summary,
+                        Err(crate::elevated_install::ElevatedInstallError::Cancelled) => {
+                            return Err(format!(
+                                "{ELEVATION_CANCELLED}: administrator authorisation was cancelled"
+                            ));
+                        }
+                        Err(crate::elevated_install::ElevatedInstallError::Failed(message)) => {
+                            return Err(message);
+                        }
+                    };
+                elevation::merge_summary(&mut combined, summary);
+            }
+            if !combined.cancelled && !direct.is_empty() {
+                let summary = install_selected(&profile, &direct, &app);
+                elevation::merge_summary(&mut combined, summary);
+            }
+            Ok(combined)
+        })
     })
     .await
     .map_err(|error| format!("install task failed: {error}"))?
@@ -181,7 +188,7 @@ pub(crate) fn install_selected(
         return appstore::install_selected(profile, updates, app);
     }
     let mut log = OperationLog::create().ok();
-    let mut journal = ActiveBatch::new(
+    let mut journal = ActiveBatch::new_scoped(
         "install",
         log.as_ref().map(|log| log.path().display().to_string()),
         updates.len(),
@@ -213,8 +220,7 @@ pub(crate) fn install_selected(
         },
     );
     let log_path = log.as_ref().map(|log| log.path().display().to_string());
-    ActiveBatch::clear();
-    chipacabra_core::cancel::clear();
+    journal.remove_file();
     InstallSummary {
         succeeded: summary.succeeded,
         failed: summary.failed,

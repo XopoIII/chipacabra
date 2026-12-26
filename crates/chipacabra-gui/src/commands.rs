@@ -5,6 +5,7 @@ use chipacabra_core::ops;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+use crate::operations::ActiveOperationView;
 use crate::{AppState, UpToDateView, UpdateView, resolve_profile, update_key};
 
 /// One GitHub repository candidate shown in the Find source dialog.
@@ -189,14 +190,25 @@ pub(crate) async fn quarantine_list() -> Result<Vec<chipacabra_core::quarantine:
 #[tauri::command]
 pub(crate) async fn undo_quarantine(
     id: Option<String>,
+    app: AppHandle,
+    state: State<'_, AppState>,
 ) -> Result<chipacabra_core::quarantine::UndoReport, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let context = chipacabra_app::OperationContext::with_global_cancel();
+    let handle = state.operations.begin(
+        "undo",
+        "restoring quarantined files",
+        crate::operations::global_claims(),
+        Some(&app),
+    )?;
+    let token = handle.token();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let context = chipacabra_app::OperationContext::with_token(token);
         chipacabra_app::cleanup::undo_quarantine(id.as_deref(), &context)
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| format!("undo task failed: {error}"))?
+    .map_err(|error| format!("undo task failed: {error}"))?;
+    drop(handle);
+    result
 }
 
 /// Returns recorded operation history for the activity list.
@@ -204,6 +216,22 @@ pub(crate) async fn undo_quarantine(
 pub(crate) async fn operation_history() -> Result<Vec<chipacabra_core::state::HistoryEntry>, String>
 {
     Ok(chipacabra_app::activity::history())
+}
+
+/// Returns active operations and their resource claims for the webview.
+#[tauri::command]
+pub(crate) fn active_operations(state: State<'_, AppState>) -> Vec<ActiveOperationView> {
+    state.operations.active_views()
+}
+
+/// Requests cancellation of one active operation by id.
+#[tauri::command]
+pub(crate) fn cancel_operation(id: String, state: State<'_, AppState>) -> Result<bool, String> {
+    let cancelled = state.operations.cancel(&id);
+    if cancelled {
+        let _ = crate::cancel_cmd::request_helper_cancel();
+    }
+    Ok(cancelled)
 }
 
 /// Returns the preferred system locale as a BCP 47 tag, when the OS reports one.

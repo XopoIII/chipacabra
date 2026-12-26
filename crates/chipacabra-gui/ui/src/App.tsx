@@ -15,6 +15,7 @@ import {
 } from "./i18n";
 import type {
   ActiveInstallSnapshot,
+  ActiveOperation,
   Activity,
   AppsSubTab,
   BlockedUpdate,
@@ -46,6 +47,7 @@ import type {
   LeftoverSummary,
   LeftoverView,
   LocalizedText,
+  MaintenanceAction,
   NavTab,
   PackageCandidate,
   Phase,
@@ -98,6 +100,7 @@ import {
   matchesNameOrPackage,
   mergeBy,
   packageKey,
+  pathOverlaps,
   plural,
   readStoredTheme,
   resolveText,
@@ -164,6 +167,7 @@ function App() {
   const [providerFilter, setProviderFilter] = createSignal<string | null>(null);
   const [filterOpen, setFilterOpen] = createSignal(false);
 
+  const [activeOperations, setActiveOperations] = createSignal<ActiveOperation[]>([]);
   const [phase, setPhase] = createSignal<Phase>("checking");
   const [checkProgress, setCheckProgress] = createSignal<CheckProgress>({
     label: "Preparing check",
@@ -278,14 +282,126 @@ function App() {
   const busy = createMemo(
     () =>
       phase() !== "ready" ||
+      activeOperations().length > 0 ||
       uninstalling() !== null ||
       uninstallingBatch() !== null ||
       planLoading() ||
       cleaningLeftover() !== null ||
       cleanupProgress() !== null ||
       skippingKey() !== null ||
-      restoringKey() !== null,
+      restoringKey() !== null ||
+      selfUpdateBusy() ||
+      cliUpdateBusy() ||
+      doctorFixing(),
   );
+
+  const globalOperationActive = createMemo(() =>
+    activeOperations().some((operation) => operation.global),
+  );
+
+  const hardBusy = createMemo(
+    () =>
+      phase() === "checking" ||
+      globalOperationActive() ||
+      selfUpdateBusy() ||
+      cliUpdateBusy() ||
+      doctorFixing(),
+  );
+
+  const cleanupBusy = createMemo(
+    () =>
+      hardBusy() ||
+      cleaningLeftover() !== null ||
+      cleanupProgress() !== null ||
+      activeOperations().some(
+        (operation) => operation.kind === "leftover" || operation.kind === "maintenance",
+      ),
+  );
+
+  function matchesOperation(
+    operation: ActiveOperation,
+    target: { keys?: string[]; identities?: string[]; paths?: string[]; providers?: string[] },
+  ): boolean {
+    if (operation.global) return true;
+    if (target.keys?.some((key) => operation.keys.includes(key))) return true;
+    if (
+      target.identities?.some((identity) =>
+        operation.identities.includes(identity.toLowerCase()),
+      )
+    ) {
+      return true;
+    }
+    if (target.providers?.some((provider) => operation.providers.includes(provider))) {
+      return true;
+    }
+    return Boolean(
+      target.paths?.some((path) =>
+        operation.paths.some((claimed) => pathOverlaps(claimed, path)),
+      ),
+    );
+  }
+
+  function updateOperationBlocked(update: UpdateView): boolean {
+    const identities = update.bundleId ? [`bundle:${update.bundleId.toLowerCase()}`] : [];
+    return activeOperations().some((operation) =>
+      matchesOperation(operation, {
+        keys: [keyOf(update)],
+        identities,
+        paths: [update.installPath, update.executablePath].filter(
+          (path): path is string => Boolean(path),
+        ),
+      }),
+    );
+  }
+
+  function upToDateOperationBlocked(app: UpToDateView): boolean {
+    const identities = app.bundleId ? [`bundle:${app.bundleId.toLowerCase()}`] : [];
+    return activeOperations().some((operation) =>
+      matchesOperation(operation, {
+        keys: [upToDateKeyOf(app)],
+        identities,
+        paths: [app.installPath, app.executablePath].filter(
+          (path): path is string => Boolean(path),
+        ),
+      }),
+    );
+  }
+
+  function keyOperationBlocked(key: string): boolean {
+    return activeOperations().some((operation) =>
+      matchesOperation(operation, {
+        keys: [key],
+        identities: [`key:${key.toLowerCase()}`],
+      }),
+    );
+  }
+
+  function leftoverOperationBlocked(item: LeftoverView): boolean {
+    return activeOperations().some((operation) =>
+      matchesOperation(operation, {
+        identities: [`leftover:${item.id}`],
+        paths: item.path ? [item.path] : [],
+      }),
+    );
+  }
+
+  function maintenanceOperationBlocked(
+    action: MaintenanceAction,
+    path: string | null = null,
+  ): boolean {
+    const provider =
+      action.provider === "wsl"
+        ? `wsl:${action.target ?? action.id.split(":")[1] ?? ""}`
+        : action.provider === "flatpak-runtime"
+          ? "flatpak"
+          : action.provider;
+    return activeOperations().some((operation) =>
+      matchesOperation(operation, {
+        providers: [provider],
+        paths: [...action.paths, ...(path ? [path] : [])],
+      }),
+    );
+  }
 
   const selectedAppKeys = createMemo(() => {
     const selected = uninstallSelection();
@@ -505,6 +621,52 @@ function App() {
         return found ? { kind: "activity", item: found } : null;
       }
     }
+  });
+
+  const selectedAppsUninstallBlocked = createMemo(() => {
+    if (hardBusy()) return true;
+    return selectedAppKeys().some((key) => keyOperationBlocked(key));
+  });
+
+  const selectedUpdatesUninstallBlocked = createMemo(() => {
+    if (hardBusy()) return true;
+    const keys = applicationUpdates()
+      .filter((update) => selected().has(keyOf(update)))
+      .map(keyOf);
+    return keys.some((key) => keyOperationBlocked(key));
+  });
+
+  const pendingUninstallBlocked = createMemo(() => {
+    if (hardBusy()) return true;
+    const pending = pendingPlan();
+    return pending ? keyOperationBlocked(pending.key) : false;
+  });
+
+  const pendingBatchUninstallBlocked = createMemo(() => {
+    if (hardBusy()) return true;
+    const pending = pendingBatchPlan();
+    return pending ? pending.some((entry) => keyOperationBlocked(entry.key)) : false;
+  });
+
+  const inspectorUninstallBlocked = createMemo(() => {
+    if (hardBusy()) return true;
+    const current = resolvedInspector();
+    if (!current) return true;
+    switch (current.kind) {
+      case "update":
+      case "skipped":
+        return updateOperationBlocked(current.item);
+      case "upToDate":
+        return upToDateOperationBlocked(current.item);
+      default:
+        return true;
+    }
+  });
+
+  const inspectorCleanBlocked = createMemo(() => {
+    if (cleanupBusy()) return true;
+    const current = resolvedInspector();
+    return current?.kind === "leftover" ? leftoverOperationBlocked(current.item) : true;
   });
 
   const toolbarInfo = createMemo(() => {
@@ -795,6 +957,7 @@ function App() {
   }
 
   async function cleanLeftover(item: LeftoverView) {
+    if (cleanupBusy() || leftoverOperationBlocked(item)) return;
     setCleaningLeftover(item.id);
     setLeftoverError(null);
     setCleanupProgress({
@@ -840,20 +1003,21 @@ function App() {
   }
 
   async function cleanLeftoverMany(items: LeftoverView[]) {
-    if (items.length === 0) return;
+    const allowed = items.filter((item) => !leftoverOperationBlocked(item));
+    if (allowed.length === 0 || cleanupBusy()) return;
     setConfirmLeftover(null);
     setLeftoverError(null);
     setCleanupProgress({
       kind: "leftovers",
       label: t("cleanup.deleteAll"),
-      current: items[0]?.name ?? null,
+      current: allowed[0]?.name ?? null,
       done: 0,
-      total: items.length,
+      total: allowed.length,
       cancellable: true,
     });
     try {
       const summary = await invoke<LeftoverBatchSummary>("clean_leftovers", {
-        items: items.map((item) => ({ id: item.id, name: item.name })),
+        items: allowed.map((item) => ({ id: item.id, name: item.name })),
       });
       let cleaned = 0;
       for (const result of summary?.results ?? []) {
@@ -921,7 +1085,11 @@ function App() {
     if (stoppingCleanup()) return;
     setStoppingCleanup(true);
     try {
-      await invoke("cancel_cleanup");
+      const operation = activeOperations().find(
+        (item) => item.kind === "leftover" || item.kind === "maintenance",
+      );
+      if (operation) await invoke("cancel_operation", { id: operation.id });
+      else await invoke("cancel_cleanup");
     } catch {
       setStoppingCleanup(false);
     }
@@ -997,6 +1165,15 @@ function App() {
       pushActivity({ name: update.name, ok: false, detail: message, tooltip: message });
     } finally {
       setRestoringKey(null);
+    }
+  }
+
+  async function loadActiveOperations() {
+    try {
+      const loaded = await invoke<ActiveOperation[] | null>("active_operations");
+      setActiveOperations(Array.isArray(loaded) ? loaded : []);
+    } catch {
+      // The active operation list is advisory; backend claims remain authoritative.
     }
   }
 
@@ -1573,7 +1750,7 @@ function App() {
   }
 
   async function installKeys(keys: string[], elevateMode: "auto" | "never" = "auto") {
-    if (installInFlight) return;
+    if (installInFlight || activeOperations().length > 0 || phase() !== "ready") return;
     installInFlight = true;
     setStoppingInstall(false);
     try {
@@ -1616,7 +1793,9 @@ function App() {
     if (stoppingInstall()) return;
     setStoppingInstall(true);
     try {
-      await invoke("cancel_install");
+      const operation = activeOperations().find((item) => item.kind === "install");
+      if (operation) await invoke("cancel_operation", { id: operation.id });
+      else await invoke("cancel_install");
     } catch {
       setStoppingInstall(false);
     }
@@ -1633,7 +1812,7 @@ function App() {
   }
 
   async function openBatchUninstall(keys: string[]) {
-    if (keys.length === 0 || busy()) return;
+    if (keys.length === 0 || hardBusy()) return;
     setPlanLoading(true);
     setPendingBatchPlan(null);
     setBatchPlanSelections({});
@@ -1684,7 +1863,6 @@ function App() {
   }
 
   function toggleAppSelection(app: UpToDateView) {
-    if (busy()) return;
     const key = upToDateKeyOf(app);
     setUninstallSelection((previous) => {
       const next = new Set(previous);
@@ -1695,7 +1873,6 @@ function App() {
   }
 
   function toggleWslAppSelection(app: WslAppView) {
-    if (busy()) return;
     setUninstallSelection((previous) => {
       const next = new Set(previous);
       if (next.has(app.key)) next.delete(app.key);
@@ -1705,7 +1882,6 @@ function App() {
   }
 
   function toggleAllWslApps() {
-    if (busy()) return;
     const visible = filteredWslApps();
     setUninstallSelection((previous) => {
       const next = new Set(previous);
@@ -1719,7 +1895,6 @@ function App() {
   }
 
   function toggleAllApps() {
-    if (busy()) return;
     const visible = filteredUpToDate();
     setUninstallSelection((previous) => {
       const next = new Set(previous);
@@ -1752,6 +1927,7 @@ function App() {
   async function confirmBatchUninstall() {
     const pending = pendingBatchPlan();
     if (!pending || pending.length === 0) return;
+    if (hardBusy() || pending.some((entry) => keyOperationBlocked(entry.key))) return;
     const selections: BatchUninstallSelection[] = pending.map((entry) => ({
       key: entry.key,
       selected: batchPlanSelections()[entry.key] ?? [],
@@ -1821,6 +1997,7 @@ function App() {
   }
 
   async function confirmUninstall(current: UninstallPlan, key: string) {
+    if (hardBusy() || keyOperationBlocked(key)) return;
     const selectedIds = current.items
       .filter((item) => planSelected().has(item.id))
       .map((item) => item.id);
@@ -1866,7 +2043,6 @@ function App() {
   }
 
   function toggleCheck(update: UpdateView) {
-    if (busy()) return;
     const key = keyOf(update);
     setSelected((previous) => {
       const next = new Set(previous);
@@ -1994,6 +2170,11 @@ function App() {
   };
 
   track(
+    listen<ActiveOperation[]>("operations-changed", (event) => {
+      setActiveOperations(Array.isArray(event.payload) ? event.payload : []);
+    }),
+  );
+  track(
     listen<SelfUpdateProgress>("self-update-progress", (event) => {
       const payload = event.payload;
       if (payload.source === "cli") setCliUpdateProgress(payload);
@@ -2030,7 +2211,7 @@ function App() {
   );
   track(
     listen("tray-check", () => {
-      if (phase() === "ready") void runCheck();
+      if (phase() === "ready" && !busy()) void runCheck();
     }),
   );
   track(
@@ -2175,6 +2356,7 @@ function App() {
   });
 
   queueMicrotask(() => {
+    void loadActiveOperations();
     void loadHistory();
     void loadDoctor();
     void loadTouchId();
@@ -2593,7 +2775,6 @@ function App() {
               totalWsl={wslApps().length}
               totalUnmanaged={unmanaged().length}
               inspectorTarget={inspectorTarget()}
-              busy={busy()}
               selectedKeys={uninstallSelection()}
               allSelected={allAppsSelected()}
               onToggleAppCheck={toggleAppSelection}
@@ -2611,7 +2792,9 @@ function App() {
               providers={cleanupProviders()}
               inspectorTarget={inspectorTarget()}
               confirmId={confirmLeftover()}
-              busy={busy()}
+              busy={cleanupBusy()}
+              isLeftoverBlocked={leftoverOperationBlocked}
+              isActionBlocked={maintenanceOperationBlocked}
               onFocus={(item) => focusInspector({ kind: "leftover", id: item.id })}
               onRequestDelete={setConfirmLeftover}
               onConfirmDelete={(item) => void cleanLeftover(item)}
@@ -2767,7 +2950,8 @@ function App() {
               <button
                 class="btn btn-danger"
                 type="button"
-                disabled={busy()}
+                disabled={selectedUpdatesUninstallBlocked()}
+                title={selectedUpdatesUninstallBlocked() ? t("operation.blocked") : undefined}
                 onClick={() => uninstallSelectedUpdates()}
               >
                 {t("action.uninstallCount", { count: selectedApplicationCount() })}
@@ -2809,7 +2993,8 @@ function App() {
             <button
               class="btn btn-danger"
               type="button"
-              disabled={busy()}
+              disabled={selectedAppsUninstallBlocked()}
+              title={selectedAppsUninstallBlocked() ? t("operation.blocked") : undefined}
               onClick={() => uninstallSelectedApps()}
             >
               {t("action.uninstallCount", { count: selectedAppKeys().length })}
@@ -2823,6 +3008,8 @@ function App() {
         openMobile={inspectorMobileOpen()}
         onCloseMobile={() => setInspectorMobileOpen(false)}
         busy={busy()}
+        uninstallBlocked={inspectorUninstallBlocked()}
+        cleanBlocked={inspectorCleanBlocked()}
         learning={learning()}
         updatesCount={updates().length}
         upToDateCount={upToDate().length}
@@ -2948,7 +3135,7 @@ function App() {
       <UninstallDialog
         pending={pendingPlan()}
         selectedIds={planSelected()}
-        busy={busy()}
+        busy={pendingUninstallBlocked()}
         onToggleItem={togglePlanItem}
         onToggleAll={toggleAllPlanItems}
         onConfirm={(plan, key) => void confirmUninstall(plan, key)}
@@ -2958,7 +3145,7 @@ function App() {
       <BatchUninstallDialog
         pending={pendingBatchPlan()}
         selections={batchPlanSelections()}
-        busy={busy()}
+        busy={pendingBatchUninstallBlocked()}
         onToggleItem={toggleBatchPlanItem}
         onToggleAll={toggleAllBatchPlanItems}
         onConfirm={() => void confirmBatchUninstall()}

@@ -3,9 +3,13 @@
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use crate::cache;
+
+/// Distinguishes operation logs started in the same second by one process.
+static NEXT_LOG: AtomicU64 = AtomicU64::new(0);
 
 /// Appends timestamped lines to one log file under the chipacabra cache directory.
 #[derive(Debug)]
@@ -46,7 +50,11 @@ impl OperationLog {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
-        let path = dir.join(format!("operations-{stamp}-{}.log", std::process::id()));
+        let sequence = NEXT_LOG.fetch_add(1, Ordering::Relaxed);
+        let path = dir.join(format!(
+            "operations-{stamp}-{}-{sequence}.log",
+            std::process::id()
+        ));
         let file = OpenOptions::new()
             .create_new(true)
             .append(true)

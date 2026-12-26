@@ -30,7 +30,6 @@ export function AppsView(props: {
   totalWsl: number;
   totalUnmanaged: number;
   inspectorTarget: InspectorTarget | null;
-  busy: boolean;
   selectedKeys: Set<string>;
   allSelected: boolean;
   onToggleAppCheck: (app: UpToDateView) => void;
@@ -102,7 +101,6 @@ export function AppsView(props: {
           <button
             class="btn btn-sm"
             type="button"
-            disabled={props.busy}
             onClick={props.onToggleAllApps}
           >
             {props.allSelected ? t("apps.clearSelection") : t("apps.selectAll")}
@@ -125,7 +123,6 @@ export function AppsView(props: {
                     role="checkbox"
                     aria-checked={checked() ? "true" : "false"}
                     aria-label={t("apps.selectAria", { name: app.name })}
-                    disabled={props.busy}
                     onClick={() => props.onToggleAppCheck(app)}
                   >
                     <Check class="icon-svg" aria-hidden="true" />
@@ -264,7 +261,6 @@ export function AppsDock(props: {
               <button
                 class="btn btn-sm"
                 type="button"
-                disabled={props.busy}
                 onClick={props.onToggleAllWslApps}
               >
                 {props.allWslSelected ? t("apps.clearSelection") : t("apps.selectAll")}
@@ -283,7 +279,6 @@ export function AppsDock(props: {
                           role="checkbox"
                           aria-checked={checked() ? "true" : "false"}
                           aria-label={t("apps.selectAria", { name: app.name })}
-                          disabled={props.busy}
                           onClick={() => props.onToggleWslApp(app)}
                         >
                           <Check class="icon-svg" aria-hidden="true" />

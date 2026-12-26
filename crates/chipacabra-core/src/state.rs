@@ -6,6 +6,7 @@
 //! operations.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
@@ -15,6 +16,9 @@ use crate::cache;
 use crate::leftovers::Leftover;
 use crate::model::{AppUpdate, InstalledApp};
 use crate::ops::CheckReport;
+
+/// Serializes read-modify-write updates of `history.json` within one process.
+static HISTORY_LOCK: Mutex<()> = Mutex::new(());
 
 /// Maximum number of entries kept in `history.json`.
 pub const HISTORY_LIMIT: usize = 200;
@@ -160,6 +164,9 @@ pub fn load_history_in(path: &Path) -> Vec<HistoryEntry> {
 
 /// Appends one entry to an explicit history path.
 pub fn append_history_in(path: &Path, entry: &HistoryEntry) -> std::io::Result<()> {
+    let _guard = HISTORY_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut entries = load_history_in(path);
     entries.push(entry.clone());
     let overflow = entries.len().saturating_sub(HISTORY_LIMIT);

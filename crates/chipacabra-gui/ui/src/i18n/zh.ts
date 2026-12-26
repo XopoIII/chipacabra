@@ -705,6 +705,7 @@ const zh: Record<keyof typeof en, string> = {
   "uninstall.method.scoop": "Scoop 软件包",
   "uninstall.method.chocolatey": "Chocolatey 软件包",
   "uninstall.method.macports": "MacPorts 端口",
+  "operation.blocked": "与正在执行的操作冲突，暂不可用",
   "provider.error.unavailable": "来源后端不可用：{detail}",
   "provider.error.timeout": "来源命令超时",
   "provider.error.cancelled": "已被用户取消",

@@ -57,7 +57,7 @@ function UpdateRow(props: {
         role="checkbox"
         aria-checked={props.checked ? "true" : "false"}
         aria-label={t("update.selectAria", { name: props.update.name })}
-        disabled={props.busy || props.disableCheck}
+        disabled={props.disableCheck}
         onClick={props.onToggleCheck}
       >
         <Check class="icon-svg" aria-hidden="true" />
@@ -250,7 +250,6 @@ export function UpdatesView(props: {
             <button
               class="btn btn-sm"
               type="button"
-              disabled={props.busy}
               onClick={props.onToggleAllVisible}
             >
               {props.allVisibleSelected ? t("updates.clearSelection") : t("updates.selectAll")}

@@ -5,6 +5,7 @@
 
 use chipacabra_core::i18n::TextMessage;
 use serde::Serialize;
+use tauri::{AppHandle, State};
 
 use crate::messages::{DoctorCheckView, doctor_check_view};
 use crate::resolve_profile;
@@ -35,10 +36,21 @@ pub(crate) struct DoctorFixReport {
 
 /// Attempts to automatically remediate all warning/failing doctor checks.
 #[tauri::command]
-pub(crate) async fn doctor_fix(profile_path: Option<String>) -> Result<DoctorFixReport, String> {
+pub(crate) async fn doctor_fix(
+    profile_path: Option<String>,
+    app: AppHandle,
+    state: State<'_, crate::AppState>,
+) -> Result<DoctorFixReport, String> {
+    let handle = state.operations.begin(
+        "doctor",
+        "applying environment fixes",
+        crate::operations::global_claims(),
+        Some(&app),
+    )?;
+    let token = handle.token();
     let profile = resolve_profile(profile_path);
-    tauri::async_runtime::spawn_blocking(move || {
-        let context = chipacabra_app::OperationContext::with_global_cancel();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let context = chipacabra_app::OperationContext::with_token(token);
         let report = chipacabra_app::diagnostics::doctor_fix(&profile, &context)
             .map_err(|error| error.to_string())?;
         Ok::<_, String>(DoctorFixReport {
@@ -54,5 +66,7 @@ pub(crate) async fn doctor_fix(profile_path: Option<String>) -> Result<DoctorFix
         })
     })
     .await
-    .map_err(|error| format!("doctor fix task failed: {error}"))?
+    .map_err(|error| format!("doctor fix task failed: {error}"))?;
+    drop(handle);
+    result
 }

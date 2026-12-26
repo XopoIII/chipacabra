@@ -207,7 +207,7 @@ impl InstallState {
         if let Some(log) = log.as_mut() {
             log.record(&format!("start installing {total} update(s)"));
         }
-        let journal = ActiveBatch::new(
+        let journal = ActiveBatch::new_scoped(
             "install",
             log.as_ref().map(|log| log.path().display().to_string()),
             total,
@@ -291,7 +291,7 @@ impl InstallState {
             .log
             .as_ref()
             .map(|log| log.path().display().to_string());
-        ActiveBatch::clear();
+        self.journal.remove_file();
         InstallSummary {
             succeeded: self.succeeded,
             failed: self.failed,

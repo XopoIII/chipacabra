@@ -79,6 +79,17 @@ pub(crate) async fn uninstall_apps(
         });
     }
     let elevated = should_elevate_batch(&targets, elevate_mode.as_deref());
+    let mut claims = crate::operations::ClaimSet::default();
+    for target in &targets {
+        crate::operations::merge(
+            &mut claims,
+            crate::operations::uninstall_claims(&target.update, &target.key),
+        );
+    }
+    let label = format!("removing {} application(s)", targets.len());
+    let handle = state
+        .operations
+        .begin("uninstall", &label, claims, Some(&app))?;
     let task_app = app.clone();
     let (summary, removed_keys) = tauri::async_runtime::spawn_blocking(move || {
         if elevated {
@@ -95,6 +106,7 @@ pub(crate) async fn uninstall_apps(
     }
     let count = remaining.unwrap_or_else(|| state.updates.lock().map_or(0, |cached| cached.len()));
     tray::set_count(&app, count);
+    drop(handle);
     Ok(summary)
 }
 
@@ -120,7 +132,7 @@ fn run_local_batch(
     if let Some(log) = log.as_mut() {
         log.record(&format!("start uninstalling {total} application(s)"));
     }
-    let journal = ActiveBatch::new(
+    let journal = ActiveBatch::new_scoped(
         "uninstall",
         log.as_ref().map(|log| log.path().display().to_string()),
         total,
@@ -173,7 +185,7 @@ fn run_elevated_batch(
             "start uninstalling {total} application(s) (elevated helper)"
         ));
     }
-    let journal = ActiveBatch::new(
+    let journal = ActiveBatch::new_scoped(
         "uninstall",
         log.as_ref().map(|log| log.path().display().to_string()),
         total,
@@ -427,7 +439,7 @@ impl<'a> BatchRecorder<'a> {
             .log
             .as_ref()
             .map(|log| log.path().display().to_string());
-        ActiveBatch::clear();
+        self.journal.remove_file();
         (
             UninstallBatchSummary {
                 succeeded: self.succeeded,
@@ -447,7 +459,7 @@ impl<'a> BatchRecorder<'a> {
                 self.succeeded, self.failed
             ));
         }
-        ActiveBatch::clear();
+        self.journal.remove_file();
         Err(message.to_owned())
     }
 }

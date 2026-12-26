@@ -38,6 +38,8 @@ export function CleanupView(props: {
   inspectorTarget: InspectorTarget | null;
   confirmId: string | null;
   busy: boolean;
+  isLeftoverBlocked?: (item: LeftoverView) => boolean;
+  isActionBlocked?: (action: MaintenanceAction, path?: string | null) => boolean;
   onFocus: (item: LeftoverView) => void;
   onRequestDelete: (id: string | null) => void;
   onConfirmDelete: (item: LeftoverView) => void;
@@ -66,6 +68,9 @@ export function CleanupView(props: {
   const [pathResults, setPathResults] = createSignal<
     Record<string, { ok: boolean; text: string; detail?: string | null }>
   >({});
+  const leftoverBlocked = (item: LeftoverView) => Boolean(props.isLeftoverBlocked?.(item));
+  const anyLeftoverBlocked = () => props.leftovers.some(leftoverBlocked);
+
   const providerNames = (providers: { provider: string }[]) =>
     [...providers.map((item) => item.provider), "storage", "chipacabra"].filter(
       (provider, index, list) => list.indexOf(provider) === index,
@@ -280,7 +285,7 @@ export function CleanupView(props: {
               <button
                 class={`btn btn-sm confirm-button${confirmAllLeftovers() ? " btn-danger" : ""}`}
                 type="button"
-                disabled={props.busy}
+                disabled={props.busy || anyLeftoverBlocked()}
                 onClick={() => {
                   if (confirmAllLeftovers()) {
                     props.onConfirmDeleteAll(props.leftovers);
@@ -347,7 +352,7 @@ export function CleanupView(props: {
                         confirmAllGroup() === group.kind ? " btn-danger" : ""
                       }`}
                       type="button"
-                      disabled={props.busy}
+                      disabled={props.busy || group.items.some(leftoverBlocked)}
                       aria-label={
                         confirmAllGroup() === group.kind
                           ? undefined
@@ -436,8 +441,12 @@ export function CleanupView(props: {
                                   class="icon-btn"
                                   type="button"
                                   aria-label={t("cleanup.deleteAria", { name: item.name })}
-                                  title={t("cleanup.deleteTitle", { name: item.name })}
-                                  disabled={props.busy}
+                                  title={
+                                    leftoverBlocked(item)
+                                      ? t("operation.blocked")
+                                      : t("cleanup.deleteTitle", { name: item.name })
+                                  }
+                                  disabled={props.busy || leftoverBlocked(item)}
                                   onClick={() => props.onRequestDelete(item.id)}
                                 >
                                   <Trash class="icon-svg" aria-hidden="true" />
@@ -457,7 +466,7 @@ export function CleanupView(props: {
                                 <button
                                   class="btn btn-danger btn-sm confirm-button"
                                   type="button"
-                                  disabled={props.busy}
+                                  disabled={props.busy || leftoverBlocked(item)}
                                   onClick={() => props.onConfirmDelete(item)}
                                 >
                                   {t("common.delete")}
@@ -594,7 +603,9 @@ export function CleanupView(props: {
                                 disabled={
                                   confirming()
                                     ? runningAction()
-                                    : props.busy || running() !== null
+                                    : props.busy ||
+                                      running() !== null ||
+                                      Boolean(props.isActionBlocked?.(action, null))
                                 }
                                 onClick={() => {
                                   if (confirming()) void runAction(action);
@@ -696,7 +707,11 @@ export function CleanupView(props: {
                                             disabled={
                                               pathConfirming()
                                                 ? pathRunning()
-                                                : props.busy || running() !== null
+                                                : props.busy ||
+                                                  running() !== null ||
+                                                  Boolean(
+                                                    props.isActionBlocked?.(action, detail.path),
+                                                  )
                                             }
                                             onClick={() => {
                                               if (pathConfirming()) {

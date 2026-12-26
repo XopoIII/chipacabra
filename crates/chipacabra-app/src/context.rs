@@ -23,13 +23,21 @@ impl OperationContext {
         Self::default()
     }
 
-    /// Creates a context that also observes the legacy process-wide cancel flag.
+    /// Creates a context that observes the legacy process-wide cancel flag.
     ///
     /// Used by frontends that still expose a process-wide cancel command.
     pub fn with_global_cancel() -> Self {
         Self {
             cancel: CancelToken::with_global_fallback(),
         }
+    }
+
+    /// Creates a context backed by one explicit cancellation token.
+    ///
+    /// Use this for operations that can run concurrently so cancelling or
+    /// finishing one operation cannot affect another.
+    pub fn with_token(cancel: CancelToken) -> Self {
+        Self { cancel }
     }
 
     /// Requests cancellation for this operation.

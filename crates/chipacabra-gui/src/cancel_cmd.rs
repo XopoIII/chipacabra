@@ -10,17 +10,23 @@ use chipacabra_core::journal::ActiveBatch;
 /// elevated helper running in a separate process, a flag file in the helper's
 /// job directory is written and watched by its heartbeat thread.
 #[tauri::command]
-pub(crate) fn cancel_install() -> Result<bool, String> {
-    let Some(journal) = ActiveBatch::load() else {
+pub(crate) fn cancel_install(state: tauri::State<'_, crate::AppState>) -> Result<bool, String> {
+    let cancelled = state.operations.cancel_kind("install");
+    if !cancelled {
         chipacabra_core::cancel::request();
+    }
+    request_helper_cancel()
+}
+
+/// Writes the elevated helper's cancellation flag when one is active.
+pub(crate) fn request_helper_cancel() -> Result<bool, String> {
+    let Some(journal) = ActiveBatch::load() else {
         return Ok(false);
     };
-    if journal.kind != "install" {
+    if journal.kind != "install" || !journal.is_helper_active() {
         return Ok(false);
     }
     let Some(path) = cancel_flag_path(&journal) else {
-        // A local in-process install has no helper flag file.
-        chipacabra_core::cancel::request();
         return Ok(false);
     };
     // Do not set the process-wide flag here: the GUI's own waiter command
