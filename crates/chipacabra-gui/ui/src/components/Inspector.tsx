@@ -19,6 +19,7 @@ import {
   cliCommandForUpdate,
   displayVersion,
   formatBytes,
+  isSystemUpdate,
   keyOf,
   leftoverKindLabel,
   leftoverRiskLabel,
@@ -160,6 +161,7 @@ export function Inspector(props: {
             if (current.kind === "update" || current.kind === "skipped") {
               const update = current.item;
               const isSkipped = current.kind === "skipped";
+              const isSystem = isSystemUpdate(update);
               const bump = versionBump(update.version, update.available);
               const cli = cliCommandForUpdate(update);
               const key = keyOf(update);
@@ -233,14 +235,16 @@ export function Inspector(props: {
                           >
                             {t("inspector.updateNow")}
                           </button>
-                          <button
-                            class="btn"
-                            type="button"
-                            disabled={props.busy}
-                            onClick={() => props.onSkip(update)}
-                          >
-                            {t("update.skip")}
-                          </button>
+                          <Show when={!isSystem}>
+                            <button
+                              class="btn"
+                              type="button"
+                              disabled={props.busy}
+                              onClick={() => props.onSkip(update)}
+                            >
+                              {t("update.skip")}
+                            </button>
+                          </Show>
                         </>
                       }
                     >
@@ -253,18 +257,20 @@ export function Inspector(props: {
                         {t("inspector.restoreUpdate")}
                       </button>
                     </Show>
-                    <button
-                      class="btn btn-danger-ghost"
-                      type="button"
-                      aria-label={t("inspector.uninstallAria", { name: update.name })}
-                      disabled={props.busy}
-                      onClick={() => props.onUninstallKey(key, update.name)}
-                    >
-                      <span class="btn-icon">
-                        <Trash class="icon-svg" aria-hidden="true" />
-                      </span>
-                      {t("inspector.uninstall")}
-                    </button>
+                    <Show when={!isSystem}>
+                      <button
+                        class="btn btn-danger-ghost"
+                        type="button"
+                        aria-label={t("inspector.uninstallAria", { name: update.name })}
+                        disabled={props.busy}
+                        onClick={() => props.onUninstallKey(key, update.name)}
+                      >
+                        <span class="btn-icon">
+                          <Trash class="icon-svg" aria-hidden="true" />
+                        </span>
+                        {t("inspector.uninstall")}
+                      </button>
+                    </Show>
                   </div>
 
                   <div class="meta-section">

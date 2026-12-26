@@ -3,7 +3,7 @@
 English · [Russian](README.ru.md) · [Chinese](README.zh.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io%2Fchipacabra-a45a1a?style=flat-square)](https://xopoiii.github.io/chipacabra/)
-[![Version](https://img.shields.io/badge/version-0.19.1-61afef?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.20.0-61afef?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-50a14f?style=flat-square)](LICENSE-MIT)
 
 **A personal-first software updater for Windows, macOS and Linux.** Scans what is actually
@@ -74,6 +74,12 @@ running it, and applies updates from the CLI (`cpc`), interactive TUI, or deskto
 - **Safe uninstall & cleanup** — previews leftovers before removal, moves cleaned items
   to quarantine (`cpc undo`), and detects orphaned entries, broken shortcuts, autostart
   junk and WSL leftovers (`cpc leftovers`).
+- **System updates** — a separate **System** section in the TUI and desktop GUI for
+  Windows Update, macOS `softwareupdate`, Linux distribution packages and firmware
+  (`fwupd`), and Flatpak runtimes, alongside application updates.
+- **Self-update** — automatic update check at startup and one-click download/install of
+  a new `cpc` (CLI, TUI, Linux desktop) or desktop app release from the Minisign-signed
+  manifest with SHA-256 verification and progress.
 - **Automation & sync** — daily schedule (`cpc schedule`), diagnostics (`cpc doctor`),
   operation history (`cpc history`), and private `apps.toml` profile sync via path or
   private GitHub Gist (`cpc sync`).

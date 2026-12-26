@@ -10,12 +10,14 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
         // Navigation
         "nav.updates" => "更新",
+        "nav.system" => "系统",
         "nav.apps" => "应用",
         "nav.cleanup" => "清理",
         "nav.activity" => "活动",
         "nav.undo" => "撤销",
         "nav.doctor" => "诊断",
         "nav.settings" => "设置",
+        "nav.selfUpdate" => "更新 {version}",
         "nav.wslScan" => "WSL2 扫描",
 
         // Phases
@@ -34,6 +36,12 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "toolbar.providerPrefix" => "来源",
         "toolbar.groupFlat" => "平铺",
         "toolbar.groupProvider" => "按来源分组",
+
+        // Provider labels
+        "provider.windowsUpdate" => "Windows 更新",
+        "provider.macosUpdate" => "macOS 更新",
+        "provider.firmware" => "固件",
+        "provider.flatpakRuntime" => "Flatpak 运行时",
 
         // Updates
         "updates.meta" => "{active} 可用, {skipped} 已跳过",
@@ -58,6 +66,9 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "update.bump.major" => "大版本",
         "update.bump.minor" => "次版本",
         "update.bump.patch" => "补丁",
+
+        // System
+        "system.emptyAll" => "没有可用的系统更新。",
 
         // Apps
         "apps.subAll" => "全部",
@@ -164,6 +175,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "settings.sectionGithub" => "GitHub 账号",
         "settings.sectionSync" => "配置同步 (Gist)",
         "settings.sectionSchedule" => "每日计划任务",
+        "settings.selfUpdate" => "检查更新",
         "settings.theme" => "主题",
         "settings.theme.terminal" => "终端 (ANSI)",
         "settings.theme.oneDark" => "One Dark",
@@ -204,18 +216,36 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "modal.logTitle" => "会话操作日志",
         "modal.learnSearching" => "正在搜索 GitHub 与包管理器...",
         "modal.learnPreviewing" => "正在检查仓库发布...",
+        "selfUpdate.title" => "自更新",
+        "selfUpdate.currentVersion" => "当前版本：{version}",
+        "selfUpdate.targetVersion" => "新版本：{version}",
+        "selfUpdate.asset" => "文件：{name}",
+        "selfUpdate.assetSize" => "大小：{size}",
+        "selfUpdate.published" => "发布日期：{date}",
+        "selfUpdate.checking" => "正在检查更新...",
+        "selfUpdate.available" => "新的 cpc 版本已可安装。",
+        "selfUpdate.upToDate" => "cpc 已是最新版本。",
+        "selfUpdate.downloading" => "正在下载 {version}：{downloaded} / {total}",
+        "selfUpdate.downloadingUnknown" => "正在下载 {version}：{downloaded}",
+        "selfUpdate.installing" => "正在安装 cpc {version}...",
+        "selfUpdate.installed" => "已安装 cpc {version}。重启 cpc 后使用新版本。",
+        "selfUpdate.error" => "错误：{error}",
+        "selfUpdate.hintChecking" => "r 重新检查   Esc 关闭",
+        "selfUpdate.hintAvailable" => "Enter / i 下载并安装   r 重新检查   Esc 关闭",
+        "selfUpdate.hintBusy" => "正在下载和安装 — 请稍候",
 
         // Action bar & banners
         "bar.selected" => "已选 {n} 项",
         "bar.mouseOff" => "鼠标已关闭: 按 s 启用",
         "help.body" => {
-            "导航:\n  1-4 / Tab / Shift+Tab   切换分区（更新、应用、清理、活动）\n  j/k 或 ↑/↓              移动光标\n  J/K                     滚动右侧检查器\n  [ / ] 或 ←/→            切换应用与清理子标签\n  I                       显示/隐藏右侧检查器\n\n筛选与分组:\n  / 或 Ctrl+K             实时搜索（Enter 应用，Esc 清除）\n  p                       切换来源筛选\n  g                       切换列表 / 按来源分组（更新）\n\n操作:\n  Space / a               选择当前行 / 所有可见可选行\n  u                       安装更新 / 清理残留 / 运行维护\n  x                       卸载所选或当前应用\n  i                       跳过或恢复更新\n  Enter / n               详情、发行说明、展开分组、查找来源\n  o / y                   打开发行链接 / 复制 CLI（更新）\n  e                       打开安装路径（应用、残留）\n  r / R                   刷新检查 / 重试失败更新\n\n工具与窗口:\n  z                       隔离区 / 撤销清理\n  d                       环境诊断与自动修复\n  s                       设置（主题、语言、鼠标、GitHub、Gist、计划任务）\n  L                       会话操作日志\n  ?                       此帮助\n  q / Ctrl+C              退出（Esc/c 取消当前操作）\n\n鼠标:\n  点击侧栏、标签、行、复选框和操作按钮。\n  滚轮滚动列表、检查器和弹出的列表。\n  点击非破坏性窗口外部可关闭窗口。\n  按住 Shift 拖动可选择终端文本。"
+            "导航:\n  1-5 / Tab / Shift+Tab   切换分区（更新、系统、应用、清理、活动）\n  j/k 或 ↑/↓              移动光标\n  J/K                     滚动右侧检查器\n  [ / ] 或 ←/→            切换应用与清理子标签\n  I                       显示/隐藏右侧检查器\n\n筛选与分组:\n  / 或 Ctrl+K             实时搜索（Enter 应用，Esc 清除）\n  p                       切换来源筛选\n  g                       切换列表 / 按来源分组（更新、系统）\n\n操作:\n  Space / a               选择当前行 / 所有可见可选行\n  u                       安装更新 / 清理残留 / 运行维护\n  x                       卸载所选或当前应用（更新、应用）\n  i                       跳过或恢复更新（更新）\n  Enter / n               详情、发行说明、展开分组、查找来源\n  o / y                   打开发行链接 / 复制 CLI（更新、系统）\n  e                       打开安装路径（应用、残留）\n  r / R                   刷新检查 / 重试失败更新\n\n工具与窗口:\n  z                       隔离区 / 撤销清理\n  d                       环境诊断与自动修复\n  s                       设置（主题、语言、鼠标、GitHub、Gist、计划任务）\n  U                       检查更新 / 打开 cpc 自更新窗口\n  L                       会话操作日志\n  ?                       此帮助\n  q / Ctrl+C              退出（Esc/c 取消当前操作）\n\n鼠标:\n  点击侧栏、标签、行、复选框和操作按钮。\n  滚轮滚动列表、检查器和弹出的列表。\n  点击非破坏性窗口外部可关闭窗口。\n  按住 Shift 拖动可选择终端文本。"
         }
         "bar.helpHint" => {
-            "1-4 切换  j/k 移动  Space 选择  / 搜索  p 来源  g 分组  d 诊断  s 设置  ? 帮助  q 退出"
+            "1-5 切换  j/k 移动  Space 选择  / 搜索  p 来源  g 分组  d 诊断  s 设置  ? 帮助  q 退出"
         }
         "banner.blockers" => "被以下进程占用: {list} — 按 c 关闭并重试",
         "banner.syncError" => "配置同步失败: {error}",
+        "banner.selfUpdate" => "有可用更新：{version} — 按 U",
         "banner.providerErrors" => "{n} 个来源出错 — 按 d 查看详情, r 重试",
         "banner.failedUpdates" => "{n} 个更新失败 — 按 R 重试失败项, 4 查看活动",
         "banner.failedOperations" => "{n} 个操作失败 — 按 L 查看会话日志",

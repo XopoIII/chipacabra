@@ -7,6 +7,7 @@ use chipacabra_core::model::{
     AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions, Scope,
 };
 use chipacabra_core::ops::UpToDateApp;
+use chipacabra_core::self_update::{AvailableUpdate, ManifestAsset, ReleaseManifest};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -14,7 +15,7 @@ use ratatui::widgets::TableState;
 
 use super::draw;
 use crate::tui::app::App;
-use crate::tui::model::{HitMap, HitTarget, WorkerEvent};
+use crate::tui::model::{HitMap, HitTarget, Section, WorkerEvent};
 
 fn update() -> AppUpdate {
     AppUpdate {
@@ -42,8 +43,13 @@ fn update() -> AppUpdate {
 }
 
 fn ready_app() -> App {
+    ready_app_with_updates(Vec::new())
+}
+
+fn ready_app_with_updates(extra_updates: Vec<AppUpdate>) -> App {
     let mut results = CheckResults::default();
     results.updates.push(update());
+    results.updates.extend(extra_updates);
     results.leftovers.push(Leftover {
         id: "leftover:1".to_owned(),
         kind: LeftoverKind::OrphanedApp,
@@ -130,7 +136,7 @@ fn wide_rail_fits_large_leftover_badge() {
     app.workers_enabled = false;
     app.set_test_locale_en();
     app.apply_event(WorkerEvent::Checked(Ok(results)));
-    app.on_key(key(KeyCode::Char('3')));
+    app.on_key(key(KeyCode::Char('4')));
     let (text, _) = draw_text_sized(&app, 140, 36);
     assert!(text.contains("610.0 MiB"));
 }
@@ -170,11 +176,11 @@ fn update_action_bar_exposes_uninstall_button() {
 #[test]
 fn renders_apps_cleanup_doctor_settings_and_help_modals() {
     let mut app = ready_app();
-    app.on_key(key(KeyCode::Char('2')));
+    app.on_key(key(KeyCode::Char('3')));
     let (text, _) = draw_text_sized(&app, 130, 32);
     assert!(text.contains("Krita Stable"));
 
-    app.on_key(key(KeyCode::Char('3')));
+    app.on_key(key(KeyCode::Char('4')));
     let (text, _) = draw_text_sized(&app, 130, 32);
     assert!(text.contains("Orphan"));
 
@@ -197,4 +203,79 @@ fn renders_apps_cleanup_doctor_settings_and_help_modals() {
     app.on_key(key(KeyCode::Char('?')));
     let (text, _) = draw_text_sized(&app, 130, 32);
     assert!(text.contains("Shortcuts"));
+}
+
+fn self_update() -> AvailableUpdate {
+    AvailableUpdate {
+        manifest: ReleaseManifest {
+            schema: 1,
+            version: "0.20.0".to_owned(),
+            published_at: Some("2026-12-20T00:00:00Z".to_owned()),
+            assets: std::collections::BTreeMap::new(),
+            gui_assets: std::collections::BTreeMap::new(),
+        },
+        asset: ManifestAsset {
+            name: "cpc-0.20.0-x86_64.zip".to_owned(),
+            url: "https://github.com/Xopoiii/chipacabra/releases/download/v0.20.0/cpc.zip"
+                .to_owned(),
+            sha256: "00".repeat(32),
+            size: Some(2048),
+        },
+        target: "x86_64-pc-windows-msvc".to_owned(),
+    }
+}
+
+#[test]
+fn system_section_renders_only_system_updates_without_skip_or_uninstall() {
+    let mut linux = update();
+    linux.app.name = "Linux kernel".to_owned();
+    linux.package = "linux".to_owned();
+    linux.provider = "linux".to_owned();
+    let mut app = ready_app_with_updates(vec![linux]);
+    app.on_key(key(KeyCode::Char('2')));
+    let (text, hits) = draw_text_sized(&app, 140, 36);
+    assert!(text.contains("Linux kernel"));
+    assert!(!text.contains("Krita"));
+    assert!(text.contains("System"));
+    assert!(
+        hits.targets
+            .iter()
+            .any(|(_, target)| matches!(target, HitTarget::PrimaryAction))
+    );
+    assert!(
+        !hits
+            .targets
+            .iter()
+            .any(|(_, target)| matches!(target, HitTarget::SecondaryAction))
+    );
+    assert!(
+        !hits
+            .targets
+            .iter()
+            .any(|(_, target)| matches!(target, HitTarget::TertiaryAction))
+    );
+    assert!(
+        hits.targets
+            .iter()
+            .any(|(_, target)| matches!(target, HitTarget::Nav(Section::System)))
+    );
+}
+
+#[test]
+fn available_self_update_shows_banner_rail_action_and_modal() {
+    let mut app = ready_app();
+    app.apply_event(WorkerEvent::SelfUpdateChecked(Ok(Some(self_update()))));
+    let (text, hits) = draw_text_sized(&app, 140, 36);
+    assert!(text.contains("Update available"));
+    assert!(text.contains("v0.20.0"));
+    assert!(
+        hits.targets
+            .iter()
+            .any(|(_, target)| matches!(target, HitTarget::SelfUpdate))
+    );
+    app.on_key(key(KeyCode::Char('U')));
+    let (text, _) = draw_text_sized(&app, 140, 36);
+    assert!(text.contains("Self-update"));
+    assert!(text.contains("0.20.0"));
+    assert!(text.contains("cpc-0.20.0-x86_64.zip"));
 }

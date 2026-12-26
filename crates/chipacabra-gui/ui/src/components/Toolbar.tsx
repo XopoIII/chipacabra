@@ -6,12 +6,12 @@ import Search from "lucide-solid/icons/search";
 import X from "lucide-solid/icons/x";
 import { t } from "../i18n";
 import type { GroupMode, NavTab } from "../types";
-import { NO_SOURCE_FILTER } from "../utils";
+import { NO_SOURCE_FILTER, providerDisplayName } from "../utils";
 
 function providerOptionLabel(provider: string): string {
   if (provider === "wsl") return "WSL2";
   if (provider === NO_SOURCE_FILTER) return t("apps.noSourceTab");
-  return provider;
+  return providerDisplayName(provider);
 }
 
 export function Toolbar(props: {
@@ -32,7 +32,10 @@ export function Toolbar(props: {
   onRefresh: () => void;
 }) {
   const showProviderFilter = () =>
-    (props.activeTab === "updates" || props.activeTab === "apps") && props.providers.length > 1;
+    (props.activeTab === "updates" ||
+      props.activeTab === "system" ||
+      props.activeTab === "apps") &&
+    props.providers.length > 1;
 
   return (
     <header class="toolbar" data-tauri-drag-region>
@@ -54,7 +57,9 @@ export function Toolbar(props: {
             type="text"
             aria-label={t("toolbar.searchAria")}
             placeholder={
-              props.activeTab === "updates" || props.activeTab === "apps"
+              props.activeTab === "updates" ||
+              props.activeTab === "system" ||
+              props.activeTab === "apps"
                 ? t("toolbar.searchNameOrPackage")
                 : t("toolbar.searchPlaceholder", { title: props.title })
             }

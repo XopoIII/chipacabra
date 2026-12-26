@@ -2,6 +2,22 @@
 
 English · [Russian](RELEASE_NOTES.ru.md) · [Chinese](RELEASE_NOTES.zh.md)
 
+## chipacabra v0.20.0
+
+System updates section, startup self-update and refreshed dependencies.
+
+### Highlights
+
+- **System section:** a separate top-level **System** tab in the TUI and desktop GUI lists operating-system updates: Windows Update (software updates and drivers), macOS `softwareupdate`, Linux distribution packages and firmware (`fwupd`), and Flatpak runtimes. System rows can be installed but cannot be skipped or uninstalled.
+- **Self-update:** the TUI checks for `cpc` updates at startup and offers a self-update modal (`U` or Settings) with progress. The desktop app checks on start, shows an update banner with download progress, updates an installed `cpc` CLI from Settings, and supports self-update on Linux through the signed release manifest.
+- **Linux self-update:** `cpc self-update` now supports Linux; the signed manifest includes Linux CLI and desktop assets.
+- **Dependencies:** Rust dependencies in both workspaces and npm packages in the desktop GUI were updated to the latest versions.
+
+### Important
+
+- Some OS updates need a restart after installation; chipacabra never restarts the machine automatically.
+- Windows Update and `softwareupdate` installs can take several minutes without per-step progress.
+
 ## chipacabra v0.19.1
 
 Patch release with CI and test fixes; user-facing behavior is unchanged.

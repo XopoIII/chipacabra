@@ -4,6 +4,8 @@ use std::io::Write as _;
 
 use chipacabra_core::model::AppUpdate;
 
+use super::i18n::{Locale, t};
+
 /// Semantic version bump severity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum VersionBump {
@@ -70,14 +72,46 @@ pub(super) fn cli_command_for_update(update: &AppUpdate) -> String {
     }
 }
 
-/// Formats a provider display label including WSL distribution if present.
+/// Localization key for a provider display label, when it has a friendly name.
+fn provider_label_key(provider: &str) -> Option<&'static str> {
+    match provider {
+        "windows-update" => Some("provider.windowsUpdate"),
+        "macos-update" => Some("provider.macosUpdate"),
+        "firmware" => Some("provider.firmware"),
+        "flatpak-runtime" => Some("provider.flatpakRuntime"),
+        _ => None,
+    }
+}
+
+/// Formats an English provider display label including WSL distribution if present.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "English shorthand for callers without a locale")
+)]
 pub(super) fn provider_label(update: &AppUpdate) -> String {
+    provider_label_localized(Locale::En, update)
+}
+
+/// Formats a localized provider display label including WSL distribution if present.
+pub(super) fn provider_label_localized(locale: Locale, update: &AppUpdate) -> String {
     if let Some(distro) = update.scope.wsl_distro() {
         let manager = update.source.as_deref().unwrap_or(&update.provider);
         format!("wsl:{distro}/{manager}")
     } else {
-        update.provider.clone()
+        provider_label_key(&update.provider)
+            .map_or_else(|| update.provider.clone(), |key| t(locale, key).to_owned())
     }
+}
+
+/// Builds a fixed-width text progress bar for downloaded bytes.
+pub(super) fn progress_bar(downloaded: u64, total: Option<u64>) -> String {
+    const WIDTH: usize = 30;
+    let Some(total) = total.filter(|total| *total > 0) else {
+        return String::new();
+    };
+    let scaled = downloaded.min(total).saturating_mul(WIDTH as u64) / total;
+    let filled = usize::try_from(scaled).unwrap_or(WIDTH).min(WIDTH);
+    format!("[{}{}]", "█".repeat(filled), "░".repeat(WIDTH - filled))
 }
 
 /// Formats a Unix timestamp (seconds) as `YYYY-MM-DD HH:MM` (UTC) without external crates.
@@ -165,7 +199,15 @@ pub(super) fn reveal_path(path: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{VersionBump, display_version, format_timestamp, truncate, version_bump};
+    use super::{
+        VersionBump, display_version, format_timestamp, progress_bar, provider_label,
+        provider_label_localized, truncate, version_bump,
+    };
+    use crate::tui::i18n::Locale;
+    use chipacabra_core::model::{
+        AppMeta, AppUpdate, EntryId, InstallInfo, InstallSource, InstalledApp, ReportedVersions,
+        Scope,
+    };
 
     #[test]
     fn strips_build_metadata() {
@@ -200,5 +242,54 @@ mod tests {
     fn truncates_with_ellipsis() {
         assert_eq!(truncate("hello", 10), "hello");
         assert_eq!(truncate("hello world", 5), "hell…");
+    }
+
+    fn labeled_update(provider: &str) -> AppUpdate {
+        AppUpdate {
+            app: InstalledApp {
+                entry_id: EntryId::new("test:label"),
+                name: "Test".to_owned(),
+                publisher: None,
+                version: None,
+                reported_versions: ReportedVersions::default(),
+                source: InstallSource::WindowsRegistry,
+                install: InstallInfo::default(),
+                uninstall: None,
+                meta: AppMeta::default(),
+            },
+            package: "test".to_owned(),
+            available: "2.0".to_owned(),
+            provider: provider.to_owned(),
+            source: None,
+            current_released: None,
+            available_released: None,
+            release_notes: None,
+            release_url: None,
+            scope: Scope::Host,
+        }
+    }
+
+    #[test]
+    fn formats_provider_labels_for_system_providers() {
+        assert_eq!(
+            provider_label(&labeled_update("windows-update")),
+            "Windows Update"
+        );
+        assert_eq!(
+            provider_label(&labeled_update("macos-update")),
+            "macOS Update"
+        );
+        assert_eq!(provider_label(&labeled_update("firmware")), "Firmware");
+        assert_eq!(
+            provider_label(&labeled_update("flatpak-runtime")),
+            "Flatpak runtime"
+        );
+        assert_eq!(provider_label(&labeled_update("linux")), "linux");
+        assert_eq!(provider_label(&labeled_update("drivers")), "drivers");
+        assert_eq!(
+            provider_label_localized(Locale::Ru, &labeled_update("firmware")),
+            crate::tui::i18n::t(Locale::Ru, "provider.firmware")
+        );
+        assert_eq!(progress_bar(5, Some(10)).chars().count(), 32);
     }
 }

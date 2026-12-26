@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, BorderType, Borders, Paragraph};
 use super::SPINNER;
 use crate::tui::app::App;
 use crate::tui::app::doctor::DoctorHealth;
-use crate::tui::i18n::t;
+use crate::tui::i18n::{t, t_fmt};
 use crate::tui::model::{HitMap, HitTarget, Section};
 
 /// Draws the left Navigation Rail on wide terminals (`>= 96` cols).
@@ -27,11 +27,16 @@ pub(super) fn draw_rail(frame: &mut Frame, area: Rect, app: &App, hits: &mut Hit
         return;
     }
 
+    let footer_height = if app.available_self_update().is_some() {
+        6
+    } else {
+        5
+    };
     let [brand_area, nav_area, _, footer_area] = Layout::vertical([
         Constraint::Length(3),
         Constraint::Length(5),
         Constraint::Min(0),
-        Constraint::Length(5),
+        Constraint::Length(footer_height),
     ])
     .areas(inner);
 
@@ -61,7 +66,18 @@ fn draw_brand(frame: &mut Frame, area: Rect, app: &App) {
 fn draw_nav_items(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
     let theme = app.theme();
     let locale = app.locale();
-    let updates_count = app.results().updates.len();
+    let updates_count = app
+        .results()
+        .updates
+        .iter()
+        .filter(|update| !update.is_system())
+        .count();
+    let system_count = app
+        .results()
+        .updates
+        .iter()
+        .filter(|update| update.is_system())
+        .count();
     let apps_count = app.results().up_to_date.len()
         + app.results().wsl_packages.len()
         + app.results().unmanaged.len();
@@ -78,6 +94,12 @@ fn draw_nav_items(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
             Section::Updates,
             updates_count.to_string(),
             updates_count > 0,
+            false,
+        ),
+        (
+            Section::System,
+            system_count.to_string(),
+            system_count > 0,
             false,
         ),
         (Section::Apps, apps_count.to_string(), false, false),
@@ -166,6 +188,25 @@ fn draw_rail_footer(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap)
         y = y.saturating_add(1);
     }
 
+    if let Some(update) = app.available_self_update()
+        && y < max_y
+    {
+        let rect = Rect::new(area.x, y, area.width, 1);
+        hits.push(rect, HitTarget::SelfUpdate);
+        let version = format!("v{}", update.version());
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                footer_icon(ICON_UPDATE, theme.fresh),
+                Span::styled(
+                    t_fmt(locale, "nav.selfUpdate", &[("version", &version)]),
+                    Style::new().fg(theme.fresh).add_modifier(Modifier::BOLD),
+                ),
+            ])),
+            rect,
+        );
+        y = y.saturating_add(1);
+    }
+
     if y < max_y {
         let rect = Rect::new(area.x, y, area.width, 1);
         hits.push(rect, HitTarget::Undo);
@@ -182,7 +223,7 @@ fn draw_rail_footer(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap)
         };
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled(" ↺ ", Style::new().fg(theme.accent)),
+                footer_icon(ICON_UNDO, theme.accent),
                 Span::styled(t(locale, "nav.undo"), style),
                 Span::styled(badge, theme.muted()),
             ])),
@@ -202,7 +243,7 @@ fn draw_rail_footer(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap)
         };
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled(" ● ", Style::new().fg(dot_color)),
+                footer_icon(ICON_DOCTOR, dot_color),
                 Span::styled(t(locale, "nav.doctor"), Style::new().fg(theme.text)),
                 Span::styled(format!(" {status_text}"), Style::new().fg(dot_color)),
             ])),
@@ -216,12 +257,27 @@ fn draw_rail_footer(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap)
         hits.push(rect, HitTarget::Settings);
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled(" ⚙ ", Style::new().fg(theme.text_muted)),
+                footer_icon(ICON_SETTINGS, theme.text_muted),
                 Span::styled(t(locale, "nav.settings"), Style::new().fg(theme.text)),
             ])),
             rect,
         );
     }
+}
+
+/// Update arrow shown in the rail footer.
+const ICON_UPDATE: &str = "↑";
+/// Undo/rollback arrow shown in the rail footer.
+const ICON_UNDO: &str = "↺";
+/// Diagnostics status dot shown in the rail footer.
+const ICON_DOCTOR: &str = "●";
+/// Settings gear; the text variation selector keeps it the same width as the
+/// other footer icons instead of switching terminals to a wide emoji glyph.
+const ICON_SETTINGS: &str = "⚙\u{fe0e}";
+
+/// Builds one fixed-width rail footer icon cell so every action aligns.
+fn footer_icon(glyph: &'static str, color: ratatui::style::Color) -> Span<'static> {
+    Span::styled(format!(" {glyph} "), Style::new().fg(color))
 }
 
 /// Draws a compact 1-line top tab bar for narrow terminals (`< 96` cols).
@@ -235,24 +291,36 @@ pub(super) fn draw_top_tabs(frame: &mut Frame, area: Rect, app: &App, hits: &mut
         let label = format!(" {} {} ", section.number(), t(locale, section.title_key()));
         let width = crate::tui::format::display_width(&label);
         hits.push(Rect::new(x, area.y, width, 1), HitTarget::Nav(section));
-        x = x.saturating_add(width + 1);
+        x = x.saturating_add(width);
         let style = if active {
             theme.pill_active()
         } else {
             theme.muted()
         };
         spans.push(Span::styled(label, style));
-        spans.push(Span::raw(" "));
+    }
+    if let Some(update) = app.available_self_update() {
+        let version = format!("v{}", update.version());
+        let update_label = format!(
+            " ↑ {} ",
+            t_fmt(locale, "nav.selfUpdate", &[("version", &version)])
+        );
+        let update_w = crate::tui::format::display_width(&update_label);
+        hits.push(Rect::new(x, area.y, update_w, 1), HitTarget::SelfUpdate);
+        x = x.saturating_add(update_w);
+        spans.push(Span::styled(
+            update_label,
+            Style::new().fg(theme.fresh).add_modifier(Modifier::BOLD),
+        ));
     }
     let doctor_label = format!(" [d] {} ", t(locale, "nav.doctor"));
     let doctor_w = crate::tui::format::display_width(&doctor_label);
     hits.push(Rect::new(x, area.y, doctor_w, 1), HitTarget::Doctor);
-    x = x.saturating_add(doctor_w + 1);
+    x = x.saturating_add(doctor_w);
     let settings_label = format!(" [s] {} ", t(locale, "nav.settings"));
     let settings_w = crate::tui::format::display_width(&settings_label);
     hits.push(Rect::new(x, area.y, settings_w, 1), HitTarget::Settings);
     spans.push(Span::styled(doctor_label, theme.muted()));
-    spans.push(Span::raw(" "));
     spans.push(Span::styled(settings_label, theme.muted()));
     frame.render_widget(
         Paragraph::new(Line::from(spans)).style(theme.surface_style()),

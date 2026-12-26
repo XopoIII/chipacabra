@@ -10,8 +10,8 @@ use chipacabra_core::config::Profile;
 use chipacabra_core::doctor::Check;
 use chipacabra_core::journal::InterruptedBatch;
 use chipacabra_core::maintenance::MaintenanceAction;
-use chipacabra_core::model::AppUpdate;
 use chipacabra_core::quarantine::Manifest;
+use chipacabra_core::self_update::AvailableUpdate;
 use chipacabra_core::state::HistoryEntry;
 
 use super::i18n::{Language, Locale};
@@ -33,6 +33,7 @@ mod rows;
 #[cfg(test)]
 mod screenshot_helpers;
 mod select;
+pub(super) mod self_update;
 pub(super) mod settings;
 mod settings_events;
 #[cfg(test)]
@@ -40,7 +41,11 @@ mod tests;
 pub(super) mod uninstall;
 
 use learn::LearnState;
-pub(super) use rows::{AppRow, NO_SOURCE_PROVIDER, UpdateRow, provider_counts};
+pub(super) use rows::{
+    AppRow, NO_SOURCE_PROVIDER, UpdateRow, action_key, provider_counts, row_update,
+    update_in_section,
+};
+use self_update::SelfUpdateModal;
 use settings::SettingsModal;
 use uninstall::UninstallModal;
 
@@ -67,7 +72,7 @@ pub(super) struct App {
     tick: usize,
     quit: bool,
     filter: FilterState,
-    cursors: [usize; 4],
+    cursors: [usize; 5],
     inspector: InspectorPane,
     update_selected: BTreeSet<String>,
     selected_apps: BTreeSet<String>,
@@ -80,6 +85,9 @@ pub(super) struct App {
     quarantine_modal: Option<QuarantineModal>,
     doctor_modal: Option<DoctorModal>,
     settings_modal: Option<SettingsModal>,
+    self_update_modal: Option<SelfUpdateModal>,
+    self_update_available: Option<AvailableUpdate>,
+    self_update_auto_checked_at: Option<Instant>,
     blockers: Vec<chipacabra_core::blockers::Blocker>,
     maintenance_actions: Vec<MaintenanceAction>,
     maintenance_loading: bool,
@@ -136,7 +144,7 @@ impl App {
             tick: 0,
             quit: false,
             filter: FilterState::default(),
-            cursors: [0; 4],
+            cursors: [0; 5],
             inspector: InspectorPane::default(),
             update_selected: BTreeSet::new(),
             selected_apps: BTreeSet::new(),
@@ -149,6 +157,9 @@ impl App {
             quarantine_modal: None,
             doctor_modal: None,
             settings_modal: None,
+            self_update_modal: None,
+            self_update_available: None,
+            self_update_auto_checked_at: None,
             blockers: Vec::new(),
             maintenance_actions: Vec::new(),
             maintenance_loading: false,
@@ -383,6 +394,7 @@ impl App {
             || self.uninstall_modal.is_some()
             || self.learn.is_some()
             || self.settings_modal.is_some()
+            || self.self_update_modal.is_some()
             || self.doctor_modal.is_some()
             || self.quarantine_modal.is_some()
             || self.detail.is_some()
@@ -403,6 +415,7 @@ impl App {
             self.provider_filter.as_deref(),
             self.group_mode,
             &self.collapsed_groups,
+            self.section,
         )
     }
 
@@ -474,21 +487,5 @@ impl App {
         if self.log_lines.len() > 200 {
             self.log_lines.remove(0);
         }
-    }
-}
-
-/// Stable selection key for one maintenance action.
-pub(super) fn action_key(action: &MaintenanceAction) -> String {
-    format!("{}:{}", action.provider, action.id)
-}
-
-/// Helper to fetch an update from a row.
-pub(super) fn row_update<'a>(results: &'a CheckResults, row: &UpdateRow) -> Option<&'a AppUpdate> {
-    match row {
-        UpdateRow::Active(index) | UpdateRow::WslUpdate(index) => results.updates.get(*index),
-        UpdateRow::Skipped(index) => results.skipped.get(*index),
-        UpdateRow::ProviderHeader { .. }
-        | UpdateRow::WslDistroHeader { .. }
-        | UpdateRow::SkippedHeader { .. } => None,
     }
 }

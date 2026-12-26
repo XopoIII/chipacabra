@@ -8,7 +8,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use super::rows::UpdateRow;
 use super::{App, row_update};
 use crate::tui::format;
-use crate::tui::model::{AppsSubTab, CleanupSubTab, PendingAction, Phase, Section};
+use crate::tui::model::{AppsSubTab, CleanupSubTab, Phase, Section};
 use crate::tui::worker;
 
 impl App {
@@ -54,6 +54,7 @@ impl App {
         self.uninstall_modal = None;
         self.filter.editing = false;
         "checking for updates...".clone_into(&mut self.status);
+        self.ensure_self_update_auto_check();
 
         if self.workers_enabled() {
             worker::spawn_check_host(self.profile_path.clone(), self.tx.clone());
@@ -159,6 +160,7 @@ impl App {
             .filter(|update| {
                 self.update_selected
                     .contains(&chipacabra_app::update_key(update))
+                    && super::update_in_section(update, self.section)
             })
             .cloned()
             .collect()
@@ -190,7 +192,7 @@ impl App {
             return;
         }
         match self.section {
-            Section::Updates | Section::Apps => self.start_check(),
+            Section::Updates | Section::System | Section::Apps => self.start_check(),
             Section::Cleanup => match self.cleanup_sub_tab {
                 CleanupSubTab::Leftovers => self.start_check(),
                 CleanupSubTab::Maintenance => self.reload_maintenance(),
@@ -226,7 +228,7 @@ impl App {
     /// Triggers the primary action bar button for the active section.
     pub(super) fn trigger_primary_action(&mut self) {
         match self.section {
-            Section::Updates => self.start_install(),
+            Section::Updates | Section::System => self.start_install(),
             Section::Apps => self.start_uninstall_flow(),
             Section::Cleanup => match self.cleanup_sub_tab {
                 CleanupSubTab::Leftovers => self.confirm_clean(),
@@ -240,6 +242,7 @@ impl App {
     pub(super) fn trigger_secondary_action(&mut self) {
         match self.section {
             Section::Updates => self.toggle_skip_current(),
+            Section::System => {}
             Section::Apps => {
                 let unmanaged = self
                     .apps_visible()
@@ -266,7 +269,7 @@ impl App {
     /// Handles keys specific to the active section.
     pub(super) fn on_section_key(&mut self, key: KeyEvent) {
         match self.section {
-            Section::Updates => self.on_updates_key(key),
+            Section::Updates | Section::System => self.on_updates_key(key),
             Section::Apps => self.on_apps_key(key),
             Section::Cleanup => self.on_cleanup_key(key),
             Section::Activity => self.on_activity_key(key),
@@ -285,7 +288,7 @@ impl App {
             KeyCode::Char('y') => self.copy_current_cli(),
             KeyCode::Char('R') => self.retry_failed_updates(),
             KeyCode::Char('l') => {
-                if !self.busy() {
+                if self.section == Section::Updates && !self.busy() {
                     self.switch_to_unmanaged();
                 }
             }
@@ -416,83 +419,6 @@ impl App {
         match format::reveal_path(&path) {
             Ok(()) => self.set_status(format!("revealed {path}")),
             Err(error) => self.set_status(format!("cannot reveal path: {error}")),
-        }
-    }
-
-    /// Confirmation-modal key bindings.
-    pub(super) fn on_confirm_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
-                if let Some(confirm) = self.confirm.take() {
-                    self.execute_confirmed(confirm.action);
-                }
-            }
-            KeyCode::Char('n' | 'N' | 'q') | KeyCode::Esc => {
-                self.confirm = None;
-                self.set_status("cancelled");
-            }
-            _ => {}
-        }
-    }
-
-    /// Executes a confirmed destructive action.
-    fn execute_confirmed(&mut self, action: PendingAction) {
-        if self.busy() {
-            self.set_status("wait for the current operation to finish");
-            return;
-        }
-        match action {
-            PendingAction::Clean { items } => {
-                if let Err(error) = crate::tui::authorize_leftovers(&items) {
-                    self.set_status(&error);
-                    return;
-                }
-                let context = OperationContext::new();
-                self.begin_operation(
-                    context.clone(),
-                    Phase::Cleaning,
-                    "cleaning leftovers...".to_owned(),
-                );
-                if self.workers_enabled() {
-                    worker::spawn_cleanup(items, context, self.tx.clone());
-                }
-            }
-            PendingAction::Maintenance { actions } => {
-                if let Err(error) = crate::tui::authorize_maintenance(&actions) {
-                    self.set_status(&error);
-                    return;
-                }
-                let count = actions.len();
-                let context = OperationContext::new();
-                self.begin_operation(
-                    context.clone(),
-                    Phase::Maintaining,
-                    format!("running {count} maintenance action(s)..."),
-                );
-                if self.workers_enabled() {
-                    worker::spawn_maintenance(actions, context, self.tx.clone());
-                }
-            }
-            PendingAction::DoctorFix => {
-                let context = OperationContext::new();
-                self.begin_operation(
-                    context.clone(),
-                    Phase::Fixing,
-                    "applying doctor fixes...".to_owned(),
-                );
-                if self.workers_enabled() {
-                    worker::spawn_doctor_fix(self.profile_path.clone(), context, self.tx.clone());
-                }
-            }
-            PendingAction::DeleteGist => {
-                if let Some(modal) = self.settings_modal.as_mut() {
-                    modal.busy = true;
-                    modal.message = Some("deleting Gist on GitHub...".to_owned());
-                }
-                if self.workers_enabled() {
-                    worker::spawn_sync_remove(true, self.tx.clone());
-                }
-            }
         }
     }
 }

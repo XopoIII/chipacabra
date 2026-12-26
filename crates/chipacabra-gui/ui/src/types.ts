@@ -7,7 +7,10 @@ export type LocalizedText = string | TextMessage;
 
 export type ThemeMode = "system" | "dark" | "light";
 
-export type NavTab = "updates" | "apps" | "cleanup" | "activity";
+export type NavTab = "updates" | "system" | "apps" | "cleanup" | "activity";
+
+/** Whether an update targets an application or the operating system. */
+export type UpdateOrigin = "application" | "system";
 
 export type AppsSubTab = "all" | "upToDate" | "wsl" | "unmanaged";
 
@@ -37,6 +40,7 @@ export type UpdateView = {
   installSource?: string | null;
   installerVersion?: string | null;
   executableVersion?: string | null;
+  origin?: UpdateOrigin;
 };
 
 export type UpToDateView = {
@@ -535,4 +539,18 @@ export type SelfUpdateInfo = {
   version: string;
   notes: string | null;
   date: string | null;
+};
+
+export type SelfUpdateSource = "app" | "cli";
+
+export type SelfUpdateProgress = {
+  downloaded: number;
+  total: number | null;
+  source?: SelfUpdateSource;
+};
+
+export type CliUpdateInfo = {
+  currentVersion: string;
+  version: string;
+  path: string;
 };

@@ -1,6 +1,7 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import CircleArrowUp from "lucide-solid/icons/circle-arrow-up";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import {
@@ -20,6 +21,7 @@ import type {
   CheckProgress,
   CheckView,
   CleanupProgress,
+  CliUpdateInfo,
   ConflictPick,
   ConflictResolution,
   ConflictSide,
@@ -52,6 +54,7 @@ import type {
   RepoPreview,
   SourceCandidate,
   SelfUpdateInfo,
+  SelfUpdateProgress,
   SourceDialogState,
   SyncConflict,
   SyncInfo,
@@ -81,6 +84,7 @@ import {
   applyTheme,
   displayVersion,
   firstErrorLine,
+  formatBytes,
   formatElapsed,
   formatInstallResultDetail,
   formatInstallStage,
@@ -89,6 +93,7 @@ import {
   formatWarningDetail,
   installProgressFraction,
   isElevationCancelled,
+  isSystemUpdate,
   keyOf,
   matchesNameOrPackage,
   mergeBy,
@@ -119,6 +124,18 @@ const ACTIVITY_LIMIT = 200;
 
 function conflictKey(conflict: SyncConflict): string {
   return `${conflict.provider}\u0000${conflict.distro ?? ""}\u0000${conflict.name}`;
+}
+
+function selfUpdateProgressLabel(progress: SelfUpdateProgress): string {
+  if (progress.total != null && progress.total > 0) {
+    const percent = Math.min(100, Math.round((progress.downloaded / progress.total) * 100));
+    return t("selfUpdate.progress", {
+      percent,
+      downloaded: formatBytes(progress.downloaded),
+      total: formatBytes(progress.total),
+    });
+  }
+  return t("selfUpdate.progressUnknown", { downloaded: formatBytes(progress.downloaded) });
 }
 
 function App() {
@@ -216,6 +233,17 @@ function App() {
   const [selfUpdateBusy, setSelfUpdateBusy] = createSignal(false);
   const [selfUpdateMessage, setSelfUpdateMessage] = createSignal<string | null>(null);
   const [selfUpdateError, setSelfUpdateError] = createSignal<string | null>(null);
+  const [selfUpdateProgress, setSelfUpdateProgress] = createSignal<SelfUpdateProgress | null>(
+    null,
+  );
+  const [selfUpdateDismissed, setSelfUpdateDismissed] = createSignal(false);
+  const [cliUpdate, setCliUpdate] = createSignal<CliUpdateInfo | null>(null);
+  const [cliUpdateBusy, setCliUpdateBusy] = createSignal(false);
+  const [cliUpdateMessage, setCliUpdateMessage] = createSignal<string | null>(null);
+  const [cliUpdateError, setCliUpdateError] = createSignal<string | null>(null);
+  const [cliUpdateProgress, setCliUpdateProgress] = createSignal<SelfUpdateProgress | null>(
+    null,
+  );
   const [githubStatus, setGithubStatus] = createSignal<GithubStatus | null>(null);
   const [githubError, setGithubError] = createSignal<string | null>(null);
   const [githubBusy, setGithubBusy] = createSignal(false);
@@ -274,9 +302,25 @@ function App() {
     leftovers().reduce((total, item) => total + (item.sizeBytes ?? 0), 0),
   );
 
+  const applicationUpdates = createMemo(() => updates().filter((update) => !isSystemUpdate(update)));
+  const systemUpdates = createMemo(() => updates().filter(isSystemUpdate));
+  const applicationSkipped = createMemo(() =>
+    skipped().filter((update) => !isSystemUpdate(update)),
+  );
+  const tabUpdates = createMemo(() => {
+    switch (activeTab()) {
+      case "system":
+        return systemUpdates();
+      case "updates":
+        return applicationUpdates();
+      default:
+        return updates();
+    }
+  });
+
   const updateProviders = createMemo(() => {
     const counts = new Map<string, number>();
-    for (const update of updates()) {
+    for (const update of tabUpdates()) {
       counts.set(update.provider, (counts.get(update.provider) ?? 0) + 1);
     }
     return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
@@ -317,7 +361,7 @@ function App() {
   const filteredUpdates = createMemo(() => {
     const needle = query().trim().toLowerCase();
     const provider = providerFilter();
-    return updates().filter((update) => {
+    return tabUpdates().filter((update) => {
       if (provider !== null && update.provider !== provider) return false;
       return matchesNameOrPackage(needle, update.name, update.package);
     });
@@ -338,6 +382,7 @@ function App() {
   });
 
   const wslGroups = createMemo<WslGroup[]>(() => {
+    if (activeTab() !== "updates") return [];
     const groups = new Map<string, UpdateView[]>();
     for (const update of filteredUpdates()) {
       const distro = update.wslDistro;
@@ -410,7 +455,12 @@ function App() {
   });
 
   const selectedCount = createMemo(
-    () => updates().filter((update) => !update.wslDistro && selected().has(keyOf(update))).length,
+    () =>
+      tabUpdates().filter((update) => !update.wslDistro && selected().has(keyOf(update))).length,
+  );
+
+  const selectedApplicationCount = createMemo(
+    () => applicationUpdates().filter((update) => selected().has(keyOf(update))).length,
   );
 
   const allAppsSelected = createMemo(() => {
@@ -460,12 +510,21 @@ function App() {
   const toolbarInfo = createMemo(() => {
     switch (activeTab()) {
       case "updates": {
-        const wslCount = updates().filter((item) => item.wslDistro).length;
-        const parts = [t("toolbar.updatesAvailable", { count: updates().length })];
+        const appUpdates = applicationUpdates();
+        const appSkipped = applicationSkipped();
+        const wslCount = appUpdates.filter((item) => item.wslDistro).length;
+        const parts = [t("toolbar.updatesAvailable", { count: appUpdates.length })];
         if (wslCount > 0) parts.push(t("toolbar.updatesWsl", { count: wslCount }));
-        if (skipped().length > 0) parts.push(t("toolbar.updatesSkipped", { count: skipped().length }));
+        if (appSkipped.length > 0) {
+          parts.push(t("toolbar.updatesSkipped", { count: appSkipped.length }));
+        }
         return { title: t("tab.updates"), meta: parts.join(" · ") };
       }
+      case "system":
+        return {
+          title: t("tab.system"),
+          meta: tPlural(systemUpdates().length, "status.updatesAvailable"),
+        };
       case "apps":
         return {
           title: t("tab.apps"),
@@ -603,7 +662,7 @@ function App() {
 
   function applyInstalledUpdate(update: UpdateView) {
     const key = keyOf(update);
-    if (!update.wslDistro) {
+    if (!update.wslDistro && !isSystemUpdate(update)) {
       const incoming = upToDateEntry(update);
       const names = new Set([update.name, incoming.name]);
       setUpToDate((previous) => [
@@ -871,6 +930,7 @@ function App() {
   let installInFlight = false;
 
   async function skipUpdate(update: UpdateView) {
+    if (isSystemUpdate(update)) return;
     const key = keyOf(update);
     setSkippingKey(key);
     try {
@@ -1053,16 +1113,23 @@ function App() {
     }
   }
 
-  async function checkSelfUpdate() {
+  async function checkSelfUpdate(options: { manual?: boolean } = {}) {
+    const manual = options.manual !== false;
     setSelfUpdateBusy(true);
-    setSelfUpdateError(null);
-    setSelfUpdateMessage(null);
+    if (manual) {
+      setSelfUpdateError(null);
+      setSelfUpdateMessage(null);
+    }
     try {
       const result = await invoke<SelfUpdateInfo | null>("self_update_check");
       setSelfUpdate(result);
-      if (!result) setSelfUpdateMessage(t("settings.selfUpdateUpToDate"));
+      if (result) {
+        setSelfUpdateDismissed(false);
+      } else if (manual) {
+        setSelfUpdateMessage(t("settings.selfUpdateUpToDate"));
+      }
     } catch (error) {
-      setSelfUpdateError(String(error));
+      if (manual) setSelfUpdateError(String(error));
     } finally {
       setSelfUpdateBusy(false);
     }
@@ -1071,13 +1138,51 @@ function App() {
   async function installSelfUpdate() {
     setSelfUpdateBusy(true);
     setSelfUpdateError(null);
+    setSelfUpdateProgress(null);
     try {
       await invoke("self_update_install");
+      setSelfUpdate(null);
       setSelfUpdateMessage(t("settings.selfUpdateInstalled"));
     } catch (error) {
       setSelfUpdateError(String(error));
     } finally {
       setSelfUpdateBusy(false);
+      setSelfUpdateProgress(null);
+    }
+  }
+
+  async function checkCliUpdate(options: { manual?: boolean } = {}) {
+    const manual = options.manual !== false;
+    setCliUpdateBusy(true);
+    if (manual) {
+      setCliUpdateError(null);
+      setCliUpdateMessage(null);
+    }
+    try {
+      const result = await invoke<CliUpdateInfo | null>("cli_update_check");
+      setCliUpdate(result);
+      if (!result && manual) setCliUpdateMessage(t("settings.cliUpdateUpToDate"));
+    } catch (error) {
+      if (manual) setCliUpdateError(String(error));
+    } finally {
+      setCliUpdateBusy(false);
+    }
+  }
+
+  async function installCliUpdate() {
+    setCliUpdateBusy(true);
+    setCliUpdateError(null);
+    setCliUpdateMessage(null);
+    setCliUpdateProgress(null);
+    try {
+      await invoke("cli_update_install");
+      setCliUpdate(null);
+      setCliUpdateMessage(t("settings.cliUpdateInstalled"));
+    } catch (error) {
+      setCliUpdateError(String(error));
+    } finally {
+      setCliUpdateBusy(false);
+      setCliUpdateProgress(null);
     }
   }
 
@@ -1461,7 +1566,7 @@ function App() {
   }
 
   async function installSelected() {
-    const keys = updates()
+    const keys = tabUpdates()
       .filter((update) => !update.wslDistro && selected().has(keyOf(update)))
       .map(keyOf);
     await installKeys(keys);
@@ -1628,7 +1733,7 @@ function App() {
   }
 
   function uninstallSelectedUpdates() {
-    const keys = updates()
+    const keys = applicationUpdates()
       .filter((update) => selected().has(keyOf(update)))
       .map(keyOf);
     void openBatchUninstall(keys);
@@ -1678,6 +1783,8 @@ function App() {
   }
 
   async function openUninstallPlan(key: string, name: string) {
+    const target = updates().find((update) => keyOf(update) === key);
+    if (target && isSystemUpdate(target)) return;
     setPlanLoading(true);
     setPendingPlan(null);
     setPlanSelected(new Set<string>());
@@ -1865,10 +1972,12 @@ function App() {
     } else if (event.key === "1") {
       selectTab("updates");
     } else if (event.key === "2") {
-      selectTab("apps");
+      selectTab("system");
     } else if (event.key === "3") {
-      selectTab("cleanup");
+      selectTab("apps");
     } else if (event.key === "4") {
+      selectTab("cleanup");
+    } else if (event.key === "5") {
       selectTab("activity");
     }
   }
@@ -1884,6 +1993,13 @@ function App() {
     });
   };
 
+  track(
+    listen<SelfUpdateProgress>("self-update-progress", (event) => {
+      const payload = event.payload;
+      if (payload.source === "cli") setCliUpdateProgress(payload);
+      else setSelfUpdateProgress(payload);
+    }),
+  );
   track(
     listen<CheckProgress>("check-progress", (event) => {
       const next = event.payload;
@@ -2063,6 +2179,8 @@ function App() {
     void loadDoctor();
     void loadTouchId();
     void loadQuarantine();
+    void checkSelfUpdate({ manual: false });
+    void checkCliUpdate({ manual: false });
     void resumeActiveInstall().then((resumed) => {
       if (!resumed) void runCheck();
     });
@@ -2104,7 +2222,8 @@ function App() {
       <Sidebar
         activeTab={activeTab()}
         onSelectTab={selectTab}
-        updatesCount={updates().length}
+        updatesCount={applicationUpdates().length}
+        systemCount={systemUpdates().length}
         appsCount={upToDate().length + unmanaged().length}
         leftoversCount={leftovers().length}
         leftoverBytes={leftoverTotal()}
@@ -2149,6 +2268,46 @@ function App() {
         />
 
         <div class="stage">
+          <Show when={!selfUpdateDismissed() ? selfUpdate() : null}>
+            {(update) => (
+              <div class="notice ok self-update-banner" role="status">
+                <span class="notice-icon">
+                  <CircleArrowUp class="icon-svg" aria-hidden="true" />
+                </span>
+                <span class="notice-body">
+                  <span class="notice-title">
+                    {t("banner.selfUpdateTitle", { version: update().version })}
+                  </span>
+                  <span class="notice-text">
+                    {selfUpdateBusy() && selfUpdateProgress()
+                      ? selfUpdateProgressLabel(selfUpdateProgress()!)
+                      : t("banner.selfUpdateText", { version: update().version })}
+                  </span>
+                  <span class="notice-actions">
+                    <button
+                      class="btn btn-sm btn-primary"
+                      type="button"
+                      disabled={selfUpdateBusy()}
+                      onClick={() => void installSelfUpdate()}
+                    >
+                      {selfUpdateBusy()
+                        ? t("banner.selfUpdateInstalling")
+                        : t("banner.selfUpdateInstall")}
+                    </button>
+                    <button
+                      class="btn btn-sm"
+                      type="button"
+                      disabled={selfUpdateBusy()}
+                      onClick={() => setSelfUpdateDismissed(true)}
+                    >
+                      {t("banner.dismiss")}
+                    </button>
+                  </span>
+                </span>
+              </div>
+            )}
+          </Show>
+
           <Show when={blocked().length > 0}>
             <div class="notice warning">
               <span class="notice-icon">
@@ -2383,13 +2542,14 @@ function App() {
             )}
           </Show>
 
-          <Show when={activeTab() === "updates"}>
+          <Show when={activeTab() === "updates" || activeTab() === "system"}>
             <UpdatesView
               phase={phase()}
               checkProgress={checkProgress()}
               checkStages={checkStages()}
               wslChecking={wslChecking()}
-              updates={updates()}
+              updates={tabUpdates()}
+              systemMode={activeTab() === "system"}
               hostFiltered={hostFiltered()}
               providerGroups={providerGroups()}
               groupMode={groupMode()}
@@ -2400,7 +2560,7 @@ function App() {
               onToggleDistro={toggleDistro}
               onInstallWslGroup={installWslGroup}
               onUninstallWslGroup={uninstallWslGroup}
-              skipped={skipped()}
+              skipped={activeTab() === "system" ? [] : applicationSkipped()}
               skippedOpen={skippedOpen()}
               onToggleSkipped={() => setSkippedOpen((open) => !open)}
               selected={selected()}
@@ -2602,15 +2762,15 @@ function App() {
             </button>
           </Show>
 
-          <Show when={activeTab() === "updates"}>
-            <Show when={selected().size > 0}>
+          <Show when={activeTab() === "updates" || activeTab() === "system"}>
+            <Show when={activeTab() === "updates" && selectedApplicationCount() > 0}>
               <button
                 class="btn btn-danger"
                 type="button"
                 disabled={busy()}
                 onClick={() => uninstallSelectedUpdates()}
               >
-                {t("action.uninstallCount", { count: selected().size })}
+                {t("action.uninstallCount", { count: selectedApplicationCount() })}
               </button>
             </Show>
             <span
@@ -2738,8 +2898,16 @@ function App() {
         selfUpdateBusy={selfUpdateBusy()}
         selfUpdateMessage={selfUpdateMessage()}
         selfUpdateError={selfUpdateError()}
+        selfUpdateProgress={selfUpdateProgress()}
         onCheckSelfUpdate={() => void checkSelfUpdate()}
         onInstallSelfUpdate={() => void installSelfUpdate()}
+        cliUpdate={cliUpdate()}
+        cliUpdateBusy={cliUpdateBusy()}
+        cliUpdateMessage={cliUpdateMessage()}
+        cliUpdateError={cliUpdateError()}
+        cliUpdateProgress={cliUpdateProgress()}
+        onCheckCliUpdate={() => void checkCliUpdate()}
+        onInstallCliUpdate={() => void installCliUpdate()}
         onClose={() => setSettingsOpen(false)}
       />
 

@@ -15,6 +15,25 @@ mod apps;
 pub(in crate::tui) use apps::AppRow;
 pub(super) use apps::app_rows;
 
+/// Stable selection key for one maintenance action.
+pub(in crate::tui) fn action_key(action: &MaintenanceAction) -> String {
+    format!("{}:{}", action.provider, action.id)
+}
+
+/// Fetches the update referenced by a visible update row.
+pub(in crate::tui) fn row_update<'a>(
+    results: &'a CheckResults,
+    row: &UpdateRow,
+) -> Option<&'a AppUpdate> {
+    match row {
+        UpdateRow::Active(index) | UpdateRow::WslUpdate(index) => results.updates.get(*index),
+        UpdateRow::Skipped(index) => results.skipped.get(*index),
+        UpdateRow::ProviderHeader { .. }
+        | UpdateRow::WslDistroHeader { .. }
+        | UpdateRow::SkippedHeader { .. } => None,
+    }
+}
+
 /// Special provider filter key for unmanaged applications in Apps.
 pub(in crate::tui) const NO_SOURCE_PROVIDER: &str = "__no_source__";
 
@@ -70,6 +89,15 @@ fn matches_name_or_package(needle: &str, name: &str, package: &str) -> bool {
         || package.to_lowercase().contains(needle)
 }
 
+/// Whether an update belongs in the given section (Updates or System).
+pub(in crate::tui) fn update_in_section(update: &AppUpdate, section: Section) -> bool {
+    match section {
+        Section::System => update.is_system(),
+        Section::Updates => !update.is_system(),
+        _ => true,
+    }
+}
+
 /// Returns provider counts for the provider filter and System Overview.
 pub(in crate::tui) fn provider_counts(
     results: &CheckResults,
@@ -77,9 +105,12 @@ pub(in crate::tui) fn provider_counts(
 ) -> Vec<(String, usize)> {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     match section {
-        Section::Updates => {
+        Section::Updates | Section::System => {
             for update in results.updates.iter().chain(&results.skipped) {
-                let key = if update.scope.wsl_distro().is_some() {
+                if !update_in_section(update, section) {
+                    continue;
+                }
+                let key = if section == Section::Updates && update.scope.wsl_distro().is_some() {
                     "wsl".to_owned()
                 } else {
                     update.provider.clone()
@@ -114,14 +145,21 @@ pub(in crate::tui) fn provider_counts(
     counts.into_iter().collect()
 }
 
-/// Checks whether one update matches the search filter and provider filter.
-fn update_matches(update: &AppUpdate, needle: &str, provider_filter: Option<&str>) -> bool {
+/// Checks whether one update matches the section, search filter and provider filter.
+fn update_matches(
+    update: &AppUpdate,
+    needle: &str,
+    provider_filter: Option<&str>,
+    section: Section,
+) -> bool {
     let provider_ok = match provider_filter {
         None => true,
         Some("wsl") => update.scope.wsl_distro().is_some(),
         Some(p) => update.scope.wsl_distro().is_none() && update.provider == p,
     };
-    provider_ok && matches_name_or_package(needle, &update.app.name, &update.package)
+    update_in_section(update, section)
+        && provider_ok
+        && matches_name_or_package(needle, &update.app.name, &update.package)
 }
 
 /// Appends host update rows (flat or grouped by provider).
@@ -176,7 +214,7 @@ fn push_wsl_rows(
     }
 }
 
-/// Appends the collapsible skipped updates section.
+/// Appends the collapsible skipped updates section (Updates only).
 fn push_skipped_rows(
     results: &CheckResults,
     needle: &str,
@@ -188,7 +226,7 @@ fn push_skipped_rows(
         .skipped
         .iter()
         .enumerate()
-        .filter(|(_, update)| update_matches(update, needle, provider_filter))
+        .filter(|(_, update)| update_matches(update, needle, provider_filter, Section::Updates))
         .map(|(index, _)| index)
         .collect();
     if skipped_indices.is_empty() {
@@ -211,15 +249,18 @@ pub(super) fn update_rows(
     provider_filter: Option<&str>,
     group_mode: GroupMode,
     collapsed: &BTreeSet<String>,
+    section: Section,
 ) -> Vec<UpdateRow> {
     let needle = filter.to_lowercase();
     let mut host_indices = Vec::new();
     let mut wsl_by_distro: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (index, update) in results.updates.iter().enumerate() {
-        if !update_matches(update, &needle, provider_filter) {
+        if !update_matches(update, &needle, provider_filter, section) {
             continue;
         }
-        if let Some(distro) = update.scope.wsl_distro() {
+        if section == Section::Updates
+            && let Some(distro) = update.scope.wsl_distro()
+        {
             wsl_by_distro
                 .entry(distro.to_owned())
                 .or_default()
@@ -231,8 +272,10 @@ pub(super) fn update_rows(
 
     let mut rows = Vec::new();
     push_host_rows(results, host_indices, group_mode, collapsed, &mut rows);
-    push_wsl_rows(wsl_by_distro, collapsed, &mut rows);
-    push_skipped_rows(results, &needle, provider_filter, collapsed, &mut rows);
+    if section == Section::Updates {
+        push_wsl_rows(wsl_by_distro, collapsed, &mut rows);
+        push_skipped_rows(results, &needle, provider_filter, collapsed, &mut rows);
+    }
     rows
 }
 

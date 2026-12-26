@@ -1999,6 +1999,15 @@ select:focus-visible {
   border: 1px solid color-mix(in srgb, var(--fresh) 30%, transparent);
 }
 
+.self-update-banner {
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.self-update-banner .notice-icon {
+  color: var(--accent);
+}
+
 .notice-icon {
   width: 16px;
   height: 16px;

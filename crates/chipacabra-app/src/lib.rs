@@ -14,6 +14,7 @@ pub mod install;
 pub mod keys;
 pub mod profile;
 pub mod removal;
+pub mod self_update;
 pub mod settings;
 pub mod types;
 pub mod updates;

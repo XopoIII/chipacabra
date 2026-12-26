@@ -16,10 +16,28 @@ use super::manifest::MAX_ASSET_BYTES;
 /// binary is missing, the archive is malformed or the extracted file exceeds
 /// the size limit.
 pub fn extract_binary(asset_name: &str, bytes: &[u8]) -> Result<Vec<u8>, SelfUpdateError> {
+    extract_named(asset_name, bytes, expected_binary())
+}
+
+/// Extracts the `chipacabra-gui` binary from a Linux desktop release archive.
+///
+/// # Errors
+/// Returns [`SelfUpdateError`] when the archive is unsupported or malformed
+/// or does not contain `chipacabra-gui`.
+pub fn extract_gui_binary(asset_name: &str, bytes: &[u8]) -> Result<Vec<u8>, SelfUpdateError> {
+    extract_named(asset_name, bytes, "chipacabra-gui")
+}
+
+/// Extracts one expected plain file name from a `.tar.gz` or `.zip` archive.
+fn extract_named(
+    asset_name: &str,
+    bytes: &[u8],
+    expected: &'static str,
+) -> Result<Vec<u8>, SelfUpdateError> {
     if has_suffix(asset_name, ".tar.gz") || has_suffix(asset_name, ".tgz") {
-        extract_tar_gz(bytes)
+        extract_tar_gz(bytes, expected)
     } else if has_suffix(asset_name, ".zip") {
-        extract_zip(bytes)
+        extract_zip(bytes, expected)
     } else {
         Err(SelfUpdateError::Archive(format!(
             "unsupported update archive format: {asset_name}"
@@ -38,24 +56,26 @@ fn expected_binary() -> &'static str {
     if cfg!(windows) { "cpc.exe" } else { "cpc" }
 }
 
-/// Whether a path from an archive is a plain file name.
+/// Whether a path from an archive is a plain file name without traversal.
 fn safe_entry_name(path: &Path, expected: &str) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name == expected)
-        && path
-            .components()
-            .all(|component| matches!(component, std::path::Component::Normal(_)))
+        && path.components().all(|component| {
+            matches!(
+                component,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        })
 }
 
 /// Reads a bounded regular file from a tar.gz archive.
-fn extract_tar_gz(bytes: &[u8]) -> Result<Vec<u8>, SelfUpdateError> {
+fn extract_tar_gz(bytes: &[u8], expected: &str) -> Result<Vec<u8>, SelfUpdateError> {
     let decoder = flate2::read::GzDecoder::new(bytes);
     let mut archive = tar::Archive::new(decoder);
     let entries = archive
         .entries()
         .map_err(|error| SelfUpdateError::Archive(format!("cannot read tar archive: {error}")))?;
-    let expected = expected_binary();
     for entry in entries {
         let mut entry = entry
             .map_err(|error| SelfUpdateError::Archive(format!("invalid tar entry: {error}")))?;
@@ -80,11 +100,10 @@ fn extract_tar_gz(bytes: &[u8]) -> Result<Vec<u8>, SelfUpdateError> {
 }
 
 /// Reads a bounded regular file from a zip archive.
-fn extract_zip(bytes: &[u8]) -> Result<Vec<u8>, SelfUpdateError> {
+fn extract_zip(bytes: &[u8], expected: &str) -> Result<Vec<u8>, SelfUpdateError> {
     let reader = std::io::Cursor::new(bytes);
     let mut archive = zip::ZipArchive::new(reader)
         .map_err(|error| SelfUpdateError::Archive(format!("cannot read zip archive: {error}")))?;
-    let expected = expected_binary();
     for index in 0..archive.len() {
         let mut file = archive
             .by_index(index)
@@ -124,7 +143,7 @@ fn read_bounded<R: Read>(reader: &mut R, limit: u64) -> Result<Vec<u8>, SelfUpda
 
 #[cfg(test)]
 mod tests {
-    use super::{expected_binary, extract_binary, safe_entry_name};
+    use super::{expected_binary, extract_binary, extract_gui_binary, safe_entry_name};
     use crate::self_update::SelfUpdateError;
     use std::path::Path;
 
@@ -165,6 +184,22 @@ mod tests {
         let error = extract_binary("cpc.tar.gz", &missing).expect_err("missing binary");
         assert!(matches!(error, SelfUpdateError::Archive(_)));
         let error = extract_binary("cpc.rpm", b"data").expect_err("unsupported format");
+        assert!(matches!(error, SelfUpdateError::Archive(_)));
+    }
+
+    #[test]
+    fn extracts_gui_binary_from_dot_prefixed_tar_entry() {
+        let archive = tar_gz(&[
+            ("./chipacabra.desktop", b"desktop"),
+            ("./chipacabra-gui", b"gui-binary"),
+        ]);
+        assert_eq!(
+            extract_gui_binary("chipacabra-gui-x86_64-unknown-linux-gnu.tar.gz", &archive)
+                .expect("extracts gui"),
+            b"gui-binary"
+        );
+        let missing = tar_gz(&[("cpc", b"cli")]);
+        let error = extract_gui_binary("chipacabra-gui.tar.gz", &missing).expect_err("missing");
         assert!(matches!(error, SelfUpdateError::Archive(_)));
     }
 

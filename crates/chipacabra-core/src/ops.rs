@@ -32,6 +32,7 @@ use crate::scan::normalize;
 use crate::wsl::Wsl;
 
 mod check;
+mod check_stages;
 #[cfg(windows)]
 mod coverage;
 mod learn;
@@ -42,7 +43,9 @@ pub use check::{
     check, check_host_with_progress, check_with_progress, check_wsl, check_wsl_with_progress,
 };
 #[cfg(test)]
-use check::{collect, split_inventory, split_skipped};
+use check::{split_inventory, split_skipped};
+#[cfg(test)]
+use check_stages::collect;
 pub use learn::{
     LearnError, LearnResult, PackageCandidate, UnmanagedApp, learn_github, learn_package,
     parse_repo_ref, preview_github, search_github, search_winget, unmanaged_apps,
@@ -135,6 +138,20 @@ pub fn install_with_progress(
         "wsl" => Wsl.update_with_progress(update, progress),
         #[cfg(windows)]
         "drivers" => Drivers.update_with_progress(update, progress),
+        #[cfg(windows)]
+        "windows-update" => {
+            crate::providers::windows_update::WindowsUpdate.update_with_progress(update, progress)
+        }
+        #[cfg(target_os = "macos")]
+        "macos-update" => {
+            crate::providers::macos_update::MacOsUpdate.update_with_progress(update, progress)
+        }
+        #[cfg(target_os = "linux")]
+        "firmware" => crate::providers::firmware::Firmware.update_with_progress(update, progress),
+        #[cfg(target_os = "linux")]
+        "flatpak-runtime" => {
+            crate::providers::flatpak_runtime::FlatpakRuntime.update_with_progress(update, progress)
+        }
         "npm" | "nvm" | "cargo" | "pip" | "pipx" | "gem" | "go" => {
             progress(crate::progress::ProgressEvent::stage(
                 crate::progress::InstallStage::Installing,

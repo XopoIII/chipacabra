@@ -1,20 +1,15 @@
 //! CLI command for checking and installing updates of `cpc` itself.
 
 use anyhow::{Context as _, Result};
-use chipacabra_core::self_update::{
-    PUBLIC_KEY, RELEASE_BASE_URL, download_update, extract_binary, fetch_update, install_binary,
-};
 
 use crate::actions_cmds::ensure_confirmed;
-
-/// Base URL override used by local release tests.
-const BASE_URL_ENV: &str = "CHIPACABRA_UPDATE_BASE_URL";
 
 /// Runs `cpc self-update`; `--check` only reports availability.
 pub(crate) fn run(check_only: bool, yes: bool, json: bool) -> Result<()> {
     let current = env!("CARGO_PKG_VERSION");
-    let base = std::env::var(BASE_URL_ENV).unwrap_or_else(|_| RELEASE_BASE_URL.to_owned());
-    let Some(update) = fetch_update(current, PUBLIC_KEY, &base)? else {
+    let Some(update) =
+        chipacabra_app::self_update::check_cli(current).map_err(anyhow::Error::msg)?
+    else {
         if json {
             println!(
                 "{}",
@@ -57,9 +52,9 @@ pub(crate) fn run(check_only: bool, yes: bool, json: bool) -> Result<()> {
     if !json {
         eprintln!("downloading {}...", update.asset.name);
     }
-    let bytes = download_update(&update).context("cannot download update")?;
-    let binary = extract_binary(&update.asset.name, &bytes).context("cannot extract update")?;
-    install_binary(&binary).context("cannot install update")?;
+    chipacabra_app::self_update::install_cli(&update, &mut |_| {})
+        .map_err(anyhow::Error::msg)
+        .context("cannot install update")?;
     if json {
         println!(
             "{}",

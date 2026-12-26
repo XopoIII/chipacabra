@@ -35,7 +35,7 @@ pub(super) fn provider_priority(provider: &str) -> u8 {
         "sparkle" => 2,
         "github" => 3,
         "wsl" => 4,
-        "drivers" => 5,
+        "drivers" | "windows-update" | "macos-update" | "firmware" | "flatpak-runtime" => 5,
         "npm" | "nvm" | "cargo" | "pip" | "pipx" | "gem" | "go" => 6,
         _ => 9,
     }

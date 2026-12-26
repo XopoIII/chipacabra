@@ -10,12 +10,14 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
         // Navigation
         "nav.updates" => "Updates",
+        "nav.system" => "System",
         "nav.apps" => "Apps",
         "nav.cleanup" => "Cleanup",
         "nav.activity" => "Activity",
         "nav.undo" => "Undo",
         "nav.doctor" => "Doctor",
         "nav.settings" => "Settings",
+        "nav.selfUpdate" => "Update {version}",
         "nav.wslScan" => "WSL2 scan",
 
         // Phases
@@ -34,6 +36,12 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "toolbar.providerPrefix" => "Provider",
         "toolbar.groupFlat" => "Flat",
         "toolbar.groupProvider" => "By provider",
+
+        // Provider labels
+        "provider.windowsUpdate" => "Windows Update",
+        "provider.macosUpdate" => "macOS Update",
+        "provider.firmware" => "Firmware",
+        "provider.flatpakRuntime" => "Flatpak runtime",
 
         // Updates
         "updates.meta" => "{active} active, {skipped} skipped",
@@ -58,6 +66,9 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "update.bump.major" => "MAJOR",
         "update.bump.minor" => "minor",
         "update.bump.patch" => "patch",
+
+        // System
+        "system.emptyAll" => "No system updates are available.",
 
         // Apps
         "apps.subAll" => "All",
@@ -166,6 +177,7 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "settings.sectionGithub" => "GitHub Account",
         "settings.sectionSync" => "Profile Sync (Gist)",
         "settings.sectionSchedule" => "Daily Scheduler",
+        "settings.selfUpdate" => "Check for updates",
         "settings.theme" => "Theme",
         "settings.theme.terminal" => "Terminal (ANSI)",
         "settings.theme.oneDark" => "One Dark",
@@ -208,19 +220,37 @@ pub(super) fn lookup(key: &str) -> Option<&'static str> {
         "modal.logTitle" => "Session Operation Log",
         "modal.learnSearching" => "Searching GitHub & package managers...",
         "modal.learnPreviewing" => "Checking repository releases...",
+        "selfUpdate.title" => "Self-update",
+        "selfUpdate.currentVersion" => "Current version: {version}",
+        "selfUpdate.targetVersion" => "New version: {version}",
+        "selfUpdate.asset" => "Asset: {name}",
+        "selfUpdate.assetSize" => "Size: {size}",
+        "selfUpdate.published" => "Published: {date}",
+        "selfUpdate.checking" => "Checking for updates...",
+        "selfUpdate.available" => "A new cpc release is ready to install.",
+        "selfUpdate.upToDate" => "cpc is up to date.",
+        "selfUpdate.downloading" => "Downloading {version}: {downloaded} / {total}",
+        "selfUpdate.downloadingUnknown" => "Downloading {version}: {downloaded}",
+        "selfUpdate.installing" => "Installing cpc {version}...",
+        "selfUpdate.installed" => "Installed cpc {version}. Restart cpc to use the new binary.",
+        "selfUpdate.error" => "Error: {error}",
+        "selfUpdate.hintChecking" => "r re-check   Esc close",
+        "selfUpdate.hintAvailable" => "Enter / i download & install   r re-check   Esc close",
+        "selfUpdate.hintBusy" => "Download and installation in progress — please wait",
 
         // Action bar & banners
         "bar.selected" => "{n} selected",
         "bar.mouseOff" => "mouse off: press s to enable",
         "help.body" => {
-            "Navigation:\n  1-4 / Tab / Shift+Tab   Switch sections (Updates, Apps, Cleanup, Activity)\n  j/k or Up/Down          Move cursor\n  J/K                     Scroll right Inspector\n  [ / ] or Left/Right     Switch Apps and Cleanup sub-tabs\n  I                       Toggle right Inspector\n\nFiltering & Grouping:\n  / or Ctrl+K             Live search (Enter applies, Esc clears)\n  p                       Cycle provider filter\n  g                       Toggle Flat / By-provider grouping (Updates)\n\nActions:\n  Space / a               Toggle row / toggle all visible selectable rows\n  u                       Install updates / Clean leftovers / Run maintenance\n  x                       Uninstall selected or highlighted application(s)\n  i                       Skip or restore update\n  Enter / n               Details, release notes, toggle group, Find source (unmanaged)\n  o / y                   Open release URL / copy CLI command (Updates)\n  e                       Reveal install path (Apps, Cleanup leftovers)\n  r / R                   Refresh check / retry failed updates\n\nTools & Modals:\n  z                       Quarantine / Undo cleanup picker\n  d                       Environment diagnostics (Doctor) & auto-fix\n  s                       Settings (Theme, Language, Mouse, GitHub, Gist, Scheduler)\n  L                       Session operation log\n  ?                       This help\n  q / Ctrl+C              Quit (Esc/c cancels an active operation)\n\nMouse:\n  Click Rail, tabs, rows, checkboxes and action bar buttons.\n  Wheel scrolls lists, Inspector and open modal lists.\n  Click outside a non-destructive modal to close it.\n  Hold Shift/Option while dragging to select terminal text."
+            "Navigation:\n  1-5 / Tab / Shift+Tab   Switch sections (Updates, System, Apps, Cleanup, Activity)\n  j/k or Up/Down          Move cursor\n  J/K                     Scroll right Inspector\n  [ / ] or Left/Right     Switch Apps and Cleanup sub-tabs\n  I                       Toggle right Inspector\n\nFiltering & Grouping:\n  / or Ctrl+K             Live search (Enter applies, Esc clears)\n  p                       Cycle provider filter\n  g                       Toggle Flat / By-provider grouping (Updates, System)\n\nActions:\n  Space / a               Toggle row / toggle all visible selectable rows\n  u                       Install updates / Clean leftovers / Run maintenance\n  x                       Uninstall selected or highlighted application(s) (Updates, Apps)\n  i                       Skip or restore update (Updates)\n  Enter / n               Details, release notes, toggle group, Find source (unmanaged)\n  o / y                   Open release URL / copy CLI command (Updates, System)\n  e                       Reveal install path (Apps, Cleanup leftovers)\n  r / R                   Refresh check / retry failed updates\n\nTools & Modals:\n  z                       Quarantine / Undo cleanup picker\n  d                       Environment diagnostics (Doctor) & auto-fix\n  s                       Settings (Theme, Language, Mouse, GitHub, Gist, Scheduler)\n  U                       Check for updates / open self-update modal\n  L                       Session operation log\n  ?                       This help\n  q / Ctrl+C              Quit (Esc/c cancels an active operation)\n\nMouse:\n  Click Rail, tabs, rows, checkboxes and action bar buttons.\n  Wheel scrolls lists, Inspector and open modal lists.\n  Click outside a non-destructive modal to close it.\n  Hold Shift/Option while dragging to select terminal text."
         }
 
         "bar.helpHint" => {
-            "1-4 nav  j/k move  Space select  / search  p provider  g group  d doctor  s settings  ? help  q quit"
+            "1-5 nav  j/k move  Space select  / search  p provider  g group  d doctor  s settings  ? help  q quit"
         }
         "banner.blockers" => "Blocked by {list} — press c to close & retry",
         "banner.syncError" => "Profile sync failed: {error}",
+        "banner.selfUpdate" => "Update available: {version} — press U",
         "banner.providerErrors" => "{n} provider error(s) — press d for details, r to retry",
         "banner.failedUpdates" => "{n} update(s) failed — press R to retry failed, 4 for Activity",
         "banner.failedOperations" => "{n} operation(s) failed — press L for the session log",

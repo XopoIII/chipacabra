@@ -8,8 +8,10 @@ pub mod chocolatey;
 pub mod drivers;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub(crate) mod ecosystem;
+pub mod firmware;
 #[cfg(target_os = "linux")]
 pub mod flatpak;
+pub mod flatpak_runtime;
 pub mod github;
 #[cfg(windows)]
 pub(crate) mod install;
@@ -17,6 +19,7 @@ pub(crate) mod install;
 pub mod linux_system;
 #[cfg(target_os = "macos")]
 pub mod mac_install;
+pub mod macos_update;
 pub mod macports;
 pub mod msstore;
 pub(crate) mod parallel;
@@ -29,6 +32,8 @@ pub mod snap;
 pub mod sparkle;
 #[cfg(target_os = "macos")]
 mod sparkle_feed;
+#[cfg(windows)]
+pub mod windows_update;
 pub mod winget;
 
 use std::collections::BTreeMap;

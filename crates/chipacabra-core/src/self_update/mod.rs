@@ -6,9 +6,9 @@
 //! accepted for URLs under the project's release download prefix.
 
 mod archive;
+mod install;
 pub mod manifest;
 
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
@@ -16,20 +16,18 @@ use sha2::{Digest as _, Sha256};
 use crate::download::read_body_with_progress;
 use crate::providers::ProviderError;
 
-pub use archive::extract_binary;
+pub use archive::{extract_binary, extract_gui_binary};
+pub use install::{
+    download_update, download_update_with_progress, install_binary, install_binary_at,
+    install_gui_binary,
+};
 pub use manifest::{
     AvailableUpdate, MANIFEST_NAME, ManifestAsset, ManifestError, PUBLIC_KEY, RELEASE_BASE_URL,
-    ReleaseManifest, select_update, verify_manifest,
+    ReleaseManifest, select_gui_update, select_update, verify_manifest,
 };
 
 /// Timeout for manifest requests.
 const METADATA_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// Timeout for the archive download.
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(15);
-
-/// Timeout for the post-extraction `--version` smoke test.
-const SMOKE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Errors from the CLI self-update flow.
 #[derive(Debug, thiserror::Error)]
@@ -80,34 +78,48 @@ pub fn current_target() -> &'static str {
     {
         "x86_64-apple-darwin"
     }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        "x86_64-unknown-linux-gnu"
+    }
     #[cfg(not(any(
         all(windows, target_arch = "x86_64"),
         all(target_os = "macos", target_arch = "aarch64"),
-        all(target_os = "macos", target_arch = "x86_64")
+        all(target_os = "macos", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "x86_64")
     )))]
     {
         ""
     }
 }
 
-/// Whether `path` looks like a cargo dev/release build instead of an installed
-/// CLI binary.
-pub fn is_development_binary(path: &Path) -> bool {
-    cfg!(debug_assertions) || path_is_cargo_target(path)
-}
-
-/// Whether `path` sits below a cargo `target/debug` or `target/release` tree.
-fn path_is_cargo_target(path: &Path) -> bool {
-    let components: Vec<_> = path
-        .components()
-        .filter_map(|component| match component {
-            std::path::Component::Normal(value) => value.to_str(),
-            _ => None,
-        })
-        .collect();
-    components
-        .windows(2)
-        .any(|pair| pair[0] == "target" && matches!(pair[1], "debug" | "release"))
+/// Desktop updater platform key used in the signed release manifest.
+pub fn current_gui_platform() -> &'static str {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        "windows-x86_64"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        "darwin-aarch64"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        "darwin-x86_64"
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        "linux-x86_64"
+    }
+    #[cfg(not(any(
+        all(windows, target_arch = "x86_64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "x86_64")
+    )))]
+    {
+        ""
+    }
 }
 
 /// Checks a downloaded asset against its manifest size and SHA-256.
@@ -139,6 +151,26 @@ pub fn validate_download(asset: &ManifestAsset, bytes: &[u8]) -> Result<(), Self
     Ok(())
 }
 
+/// Whether `path` looks like a cargo dev/release build instead of an installed
+/// CLI binary.
+pub fn is_development_binary(path: &std::path::Path) -> bool {
+    cfg!(debug_assertions) || path_is_cargo_target(path)
+}
+
+/// Whether `path` sits below a cargo `target/debug` or `target/release` tree.
+fn path_is_cargo_target(path: &std::path::Path) -> bool {
+    let components: Vec<_> = path
+        .components()
+        .filter_map(|component| match component {
+            std::path::Component::Normal(value) => value.to_str(),
+            _ => None,
+        })
+        .collect();
+    components
+        .windows(2)
+        .any(|pair| pair[0] == "target" && matches!(pair[1], "debug" | "release"))
+}
+
 /// Downloads and verifies the signed manifest and selects an update newer
 /// than `current_version`.
 ///
@@ -157,6 +189,31 @@ pub fn fetch_update(
     if target.is_empty() {
         return Err(SelfUpdateError::UnsupportedPlatform);
     }
+    let manifest = fetch_manifest(public_key, base_url)?;
+    select_optional(select_update(manifest, target, current_version))
+}
+
+/// Downloads and verifies the signed manifest and selects the desktop update
+/// for `platform` (see [`current_gui_platform`]).
+///
+/// # Errors
+/// Returns [`SelfUpdateError`] on network, signature, schema or selection
+/// errors. `Ok(None)` means the running version is up to date.
+pub fn fetch_gui_update(
+    current_version: &str,
+    public_key: &str,
+    base_url: &str,
+) -> Result<Option<AvailableUpdate>, SelfUpdateError> {
+    let platform = current_gui_platform();
+    if platform.is_empty() {
+        return Err(SelfUpdateError::UnsupportedPlatform);
+    }
+    let manifest = fetch_manifest(public_key, base_url)?;
+    select_optional(select_gui_update(manifest, platform, current_version))
+}
+
+/// Fetches and verifies the signed release manifest from `base_url`.
+fn fetch_manifest(public_key: &str, base_url: &str) -> Result<ReleaseManifest, SelfUpdateError> {
     let agent = metadata_agent();
     let base = base_url.trim_end_matches('/');
     let manifest_url = format!("{base}/{MANIFEST_NAME}");
@@ -176,8 +233,14 @@ pub fn fetch_update(
     let signature = String::from_utf8(signature_bytes).map_err(|error| {
         SelfUpdateError::InvalidDownload(format!("signature is not UTF-8: {error}"))
     })?;
-    let parsed = verify_manifest(&manifest_bytes, &signature, public_key)?;
-    match select_update(parsed, target, current_version) {
+    Ok(verify_manifest(&manifest_bytes, &signature, public_key)?)
+}
+
+/// Maps "no newer version" to `Ok(None)` and keeps other selection errors.
+fn select_optional(
+    selection: Result<AvailableUpdate, ManifestError>,
+) -> Result<Option<AvailableUpdate>, SelfUpdateError> {
+    match selection {
         Ok(update) => Ok(Some(update)),
         Err(ManifestError::NoNewerVersion) => Ok(None),
         Err(error) => Err(error.into()),
@@ -202,102 +265,6 @@ fn fetch_bounded(
         return Err(SelfUpdateError::TooLarge(label));
     }
     Ok(bytes)
-}
-
-/// Downloads and verifies the archive of a selected update.
-///
-/// # Errors
-/// Returns [`SelfUpdateError`] when the asset URL is unsafe, the request
-/// fails or the bytes do not match the manifest.
-pub fn download_update(update: &AvailableUpdate) -> Result<Vec<u8>, SelfUpdateError> {
-    let asset = &update.asset;
-    if !asset.url.starts_with(manifest::ALLOWED_ASSET_PREFIX) {
-        return Err(ManifestError::UnsafeUrl(asset.url.clone()).into());
-    }
-    let limit = asset
-        .size
-        .unwrap_or(manifest::MAX_ASSET_BYTES)
-        .min(manifest::MAX_ASSET_BYTES);
-    let config = ureq::Agent::config_builder()
-        .timeout_global(Some(DOWNLOAD_TIMEOUT))
-        .build();
-    let agent = ureq::Agent::new_with_config(config);
-    let mut response = agent
-        .get(&asset.url)
-        .header("User-Agent", "chipacabra")
-        .call()
-        .map_err(|error| SelfUpdateError::Http(format!("{}: {error}", asset.url)))?;
-    let bytes = read_body_with_progress(response.body_mut(), limit, &mut |_| {})
-        .map_err(|error| SelfUpdateError::Http(format!("{}: {error}", asset.url)))?;
-    validate_download(asset, &bytes)?;
-    Ok(bytes)
-}
-
-/// Extracts, smoke-tests and installs the new CLI binary over the running one.
-///
-/// # Errors
-/// Returns [`SelfUpdateError::DevelopmentBuild`] for debug/cargo builds,
-/// [`SelfUpdateError::SmokeTest`] if `--version` does not succeed, or
-/// [`SelfUpdateError::Replace`] if replacing the current executable fails.
-pub fn install_binary(bytes: &[u8]) -> Result<(), SelfUpdateError> {
-    let current = std::env::current_exe().map_err(|error| {
-        SelfUpdateError::Io(format!("cannot locate current executable: {error}"))
-    })?;
-    if is_development_binary(&current) {
-        return Err(SelfUpdateError::DevelopmentBuild);
-    }
-    if bytes.len() as u64 > manifest::MAX_ASSET_BYTES {
-        return Err(SelfUpdateError::TooLarge("update binary"));
-    }
-    let Some(parent) = current.parent() else {
-        return Err(SelfUpdateError::Replace(
-            "current executable has no parent directory".to_owned(),
-        ));
-    };
-    let name = current
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("cpc");
-    let staged: PathBuf = parent.join(format!(".{name}.update-{}", std::process::id()));
-    std::fs::write(&staged, bytes).map_err(|error| {
-        SelfUpdateError::Io(format!("cannot stage {}: {error}", staged.display()))
-    })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
-            .map_err(|error| SelfUpdateError::Io(format!("cannot chmod staged binary: {error}")))?;
-    }
-    let staged_text = staged.to_string_lossy().into_owned();
-    let output =
-        crate::providers::process::run_command(&staged_text, &["--version"], SMOKE_TIMEOUT);
-    let smoke_ok = match output {
-        Ok(output) if output.status.success() => {
-            let text = crate::text::decode_console(&output.stdout);
-            text.trim().starts_with("cpc ")
-        }
-        Ok(output) => {
-            let _ = std::fs::remove_file(&staged);
-            return Err(SelfUpdateError::SmokeTest(format!(
-                "new binary exited with {}",
-                output.status
-            )));
-        }
-        Err(error) => {
-            let _ = std::fs::remove_file(&staged);
-            return Err(SelfUpdateError::SmokeTest(error.to_string()));
-        }
-    };
-    if !smoke_ok {
-        let _ = std::fs::remove_file(&staged);
-        return Err(SelfUpdateError::SmokeTest(
-            "new binary --version output did not look like cpc".to_owned(),
-        ));
-    }
-    self_replace::self_replace(&staged).map_err(|error| {
-        SelfUpdateError::Replace(format!("{error}; staged at {}", staged.display()))
-    })?;
-    Ok(())
 }
 
 /// Maps a self-update error into a provider error when callers need one.

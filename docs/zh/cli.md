@@ -24,7 +24,7 @@ cpc [--profile <路径>] <命令>
 | `cpc upgrade --id <包>` | 先运行 `check`，然后安装包 id 匹配的那个更新。 |
 | `cpc upgrade --all` | 先运行 `check`，然后逐个安装所有可用更新。 |
 | `cpc upgrade --auto` | 只安装匹配规则中 `auto = true` 的更新。 |
-| `cpc self-update [--check] [--yes] [--json]` | 检查已签名发布清单中的新版 `cpc`，下载 CLI 归档，验证 SHA-256 和 Minisign 签名，并原子替换当前二进制文件。`--check` 只报告是否有更新并在有更新时以 10 退出；非交互安装需要 `--yes`；开发构建会被拒绝。 |
+| `cpc self-update [--check] [--yes] [--json]` | 检查已签名发布清单中的新版 `cpc`（Windows、macOS 和 Linux），下载 CLI 归档，验证 SHA-256 和 Minisign 签名，并原子替换当前二进制文件。`--check` 只报告是否有更新并在有更新时以 10 退出；非交互安装需要 `--yes`；开发构建会被拒绝。 |
 | `cpc auto [--mode notify\|auto]` | 定时运行入口：保存快照，然后通知可用更新（`notify`，默认），或安装允许的更新并通知结果（`auto`）。 |
 | `cpc auth login [--token-stdin]` / `status` / `logout` | 使用 GitHub Device Flow 或从 stdin 读取个人令牌登录，查看账号和 API 配额，或删除已存储的令牌。 |
 | `cpc doctor [--fix] [--json]` | 检查来源工具、GitHub 账号、缓存、最近快照和定时任务。`--fix` 应用安全的自动修复（缓存目录、默认通知计划、后续检查、macOS 的 `mas`）。有失败项时退出码为 1。 |
@@ -38,7 +38,7 @@ cpc [--profile <路径>] <命令>
 | `cpc history [--json]` | 打印记录的安装/卸载/清理历史（最新的在最后）。 |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | 安装当前用户的每日定时任务（macOS LaunchAgent、Windows 任务计划程序或 Linux systemd 用户定时器）。 |
 | `cpc schedule disable` / `cpc schedule status` | 删除定时任务 / 查看是否已安装。 |
-| `cpc tui` | 打开交互式终端界面，包含 Updates、Apps、Cleanup、Maintenance、Activity 和 Doctor 分区。 |
+| `cpc tui` | 打开交互式终端界面，包含 Updates、System、Apps、Cleanup、Maintenance、Activity 和 Doctor 分区。 |
 | `cpc sync [--remote <path>] [--gist] [--id <gist-id-or-url>] | 与同步文件夹或私有 GitHub Gist 进行三方合并（不带参数时使用设置中配置的 Gist）。 |
 | `cpc learn <名称> [owner/repo]` | 在配置文件中添加或更新 GitHub 规则。不指定仓库时搜索 GitHub 并选择有把握的匹配。 |
 
@@ -74,30 +74,31 @@ curl	8.5.0-1 -> 8.5.0-2	curl	[wsl:Ubuntu]
 
 `cpc tui` 通过 `chipacabra-app` 在工作线程中执行检查和修改操作，并通过共享通道报告进度。在宽终端下采用与桌面 GUI 一致的自适应三栏布局：左侧导航栏（实时计数）、中间工作区（工具栏与操作栏）以及右侧实时检查器（按 `I` 切换）。默认启用鼠标点击与滚轮滚动，可在设置中开关。点击覆盖侧栏、标签、行、复选框和操作按钮；滚轮可滚动列表、检查器和打开的弹窗列表；点击非破坏性弹窗外部可将其关闭。
 
-主要分区：`Updates`、`Apps`、`Cleanup`（残留项 + 缓存维护）、`Activity`。使用 `1`–`4` 或 `Tab` / `Shift+Tab` 切换；在任意位置均可打开 `Doctor`（`d`）、`Settings`（`s`）、`Quarantine / Undo`（`z`）、会话日志（`L`）和帮助（`?`）。
+主要分区：`Updates`、`System`、`Apps`、`Cleanup`（残留项 + 缓存维护）、`Activity`。`System` 显示操作系统更新（Windows Update 与驱动、macOS `softwareupdate`、Linux 发行版软件包与固件、Flatpak 运行时）；系统更新可以安装，但不能跳过或卸载。使用 `1`–`5` 或 `Tab` / `Shift+Tab` 切换；在任意位置均可打开 `Doctor`（`d`）、`Settings`（`s`）、`Quarantine / Undo`（`z`）、会话日志（`L`）和帮助（`?`）。
 
 | 按键 | 动作 |
 | --- | --- |
-| `1`–`4`、`Tab`、`Shift+Tab` | 切换主要分区。 |
+| `1`–`5`、`Tab`、`Shift+Tab` | 切换主要分区。 |
 | `[`/`]` 或 `Left`/`Right` | 切换 Apps（`All`/`Up to date`/`WSL2` 或 Linux 上的 `System`/`No source`）和 Cleanup（`Leftovers`/`Source cleanup`）子标签。 |
 | `Up`/`Down` 或 `k`/`j` | 移动光标。 |
 | `J`/`K` | 滚动右侧检查器面板。 |
 | `PageUp`/`PageDown`、`Home`/`G` | 跳转 10 行或首行/末行。 |
 | `Space` / `a` | 切换当前行 / 全部可见可选项（Cleanup 中不选 risky 项）。 |
 | `/` 或 `Ctrl+K` | 实时搜索过滤（`Enter` 应用，`Esc` 清除）。 |
-| `p` / `g` | 切换来源过滤 / 切换平铺或按来源分组（Updates）。 |
-| `u` | Updates：安装选中或当前更新。Cleanup：清理残留 / 运行维护。绝不执行卸载。 |
-| `i` | Updates：跳过或恢复当前更新。 |
+| `p` / `g` | 切换来源过滤 / 切换平铺或按来源分组（Updates 和 System）。 |
+| `u` | Updates / System：安装选中或当前更新。Cleanup：清理残留 / 运行维护。绝不执行卸载。 |
+| `i` | Updates：跳过或恢复当前更新（System 更新不可跳过）。 |
 | `x` | Updates / Apps：通过交互式卸载预览弹窗卸载所选或当前应用（macOS 支持勾选残留项）。 |
 | `n` / `Enter` | 查看详情 / 发布说明 / 折叠分组 / 为无来源应用查找更新来源。 |
 | `o` / `e` / `y` | 在浏览器打开链接 / 在文件管理器显示路径 / 复制 CLI 升级命令（OSC 52）。 |
 | `r` / `R` | 刷新当前分区 / 重试失败的更新。 |
-| `d` / `s` / `z` | 打开环境诊断（`f` 自动修复）、设置（主题、语言、鼠标、GitHub、Gist 同步、计划任务）或隔离区撤销选择器。 |
+| `d` / `s` / `z` | 打开环境诊断（`f` 自动修复）、设置（检查更新、主题、语言、鼠标、GitHub、Gist 同步、计划任务）或隔离区撤销选择器。 |
+| `U` | 打开 cpc 自更新弹窗（启动时自动检查，有新版本时显示横幅和侧栏操作）。 |
 | `I` / `L` / `?` | 切换检查器 / 会话日志 / 快捷键帮助。 |
 | `Esc` / `c` | 清除过滤、关闭弹窗、取消运行中的操作，或关闭阻塞进程并重试。 |
 | `q` / `Ctrl-C` | 退出；等待当前操作结束。 |
 
-设置（`s`）支持切换 `Terminal (ANSI)`（默认）、`One Dark` 和 `One Light` 主题，选择界面语言（`System`、`English`、`Русский`、`简体中文`），开关鼠标支持，登录 GitHub（OAuth Device Flow 或 PAT），管理私有 Gist 配置同步以及启用或禁用每日计划任务。
+设置（`s`）支持切换 `Terminal (ANSI)`（默认）、`One Dark` 和 `One Light` 主题，选择界面语言（`System`、`English`、`Русский`、`简体中文`），开关鼠标支持，登录 GitHub（OAuth Device Flow 或 PAT），管理私有 Gist 配置同步、启用或禁用每日计划任务，以及检查 `cpc` 更新。自更新弹窗（`U` 或设置中的“检查更新”）验证已签名发布清单，带进度下载归档并安装新的 `cpc` 二进制文件；重启 `cpc` 后使用新版本。TUI 启动时也会检查一次更新，有新版本时显示非阻塞横幅。
 
 每个修改操作都会把操作日志写入 `<cache>/chipacabra/logs/operations-<时间戳>-<pid>.log`，每行带经过秒数前缀；退出时 TUI 会打印日志路径。
 

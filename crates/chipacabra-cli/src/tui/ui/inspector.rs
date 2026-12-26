@@ -43,7 +43,7 @@ pub(super) fn draw_inspector(frame: &mut Frame, area: Rect, app: &App, hits: &mu
 fn build_inspector_content(app: &App) -> (&'static str, Vec<Line<'static>>) {
     let locale = app.locale();
     match app.section() {
-        Section::Updates => {
+        Section::Updates | Section::System => {
             let visible = app.updates_visible();
             if let Some(row) = visible.get(app.cursor())
                 && let Some(update) = row_update(app.results(), row)
@@ -159,7 +159,7 @@ fn update_lines(
     let installed = format::display_version(installed_raw.as_deref());
     let available = format::display_version(Some(&update.available));
     let bump = format::version_bump(installed_raw.as_deref(), &update.available);
-    let provider = format::provider_label(update);
+    let provider = format::provider_label_localized(locale, update);
 
     let mut chips = vec![Span::styled(
         format!("[{provider}]"),

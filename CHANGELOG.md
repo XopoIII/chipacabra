@@ -6,6 +6,21 @@ All notable changes to chipacabra, from the first public release. Releases are t
 git; the latest published release notes are also in [English](RELEASE_NOTES.md),
 [Russian](RELEASE_NOTES.ru.md) and [Chinese](RELEASE_NOTES.zh.md).
 
+## v0.20.0 - 2026-12-26
+
+### Features
+- Added a separate top-level **System** section in the TUI and desktop GUI for OS updates:
+  `windows-update` (non-driver Windows Update software updates), `macos-update`
+  (`softwareupdate`), Linux `firmware` (`fwupdmgr`), `flatpak-runtime` and the existing
+  Linux system packages and Windows Update drivers. System updates cannot be skipped or
+  uninstalled and ignore profile skip rules.
+- Added automatic startup update checks and an interactive self-update flow: the TUI has a
+  self-update modal (`U` or Settings), a progress bar and a startup banner/rail action; the
+  desktop GUI shows an update banner with download progress, updates the installed `cpc` CLI
+  from Settings, and supports self-update on Linux through the signed release manifest.
+- Extended the signed CLI manifest with the Linux `cpc` asset and desktop `guiAssets`.
+- Updated Rust dependencies in both workspaces and npm packages in the desktop GUI.
+
 ## v0.19.1 - 2026-12-24
 
 ### Bug fixes

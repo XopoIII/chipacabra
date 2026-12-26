@@ -89,7 +89,7 @@ fn app_rows_use_localizable_kind_keys() {
         provider: "brew".to_owned(),
         source: Some("krita".to_owned()),
     });
-    app.on_key(key(KeyCode::Char('2')));
+    app.on_key(key(KeyCode::Char('3')));
     let rows = app.apps_visible();
     assert_eq!(rows[0].kind, "apps.kindUpToDate");
 }

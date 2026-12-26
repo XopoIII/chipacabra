@@ -11,7 +11,7 @@ use ratatui::widgets::{
 use super::SPINNER;
 use crate::tui::app::{App, UpdateRow, row_update};
 use crate::tui::format::{self, VersionBump};
-use crate::tui::i18n::{t, t_fmt};
+use crate::tui::i18n::{Locale, t, t_fmt};
 use crate::tui::model::{HitMap, HitTarget, Phase, Section};
 
 /// Draws the Updates body: scan card, install gauge or grouped/flat table + action bar.
@@ -177,49 +177,18 @@ fn draw_table(
     let theme = app.theme();
     let locale = app.locale();
     let visible = app.updates_visible();
-    let active_total = app.results().updates.len().to_string();
-    let skipped_total = app.results().skipped.len().to_string();
-    let filtered = !app.filter().is_empty() || app.provider_filter().is_some();
-    let meta = if filtered {
-        let shown = visible
-            .iter()
-            .filter(|row| {
-                matches!(
-                    row,
-                    UpdateRow::Active(_) | UpdateRow::WslUpdate(_) | UpdateRow::Skipped(_)
-                )
-            })
-            .count()
-            .to_string();
-        t_fmt(
-            locale,
-            "updates.metaFiltered",
-            &[
-                ("visible", &shown),
-                ("active", &active_total),
-                ("skipped", &skipped_total),
-            ],
-        )
-    } else {
-        t_fmt(
-            locale,
-            "updates.meta",
-            &[("active", &active_total), ("skipped", &skipped_total)],
-        )
-    };
+    let section = app.section();
+    let system = section == Section::System;
+    let meta = update_meta(app, locale, &visible, system);
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::new().fg(theme.border_focus))
         .style(theme.surface_style())
-        .title(format!(" {} ({meta}) ", t(locale, "nav.updates")));
+        .title(format!(" {} ({meta}) ", t(locale, section.title_key())));
 
     if visible.is_empty() {
-        let message = if app.results().updates.is_empty() && app.results().skipped.is_empty() {
-            t(locale, "updates.emptyAll")
-        } else {
-            t(locale, "updates.emptyFilter")
-        };
+        let message = empty_update_message(app, locale, system);
         let paragraph = Paragraph::new(Line::from(Span::styled(
             message,
             Style::new().fg(theme.fresh),
@@ -259,6 +228,68 @@ fn draw_table(
     frame.render_stateful_widget(table, area, table_state);
 
     register_update_hits(area, table_state.offset(), visible.len(), hits);
+}
+
+/// Builds the table title totals for the current Updates/System origin.
+fn update_meta(app: &App, locale: Locale, visible: &[UpdateRow], system: bool) -> String {
+    let active_total = app
+        .results()
+        .updates
+        .iter()
+        .filter(|update| update.is_system() == system)
+        .count()
+        .to_string();
+    let skipped_total = app
+        .results()
+        .skipped
+        .iter()
+        .filter(|update| update.is_system() == system)
+        .count()
+        .to_string();
+    let filtered = !app.filter().is_empty() || app.provider_filter().is_some();
+    if !filtered {
+        return t_fmt(
+            locale,
+            "updates.meta",
+            &[("active", &active_total), ("skipped", &skipped_total)],
+        );
+    }
+    let shown = visible
+        .iter()
+        .filter(|row| {
+            matches!(
+                row,
+                UpdateRow::Active(_) | UpdateRow::WslUpdate(_) | UpdateRow::Skipped(_)
+            )
+        })
+        .count()
+        .to_string();
+    t_fmt(
+        locale,
+        "updates.metaFiltered",
+        &[
+            ("visible", &shown),
+            ("active", &active_total),
+            ("skipped", &skipped_total),
+        ],
+    )
+}
+
+/// Picks the localized empty-table message for the active origin.
+fn empty_update_message(app: &App, locale: Locale, system: bool) -> &'static str {
+    let has_any = app
+        .results()
+        .updates
+        .iter()
+        .chain(&app.results().skipped)
+        .any(|update| update.is_system() == system);
+    if has_any {
+        t(locale, "updates.emptyFilter")
+    } else if system {
+        t(locale, "system.emptyAll")
+    } else {
+        t(locale, "updates.emptyAll")
+    }
 }
 
 /// Builds one display row for the Updates table.
@@ -322,7 +353,7 @@ fn build_update_row(app: &App, row: &UpdateRow) -> Option<Row<'static>> {
         UpdateRow::Active(_) | UpdateRow::WslUpdate(_) | UpdateRow::Skipped(_) => {
             let update = row_update(app.results(), row)?;
             let key = chipacabra_app::update_key(update);
-            let selected = app.is_selected(Section::Updates, &key);
+            let selected = app.is_selected(app.section(), &key);
             let is_skipped = matches!(row, UpdateRow::Skipped(_));
             let (mark, mark_style) = if is_skipped {
                 (" - ", theme.muted())
@@ -343,7 +374,7 @@ fn build_update_row(app: &App, row: &UpdateRow) -> Option<Row<'static>> {
             } else {
                 available_base
             };
-            let provider = format::provider_label(update);
+            let provider = format::provider_label_localized(locale, update);
             let name_style = if is_skipped {
                 theme.muted()
             } else {
@@ -382,7 +413,7 @@ fn register_update_hits(area: Rect, offset: usize, total: usize, hits: &mut HitM
     }
 }
 
-/// Contextual bottom action bar for Updates.
+/// Contextual bottom action bar for Updates and System.
 fn draw_action_bar(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) {
     let theme = app.theme();
     let locale = app.locale();
@@ -396,27 +427,29 @@ fn draw_action_bar(frame: &mut Frame, area: Rect, app: &App, hits: &mut HitMap) 
     } else {
         format!(" [u] {} ", t(locale, "updates.updateNow"))
     };
-    let secondary_label = format!(" [i] {} ", t(locale, "updates.skip"));
-    let tertiary_label = format!(" [x] {} ", t(locale, "apps.uninstall"));
 
     let mut x = area.x.saturating_add(format::display_width(&sel_text) + 1);
     let p_w = format::display_width(&primary_label);
     hits.push(Rect::new(x, area.y, p_w, 1), HitTarget::PrimaryAction);
-    x = x.saturating_add(p_w + 1);
-    let s_w = format::display_width(&secondary_label);
-    hits.push(Rect::new(x, area.y, s_w, 1), HitTarget::SecondaryAction);
-    x = x.saturating_add(s_w + 1);
-    let t_w = format::display_width(&tertiary_label);
-    hits.push(Rect::new(x, area.y, t_w, 1), HitTarget::TertiaryAction);
-
-    let line = Line::from(vec![
+    let mut spans = vec![
         Span::styled(sel_text, theme.muted()),
         Span::raw(" "),
         Span::styled(primary_label, theme.pill_active()),
-        Span::raw(" "),
-        Span::styled(secondary_label, theme.pill_muted()),
-        Span::raw(" "),
-        Span::styled(tertiary_label, theme.pill_danger()),
-    ]);
+    ];
+    if app.section() != Section::System {
+        let secondary_label = format!(" [i] {} ", t(locale, "updates.skip"));
+        let tertiary_label = format!(" [x] {} ", t(locale, "apps.uninstall"));
+        x = x.saturating_add(p_w + 1);
+        let s_w = format::display_width(&secondary_label);
+        hits.push(Rect::new(x, area.y, s_w, 1), HitTarget::SecondaryAction);
+        x = x.saturating_add(s_w + 1);
+        let t_w = format::display_width(&tertiary_label);
+        hits.push(Rect::new(x, area.y, t_w, 1), HitTarget::TertiaryAction);
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(secondary_label, theme.pill_muted()));
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(tertiary_label, theme.pill_danger()));
+    }
+    let line = Line::from(spans);
     frame.render_widget(Paragraph::new(line).style(theme.surface_style()), area);
 }

@@ -4,6 +4,14 @@
 
 chipacabra 自首个公开版本以来的所有重要变更。发布版本使用 git 标签；最近已发布版本的说明也保存在 [English](RELEASE_NOTES.md)、[Русский](RELEASE_NOTES.ru.md) 和 [简体中文](RELEASE_NOTES.zh.md)。
 
+## v0.20.0 - 2026-12-26
+
+### 新功能
+- 在 TUI 和桌面 GUI 中新增独立的顶级 **System** 分区，用于操作系统更新：`windows-update`（非驱动类 Windows Update 软件更新）、`macos-update`（`softwareupdate`）、Linux `firmware`（`fwupdmgr`）、`flatpak-runtime`，以及现有的 Linux 系统软件包和 Windows Update 驱动。系统更新不能跳过或卸载，且不受配置文件跳过规则影响。
+- 新增启动时自动检查更新和交互式自更新流程：TUI 提供自更新弹窗（`U` 或设置）、进度条、启动横幅和侧栏操作；桌面 GUI 提供带下载进度的更新横幅，可在设置中更新已安装的 `cpc` CLI，并在 Linux 上通过已签名发布清单自更新。
+- 签名 CLI 清单新增 Linux `cpc` 资源以及桌面应用 `guiAssets`。
+- 更新了两个 workspace 的 Rust 依赖以及桌面 GUI 的 npm 包。
+
 ## v0.19.1 - 2026-12-24
 
 ### 修复

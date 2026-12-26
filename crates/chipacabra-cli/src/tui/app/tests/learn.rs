@@ -63,7 +63,7 @@ fn candidate(full_name: &str, score: i32) -> RepoMatch {
 fn picking_a_candidate_saves_the_rule_and_refreshes() {
     let path = temp_profile("candidate");
     let mut app = app_with_unmanaged("AmneziaVPN", &path);
-    app.on_key(key(KeyCode::Char('2')));
+    app.on_key(key(KeyCode::Char('3')));
     app.learn = Some(LearnState::Candidates {
         app_name: "AmneziaVPN".to_owned(),
         matches: vec![candidate("amnezia-vpn/amnezia-client", 85)],

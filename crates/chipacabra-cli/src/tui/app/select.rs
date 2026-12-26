@@ -15,7 +15,7 @@ impl App {
     /// Implementation of [`App::visible_len`] used by child modules.
     pub(super) fn visible_len_state(&self) -> usize {
         match self.section {
-            Section::Updates => self.updates_visible().len(),
+            Section::Updates | Section::System => self.updates_visible().len(),
             Section::Apps => self.apps_visible().len(),
             Section::Cleanup => match self.cleanup_sub_tab {
                 CleanupSubTab::Leftovers => self.leftovers_visible().len(),
@@ -28,7 +28,7 @@ impl App {
     /// Number of selected rows in the current section.
     pub(in crate::tui) fn selected_count(&self) -> usize {
         match self.section {
-            Section::Updates => self.active_selected_keys().len(),
+            Section::Updates | Section::System => self.active_selected_keys().len(),
             Section::Apps => self.selected_apps.len(),
             Section::Cleanup => match self.cleanup_sub_tab {
                 CleanupSubTab::Leftovers => self.leftover_selected.len(),
@@ -43,10 +43,10 @@ impl App {
         self.update_selected
             .iter()
             .filter(|key| {
-                self.results
-                    .updates
-                    .iter()
-                    .any(|update| chipacabra_app::update_key(update) == **key)
+                self.results.updates.iter().any(|update| {
+                    chipacabra_app::update_key(update) == **key
+                        && super::update_in_section(update, self.section)
+                })
             })
             .cloned()
             .collect()
@@ -55,7 +55,7 @@ impl App {
     /// Whether a key is selected in the given section.
     pub(in crate::tui) fn is_selected(&self, section: Section, key: &str) -> bool {
         match section {
-            Section::Updates => self.update_selected.contains(key),
+            Section::Updates | Section::System => self.update_selected.contains(key),
             Section::Apps => self.selected_apps.contains(key),
             Section::Cleanup => match self.cleanup_sub_tab {
                 CleanupSubTab::Leftovers => self.leftover_selected.contains(key),
@@ -105,7 +105,7 @@ impl App {
     /// Drops selections that no longer correspond to visible selectable rows.
     fn prune_selections(&mut self) {
         match self.section {
-            Section::Updates => {
+            Section::Updates | Section::System => {
                 let visible: Vec<String> = self
                     .updates_visible()
                     .into_iter()
@@ -149,7 +149,10 @@ impl App {
 
     /// Cycles the provider filter across available providers in the active section.
     pub(super) fn cycle_provider_filter(&mut self) {
-        if !matches!(self.section, Section::Updates | Section::Apps) {
+        if !matches!(
+            self.section,
+            Section::Updates | Section::System | Section::Apps
+        ) {
             return;
         }
         let providers = self.available_providers();
@@ -221,17 +224,17 @@ impl App {
         }
     }
 
-    /// Toggles Flat vs By-provider grouping in Updates.
+    /// Toggles Flat vs By-provider grouping in Updates and System.
     pub(super) fn toggle_group_mode(&mut self) {
-        if self.section == Section::Updates {
+        if matches!(self.section, Section::Updates | Section::System) {
             self.group_mode = self.group_mode.toggle();
             self.clamp_cursor();
         }
     }
 
-    /// Toggles collapse state if the current Updates row is a group header.
+    /// Toggles collapse state if the current update row is a group header.
     pub(super) fn toggle_current_group(&mut self) -> bool {
-        if self.section != Section::Updates {
+        if !matches!(self.section, Section::Updates | Section::System) {
             return false;
         }
         let visible = self.updates_visible();
@@ -256,7 +259,7 @@ impl App {
         }
         let cursor = self.cursor();
         match self.section {
-            Section::Updates => {
+            Section::Updates | Section::System => {
                 if self.toggle_current_group() {
                     return;
                 }
@@ -314,7 +317,7 @@ impl App {
             return;
         }
         match self.section {
-            Section::Updates => {
+            Section::Updates | Section::System => {
                 let keys: Vec<String> = self
                     .updates_visible()
                     .into_iter()

@@ -14,6 +14,7 @@ use chipacabra_core::maintenance::MaintenanceAction;
 use chipacabra_core::matching::RepoMatch;
 use chipacabra_core::ops::PackageCandidate;
 use chipacabra_core::providers::github::RepoPreview;
+use chipacabra_core::self_update::AvailableUpdate;
 use ratatui::layout::Rect;
 
 use super::i18n::{Language, Locale};
@@ -97,8 +98,10 @@ pub(super) struct FilterState {
 /// Primary navigation sections shown in the Navigation Rail (matching the GUI).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Section {
-    /// Offered updates, WSL2 distros and skipped items.
+    /// Offered application updates, WSL2 distros and skipped items.
     Updates,
+    /// Operating-system updates, drivers, firmware and Flatpak runtimes.
+    System,
     /// Installed applications (up to date, WSL2, no update source).
     Apps,
     /// Leftovers and source cache maintenance.
@@ -109,19 +112,26 @@ pub(super) enum Section {
 
 impl Section {
     /// Primary sections in display order.
-    pub(super) const ALL: [Self; 4] = [Self::Updates, Self::Apps, Self::Cleanup, Self::Activity];
+    pub(super) const ALL: [Self; 5] = [
+        Self::Updates,
+        Self::System,
+        Self::Apps,
+        Self::Cleanup,
+        Self::Activity,
+    ];
 
     /// One-based index in the Navigation Rail.
     pub(super) fn number(self) -> usize {
         match self {
             Self::Updates => 1,
-            Self::Apps => 2,
-            Self::Cleanup => 3,
-            Self::Activity => 4,
+            Self::System => 2,
+            Self::Apps => 3,
+            Self::Cleanup => 4,
+            Self::Activity => 5,
         }
     }
 
-    /// Section for a one-based digit key (`1`..=`4`).
+    /// Section for a one-based digit key (`1`..=`5`).
     pub(super) fn from_number(number: usize) -> Option<Self> {
         number
             .checked_sub(1)
@@ -142,6 +152,7 @@ impl Section {
     pub(super) fn title_key(self) -> &'static str {
         match self {
             Self::Updates => "nav.updates",
+            Self::System => "nav.system",
             Self::Apps => "nav.apps",
             Self::Cleanup => "nav.cleanup",
             Self::Activity => "nav.activity",
@@ -357,6 +368,17 @@ pub(super) enum WorkerEvent {
     SyncInfoUpdated(Result<SyncInfo, String>),
     /// Scheduler action completed.
     ScheduleUpdated(Result<(String, ScheduleStatus), String>),
+    /// Background self-update check finished.
+    SelfUpdateChecked(Result<Option<AvailableUpdate>, String>),
+    /// Background self-update download progress.
+    SelfUpdateProgress {
+        /// Bytes downloaded so far.
+        downloaded: u64,
+        /// Total archive size when known.
+        total: Option<u64>,
+    },
+    /// Background self-update install finished.
+    SelfUpdateInstalled(Result<(), String>),
     /// Mid-operation progress or item result.
     Event(AppEvent),
     /// A mutating operation finished.
@@ -376,6 +398,8 @@ pub(super) enum HitTarget {
     Doctor,
     /// Rail Settings button.
     Settings,
+    /// Rail self-update action.
+    SelfUpdate,
     /// Toolbar search box.
     Search,
     /// Toolbar provider filter button.

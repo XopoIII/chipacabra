@@ -56,13 +56,22 @@ npm run test:coverage
   antialiasing. On macOS the window uses a native overlay titlebar with a draggable
   strip.
 - Three-pane layout: a left **Navigation rail** with live counters for **Updates**,
-  **Apps**, **Cleanup** and **Activity** (plus WSL2 background scan status, **Undo
-  cleanup**, **Doctor** and **Settings**), a central workspace with a unified toolbar
-  (live filter, provider filter, flat/provider grouping and refresh) and bottom action
-  bar, and a right **Inspector** panel that folds into a slide-over drawer below 840 px.
-- Keyboard shortcuts: `/` or `⌘K`/`Ctrl+K` focuses search, `1`–`4` switches sections,
-  `⌘R`/`Ctrl+R` refreshes, and `Esc` closes open dialogs, popovers or the slide-over
-  inspector.
+  **System**, **Apps**, **Cleanup** and **Activity** (plus WSL2 background scan status,
+  **Undo cleanup**, **Doctor** and **Settings**), a central workspace with a unified
+  toolbar (live filter, provider filter, flat/provider grouping and refresh) and bottom
+  action bar, and a right **Inspector** panel that folds into a slide-over drawer below
+  840 px.
+- **System** is a separate top-level tab for operating-system updates: Windows Update
+  and drivers, macOS `softwareupdate`, Linux distribution packages and firmware, and
+  Flatpak runtimes. System rows can be installed from the tab (or in a batch) and
+  inspected, but they cannot be skipped or uninstalled and ignore profile skip rules.
+- Keyboard shortcuts: `/` or `⌘K`/`Ctrl+K` focuses search, `1`–`5` switches sections
+  (Updates, System, Apps, Cleanup, Activity), `⌘R`/`Ctrl+R` refreshes, and `Esc` closes
+  open dialogs, popovers or the slide-over inspector.
+- A self-update check runs automatically on start. When a newer desktop release is
+  available, a banner offers to download and install it with progress and restart the
+  app; checks for an installed `cpc` CLI update run in the background and are surfaced
+  in Settings. Automatic check failures stay quiet; manual checks show errors.
 - Clicking a row focuses it in the **Inspector** without toggling selection; checkboxes
   select host rows for batch installation, while each host row also exposes quick
   **Update** and **Skip** actions. Versions are rendered in monospace with tabular
@@ -108,8 +117,11 @@ npm run test:coverage
 - **Settings** groups **Appearance** (System / Dark / Light), **Language** (System /
   English / Russian / Simplified Chinese), **GitHub** (OAuth Device Flow login,
   personal access token, signed-in login and API quota, sign out; tokens stay in the
-  OS keychain) and **Sync across machines** (enable or link a private GitHub Gist,
-  **Sync now**, **Disconnect** and confirmed **Delete Gist**). The interface follows
+  OS keychain), **Sync across machines** (enable or link a private GitHub Gist,
+  **Sync now**, **Disconnect** and confirmed **Delete Gist**) and updates: the desktop
+  app itself (signed Tauri updater on Windows/macOS, signed release manifest on Linux)
+  and an installed `cpc` CLI executable. Both show the current and available version,
+  download progress and an install action. The interface follows
   the system locale by default, falls back to English for unsupported locales, and
   the override is stored locally; all GUI text and backend-authored messages update
   immediately. On Linux administrator prompts use `pkexec` (or `sudo` when launched from a

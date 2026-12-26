@@ -95,6 +95,11 @@ impl App {
             WorkerEvent::SyncCompleted(result) => self.on_sync_completed(result),
             WorkerEvent::SyncInfoUpdated(result) => self.on_sync_info_updated(result),
             WorkerEvent::ScheduleUpdated(result) => self.on_schedule_updated(result),
+            WorkerEvent::SelfUpdateChecked(result) => self.on_self_update_checked(result),
+            WorkerEvent::SelfUpdateProgress { downloaded, total } => {
+                self.on_self_update_progress(downloaded, total);
+            }
+            WorkerEvent::SelfUpdateInstalled(result) => self.on_self_update_installed(result),
             WorkerEvent::Event(event) => self.apply_app_event(event),
             WorkerEvent::Finished(result) => self.apply_finished(result),
             WorkerEvent::Failed(message) => {

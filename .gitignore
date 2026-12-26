@@ -79,3 +79,6 @@ Thumbs.db
 # Python bytecode from local helper scripts.
 __pycache__/
 *.pyc
+
+# Local article drafts for Habr, VC and dev.to, never part of the repository.
+/posts/

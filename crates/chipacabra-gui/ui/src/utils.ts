@@ -57,10 +57,35 @@ const SYSTEM_PROVIDERS = new Set([
   "office",
   "visual-studio",
   "windows-update",
+  "macos-update",
+  "linux",
+  "firmware",
+  "flatpak-runtime",
+  "drivers",
   "nvidia",
   "intel",
   "realtek",
   "hp",
+]);
+
+/** Providers whose updates belong to the operating system. */
+const SYSTEM_ORIGIN_PROVIDERS = new Set([
+  "linux",
+  "drivers",
+  "windows-update",
+  "macos-update",
+  "firmware",
+  "flatpak-runtime",
+]);
+
+/** Localized labels for provider ids that should not be shown raw. */
+const LOCALIZED_PROVIDERS = new Set([
+  "windows-update",
+  "macos-update",
+  "linux",
+  "firmware",
+  "flatpak-runtime",
+  "drivers",
 ]);
 
 export const THEME_STORAGE_KEY = "chipacabra.theme";
@@ -118,13 +143,28 @@ export function upToDateKeyOf(app: UpToDateView): string {
   return app.key ?? `uptodate:${app.provider}:${app.source ?? app.name}`;
 }
 
+/** Whether an update belongs to the operating-system section. */
+export function isSystemUpdate(update: UpdateView): boolean {
+  if (update.origin) return update.origin === "system";
+  return SYSTEM_ORIGIN_PROVIDERS.has(update.provider);
+}
+
+/** Display label for a provider id, translating known system providers. */
+export function providerDisplayName(provider: string): string {
+  if (LOCALIZED_PROVIDERS.has(provider)) {
+    return t(`provider.${provider}` as TranslationKey);
+  }
+  return provider;
+}
+
 export function providerLabel(update: UpdateView): string {
   if (update.wslDistro) {
     const manager = update.manager ? ` · ${update.manager}` : "";
     const target = update.target ? ` · ${update.target}` : "";
     return `WSL ${update.wslDistro}${manager}${target}`;
   }
-  return update.target ? `${update.provider} · ${update.target}` : update.provider;
+  const label = providerDisplayName(update.provider);
+  return update.target ? `${label} · ${update.target}` : label;
 }
 
 export function providerFamilyClass(provider: string): string {

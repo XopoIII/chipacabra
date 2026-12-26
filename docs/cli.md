@@ -27,7 +27,7 @@ profile file is treated as an empty profile.
 | `cpc upgrade --id <package>` | Runs `check`, then installs the update whose package id matches. |
 | `cpc upgrade --all` | Runs `check`, then installs every offered update one by one. |
 | `cpc upgrade --auto` | Installs only updates allowed by a matching rule with `auto = true`. |
-| `cpc self-update [--check] [--yes] [--json]` | Checks the signed release manifest for a newer `cpc`, downloads the CLI archive, verifies its SHA-256 and Minisign signature and atomically replaces the running binary. `--check` only reports availability and exits 10 when an update exists; non-interactive installs require `--yes`; development builds are refused. |
+| `cpc self-update [--check] [--yes] [--json]` | Checks the signed release manifest for a newer `cpc` (Windows, macOS and Linux), downloads the CLI archive, verifies its SHA-256 and Minisign signature and atomically replaces the running binary. `--check` only reports availability and exits 10 when an update exists; non-interactive installs require `--yes`; development builds are refused. |
 | `cpc auto [--mode notify\|auto]` | Unattended scheduled entry point: saves the snapshot, then notifies about available updates (`notify`, default) or installs allowlisted ones and notifies the result (`auto`). |
 | `cpc auth login [--token-stdin]` / `status` / `logout` | Signs in with GitHub Device Flow or a personal access token from stdin, shows the account and API quota, or removes the stored token. |
 | `cpc doctor [--fix] [--json]` | Checks provider tools, GitHub account, cache, last snapshot and scheduler. `--fix` applies safe automatic fixes (cache directory, default notification schedule, follow-up check, macOS `mas`). Exits 1 when a check fails. |
@@ -41,7 +41,7 @@ profile file is treated as an empty profile.
 | `cpc history [--json]` | Prints recorded install/uninstall/cleanup history (newest last). |
 | `cpc schedule enable --at HH:MM [--mode notify\|auto]` | Installs a per-user daily scheduled run (macOS LaunchAgent, Windows Task Scheduler or Linux systemd user timer). |
 | `cpc schedule disable` / `cpc schedule status` | Removes the schedule / shows whether it is installed. |
-| `cpc tui` | Opens the interactive terminal UI with Updates, Apps, Cleanup, Maintenance, Activity and Doctor sections. |
+| `cpc tui` | Opens the interactive terminal UI with Updates, System, Apps, Cleanup, Maintenance, Activity and Doctor sections. |
 | `cpc sync [--remote <path>] [--gist] [--id <gist-id-or-url>] | Three-way merges the local profile with a synced folder or a private GitHub Gist (configured in settings when no flag is given). |
 | `cpc learn <name> [owner/repo]` | Adds or updates a GitHub rule in the profile. Without a repository, searches GitHub and picks a confident match. |
 
@@ -118,27 +118,31 @@ toggled in Settings. Mouse clicks cover the rail, tabs, rows, checkboxes and act
 buttons; the wheel scrolls lists, the Inspector and open modal lists. Clicking outside a
 non-destructive modal closes it.
 
-Primary sections: `Updates`, `Apps`, `Cleanup` (Leftovers + Source cleanup), `Activity`.
-Switch with `1`–`4` or `Tab` / `Shift+Tab`, and open `Doctor` (`d`), `Settings` (`s`),
-`Quarantine / Undo` (`z`), `Session log` (`L`) or `Help` (`?`) from anywhere.
+Primary sections: `Updates`, `System`, `Apps`, `Cleanup` (Leftovers + Source cleanup),
+`Activity`. `System` lists operating-system updates (Windows Update and drivers, macOS
+`softwareupdate`, Linux distribution packages and firmware, Flatpak runtimes); system
+rows can be installed but never skipped or uninstalled. Switch with `1`–`5` or `Tab` /
+`Shift+Tab`, and open `Doctor` (`d`), `Settings` (`s`), `Quarantine / Undo` (`z`),
+`Session log` (`L`) or `Help` (`?`) from anywhere.
 
 | Key | Action |
 | --- | --- |
-| `1`–`4`, `Tab`, `Shift+Tab` | Switch primary sections. |
+| `1`–`5`, `Tab`, `Shift+Tab` | Switch primary sections. |
 | `[`/`]` or `Left`/`Right` | Switch sub-tabs in Apps (`All`/`Up to date`/`WSL2` or `System` on Linux/`No source`) and Cleanup (`Leftovers`/`Source cleanup`). |
 | `Up`/`Down` or `k`/`j` | Move the cursor. |
 | `J`/`K` | Scroll the right Inspector panel. |
 | `PageUp`/`PageDown`, `Home`/`G` | Jump by 10 rows or to the first/last row. |
 | `Space` / `a` | Toggle selection of the current row / all visible selectable rows (non-risky in Cleanup). |
 | `/` or `Ctrl+K` | Start editing the live search filter (`Enter` applies, `Esc` clears). |
-| `p` / `g` | Cycle provider filter / toggle Flat vs By-provider grouping (Updates). |
-| `u` | Updates: install selected (or highlighted) updates. Cleanup: clean leftovers / run maintenance. Never uninstalls. |
-| `i` | Updates: skip or restore the highlighted update. |
+| `p` / `g` | Cycle provider filter / toggle Flat vs By-provider grouping (Updates and System). |
+| `u` | Updates / System: install selected (or highlighted) updates. Cleanup: clean leftovers / run maintenance. Never uninstalls. |
+| `i` | Updates: skip or restore the highlighted update (not available for System updates). |
 | `x` | Updates / Apps: uninstall selected or highlighted application(s) via the interactive Uninstall Preview modal (with selectable leftovers on macOS). |
 | `n` / `Enter` | Details / release notes / toggle group header / Find Source for unmanaged apps. |
 | `o` / `e` / `y` | Open release URL in browser / reveal install path / copy CLI upgrade command (OSC 52). |
 | `r` / `R` | Refresh current section / retry failed updates. |
-| `d` / `s` / `z` | Open Doctor diagnostics (`f` fixes), Settings (Theme, Language, Mouse, GitHub, Gist Sync, Scheduler), or Quarantine/Undo picker. |
+| `d` / `s` / `z` | Open Doctor diagnostics (`f` fixes), Settings (Check for updates, Theme, Language, Mouse, GitHub, Gist Sync, Scheduler), or Quarantine/Undo picker. |
+| `U` | Open the cpc self-update modal (an automatic startup check shows a banner and a rail action when a newer release exists). |
 | `I` / `L` / `?` | Toggle right Inspector / open session log / open shortcuts help. |
 | `Esc` / `c` | Clear filters, close modal, cancel running operation, or close blocking processes and retry. |
 | `q` / `Ctrl-C` | Quit; waits for a running operation to finish. |
@@ -146,7 +150,11 @@ Switch with `1`–`4` or `Tab` / `Shift+Tab`, and open `Doctor` (`d`), `Settings
 Settings (`s`) lets you switch between `Terminal (ANSI)` (default), `One Dark` and
 `One Light` themes, pick the interface language (`System`, `English`, `Russian`,
 `Simplified Chinese`), toggle mouse support, sign in to GitHub (OAuth Device Flow or PAT), manage
-GitHub Gist profile sync, and enable or disable the daily scheduler.
+GitHub Gist profile sync, enable or disable the daily scheduler, and check for `cpc`
+updates. The self-update modal (`U`, or **Check for updates** in Settings) verifies the
+signed release manifest, downloads the archive with progress and installs the new `cpc`
+binary; the new version is used after restarting `cpc`. The TUI also checks for updates
+once at startup and shows a non-blocking banner when one is available.
 
 Every mutating operation writes an operation log to
 `<cache>/chipacabra/logs/operations-<timestamp>-<pid>.log` with elapsed-seconds

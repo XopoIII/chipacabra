@@ -14,6 +14,7 @@ use crate::tui::worker;
 /// One interactive row in the Settings modal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::tui) enum SettingsItem {
+    SelfUpdate,
     Theme,
     Language,
     Mouse,
@@ -97,6 +98,7 @@ impl SettingsModal {
         let scheduled = self.schedule.as_ref().is_some_and(|status| status.enabled);
 
         let mut list = vec![
+            SettingsItem::SelfUpdate,
             SettingsItem::Theme,
             SettingsItem::Language,
             SettingsItem::Mouse,
@@ -266,6 +268,10 @@ impl App {
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
                 if let Some(item) = items.get(modal.cursor).copied() {
+                    if item == SettingsItem::SelfUpdate {
+                        self.open_self_update_modal();
+                        return false;
+                    }
                     self.activate_settings_item(item, modal);
                 }
             }

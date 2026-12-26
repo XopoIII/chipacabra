@@ -23,7 +23,7 @@ pub(super) fn draw_body(
         Section::Apps => apps::draw_apps(frame, area, app, table_state, hits),
         Section::Cleanup => cleanup::draw_cleanup(frame, area, app, table_state, hits),
         Section::Activity => activity::draw_activity(frame, area, app, table_state, hits),
-        Section::Updates => {}
+        Section::Updates | Section::System => {}
     }
 }
 

@@ -6,9 +6,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![expect(
-    clippy::unreachable,
     clippy::disallowed_types,
-    reason = "Tauri's command and context macros expand to unreachable! and HashMap"
+    reason = "Tauri's command and context macros expand to HashMap"
 )]
 
 mod cancel_cmd;
@@ -240,7 +239,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             removal::clean_leftover,
             removal::clean_leftovers,
             self_update_cmd::self_update_check,
-            self_update_cmd::self_update_install
+            self_update_cmd::self_update_install,
+            self_update_cmd::cli_update_check,
+            self_update_cmd::cli_update_install
         ])
         .run(tauri::generate_context!())?;
     Ok(())

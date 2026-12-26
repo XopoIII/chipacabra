@@ -45,9 +45,11 @@ pub(super) fn draw_toolbar(frame: &mut Frame, area: Rect, app: &App, hits: &mut 
     spans.push(Span::styled(search_text, search_style));
     spans.push(Span::raw(" "));
 
-    // Provider filter pill (Updates & Apps)
-    if matches!(app.section(), Section::Updates | Section::Apps)
-        && app.available_providers().len() > 1
+    // Provider filter pill (Updates, System & Apps)
+    if matches!(
+        app.section(),
+        Section::Updates | Section::System | Section::Apps
+    ) && app.available_providers().len() > 1
     {
         let label = match app.provider_filter() {
             None => format!(" {} ", t(locale, "toolbar.providerAll")),
@@ -71,8 +73,8 @@ pub(super) fn draw_toolbar(frame: &mut Frame, area: Rect, app: &App, hits: &mut 
         spans.push(Span::raw(" "));
     }
 
-    // Group mode toggle (Updates only)
-    if app.section() == Section::Updates {
+    // Group mode toggle (Updates & System)
+    if matches!(app.section(), Section::Updates | Section::System) {
         let label = match app.group_mode() {
             GroupMode::Flat => format!(" {} ", t(locale, "toolbar.groupFlat")),
             GroupMode::ByProvider => format!(" {} ", t(locale, "toolbar.groupProvider")),
@@ -124,6 +126,13 @@ pub(super) fn active_banner(app: &App) -> Option<(String, bool)> {
         let short = error.replace('\n', "; ");
         return Some((
             t_fmt(locale, "banner.syncError", &[("error", &short)]),
+            false,
+        ));
+    }
+    if let Some(update) = app.available_self_update() {
+        let version = format!("v{}", update.version());
+        return Some((
+            t_fmt(locale, "banner.selfUpdate", &[("version", &version)]),
             false,
         ));
     }

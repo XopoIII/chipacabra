@@ -16,6 +16,7 @@ import type {
 } from "../types";
 import {
   displayVersion,
+  isSystemUpdate,
   keyOf,
   progressLabel,
   providerChipClass,
@@ -33,6 +34,7 @@ function UpdateRow(props: {
   skipping: boolean;
   busy: boolean;
   disableCheck?: boolean;
+  systemMode?: boolean;
   onToggleCheck: () => void;
   onFocus: () => void;
   onQuickUpdate: () => void;
@@ -41,6 +43,7 @@ function UpdateRow(props: {
   const bump = () => versionBump(props.update.version, props.update.available);
   const showPkgId = () =>
     props.update.package.toLowerCase() !== props.update.name.toLowerCase();
+  const allowSkip = () => !props.systemMode && !isSystemUpdate(props.update);
 
   return (
     <div
@@ -112,22 +115,24 @@ function UpdateRow(props: {
           >
             {t("update.update")}
           </button>
-          <button
-            class="btn btn-ghost btn-sm"
-            type="button"
-            aria-label={t("update.skipAria", {
-              name: props.update.name,
-              version: displayVersion(props.update.available),
-            })}
-            disabled={props.busy}
-            onClick={props.onSkip}
-          >
-            <Show when={props.skipping} fallback={t("update.skip")}>
-              <span class="spinner" aria-hidden="true">
-                <LoaderCircle class="icon-svg" />
-              </span>
-            </Show>
-          </button>
+          <Show when={allowSkip()}>
+            <button
+              class="btn btn-ghost btn-sm"
+              type="button"
+              aria-label={t("update.skipAria", {
+                name: props.update.name,
+                version: displayVersion(props.update.available),
+              })}
+              disabled={props.busy}
+              onClick={props.onSkip}
+            >
+              <Show when={props.skipping} fallback={t("update.skip")}>
+                <span class="spinner" aria-hidden="true">
+                  <LoaderCircle class="icon-svg" />
+                </span>
+              </Show>
+            </button>
+          </Show>
         </Show>
       </div>
     </div>
@@ -140,6 +145,7 @@ export function UpdatesView(props: {
   checkStages: CheckProgress[];
   wslChecking: boolean;
   updates: UpdateView[];
+  systemMode?: boolean;
   hostFiltered: UpdateView[];
   providerGroups: ProviderGroup[];
   groupMode: GroupMode;
@@ -183,6 +189,7 @@ export function UpdatesView(props: {
         skipping={props.skippingKey === key}
         busy={props.busy}
         disableCheck={disableCheck}
+        systemMode={props.systemMode}
         onToggleCheck={() => props.onToggleCheck(update)}
         onFocus={() => props.onFocusUpdate(update)}
         onQuickUpdate={() => props.onQuickUpdate(update)}
@@ -236,7 +243,9 @@ export function UpdatesView(props: {
         <Show when={props.hostFiltered.length > 0}>
           <div class="section-bar">
             <span class="section-label">
-              {t("updates.hostUpdates", { count: props.hostFiltered.length })}
+              {props.systemMode
+                ? t("system.section", { count: props.hostFiltered.length })
+                : t("updates.hostUpdates", { count: props.hostFiltered.length })}
             </span>
             <button
               class="btn btn-sm"
@@ -440,8 +449,12 @@ export function UpdatesView(props: {
             <span class="empty-badge">
               <Check class="icon-svg" aria-hidden="true" />
             </span>
-            <span class="empty-title">{t("updates.emptyTitle")}</span>
-            <span class="empty-desc">{t("updates.emptyDesc")}</span>
+            <span class="empty-title">
+              {t(props.systemMode ? "system.emptyAll" : "updates.emptyTitle")}
+            </span>
+            <span class="empty-desc">
+              {t(props.systemMode ? "system.emptyDesc" : "updates.emptyDesc")}
+            </span>
           </div>
         </Show>
 

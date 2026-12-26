@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import ActivityIcon from "lucide-solid/icons/activity";
 import CircleArrowUp from "lucide-solid/icons/circle-arrow-up";
 import Box from "lucide-solid/icons/box";
+import Cpu from "lucide-solid/icons/cpu";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
 import Settings from "lucide-solid/icons/settings";
 import Sparkles from "lucide-solid/icons/sparkles";
@@ -14,6 +15,7 @@ export function Sidebar(props: {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   updatesCount: number;
+  systemCount: number;
   appsCount: number;
   leftoversCount: number;
   leftoverBytes: number;
@@ -55,7 +57,7 @@ export function Sidebar(props: {
         </span>
         <span class="brand-text">
           <span class="brand-name">chipacabra</span>
-          <span class="brand-sub">v0.19.1</span>
+          <span class="brand-sub">v0.20.0</span>
         </span>
       </div>
 
@@ -72,6 +74,21 @@ export function Sidebar(props: {
           <span class="nav-label">{t("nav.updates")}</span>
           <span class={`nav-badge${props.updatesCount > 0 ? " accent" : ""}`}>
             {props.updatesCount}
+          </span>
+        </button>
+
+        <button
+          class={`nav-item${props.activeTab === "system" ? " active" : ""}`}
+          type="button"
+          aria-current={props.activeTab === "system" ? "page" : undefined}
+          onClick={() => props.onSelectTab("system")}
+        >
+          <span class="nav-icon">
+            <Cpu class="icon-svg" aria-hidden="true" />
+          </span>
+          <span class="nav-label">{t("nav.system")}</span>
+          <span class={`nav-badge${props.systemCount > 0 ? " accent" : ""}`}>
+            {props.systemCount}
           </span>
         </button>
 

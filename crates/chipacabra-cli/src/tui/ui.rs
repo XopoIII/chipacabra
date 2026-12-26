@@ -20,6 +20,7 @@ mod rail;
 #[cfg(test)]
 mod screenshot_export;
 mod sections;
+mod self_update;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -86,6 +87,9 @@ pub(super) fn draw(frame: &mut Frame, app: &App, table_state: &mut TableState, h
     if let Some(modal) = app.settings_modal() {
         settings::draw_settings(frame, area, app, modal, hits);
     }
+    if let Some(modal) = app.self_update_modal() {
+        self_update::draw_self_update(frame, area, app, modal, hits);
+    }
     if let Some(state) = app.learn_state() {
         modals::draw_learn(frame, area, app, state, hits);
     }
@@ -132,7 +136,9 @@ fn draw_workspace(
         return;
     }
     match app.section() {
-        Section::Updates => updates::draw_body(frame, body_area, app, table_state, hits),
+        Section::Updates | Section::System => {
+            updates::draw_body(frame, body_area, app, table_state, hits);
+        }
         section => sections::draw_body(frame, body_area, app, table_state, section, hits),
     }
 }

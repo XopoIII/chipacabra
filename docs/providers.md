@@ -73,6 +73,18 @@ virtual environments and project-local `node_modules` are never inspected or upd
 Ecosystem packages are shown in **Up to date** when current and are never reported as
 unmanaged; updates use the same skip/profile machinery as other providers.
 
+## System updates
+
+Operating-system updates are kept out of the application update list and shown in a
+separate top-level **System** section in the TUI and desktop GUI. They cover Windows
+Update (OS updates and drivers), macOS `softwareupdate`, Linux distribution packages,
+firmware (`fwupd`) and Flatpak runtimes. System updates ignore profile skip rules,
+cannot be uninstalled or skipped, and only require the normal confirmation before
+installation. Installing them uses the platform's own verified mechanism (Windows
+Update Agent, `softwareupdate`, distribution repositories); chipacabra never runs as
+root and asks for elevation through the existing UAC, `osascript`, `sudo` or `pkexec`
+helpers. Some updates need a restart, which the user performs manually.
+
 ## Providers
 
 | Provider | Platform | How it checks | How it updates |
@@ -91,11 +103,15 @@ unmanaged; updates use the same skip/profile machinery as other providers.
 | `gem` | All | `gem outdated`; installed versions come from `gem list --local`. | `gem update --no-document <gem>`; uninstalls with `gem uninstall -aIx`. |
 | `go` | All | `go version -m` for binaries in `GOBIN`/`GOPATH/bin`; latest versions come from `proxy.golang.org`. | `go install <module>@latest`; uninstall removes the installed binary. |
 | `drivers` | Windows | Windows Update Agent COM API (`Microsoft.Update.Session`) searches visible `Type='Driver'` updates served through Microsoft Update; installed versions come from `Win32_PnPSignedDriver` by device name, and updates not newer than the installed version are skipped. Driver titles are parsed for offered versions; when a title has no version, the row shows `latest` with the driver release date. | Downloads and installs the selected update through Windows Update Agent in one elevated PowerShell helper (UAC); Windows enforces driver signature verification at install time. Uninstalling a driver row removes a bound third-party `oemNN.inf` package with `pnputil /delete-driver ... /uninstall /force`, or hides the Windows Update offer when no installed package exists. |
+| `windows-update` | Windows | Windows Update Agent COM API searches visible `Type='Software'` updates (security, critical, cumulative and feature updates); preview/browse-only rows are skipped and the KB number is shown as the available version. | Downloads and installs the selected update through Windows Update Agent in one elevated PowerShell helper (UAC), accepting the update EULA when required. A restart may be needed after installation. |
+| `macos-update` | macOS | `/usr/sbin/softwareupdate --list` in the C locale; entries are parsed into title, version, recommended and restart flags. | `softwareupdate --install <label>` through one `osascript` administrator prompt. The Mac is never restarted automatically. |
+| `firmware` | Linux | `fwupdmgr get-updates --json`; devices with an available firmware release are matched with their installed version. | Refreshes metadata and runs `fwupdmgr update -y --no-reboot-check <device>` as root through `sudo` or `pkexec`. |
+| `flatpak-runtime` | Linux | `flatpak list --runtime` and `flatpak remote-ls --runtime --updates`; runtimes are matched by full reference and shown in the System section. | `flatpak update --noninteractive -y <ref>`. |
 | `brew` | macOS | `brew outdated --json=v2 --greedy`; pinned packages are skipped; casks match `.app` bundles by compact name, unmatched casks/formulae become synthesized entries. | `brew upgrade --cask <token>` or `brew upgrade <name>` with auto-update, hints and analytics disabled and `NONINTERACTIVE=1`. |
 | `appstore` | macOS | Public iTunes Lookup API by bundle id, with ETag caching and the minimum macOS version respected. | `mas update <adam-id>` with an administrator prompt; when `mas` hangs after downloading, the downloaded package is kept, installed as root and the bundle version verified. |
 | `macports` | macOS | Discovers installed ports with `port -q installed` and checks `port -q outdated` (`name installed < available`). Missing MacPorts yields no packages. | `port upgrade <name>` and `port uninstall <name>` as administrator through `osascript` (`with administrator privileges`), after validating the port name. |
 | `sparkle` | macOS | Reads `SUFeedURL` and `SUPublicEDKey` from `Info.plist` (plus known delegate-supplied feeds such as Ghostty's), fetches the appcast (ETag cache, retries and stale-cache fallback) and picks the latest item compatible with this Mac's OS version, channel and hardware. | Downloads the enclosure, verifies its EdDSA signature and installs the archive. |
-| `linux` | Linux | Detects `apt`, `dnf`, `pacman` and `zypper`; checks `apt-get --just-print upgrade`, `dnf check-update`, `pacman -Qu` or `zypper list-updates`. Installed packages are listed in the **System packages** category. | Non-interactive upgrade through the distribution manager, one privileged command at a time. |
+| `linux` | Linux | Detects `apt`, `dnf`, `pacman` and `zypper`; checks `apt-get --just-print upgrade`, `dnf check-update`, `pacman -Qu` or `zypper list-updates`. Installed packages are listed in the **System packages** category and upgrades appear in the **System** section. | Non-interactive upgrade through the distribution manager, one privileged command at a time. |
 | `flatpak` | Linux | `flatpak list --app` and `flatpak remote-ls --app --updates`. | `flatpak update --noninteractive -y <id>`; uninstalls with `flatpak uninstall`. |
 | `snap` | Linux | `snap list` and `snap refresh --list`. | `snap refresh <name>` as root; uninstalls with `snap remove`. |
 | `github` | All | Profile rules map apps to repositories; asks the GitHub API for the latest release and compares versions. Rules with `distro` target ecosystem packages inside that WSL distribution. | Downloads the chosen asset, checks SHA-256, verifies the installer and runs it silently. For WSL rules a Linux asset is installed inside the distribution after the required checksum check. On Linux hosts the checksum-gated Linux asset installer runs instead: packages through the distribution manager and other formats per-user under `~/.local`. |

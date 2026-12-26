@@ -65,6 +65,10 @@ pub struct ReleaseManifest {
     pub published_at: Option<String>,
     /// Assets keyed by Rust target triple.
     pub assets: BTreeMap<String, ManifestAsset>,
+    /// Desktop application assets keyed by updater platform (for example
+    /// `linux-x86_64`). Older manifests omit this field.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub gui_assets: BTreeMap<String, ManifestAsset>,
 }
 
 /// An update selected for the current platform.
@@ -169,21 +173,27 @@ fn validate_manifest(manifest: &ReleaseManifest) -> Result<(), ManifestError> {
     if AppVersion::parse(&manifest.version).as_str().is_empty() {
         return Err(ManifestError::Parse("empty version".to_owned()));
     }
-    for (target, asset) in &manifest.assets {
-        if !asset.url.starts_with(ALLOWED_ASSET_PREFIX) {
-            return Err(ManifestError::UnsafeUrl(asset.url.clone()));
-        }
-        if asset.sha256.len() != 64
-            || !asset
-                .sha256
-                .chars()
-                .all(|character| character.is_ascii_hexdigit())
-        {
-            return Err(ManifestError::InvalidChecksum(target.clone()));
-        }
-        if asset.size.is_some_and(|size| size > MAX_ASSET_BYTES) {
-            return Err(ManifestError::TooLarge("update asset"));
-        }
+    for (target, asset) in manifest.assets.iter().chain(&manifest.gui_assets) {
+        validate_asset(target, asset)?;
+    }
+    Ok(())
+}
+
+/// Validates URL policy, checksum format and size of one manifest asset.
+fn validate_asset(target: &str, asset: &ManifestAsset) -> Result<(), ManifestError> {
+    if !asset.url.starts_with(ALLOWED_ASSET_PREFIX) {
+        return Err(ManifestError::UnsafeUrl(asset.url.clone()));
+    }
+    if asset.sha256.len() != 64
+        || !asset
+            .sha256
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+    {
+        return Err(ManifestError::InvalidChecksum(target.to_owned()));
+    }
+    if asset.size.is_some_and(|size| size > MAX_ASSET_BYTES) {
+        return Err(ManifestError::TooLarge("update asset"));
     }
     Ok(())
 }
@@ -217,9 +227,41 @@ pub fn select_update(
     })
 }
 
+/// Selects the desktop application update for `platform` when it is newer
+/// than `current_version`.
+///
+/// # Errors
+/// Returns [`ManifestError::MissingAsset`] when the platform has no GUI asset,
+/// or [`ManifestError::NoNewerVersion`] when the running version is current.
+pub fn select_gui_update(
+    manifest: ReleaseManifest,
+    platform: &str,
+    current_version: &str,
+) -> Result<AvailableUpdate, ManifestError> {
+    validate_manifest(&manifest)?;
+    let current = AppVersion::parse(current_version);
+    let available = AppVersion::parse(&manifest.version);
+    if available <= current {
+        return Err(ManifestError::NoNewerVersion);
+    }
+    let asset = manifest
+        .gui_assets
+        .get(platform)
+        .cloned()
+        .ok_or_else(|| ManifestError::MissingAsset(platform.to_owned()))?;
+    Ok(AvailableUpdate {
+        manifest,
+        asset,
+        target: platform.to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ManifestError, PUBLIC_KEY, ReleaseManifest, select_update, verify_manifest};
+    use super::{
+        ManifestError, PUBLIC_KEY, ReleaseManifest, select_gui_update, select_update,
+        verify_manifest,
+    };
 
     const MANIFEST: &str = "{\"schema\":1,\"version\":\"9.9.9\",\"publishedAt\":\"2026-12-24\",\"assets\":{\"aarch64-apple-darwin\":{\"name\":\"cpc-aarch64-apple-darwin.tar.gz\",\"url\":\"https://github.com/Xopoiii/chipacabra/releases/download/v9.9.9/cpc-aarch64-apple-darwin.tar.gz\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":123},\"x86_64-pc-windows-msvc\":{\"name\":\"cpc-x86_64-pc-windows-msvc.zip\",\"url\":\"https://github.com/Xopoiii/chipacabra/releases/download/v9.9.9/cpc-x86_64-pc-windows-msvc.zip\",\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":456}}}
 ";
@@ -277,6 +319,41 @@ mod tests {
         assert!(matches!(
             select_update(manifest, "x86_64-unknown-linux-gnu", "0.17.3"),
             Err(ManifestError::MissingAsset(_))
+        ));
+    }
+
+    #[test]
+    fn selects_gui_assets_and_validates_them() {
+        let mut manifest: ReleaseManifest = serde_json::from_str(MANIFEST).expect("fixture");
+        assert!(matches!(
+            select_gui_update(manifest.clone(), "linux-x86_64", "0.17.3"),
+            Err(ManifestError::MissingAsset(_))
+        ));
+        manifest.gui_assets.insert(
+            "linux-x86_64".to_owned(),
+            super::ManifestAsset {
+                name: "chipacabra-gui-x86_64-unknown-linux-gnu.tar.gz".to_owned(),
+                url: "https://github.com/Xopoiii/chipacabra/releases/download/v9.9.9/chipacabra-gui-x86_64-unknown-linux-gnu.tar.gz".to_owned(),
+                sha256: "c".repeat(64),
+                size: Some(789),
+            },
+        );
+        let update = select_gui_update(manifest.clone(), "linux-x86_64", "0.17.3")
+            .expect("linux gui update");
+        assert_eq!(update.version(), "9.9.9");
+        assert_eq!(update.asset.size, Some(789));
+        assert!(matches!(
+            select_gui_update(manifest.clone(), "linux-x86_64", "9.9.9"),
+            Err(ManifestError::NoNewerVersion)
+        ));
+        manifest
+            .gui_assets
+            .get_mut("linux-x86_64")
+            .expect("asset")
+            .url = "https://evil.example/gui.tar.gz".to_owned();
+        assert!(matches!(
+            select_gui_update(manifest, "linux-x86_64", "0.17.3"),
+            Err(ManifestError::UnsafeUrl(_))
         ));
     }
 }

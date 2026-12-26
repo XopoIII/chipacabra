@@ -55,7 +55,7 @@ impl App {
                 }
                 keys
             }
-            Section::Cleanup | Section::Activity => return,
+            Section::System | Section::Cleanup | Section::Activity => return,
         };
         self.request_uninstall_preview(keys);
     }
@@ -213,6 +213,10 @@ impl App {
 
     /// Skips or unskips the highlighted update.
     pub(super) fn toggle_skip_current(&mut self) {
+        if self.section == Section::System {
+            self.set_status("system updates cannot be skipped");
+            return;
+        }
         if self.busy() {
             self.set_status("wait for the current operation to finish");
             return;
@@ -276,6 +280,85 @@ impl App {
             UpdateRow::ProviderHeader { .. }
             | UpdateRow::WslDistroHeader { .. }
             | UpdateRow::SkippedHeader { .. } => {}
+        }
+    }
+}
+
+impl App {
+    /// Confirmation-modal key bindings.
+    pub(super) fn on_confirm_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
+                if let Some(confirm) = self.confirm.take() {
+                    self.execute_confirmed(confirm.action);
+                }
+            }
+            KeyCode::Char('n' | 'N' | 'q') | KeyCode::Esc => {
+                self.confirm = None;
+                self.set_status("cancelled");
+            }
+            _ => {}
+        }
+    }
+
+    /// Executes a confirmed destructive action.
+    fn execute_confirmed(&mut self, action: PendingAction) {
+        if self.busy() {
+            self.set_status("wait for the current operation to finish");
+            return;
+        }
+        match action {
+            PendingAction::Clean { items } => {
+                if let Err(error) = crate::tui::authorize_leftovers(&items) {
+                    self.set_status(&error);
+                    return;
+                }
+                let context = OperationContext::new();
+                self.begin_operation(
+                    context.clone(),
+                    Phase::Cleaning,
+                    "cleaning leftovers...".to_owned(),
+                );
+                if self.workers_enabled() {
+                    worker::spawn_cleanup(items, context, self.tx.clone());
+                }
+            }
+            PendingAction::Maintenance { actions } => {
+                if let Err(error) = crate::tui::authorize_maintenance(&actions) {
+                    self.set_status(&error);
+                    return;
+                }
+                let count = actions.len();
+                let context = OperationContext::new();
+                self.begin_operation(
+                    context.clone(),
+                    Phase::Maintaining,
+                    format!("running {count} maintenance action(s)..."),
+                );
+                if self.workers_enabled() {
+                    worker::spawn_maintenance(actions, context, self.tx.clone());
+                }
+            }
+            PendingAction::DoctorFix => {
+                let context = OperationContext::new();
+                self.begin_operation(
+                    context.clone(),
+                    Phase::Fixing,
+                    "applying doctor fixes...".to_owned(),
+                );
+                if self.workers_enabled() {
+                    worker::spawn_doctor_fix(self.profile_path.clone(), context, self.tx.clone());
+                }
+            }
+            PendingAction::DeleteGist => {
+                if let Some(modal) = self.settings_modal.as_mut() {
+                    modal.busy = true;
+                    modal.message = Some("deleting Gist on GitHub...".to_owned());
+                }
+                if self.workers_enabled() {
+                    worker::spawn_sync_remove(true, self.tx.clone());
+                }
+            }
         }
     }
 }

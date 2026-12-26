@@ -289,6 +289,45 @@ pub struct AppUpdate {
     pub scope: Scope,
 }
 
+/// Whether an update belongs to an application or to the operating system.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateOrigin {
+    /// An application or developer tool installed on the machine.
+    #[default]
+    Application,
+    /// An operating-system component: OS updates, drivers, firmware, system
+    /// packages or Flatpak runtimes.
+    System,
+}
+
+/// Returns the origin of updates offered by `provider`.
+///
+/// System providers are shown in the separate System section of the TUI and
+/// GUI instead of the application update list.
+#[must_use]
+pub fn provider_origin(provider: &str) -> UpdateOrigin {
+    match provider {
+        "windows-update" | "macos-update" | "linux" | "firmware" | "flatpak-runtime"
+        | "drivers" => UpdateOrigin::System,
+        _ => UpdateOrigin::Application,
+    }
+}
+
+impl AppUpdate {
+    /// Whether this update belongs to the operating system.
+    #[must_use]
+    pub fn origin(&self) -> UpdateOrigin {
+        provider_origin(&self.provider)
+    }
+
+    /// Whether this update belongs to the operating system.
+    #[must_use]
+    pub fn is_system(&self) -> bool {
+        self.origin() == UpdateOrigin::System
+    }
+}
+
 /// Stable key identifying one offered update in check reports.
 #[must_use]
 pub fn update_key(update: &AppUpdate) -> String {

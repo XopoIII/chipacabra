@@ -110,6 +110,7 @@ fn maps_updates_to_camel_case_views() {
             "installSource": "Package Manager",
             "installerVersion": null,
             "executableVersion": null,
+            "origin": "application",
         })
     );
 

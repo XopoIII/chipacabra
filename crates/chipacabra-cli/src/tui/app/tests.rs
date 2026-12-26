@@ -1,5 +1,6 @@
 mod actions;
 mod learn;
+mod self_update;
 
 use chipacabra_app::{
     AppEvent, CheckResults, InstallProgress, InstallResult, InstallSummary, OperationContext,
@@ -249,7 +250,7 @@ fn section_switching_loads_apps_and_cleanup() {
         uninstall: None,
         meta: AppMeta::default(),
     });
-    app.on_key(key(KeyCode::Char('2')));
+    app.on_key(key(KeyCode::Char('3')));
     assert_eq!(app.section(), Section::Apps);
     assert_eq!(app.apps_sub_tab(), AppsSubTab::All);
     assert_eq!(app.apps_visible().len(), 1);
@@ -257,7 +258,7 @@ fn section_switching_loads_apps_and_cleanup() {
     assert_eq!(app.apps_sub_tab(), AppsSubTab::UpToDate);
     assert!(app.apps_visible().is_empty());
 
-    app.on_key(key(KeyCode::Char('3')));
+    app.on_key(key(KeyCode::Char('4')));
     assert_eq!(app.section(), Section::Cleanup);
     assert_eq!(app.cleanup_sub_tab(), CleanupSubTab::Leftovers);
     assert_eq!(app.leftovers_visible().len(), 1);
@@ -272,7 +273,7 @@ fn section_switching_loads_apps_and_cleanup() {
 #[test]
 fn cleanup_maintenance_subtab_loads_and_confirms() {
     let mut app = ready_app();
-    app.on_key(key(KeyCode::Char('3')));
+    app.on_key(key(KeyCode::Char('4')));
     app.on_key(key(KeyCode::Right));
     assert_eq!(app.cleanup_sub_tab(), CleanupSubTab::Maintenance);
     assert_ne!(app.maintenance_actions.len(), 0);
@@ -301,7 +302,7 @@ fn apps_uninstall_opens_preview_modal() {
         provider: "brew".to_owned(),
         source: Some("krita".to_owned()),
     });
-    app.on_key(key(KeyCode::Char('2')));
+    app.on_key(key(KeyCode::Char('3')));
     assert_eq!(app.apps_visible().len(), 1);
     assert!(app.apps_visible()[0].managed());
     app.on_key(key(KeyCode::Char(' ')));
@@ -340,15 +341,16 @@ fn settings_modal_cycles_theme_language_and_mouse() {
 
     app.on_key(key(KeyCode::Char('s')));
     assert!(app.settings_modal().is_some());
-    // Item 0: Theme
+    // Item 0: Check for updates; Item 1: Theme
+    app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     assert_eq!(app.theme_mode(), ThemeMode::OneDark);
-    // Item 1: Language
+    // Item 2: Language
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     assert_eq!(app.language(), Language::Ru);
     assert_eq!(app.locale(), Locale::Ru);
-    // Item 2: Mouse
+    // Item 3: Mouse
     app.on_key(key(KeyCode::Down));
     app.on_key(key(KeyCode::Enter));
     assert!(!app.mouse_enabled());
@@ -359,10 +361,44 @@ fn settings_modal_cycles_theme_language_and_mouse() {
 }
 
 #[test]
-fn activity_section_opens_on_key_4() {
+fn activity_section_opens_on_key_5() {
     let mut app = ready_app();
-    app.on_key(key(KeyCode::Char('4')));
+    app.on_key(key(KeyCode::Char('5')));
     assert_eq!(app.section(), Section::Activity);
+}
+
+#[test]
+fn system_section_filters_system_updates_and_disables_skip_uninstall() {
+    let mut app = ready_app();
+    let mut system = update("Linux kernel", "linux-image");
+    system.provider = "linux".to_owned();
+    app.results.updates.push(system);
+
+    app.on_key(key(KeyCode::Char('1')));
+    assert_eq!(
+        app.updates_visible().len(),
+        3,
+        "System update hidden in Updates"
+    );
+    app.on_key(key(KeyCode::Char('2')));
+    assert_eq!(app.section(), Section::System);
+    assert_eq!(app.updates_visible().len(), 1);
+    assert_eq!(app.results().updates.len(), 4);
+
+    app.on_key(key(KeyCode::Char(' ')));
+    assert_eq!(app.selected_count(), 1);
+    assert_eq!(app.selected_updates().len(), 1);
+    assert_eq!(app.selected_updates()[0].provider, "linux");
+
+    app.on_key(key(KeyCode::Char('i')));
+    assert!(app.results().skipped.is_empty());
+    assert!(app.status().contains("cannot be skipped"));
+    app.on_key(key(KeyCode::Char('x')));
+    assert!(app.uninstall_modal().is_none());
+
+    app.on_key(key(KeyCode::Char('1')));
+    assert_eq!(app.section(), Section::Updates);
+    assert_eq!(app.selected_count(), 0);
 }
 
 #[test]

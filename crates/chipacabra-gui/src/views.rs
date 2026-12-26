@@ -2,7 +2,7 @@
 
 use chipacabra_core::i18n::TextMessage;
 use chipacabra_core::leftovers::{Leftover, LeftoverKind, LeftoverRisk};
-use chipacabra_core::model::{AppUpdate, InstallSource, InstalledApp, Scope};
+use chipacabra_core::model::{AppUpdate, InstallSource, InstalledApp, Scope, UpdateOrigin};
 use chipacabra_core::ops;
 use serde::Serialize;
 
@@ -141,6 +141,8 @@ pub(crate) struct UpdateView {
     pub(crate) installer_version: Option<String>,
     /// Raw executable version string, when reported.
     pub(crate) executable_version: Option<String>,
+    /// Whether the update targets an application or the operating system.
+    pub(crate) origin: UpdateOrigin,
 }
 
 impl From<&AppUpdate> for UpdateView {
@@ -178,6 +180,7 @@ impl From<&AppUpdate> for UpdateView {
             install_source: install_source_label(update.app.source).to_owned(),
             installer_version: update.app.reported_versions.installer.clone(),
             executable_version: update.app.reported_versions.executable.clone(),
+            origin: update.origin(),
         }
     }
 }
@@ -402,4 +405,41 @@ pub(crate) struct CheckView {
     pub(crate) check_id: u64,
     /// Whether a follow-up WSL2 background check is pending.
     pub(crate) wsl_pending: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chipacabra_core::model::{AppMeta, EntryId, InstallInfo, ReportedVersions, UpdateOrigin};
+    use chipacabra_core::version::AppVersion;
+
+    #[test]
+    fn marks_system_provider_updates_with_system_origin() {
+        let update = AppUpdate {
+            app: InstalledApp {
+                entry_id: EntryId::new("test:kb"),
+                name: "Security Update".to_owned(),
+                publisher: None,
+                version: Some(AppVersion::parse("1.0")),
+                reported_versions: ReportedVersions::default(),
+                source: InstallSource::PackageManager,
+                install: InstallInfo::default(),
+                uninstall: None,
+                meta: AppMeta::default(),
+            },
+            package: "KB5034441".to_owned(),
+            available: "2.0".to_owned(),
+            provider: "windows-update".to_owned(),
+            source: None,
+            current_released: None,
+            available_released: None,
+            release_notes: None,
+            release_url: None,
+            scope: Scope::Host,
+        };
+        let json = serde_json::to_value(UpdateView::from(&update)).expect("view serializes");
+        assert_eq!(json["origin"], "system");
+        assert_eq!(json["provider"], "windows-update");
+        assert_eq!(update.origin(), UpdateOrigin::System);
+    }
 }

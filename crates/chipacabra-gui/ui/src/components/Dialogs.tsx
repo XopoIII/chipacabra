@@ -20,6 +20,7 @@ import {
 import type {
   BatchPlanItem,
   CheckProgress,
+  CliUpdateInfo,
   DeviceLogin,
   DoctorCheck,
   DoctorFixReport,
@@ -34,6 +35,7 @@ import type {
   TextMessage,
   ThemeMode,
   SelfUpdateInfo,
+  SelfUpdateProgress,
   TouchIdStatus,
   UninstallPlan,
 } from "../types";
@@ -180,8 +182,16 @@ export function SettingsDialog(props: {
   selfUpdateBusy: boolean;
   selfUpdateMessage: string | null;
   selfUpdateError: string | null;
+  selfUpdateProgress: SelfUpdateProgress | null;
   onCheckSelfUpdate: () => void;
   onInstallSelfUpdate: () => void;
+  cliUpdate: CliUpdateInfo | null;
+  cliUpdateBusy: boolean;
+  cliUpdateMessage: string | null;
+  cliUpdateError: string | null;
+  cliUpdateProgress: SelfUpdateProgress | null;
+  onCheckCliUpdate: () => void;
+  onInstallCliUpdate: () => void;
   onClose: () => void;
 }) {
   const systemLanguageHint = () => {
@@ -195,6 +205,19 @@ export function SettingsDialog(props: {
     void navigator.clipboard?.writeText(code);
     setCodeCopied(true);
     setTimeout(() => setCodeCopied(false), 1400);
+  };
+  const downloadProgressText = (progress: SelfUpdateProgress) => {
+    if (progress.total != null && progress.total > 0) {
+      const percent = Math.min(100, Math.round((progress.downloaded / progress.total) * 100));
+      return t("selfUpdate.progress", {
+        percent,
+        downloaded: formatBytes(progress.downloaded),
+        total: formatBytes(progress.total),
+      });
+    }
+    return t("selfUpdate.progressUnknown", {
+      downloaded: formatBytes(progress.downloaded),
+    });
   };
 
   return (
@@ -702,6 +725,11 @@ export function SettingsDialog(props: {
                   </div>
                 )}
               </Show>
+              <Show when={props.selfUpdateBusy && props.selfUpdateProgress}>
+                {(progress) => (
+                  <p class="settings-line muted">{downloadProgressText(progress())}</p>
+                )}
+              </Show>
               <Show when={props.selfUpdateMessage}>
                 {(message) => <p class="settings-line muted">{message()}</p>}
               </Show>
@@ -725,6 +753,57 @@ export function SettingsDialog(props: {
                     onClick={props.onInstallSelfUpdate}
                   >
                     {t("settings.installSelfUpdate")}
+                  </button>
+                </Show>
+              </div>
+            </section>
+
+            <section class="settings-card">
+              <div class="settings-title">{t("settings.cliUpdateTitle")}</div>
+              <p class="settings-line muted">{t("settings.cliUpdateHint")}</p>
+              <Show when={props.cliUpdate}>
+                {(update) => (
+                  <div class="settings-line">
+                    <strong>
+                      {t("settings.cliUpdateVersions", {
+                        current: update().currentVersion,
+                        version: update().version,
+                      })}
+                    </strong>
+                    <div class="settings-line muted mono">{update().path}</div>
+                  </div>
+                )}
+              </Show>
+              <Show when={props.cliUpdateBusy && props.cliUpdateProgress}>
+                {(progress) => (
+                  <p class="settings-line muted">{downloadProgressText(progress())}</p>
+                )}
+              </Show>
+              <Show when={props.cliUpdateMessage}>
+                {(message) => <p class="settings-line muted">{message()}</p>}
+              </Show>
+              <Show when={props.cliUpdateError}>
+                {(error) => <p class="settings-line settings-error">{error()}</p>}
+              </Show>
+              <div class="settings-actions">
+                <button
+                  class="btn"
+                  type="button"
+                  disabled={props.cliUpdateBusy}
+                  onClick={props.onCheckCliUpdate}
+                >
+                  {props.cliUpdateBusy
+                    ? t("settings.waiting")
+                    : t("settings.checkCliUpdate")}
+                </button>
+                <Show when={props.cliUpdate}>
+                  <button
+                    class="btn"
+                    type="button"
+                    disabled={props.cliUpdateBusy}
+                    onClick={props.onInstallCliUpdate}
+                  >
+                    {t("settings.installCliUpdate")}
                   </button>
                 </Show>
               </div>

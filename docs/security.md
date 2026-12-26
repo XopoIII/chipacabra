@@ -49,8 +49,17 @@ written atomically with `0600` permissions where supported and contains no secre
 The CLI update manifest (`chipacabra-release.json`) is verified with the embedded Minisign
 public key over the exact manifest bytes; only release download URLs under the project's
 GitHub Releases prefix are accepted, and the selected archive must match the signed SHA-256
-and size before extraction and a `--version` smoke test. The desktop app uses the same
-signing key through the Tauri updater plugin and verifies each updater artifact's signature.
+and size before extraction and a `--version` smoke test. It covers the `cpc` binaries for
+Windows, macOS and Linux and desktop archive entries used by the Linux desktop app. The
+desktop app uses the same signing key through the Tauri updater plugin on Windows and macOS
+and verifies each updater artifact's signature; the desktop app can also update an installed
+`cpc` binary at its explicit path after the same manifest, checksum and smoke-test checks.
+
+Operating-system updates are executed by the platform's own update mechanism rather than
+downloaded by chipacabra: Windows Update Agent for Windows updates and drivers,
+`softwareupdate` for macOS, distribution repositories for `apt`/`dnf`/`pacman`/`zypper`,
+and `fwupd` for firmware. Trust in those packages comes from the operating system's
+signature policy. chipacabra only orchestrates elevation and never runs as root.
 
 Downloaded installers live in a unique temporary directory that is removed on drop,
 whether verification or installation succeeds or fails. macOS `.zip`/`.dmg` installs keep

@@ -24,7 +24,10 @@ impl App {
             .map_or_else(|| "unknown".to_owned(), ToString::to_string);
         let mut lines = vec![
             format!("{}: {installed} -> {}", update.app.name, update.available),
-            format!("provider: {}", format::provider_label(update)),
+            format!(
+                "provider: {}",
+                format::provider_label_localized(self.locale(), update)
+            ),
             format!("package:  {}", update.package),
             format!("cli:      {}", format::cli_command_for_update(update)),
         ];

@@ -247,6 +247,14 @@ fn push_appearance_section(
     for (idx, item) in items.iter().enumerate() {
         let active = idx == modal.cursor;
         match item {
+            SettingsItem::SelfUpdate => push_settings_row(
+                lines,
+                theme,
+                active,
+                t(locale, "settings.selfUpdate"),
+                format!("v{}", env!("CARGO_PKG_VERSION")),
+                false,
+            ),
             SettingsItem::Theme => push_settings_row(
                 lines,
                 theme,

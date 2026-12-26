@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 use crate::cache;
 use crate::config::Profile;
 use crate::model::{AppUpdate, InstalledApp};
-use crate::providers::Provider;
 #[cfg(target_os = "macos")]
 use crate::providers::appstore::AppStore;
 #[cfg(target_os = "macos")]
@@ -18,10 +17,15 @@ use crate::providers::drivers::Drivers;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use crate::providers::ecosystem::EcosystemProvider;
 #[cfg(target_os = "linux")]
+use crate::providers::firmware::Firmware;
+#[cfg(target_os = "linux")]
 use crate::providers::flatpak::Flatpak;
-use crate::providers::github::Github;
+#[cfg(target_os = "linux")]
+use crate::providers::flatpak_runtime::FlatpakRuntime;
 #[cfg(target_os = "linux")]
 use crate::providers::linux_system::LinuxSystem;
+#[cfg(target_os = "macos")]
+use crate::providers::macos_update::MacOsUpdate;
 #[cfg(target_os = "macos")]
 use crate::providers::macports::MacPorts;
 #[cfg(windows)]
@@ -35,6 +39,8 @@ use crate::providers::snap::Snap;
 #[cfg(target_os = "macos")]
 use crate::providers::sparkle::Sparkle;
 #[cfg(windows)]
+use crate::providers::windows_update::WindowsUpdate;
+#[cfg(windows)]
 use crate::providers::winget::Winget;
 use crate::scan;
 use crate::scan::normalize;
@@ -42,6 +48,7 @@ use crate::scan::normalize;
 use crate::wsl::Wsl;
 
 use super::CheckReport;
+pub(super) use super::check_stages::{GithubHost, StageRunner, extend};
 use super::github_provider;
 use super::remove::provider_priority;
 use super::unmanaged_apps_with_updates;
@@ -189,11 +196,11 @@ fn run_provider_checks<F>(
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     let ecosystem_count = crate::ecosystems::HOST_ECOSYSTEMS.len();
     #[cfg(windows)]
-    let provider_count = 7 + ecosystem_count + usize::from(github);
+    let provider_count = 8 + ecosystem_count + usize::from(github);
     #[cfg(target_os = "macos")]
-    let provider_count = 4 + ecosystem_count + usize::from(github);
+    let provider_count = 5 + ecosystem_count + usize::from(github);
     #[cfg(target_os = "linux")]
-    let provider_count = 3 + ecosystem_count + usize::from(github);
+    let provider_count = 5 + ecosystem_count + usize::from(github);
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let provider_count = usize::from(github);
     let mut runner = StageRunner {
@@ -220,12 +227,15 @@ fn run_provider_checks<F>(
         );
         runner.check("Checking WSL2 packages", &Wsl, apps, report);
         runner.check("Checking Windows Update drivers", &Drivers, apps, report);
+        runner.check("Checking Windows Update", &WindowsUpdate, apps, report);
     }
     #[cfg(target_os = "linux")]
     {
         runner.check("Checking Linux system packages", &LinuxSystem, apps, report);
         runner.check("Checking Flatpak applications", &Flatpak, apps, report);
         runner.check("Checking Snap packages", &Snap, apps, report);
+        runner.check("Checking firmware updates", &Firmware, apps, report);
+        runner.check("Checking Flatpak runtimes", &FlatpakRuntime, apps, report);
     }
     #[cfg(target_os = "macos")]
     {
@@ -241,6 +251,12 @@ fn run_provider_checks<F>(
         runner.check(
             "Checking Sparkle updates",
             &Sparkle::new(cache_dir),
+            apps,
+            report,
+        );
+        runner.check(
+            "Checking macOS software updates",
+            &MacOsUpdate,
             apps,
             report,
         );
@@ -283,11 +299,11 @@ fn run_host_provider_checks<F>(
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     let ecosystem_count = crate::ecosystems::HOST_ECOSYSTEMS.len();
     #[cfg(windows)]
-    let provider_count = 6 + ecosystem_count + usize::from(github);
+    let provider_count = 7 + ecosystem_count + usize::from(github);
     #[cfg(target_os = "macos")]
-    let provider_count = 4 + ecosystem_count + usize::from(github);
+    let provider_count = 5 + ecosystem_count + usize::from(github);
     #[cfg(target_os = "linux")]
-    let provider_count = 3 + ecosystem_count + usize::from(github);
+    let provider_count = 5 + ecosystem_count + usize::from(github);
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     let provider_count = usize::from(github);
     let mut runner = StageRunner {
@@ -313,12 +329,15 @@ fn run_host_provider_checks<F>(
             report,
         );
         runner.check("Checking Windows Update drivers", &Drivers, apps, report);
+        runner.check("Checking Windows Update", &WindowsUpdate, apps, report);
     }
     #[cfg(target_os = "linux")]
     {
         runner.check("Checking Linux system packages", &LinuxSystem, apps, report);
         runner.check("Checking Flatpak applications", &Flatpak, apps, report);
         runner.check("Checking Snap packages", &Snap, apps, report);
+        runner.check("Checking firmware updates", &Firmware, apps, report);
+        runner.check("Checking Flatpak runtimes", &FlatpakRuntime, apps, report);
     }
     #[cfg(target_os = "macos")]
     {
@@ -334,6 +353,12 @@ fn run_host_provider_checks<F>(
         runner.check(
             "Checking Sparkle updates",
             &Sparkle::new(cache_dir),
+            apps,
+            report,
+        );
+        runner.check(
+            "Checking macOS software updates",
+            &MacOsUpdate,
             apps,
             report,
         );
@@ -360,44 +385,6 @@ fn run_host_provider_checks<F>(
             apps,
             report,
         );
-    }
-}
-
-/// GitHub provider wrapper that runs only host rules.
-struct GithubHost(Github);
-
-impl Provider for GithubHost {
-    fn id(&self) -> &'static str {
-        "github"
-    }
-
-    fn check(&self, apps: &[InstalledApp]) -> crate::providers::ProviderCheck {
-        self.0.check_host(apps)
-    }
-}
-
-/// Reports progress for each provider stage in sequence.
-struct StageRunner<'a, F: FnMut(&str, u8)> {
-    progress: &'a mut F,
-    step: usize,
-    provider_count: usize,
-}
-
-impl<F: FnMut(&str, u8)> StageRunner<'_, F> {
-    /// Runs one provider stage with its label and approximate percentage.
-    fn check<P: Provider + ?Sized>(
-        &mut self,
-        label: &str,
-        provider: &P,
-        apps: &[InstalledApp],
-        report: &mut CheckReport,
-    ) {
-        let span = 74usize;
-        let value = 18 + self.step * span / self.provider_count;
-        let percent = u8::try_from(value.min(95)).unwrap_or(95);
-        self.step += 1;
-        (self.progress)(label, percent);
-        collect(provider, apps, report);
     }
 }
 
@@ -438,7 +425,9 @@ fn combine_report(profile: &Profile, orphan_names: &BTreeSet<String>, report: &m
     });
     // Winget reports packages from stale uninstall entries; never offer those.
     report.updates.retain(|update| {
-        !update.scope.is_host() || !orphan_names.contains(&normalize::name(&update.app.name))
+        update.is_system()
+            || !update.scope.is_host()
+            || !orphan_names.contains(&normalize::name(&update.app.name))
     });
     // One update per installed application: provider priority decides which
     // source wins when two of them see the same newer version.
@@ -465,22 +454,5 @@ pub(super) fn split_skipped(
 ) -> (Vec<AppUpdate>, Vec<AppUpdate>) {
     updates
         .into_iter()
-        .partition(|update| profile.skips_update(update))
-}
-
-/// Adds one provider check result to the report.
-fn extend(report: &mut CheckReport, found: crate::providers::ProviderCheck) {
-    report.updates.extend(found.updates);
-    report.errors.extend(found.errors);
-    report.leftovers.extend(found.leftovers);
-    report.hints.extend(found.hints);
-}
-
-/// Runs one provider check, recording both its updates and its partial errors.
-pub(super) fn collect<P: Provider + ?Sized>(
-    provider: &P,
-    apps: &[InstalledApp],
-    report: &mut CheckReport,
-) {
-    extend(report, provider.check(apps));
+        .partition(|update| !update.is_system() && profile.skips_update(update))
 }

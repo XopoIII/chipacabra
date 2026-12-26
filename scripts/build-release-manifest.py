@@ -19,6 +19,16 @@ CLI_ASSETS = {
     "x86_64-pc-windows-msvc": "cpc-x86_64-pc-windows-msvc.zip",
     "aarch64-apple-darwin": "cpc-aarch64-apple-darwin.tar.gz",
     "x86_64-apple-darwin": "cpc-x86_64-apple-darwin.tar.gz",
+    "x86_64-unknown-linux-gnu": "cpc-x86_64-unknown-linux-gnu.tar.gz",
+}
+
+# Desktop assets inside the signed CLI manifest, used by the desktop app on
+# Linux where the Tauri updater has no archive installer.
+GUI_ASSETS = {
+    "darwin-aarch64": "chipacabra-gui-aarch64-apple-darwin.app.tar.gz",
+    "darwin-x86_64": "chipacabra-gui-x86_64-apple-darwin.app.tar.gz",
+    "windows-x86_64": "chipacabra-gui-x86_64-pc-windows-msvc-setup.exe",
+    "linux-x86_64": "chipacabra-gui-x86_64-unknown-linux-gnu.tar.gz",
 }
 
 GUI_PLATFORMS = {
@@ -52,12 +62,26 @@ def build_cli_manifest(dist: pathlib.Path, version: str, published: str) -> dict
             "sha256": sha256(asset),
             "size": asset.stat().st_size,
         }
-    return {
+    gui_assets = {}
+    for platform, name in GUI_ASSETS.items():
+        asset = dist / name
+        if not asset.is_file():
+            continue
+        gui_assets[platform] = {
+            "name": name,
+            "url": release_url(version, name),
+            "sha256": sha256(asset),
+            "size": asset.stat().st_size,
+        }
+    manifest = {
         "schema": 1,
         "version": version,
         "publishedAt": published,
         "assets": assets,
     }
+    if gui_assets:
+        manifest["guiAssets"] = gui_assets
+    return manifest
 
 
 def build_latest_json(dist: pathlib.Path, version: str, published: str) -> dict | None:

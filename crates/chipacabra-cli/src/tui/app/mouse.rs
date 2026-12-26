@@ -64,7 +64,10 @@ impl App {
 
     /// Closes dismissible overlays when the user clicks outside their popup.
     fn dismiss_modal_on_outside_click(&mut self) {
-        if self.confirm.is_some() || self.uninstall_modal.is_some() {
+        if self.confirm.is_some()
+            || self.uninstall_modal.is_some()
+            || self.self_update_modal_is_busy()
+        {
             return;
         }
         if self.has_modal_open() {
@@ -79,6 +82,7 @@ impl App {
             HitTarget::Undo => self.open_quarantine_modal(),
             HitTarget::Doctor => self.open_doctor(),
             HitTarget::Settings => self.open_settings(),
+            HitTarget::SelfUpdate => self.open_self_update_modal(),
             HitTarget::Search => self.start_filter(),
             HitTarget::ProviderFilter => self.cycle_provider_filter(),
             HitTarget::GroupToggle => self.toggle_group_mode(),

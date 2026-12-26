@@ -2,6 +2,22 @@
 
 [English](RELEASE_NOTES.md) · [Русский](RELEASE_NOTES.ru.md) · 简体中文
 
+## chipacabra v0.20.0
+
+系统更新分区、启动时自更新以及更新的依赖。
+
+### 亮点
+
+- **System 分区：** TUI 和桌面 GUI 中新增独立的顶级 **System** 标签，列出操作系统更新：Windows Update（系统更新和驱动）、macOS `softwareupdate`、Linux 发行版软件包与固件（`fwupd`）以及 Flatpak 运行时。系统更新可以安装，但不能跳过或卸载。
+- **自更新：** TUI 在启动时检查 `cpc` 更新，并提供带进度的自更新弹窗（`U` 或设置）。桌面应用在启动时检查更新，显示带下载进度的横幅，可在设置中更新已安装的 `cpc` CLI，并在 Linux 上通过已签名发布清单自更新。
+- **Linux 自更新：** `cpc self-update` 现在支持 Linux；已签名清单包含 Linux CLI 和桌面应用资源。
+- **依赖：** 两个 workspace 的 Rust 依赖以及桌面 GUI 的 npm 包已更新到最新版本。
+
+### 重要
+
+- 部分操作系统更新安装后需要重启；chipacabra 从不自动重启机器。
+- Windows Update 和 `softwareupdate` 安装可能需要数分钟且没有分步进度。
+
 ## chipacabra v0.19.1
 
 包含 CI 和测试修复的补丁版本；用户可见行为未改变。
